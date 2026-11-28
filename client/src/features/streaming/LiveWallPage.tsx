@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, LazyMotion, domMax, m } from 'motion/react';
 import { Eye, Maximize2, Minimize2 } from 'lucide-react';
@@ -24,6 +25,7 @@ import { streamingApi, type LiveSession } from './streaming.api';
 /** Adapted from Internal-BodyCam: camera rail, fixed screen slots and HLS players. */
 export function LiveWallPage() {
   const { t } = useLanguage();
+  useDocumentTitle(t('liveWall.title'));
   const titleId = useId();
   const [params, setParams] = useSearchParams();
   const slots = useMemo(() => slotsFromParams(params), [params]);

@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-28",
+  "scope": "Corrections F01-F10 from the project UX/UI audit",
+  "resolved_findings": [
+    "F01",
+    "F02",
+    "F03",
+    "F04",
+    "F05",
+    "F06",
+    "F07",
+    "F08",
+    "F09",
+    "F10"
+  ],
+  "validation": {
+    "full_client_suite": {
+      "files": 108,
+      "passed_tests": 960,
+      "log": "all-tests.log"
+    },
+    "final_table_regressions": {
+      "files": 2,
+      "passed_tests": 32,
+      "log": "responsive-regression-final.log"
+    },
+    "production_build": {
+      "status": "passed",
+      "log": "build-final.log",
+      "remaining_advisory": "Main and HLS chunks exceed the Vite 500kB threshold"
+    },
+    "client_eslint": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "npm run lint"
+    },
+    "git_diff_check": {
+      "status": "passed"
+    },
+    "responsive": {
+      "cases": 27,
+      "widths": [
+        320,
+        390,
+        768
+      ],
+      "document_overflow_cases": 0,
+      "framework_error_overlays": 0,
+      "details": "responsive-smoke.json"
+    },
+    "desktop": {
+      "routes": 11,
+      "document_overflow_cases": 0,
+      "framework_error_overlays": 0,
+      "details": "desktop-smoke.json"
+    },
+    "control_boundary_contrast": {
+      "light_canvas": 3.2174528531929263,
+      "light_surface": 3.3113285035493143,
+      "dark_canvas": 3.979334719140921,
+      "dark_surface": 3.782643573939973
+    },
+    "sidebar_logo": {
+      "bytes_before": 430158,
+      "bytes_after": 39866,
+      "reduction_percent": 90.7,
+      "dimensions": "512x124",
+      "format": "lossless WebP"
+    },
+    "impeccable_detector": {
+      "primary": 0,
+      "advisory": 26,
+      "details": "detector-after.json"
+    }
+  },
+  "limits": [
+    "Settings and Audit Logs: browser coverage is limited to permission-denied states; privileged content was reviewed in source/tests.",
+    "No physical touch-device or screen-reader testing.",
+    "No real live stream, two-way talk or MP4 export started in this correction pass.",
+    "This pass does not certify complete WCAG conformance or production media-service behavior."
+  ],
+  "final_browser_state": "Signed out; Thai/light login; 1280x720",
+  "qa_document": "../../client/design-qa.md"
+}

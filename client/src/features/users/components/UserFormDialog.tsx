@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { FormField, FormRequirementNote } from '@/components/ui/form-field';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select } from '@/components/ui/select';
@@ -33,6 +33,8 @@ import {
   type UserFormValues,
 } from '../userForm';
 import { usersApi, type UserRow } from '../users.api';
+
+const PASSWORD_MAX = 200;
 
 const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
   ['username', 'user-username'],
@@ -54,6 +56,7 @@ export function UserFormDialog({
   onClose: () => void;
 }) {
   const { t } = useLanguage();
+  const [returnFocusTo] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const qc = useQueryClient();
   const mode = user ? 'edit' : 'create';
   const [original] = useState<UserFormValues>(() =>
@@ -124,13 +127,18 @@ export function UserFormDialog({
         if (!next && !submit.isPending) onClose();
       }}
     >
-      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl">
+      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          if (returnFocusTo?.isConnected) {
+            event.preventDefault();
+            returnFocusTo.focus({ preventScroll: true });
+          }
+        }}>
         <DialogHeader>
           <DialogTitle>{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={ssoOnly ? undefined : 'sr-only'}>
             {t(ssoOnly ? 'users.form.entraDescription' : 'users.form.description')}
           </DialogDescription>
-          <FormRequirementNote>{t('common.requiredExceptOptional')}</FormRequirementNote>
         </DialogHeader>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -241,7 +249,12 @@ export function UserFormDialog({
               id="user-password"
               label={t('users.form.password')}
               optionalText={t('common.optional')}
-              hint={t(user ? 'users.form.passwordHintEdit' : 'users.form.passwordHint')}
+              hint={
+                <span className="flex items-baseline justify-between gap-3">
+                  <span>{t('users.form.passwordHint')}</span>
+                  <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
+                </span>
+              }
             >
               <PasswordInput
                 id="user-password"
@@ -249,7 +262,7 @@ export function UserFormDialog({
                 hideLabel={t('auth.hidePassword')}
                 value={values.password}
                 onChange={(e) => set('password', e.target.value)}
-                maxLength={200}
+                maxLength={PASSWORD_MAX}
                 autoComplete="new-password"
                 className="min-h-11"
               />
@@ -278,11 +291,6 @@ export function UserFormDialog({
         ) : null}
 
         <DialogFooter>
-          {unchanged ? (
-            <p className="order-last text-sm text-muted-foreground sm:order-none sm:mr-auto sm:self-center">
-              {t('users.form.unchanged')}
-            </p>
-          ) : null}
           <Button
             type="button"
             variant="ghost"

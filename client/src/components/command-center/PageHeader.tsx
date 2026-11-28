@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 interface PageHeaderProps {
   title: string;
@@ -20,6 +21,7 @@ export function PageHeader({
   className,
 }: PageHeaderProps) {
   const titleId = useId();
+  useDocumentTitle(title);
 
   return (
     <header

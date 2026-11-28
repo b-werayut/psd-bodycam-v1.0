@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/table';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatDateTime } from '@/lib/time';
+import { cn } from '@/lib/utils';
 import {
   conflictReasonKey,
   fieldLabelKey,
@@ -82,7 +83,7 @@ export function EntraDirectoryTable({
       <TableCaption className="sr-only">{t('users.entraSync.tableCaption')}</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-10">
+          <TableHead className="z-20 w-10 min-w-10 bg-muted sm:sticky sm:left-0">
             <Checkbox
               aria-label={t('users.entraSync.bulk.selectPage')}
               checked={pageSelected}
@@ -91,10 +92,10 @@ export function EntraDirectoryTable({
             />
           </TableHead>
           {columns.map((column) => (
-            <TableHead key={column.field}>{t(column.labelKey)}</TableHead>
+            <TableHead key={column.field} className={column.field === 'userPrincipalName' ? 'z-20 w-40 min-w-40 bg-muted sm:sticky sm:left-10' : undefined}>{t(column.labelKey)}</TableHead>
           ))}
           <TableHead>{t('users.entraSync.column.status')}</TableHead>
-          <TableHead className="w-px whitespace-nowrap text-right">
+          <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
             {t('users.entraSync.column.actions')}
           </TableHead>
         </TableRow>
@@ -102,7 +103,7 @@ export function EntraDirectoryTable({
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.id}>
-            <TableCell>
+            <TableCell className="z-10 w-10 min-w-10 bg-card sm:sticky sm:left-0">
               {row.status === 'missing' ? (
                 <Checkbox
                   aria-label={t('users.entraSync.bulk.selectRow', { upn: row.userPrincipalName })}
@@ -114,13 +115,14 @@ export function EntraDirectoryTable({
             {columns.map((column) => (
               <TableCell
                 key={column.field}
-                className={
+                className={cn(
+                  column.field === 'userPrincipalName' && 'z-10 w-40 min-w-40 max-w-40 bg-card [overflow-wrap:anywhere] sm:sticky sm:left-10',
                   MONO_FIELDS.has(column.field)
                     ? 'nwl-mono text-xs'
                     : column.field === 'displayName'
                       ? 'text-sm font-medium'
                       : 'text-sm'
-                }
+                )}
               >
                 {cellValue(column, row)}
               </TableCell>
@@ -135,25 +137,25 @@ export function EntraDirectoryTable({
                 ) : null}
               </div>
             </TableCell>
-            <TableCell className="w-px whitespace-nowrap text-right">
+            <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
               {row.status === 'missing' ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-11 gap-1.5"
+                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
                   aria-label={t('users.entraSync.createUserFor', { upn: row.userPrincipalName })}
                   onClick={() => onCreate(row)}
                 >
                   <UserPlus data-icon="inline-start" aria-hidden="true" />
-                  {t('users.entraSync.createUser')}
+                  <span className="hidden md:inline">{t('users.entraSync.createUser')}</span>
                 </Button>
               ) : row.linkTo ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-11 gap-1.5"
+                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
                   aria-label={t('users.entraSync.linkUserFor', {
                     upn: row.userPrincipalName,
                     username: row.linkTo.username,
@@ -162,10 +164,10 @@ export function EntraDirectoryTable({
                   onClick={() => onLink(row)}
                 >
                   <Link2 data-icon="inline-start" aria-hidden="true" />
-                  {t('users.entraSync.linkUser')}
+                  <span className="hidden md:inline">{t('users.entraSync.linkUser')}</span>
                 </Button>
               ) : (
-                <span className="text-xs text-muted-foreground">
+                <span className="hidden text-xs text-muted-foreground md:inline">
                   {t(
                     row.status === 'conflict'
                       ? 'users.entraSync.actionNeedsReview'

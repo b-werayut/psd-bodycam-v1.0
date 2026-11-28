@@ -212,3 +212,35 @@ No actionable P0/P1/P2 visual or interaction findings remain. Intentional deviat
 Built-in Imagegen, grounded in the selected third concept; WebP encoded at quality 92. Native output: `C:/Users/Werayut Jaisue/.codex/generated_images/01a21c6f-7f10-7ee2-8940-701427841636/exec-51ffc282-2d5c-4126-a5de-5971b9e6e663.png`.
 
 Prompt: Create a background image asset for a premium desktop SaaS login, target 1920x1080 landscape. The attached image is the selected visual reference. Reproduce only its background art, faithfully matching the soft pale ice-blue/cool-white and slight periwinkle atmosphere. Broad softly flowing translucent satin/light ribbons in the extreme upper-right and lower-left corners, with fine luminous white edges and graceful curves. Center is quiet, pale, low contrast, luminous and open for a real glass login card placed later in HTML. Large calm negative space, subtle frosted atmospheric depth. No harsh purple, saturated rainbow, objects, camera or world map. Background only: omit all UI, central card or rectangular shape, logos, text, fields, buttons and language/theme controls. No ghost outlines, central card shadow, border or watermark. Seamless full-bleed background, no device or presentation framing.
+
+## Project audit corrections — 28 November 2026
+
+Implemented the ten recommendations from `output/ux-ui-audit-2026-11-28/report.md`, preserving the PSD visual identity and existing application flows. Rendered checks and measurements are stored in `output/ux-ui-fixes-2026-11-28/`.
+
+| Finding | Correction and evidence |
+| --- | --- |
+| F01 — Input boundaries | Separate semantic control-border tokens from panel dividers. Measured light contrast is 3.22:1 against canvas / 3.31:1 against card; dark contrast is 3.98:1 / 3.78:1. Token regression tests cover both themes. |
+| F02 — Dialog focus | User form restores focus to its connected opener. Cancel and Escape regression tests pass; browser Cancel returned focus to Add user. |
+| F03 — Table actions | Users/Entra actions stay pinned at the right edge. Account identifiers pin from 640px upward; phone layouts allow identity and secondary fields to scroll while keeping actions available. Browser keyboard scrolling verified. |
+| F04 — Playback actions | Evidence search/range controls scroll separately from the playback/export footer on desktop. The video remains 16:9; controls stack naturally on phones. Export feedback is bounded and its action row stays pinned. |
+| F05 — Night map | Dark treatment applies only to base tiles. Rendered markers remain unfiltered; no additional tile provider was introduced. |
+| F06 — Permission matrix | Added task descriptions in Thai/English and checkbox descriptions, bounded scrolling and sticky row/column headings. Keyboard PageDown scrolled the matrix while keeping column headings visible. |
+| F07 — Heading hierarchy | Standalone work-order sections use h2 beneath h1; dialog sections retain h3. Automated and rendered checks cover the standalone route. |
+| F08 — Sidebar asset | Replaced the displayed PNG with a 512×124 lossless WebP: 39,866 bytes versus 430,158 bytes, a 90.7% reduction. Original source asset retained. |
+| F09 — Browser titles | Localized page titles now identify the current task, including login, full-area map/history/live pages, permission denial and recovery pages. Work-order titles include the work-order reference. |
+| F10 — Dense live wall | Tiles narrower than 210px retain a compact icon/title state without clipped helper text. Larger/mobile tiles retain the full helper. Verified a 16-tile desktop grid and phone stack. |
+
+### Verification
+
+- Full client suite: **108 files / 960 tests passed**. New regressions were first observed failing before their fixes. The final table breakpoint adjustment also passed the Users/Entra suite: **2 files / 32 tests**.
+- TypeScript and Vite production build passed. Client ESLint and `git diff --check` passed. Existing Vite advisories remain for the 617.28kB main chunk and 524.95kB HLS chunk.
+- Responsive route checks: **27 cases** across 320px, 390px and 768px for home, work-order list/detail, tracking, history, evidence, live wall, Users and Entra. No document-level horizontal overflow or framework error overlay in those cases.
+- Desktop route checks: 11 routes at 1280px, including permission-denied and not-found states; localized titles and no document overflow verified. Work-order detail was checked separately. Final browser console check returned no warnings/errors.
+- Interactions: user dialog focus restoration; horizontally scrolling table with keyboard; scrolling permission matrix; selecting a camera from the mobile map drawer and automatically closing the drawer; compact and full-size live-wall states.
+- Impeccable detector: 0 primary findings and 26 advisory findings. These are design-token advisories, not evidence of full accessibility conformance.
+
+Representative captures: `evidence-actions-final.jpg`, `users-mobile-320-final.jpg`, `users-mobile-scrolled.jpg`, `permissions-scrolled-after.jpg`, `tracking-dark-after.jpg`, `tracking-mobile-selection-after.jpg` and `live-wall-16-after.jpg` in the fixes directory. Logs and machine-readable measurements are preserved alongside them.
+
+### Limits of this verification
+
+Settings and Audit Logs were exercised through their permission-denied states; their privileged content was reviewed in source/tests because a working Super Admin session was unavailable. Physical touch gestures and a screen reader were not tested. This pass did not start a live stream, two-way talk or a real MP4 export; automated tests cover their existing UI states. The browser was signed out and restored to the Thai/light login screen after QA. This correction pass does not certify complete WCAG compliance or production media-service behavior.

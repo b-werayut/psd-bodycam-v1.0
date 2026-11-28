@@ -115,7 +115,7 @@ export function LiveWallTile({
         if (dropped) onDropCamera(dropped);
       }}
       className={cn(
-        'flex h-full min-h-0 flex-col overflow-hidden rounded-md border-2 bg-card transition-colors motion-reduce:transition-none',
+        'live-wall-tile flex h-full min-h-0 flex-col overflow-hidden rounded-md border-2 bg-card transition-colors motion-reduce:transition-none',
         selected ? 'border-primary' : 'border-border',
         dragOver && 'border-info',
       )}

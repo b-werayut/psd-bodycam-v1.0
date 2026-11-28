@@ -15,6 +15,12 @@ import {
 } from './index';
 
 describe('Command Center patterns', () => {
+  it('keeps browser tab identity in sync with the visible page heading', () => {
+    const { rerender } = render(<PageHeader title="Work orders" />);
+    expect(document.title).toBe('Work orders · PSD Body Worn Camera');
+    rerender(<PageHeader title="วิดีโอย้อนหลัง" />);
+    expect(document.title).toBe('วิดีโอย้อนหลัง · PSD Body Worn Camera');
+  });
   it('keeps icon-only operational tools large enough to acquire quickly', () => {
     render(
       <ToolButton aria-label="Refresh">

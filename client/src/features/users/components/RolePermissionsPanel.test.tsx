@@ -84,6 +84,12 @@ describe('PERMISSION_CATALOG', () => {
 });
 
 describe('RolePermissionsPanel', () => {
+  it('explains permission codes in plain language for visual and assistive navigation', async () => {
+    renderWithProviders(<RolePermissionsPanel readOnly />);
+    const talk = await screen.findByRole('checkbox', { name: t('users.roles.cell', { permission: 'streaming:talk', role: 'เจ้าหน้าที่' }) });
+    expect(screen.getByText('พูดคุยผ่านกล้อง')).toBeInTheDocument();
+    expect(talk).toHaveAccessibleDescription('พูดคุยผ่านกล้อง');
+  });
   it('shows each resource group under its label (org reads as employees)', async () => {
     renderWithProviders(<RolePermissionsPanel readOnly={false} />);
     await screen.findByRole('checkbox', {

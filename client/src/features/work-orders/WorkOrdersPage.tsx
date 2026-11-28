@@ -150,7 +150,7 @@ export function WorkOrdersPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
-      <PageHeader title={t('workOrders.title')} description={t('workOrders.description')} />
+      <PageHeader title={t('workOrders.title')} />
 
       <DataToolbar label={t('workOrders.toolbar')}>
         <Tabs value={status ? String(status) : ''} onValueChange={setStatus} className="max-w-full">

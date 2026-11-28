@@ -252,6 +252,8 @@ export function EvidencePage() {
         </div>
 
         <aside aria-label={t('evidence.controls.title')} className="evidence-inspector flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <div tabIndex={0} aria-label={t('evidence.controls.title')}
+            className="evidence-inspector-scroll min-h-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
           <div className="evidence-inspector-section evidence-search">
             <FieldGroup className="gap-2">
               <div className="evidence-search-camera-date grid gap-3">
@@ -317,7 +319,7 @@ export function EvidencePage() {
           <Separator />
           <section aria-labelledby="evidence-range-title">
             <div className="evidence-inspector-section">
-              <h3 id="evidence-range-title" className="text-control font-semibold">{t('evidence.range.title')}</h3>
+              <h2 id="evidence-range-title" className="text-control font-semibold">{t('evidence.range.title')}</h2>
               <FieldGroup className="mt-2 gap-2">
                 <Field orientation="horizontal" data-disabled={!device} data-invalid={!!rangeProblem} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]">
                   <FieldLabel htmlFor="evidence-from">{t('evidence.range.from')}</FieldLabel>
@@ -333,9 +335,10 @@ export function EvidencePage() {
                 </Field>
               </FieldGroup>
             </div>
-            <Separator />
-            <div className="evidence-inspector-section bg-muted/25">
-              <div className={cn('grid gap-2', canExport && 'grid-cols-2')}>
+          </section>
+          </div>
+            <div className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card">
+              <div className={cn('evidence-primary-actions grid gap-2', canExport && 'grid-cols-2')}>
                 <Button type="button" className="min-h-11 w-full" onClick={playRange} disabled={!canPlay}>
                   <Play aria-hidden="true" className="size-4" />{t('evidence.play')}
                 </Button>
@@ -363,7 +366,6 @@ export function EvidencePage() {
                 <p id="evidence-range-error" role="alert" className="mt-2 text-caption text-destructive">{t(rangeProblem)}</p>
               ) : null}
             </div>
-          </section>
         </aside>
       </div>
 

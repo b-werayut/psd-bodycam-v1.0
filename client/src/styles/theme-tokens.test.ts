@@ -97,6 +97,14 @@ describe('operations semantic theme', () => {
     expect(contrastOnWhite).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([':root', '.dark'])('keeps empty input boundaries distinguishable on working surfaces in %s', (selector) => {
+    const block = themeBlock(selector);
+    const inputRole = root.match(/--input:\s*var\(--([\w-]+)\)/)![1];
+    for (const surface of ['canvas', 'surface']) {
+      expect(contrastRatio(oklchToken(block, inputRole), oklchToken(block, surface))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it.each([':root', '.dark'])(
     'keeps primary button copy at AA contrast in %s',
     (selector) => {

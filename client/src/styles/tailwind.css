@@ -24,6 +24,7 @@
     --text-primary: 0.2 0.03 258;
     --text-secondary: 0.46 0.03 255;
     --hairline: 0.89 0.014 255;
+    --control-border: 0.64 0.025 255;
     --structural: 0.2 0.03 258;
     --brand-primary: 0.44 0.115 249;
     /* สีส้มจาก wordmark PSD (#f46313) — ใช้ยืนยันตัวตนแบรนด์ในพื้นที่เล็กเท่านั้น
@@ -82,7 +83,7 @@
     --destructive: var(--status-danger);
     --destructive-foreground: 0.99 0 0;
     --border: var(--hairline);
-    --input: var(--hairline);
+    --input: var(--control-border);
     --ring: var(--focus-ring);
     --info: var(--status-info);
     --info-foreground: 0.99 0 0;
@@ -142,6 +143,7 @@
     --text-primary: 0.94 0.012 255;
     --text-secondary: 0.72 0.025 255;
     --hairline: 0.3 0.035 258;
+    --control-border: 0.54 0.03 258;
     --structural: 0.13 0.025 258;
     --brand-primary: 0.54 0.12 249;
     --brand-accent: 0.676 0.194 43;

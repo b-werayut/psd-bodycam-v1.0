@@ -22,9 +22,9 @@ export function Breadcrumb() {
         {trail.map((crumb, index) => {
           const isCurrent = index === trail.length - 1;
           return (
-            <li key={crumb.to} className="flex min-w-0 items-center gap-1">
+            <li key={crumb.to} className={isCurrent ? 'flex min-w-0 items-center gap-1' : 'hidden min-w-0 items-center gap-1 sm:flex'}>
               {index > 0 ? (
-                <span aria-hidden="true" className="text-muted-foreground/50">
+                <span aria-hidden="true" className="hidden text-muted-foreground/50 sm:inline">
                   ›
                 </span>
               ) : null}

@@ -700,3 +700,27 @@ body {
   }
 }
 
+
+/* Night-map treatment affects base tiles only; markers, popups and video keep their colors. */
+.dark .map-base-tiles {
+  filter: invert(1) hue-rotate(180deg) saturate(0.65) brightness(0.85) contrast(0.9);
+}
+
+.live-wall-tile {
+  container-type: inline-size;
+}
+
+@container (max-width: 210px) {
+  .live-wall-tile .stream-stage__hint {
+    display: none;
+  }
+
+  .live-wall-tile .stream-stage__icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .live-wall-tile .stream-stage__title {
+    margin-top: 4px;
+  }
+}

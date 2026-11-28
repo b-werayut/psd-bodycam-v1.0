@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 
@@ -33,6 +33,7 @@ const isSuperAdmin = (role: RoleRow) => role.code === 'SUPER_ADMIN';
  */
 export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
   const { t } = useLanguage();
+  const matrixId = useId();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
@@ -139,24 +140,18 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
       {readOnly ? (
         <p className="text-sm text-muted-foreground">{t('users.permissions.readOnlyHint')}</p>
       ) : (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">{t('users.roles.description')}</p>
-          <div className="flex items-center gap-3">
-            {dirtyRoles.length === 0 ? (
-              <span className="text-sm text-muted-foreground">{t('users.roles.unchanged')}</span>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            className="min-h-11 gap-2"
+            disabled={dirtyRoles.length === 0 || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {save.isPending ? (
+              <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
             ) : null}
-            <Button
-              type="button"
-              className="min-h-11 gap-2"
-              disabled={dirtyRoles.length === 0 || save.isPending}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? (
-                <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
-              ) : null}
-              {t('users.roles.save')}
-            </Button>
-          </div>
+            {t('users.roles.save')}
+          </Button>
         </div>
       )}
 
@@ -167,14 +162,14 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
         </Alert>
       ) : null}
 
-      <DataTableFrame label={t('users.roles.matrix')}>
+      <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)]">
         <Table className="min-w-[640px]">
           <TableCaption className="sr-only">{t('users.roles.matrix')}</TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead>{t('users.roles.permission')}</TableHead>
+              <TableHead className="sticky left-0 top-0 z-30 min-w-48 bg-muted">{t('users.roles.permission')}</TableHead>
               {roleList.map((role) => (
-                <TableHead key={role.id} className="text-center align-top">
+                <TableHead key={role.id} className="sticky top-0 z-20 min-w-28 bg-muted text-center align-top">
                   <div className="flex flex-col items-center gap-1">
                     <span>{role.name}</span>
                     {isSuperAdmin(role) ? (
@@ -197,8 +192,9 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                 </TableRow>
                 {group.codes.map((code) => (
                   <TableRow key={code}>
-                    <TableCell>
-                      <span className="nwl-mono text-xs">{code}</span>
+                    <TableCell className="sticky left-0 z-10 max-w-64 bg-card">
+                      <span id={`${matrixId}-${code}`} className="block text-control font-medium">{t(`users.permission.${code}` as TranslationKey)}</span>
+                      <span className="mt-0.5 block nwl-mono text-xs text-muted-foreground">{code}</span>
                       {reserved.has(code) ? (
                         <span className="block text-xs text-muted-foreground">
                           {t('users.permissions.reservedHint')}
@@ -208,6 +204,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                     {roleList.map((role) => (
                       <TableCell key={role.id} className="text-center">
                         <Checkbox
+                          aria-describedby={`${matrixId}-${code}`}
                           aria-label={t('users.roles.cell', {
                             permission: code,
                             role: role.name,

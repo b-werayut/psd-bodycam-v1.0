@@ -45,6 +45,7 @@ export function MapCanvas({
         <SyncMapSize />
         <ZoomControl position={zoomControlPosition} />
         <TileLayer
+          className="map-base-tiles"
           url={tiles.url}
           attribution={tiles.attribution}
           eventHandlers={{ tileerror: () => setTileFailed(true), tileload: () => setTileFailed(false) }}

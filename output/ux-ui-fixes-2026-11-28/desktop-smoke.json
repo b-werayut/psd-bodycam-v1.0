@@ -1,0 +1,90 @@
+[
+  {
+    "heading": "ยินดีต้อนรับ",
+    "overlay": false,
+    "path": "/",
+    "scrollWidth": 1280,
+    "title": "ยินดีต้อนรับ · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ใบงาน",
+    "overlay": false,
+    "path": "/work-orders",
+    "scrollWidth": 1280,
+    "title": "ใบงาน · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "แผนที่ติดตาม",
+    "overlay": false,
+    "path": "/tracking",
+    "scrollWidth": 1280,
+    "title": "แผนที่ติดตาม · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ประวัติเส้นทาง",
+    "overlay": false,
+    "path": "/tracking/history",
+    "scrollWidth": 1280,
+    "title": "ประวัติเส้นทาง · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "วิดีโอย้อนหลัง",
+    "overlay": false,
+    "path": "/evidence",
+    "scrollWidth": 1270,
+    "title": "วิดีโอย้อนหลัง · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ภาพสดหลายจอ",
+    "overlay": false,
+    "path": "/live-wall",
+    "scrollWidth": 1280,
+    "title": "ภาพสดหลายจอ · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ผู้ใช้ระบบ",
+    "overlay": false,
+    "path": "/users",
+    "scrollWidth": 1280,
+    "title": "ผู้ใช้ระบบ · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ผู้ใช้จาก Entra",
+    "overlay": false,
+    "path": "/entra-users",
+    "scrollWidth": 1280,
+    "title": "ผู้ใช้จาก Entra · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ไม่มีสิทธิ์เข้าถึงหน้านี้",
+    "overlay": false,
+    "path": "/settings",
+    "scrollWidth": 1280,
+    "title": "ไม่มีสิทธิ์เข้าถึงหน้านี้ · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ไม่มีสิทธิ์เข้าถึงหน้านี้",
+    "overlay": false,
+    "path": "/audit-logs",
+    "scrollWidth": 1280,
+    "title": "ไม่มีสิทธิ์เข้าถึงหน้านี้ · PSD Body Worn Camera",
+    "width": 1280
+  },
+  {
+    "heading": "ไม่พบหน้าที่ต้องการ",
+    "overlay": false,
+    "path": "/ux-audit-not-found",
+    "scrollWidth": 1280,
+    "title": "ไม่พบหน้าที่ต้องการ · PSD Body Worn Camera",
+    "width": 1280
+  }
+]

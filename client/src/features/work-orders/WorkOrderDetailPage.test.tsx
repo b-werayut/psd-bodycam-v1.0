@@ -113,6 +113,13 @@ const renderPage = () =>
     </MemoryRouter>,
   );
 
+it('uses section headings directly below the standalone page title', async () => {
+  renderPage();
+  expect(await screen.findByRole('heading', { name: 'ข้อมูลงาน', level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'กล้องของใบงาน', level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'ลำดับเหตุการณ์', level: 2 })).toBeInTheDocument();
+});
+
 beforeEach(() => {
   player.unmounts = 0;
   getDetail.mockReset();

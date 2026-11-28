@@ -1,0 +1,314 @@
+{
+  "desktopRoutes": [
+    {
+      "heading": "ยินดีต้อนรับ",
+      "overlay": false,
+      "path": "/",
+      "scrollWidth": 1280,
+      "title": "ยินดีต้อนรับ · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ใบงาน",
+      "overlay": false,
+      "path": "/work-orders",
+      "scrollWidth": 1280,
+      "title": "ใบงาน · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "แผนที่ติดตาม",
+      "overlay": false,
+      "path": "/tracking",
+      "scrollWidth": 1280,
+      "title": "แผนที่ติดตาม · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ประวัติเส้นทาง",
+      "overlay": false,
+      "path": "/tracking/history",
+      "scrollWidth": 1280,
+      "title": "ประวัติเส้นทาง · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "วิดีโอย้อนหลัง",
+      "overlay": false,
+      "path": "/evidence",
+      "scrollWidth": 1270,
+      "title": "วิดีโอย้อนหลัง · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ภาพสดหลายจอ",
+      "overlay": false,
+      "path": "/live-wall",
+      "scrollWidth": 1280,
+      "title": "ภาพสดหลายจอ · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ผู้ใช้ระบบ",
+      "overlay": false,
+      "path": "/users",
+      "scrollWidth": 1280,
+      "title": "ผู้ใช้ระบบ · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ผู้ใช้จาก Entra",
+      "overlay": false,
+      "path": "/entra-users",
+      "scrollWidth": 1280,
+      "title": "ผู้ใช้จาก Entra · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ไม่มีสิทธิ์เข้าถึงหน้านี้",
+      "overlay": false,
+      "path": "/settings",
+      "scrollWidth": 1280,
+      "title": "ไม่มีสิทธิ์เข้าถึงหน้านี้ · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ไม่มีสิทธิ์เข้าถึงหน้านี้",
+      "overlay": false,
+      "path": "/audit-logs",
+      "scrollWidth": 1280,
+      "title": "ไม่มีสิทธิ์เข้าถึงหน้านี้ · PSD Body Worn Camera",
+      "width": 1280
+    },
+    {
+      "heading": "ไม่พบหน้าที่ต้องการ",
+      "overlay": false,
+      "path": "/ux-audit-not-found",
+      "scrollWidth": 1280,
+      "title": "ไม่พบหน้าที่ต้องการ · PSD Body Worn Camera",
+      "width": 1280
+    }
+  ],
+  "responsiveRoutes": [
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/",
+      "scrollWidth": 320,
+      "title": "ยินดีต้อนรับ · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders",
+      "scrollWidth": 320,
+      "title": "ใบงาน · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders/1",
+      "scrollWidth": 310,
+      "title": "WO-202611-00001 · ตรวจเยี่ยมลูกค้า รอเริ่มงาน (จำลอง) · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking",
+      "scrollWidth": 320,
+      "title": "แผนที่ติดตาม · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking/history",
+      "scrollWidth": 320,
+      "title": "ประวัติเส้นทาง · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/evidence",
+      "scrollWidth": 310,
+      "title": "วิดีโอย้อนหลัง · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/live-wall",
+      "scrollWidth": 320,
+      "title": "ภาพสดหลายจอ · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/users",
+      "scrollWidth": 320,
+      "title": "ผู้ใช้ระบบ · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/entra-users",
+      "scrollWidth": 310,
+      "title": "ผู้ใช้จาก Entra · PSD Body Worn Camera",
+      "width": 320
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/",
+      "scrollWidth": 390,
+      "title": "ยินดีต้อนรับ · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders",
+      "scrollWidth": 380,
+      "title": "ใบงาน · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders/1",
+      "scrollWidth": 380,
+      "title": "WO-202611-00001 · ตรวจเยี่ยมลูกค้า รอเริ่มงาน (จำลอง) · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking",
+      "scrollWidth": 390,
+      "title": "แผนที่ติดตาม · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking/history",
+      "scrollWidth": 390,
+      "title": "ประวัติเส้นทาง · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/evidence",
+      "scrollWidth": 380,
+      "title": "วิดีโอย้อนหลัง · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/live-wall",
+      "scrollWidth": 390,
+      "title": "ภาพสดหลายจอ · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/users",
+      "scrollWidth": 390,
+      "title": "ผู้ใช้ระบบ · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/entra-users",
+      "scrollWidth": 380,
+      "title": "ผู้ใช้จาก Entra · PSD Body Worn Camera",
+      "width": 390
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/",
+      "scrollWidth": 768,
+      "title": "ยินดีต้อนรับ · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders",
+      "scrollWidth": 758,
+      "title": "ใบงาน · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/work-orders/1",
+      "scrollWidth": 758,
+      "title": "WO-202611-00001 · ตรวจเยี่ยมลูกค้า รอเริ่มงาน (จำลอง) · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking",
+      "scrollWidth": 768,
+      "title": "แผนที่ติดตาม · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/tracking/history",
+      "scrollWidth": 768,
+      "title": "ประวัติเส้นทาง · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/evidence",
+      "scrollWidth": 758,
+      "title": "วิดีโอย้อนหลัง · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/live-wall",
+      "scrollWidth": 768,
+      "title": "ภาพสดหลายจอ · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/users",
+      "scrollWidth": 768,
+      "title": "ผู้ใช้ระบบ · PSD Body Worn Camera",
+      "width": 768
+    },
+    {
+      "overflow": false,
+      "overlay": false,
+      "path": "/entra-users",
+      "scrollWidth": 768,
+      "title": "ผู้ใช้จาก Entra · PSD Body Worn Camera",
+      "width": 768
+    }
+  ],
+  "focusRestoredTo": "เพิ่มผู้ใช้",
+  "mobileCameraDialogClosedAfterSelection": true,
+  "consoleWarningsOrErrors": [],
+  "signedOutAtEnd": true
+}

@@ -21,6 +21,8 @@ colors:
   text-secondary-dark: "oklch(0.72 0.025 255)"
   hairline: "oklch(0.89 0.014 255)"
   hairline-dark: "oklch(0.3 0.035 258)"
+  control-border: "oklch(0.64 0.025 255)"
+  control-border-dark: "oklch(0.54 0.03 258)"
   graphite-rail: "oklch(0.21 0.042 249)"
   graphite-rail-dark: "oklch(0.15 0.03 249)"
   graphite-foreground: "oklch(0.82 0.02 255)"
@@ -139,6 +141,8 @@ The workspace extends the Operational Precision foundation across live video, wo
 - Dense but readable Noto Sans Thai typography with tabular operational numerals
 - Responsive reflow that preserves all information and avoids page-level overflow
 - Equal visual intent in light and dark themes rather than mechanical color inversion
+
+For reuse in another project, start with [Reusable UX/UI baseline](#reusable-uxui-baseline) below. It contains transferable rules and an adoption checklist; the PSD tokens, component measurements and dated verification records describe this project only.
 
 ## Recorded Refinement — 28 November 2026
 
@@ -265,7 +269,7 @@ The desktop shell uses a fixed graphite navy navigation rail that is 232px expan
 
 The home route begins with the welcome title and signed-in user's name, followed by permitted workspace destinations. Groups reflow from one to two to three columns, with 32px between groups and a shared divided list inside each group. Routes without a destination are omitted. The home route has no fleet aggregates, GPS chart or invented activity totals.
 
-Tracking, route history and live video own the full area below the application header and receive no standard page padding. Their operational side panels use 16px control insets and 18px headings. Evidence keeps a 16:9 video stage beside its selection inspector on desktop; the video determines row height and the inspector can scroll. On narrow screens, video and controls stack with all controls reachable.
+Tracking, route history and live video own the full area below the application header and receive no standard page padding. Their operational side panels use 16px control insets and 18px headings. Evidence keeps a 16:9 video stage beside its selection inspector on desktop; the video determines row height, search and range controls scroll independently, and primary playback/export actions remain visible in a separate footer. Export feedback can scroll within the bounded footer while its primary action row stays pinned. On narrow screens, video and controls stack with all controls reachable.
 
 Responsive behavior preserves information rather than hiding it. Row contents may truncate locally, but the page must not acquire horizontal overflow at compact, tablet, or desktop widths.
 
@@ -520,6 +524,34 @@ This is the recorded outcome of the refinement, not a claim that every future re
 
 ## Do's and Don'ts
 
+### Reusable UX/UI baseline
+
+This baseline is intended for operational applications, dashboards and administration tools. Copy this subsection into another project's `DESIGN.md`, then apply its adoption checklist. Marketing and editorial surfaces may use a different visual expression while retaining the accessibility and interaction rules. These rules define review requirements, not a claim that a project has already passed them.
+
+#### Rules to carry forward
+
+1. **Keep one design source of truth.** Reuse semantic tokens and shared components for equivalent controls. Preserve an established identity during refinement; document intentional exceptions instead of introducing page-specific colors, radii or interaction patterns.
+2. **Make the task and structure clear.** Give each page a meaningful primary heading, sequential section headings and a localized browser title that identifies its task. Set dialog heading levels for their actual context. Use type, alignment and proximity before adding another card or decorative element.
+3. **Separate interactive boundaries from decorative dividers.** Inputs must remain identifiable before focus. Required control boundaries and meaningful state indicators reach at least 3:1 against adjacent colors in each theme; normal text reaches 4.5:1 and large text 3:1. Check actual surfaces and states rather than token names alone. Status and validation also use text, icons or state attributes.
+4. **Treat keyboard and focus as part of the flow.** Use native control behavior, accessible names, visible focus and a logical tab order. Dialogs manage focus on entry and restore it on dismissal to the connected opener, or a logical next control if the opener no longer exists. Scrolling and sticky layers must not conceal the focused element.
+5. **Keep primary and recovery actions reachable.** In constrained inspectors, let long fields/content scroll separately from the action area when that improves task completion. Bound long progress/error feedback so it cannot displace all actions. On phones, stack regions in a meaningful DOM order and preserve access to every field and action.
+6. **Adapt tables without losing the reading area.** Keep row actions predictable and available; pin identifiers only when enough space remains to read scrolling columns. Use contained horizontal scrolling or an intentional stacked layout instead of page-level overflow or smaller text. Label overflow regions and make them keyboard scrollable when needed. Use opaque sticky backgrounds; pin matrix headings only with a tested bounded scroll region.
+7. **Lead with human language.** Show task descriptions before technical permission codes or settings keys. Give every field a persistent label and every icon-only action an accessible name. Error messages explain recovery. Layouts accommodate the supported languages, long names, mixed numerals and missing values without hiding essential meaning.
+8. **Theme each layer deliberately.** Theme application surfaces independently from maps, imagery and video. If a base map needs a dark treatment, scope it to that layer and verify labels; do not invert markers, semantic colors, popups or evidence. Preserve a media aspect ratio appropriate to the content and test it after layout changes.
+9. **Adapt dense components to their available space.** Use component width, not only viewport width, to choose compact states. Remove repeated helper text before removing identity, status or actions. Keep full guidance accessible in a larger/detail context, and avoid clipping the remaining text or collapsing intrinsic component height.
+10. **Optimize assets for their rendered use.** Serve appropriately sized/compressed assets, reserve dimensions to avoid layout shifts, preserve aspect ratio and provide meaningful alt text where needed. Compare actual bytes and rendered sharpness; retain original brand/source assets. Optimize existing assets before introducing another dependency or service.
+11. **Design the complete state model.** Cover loading, empty, filtered-empty, selected, disabled, permission-denied, validation, failure/retry, progress and success where relevant. Preserve entered data and filters during recovery. Use real API and permission contracts; screenshots and test fixtures do not authorize invented product data or capabilities.
+12. **Separate visual size from target size.** An icon may be small while its touch target remains at least 44×44px as the baseline ergonomic rule. Dense fine-pointer exceptions need visible focus and a coarse-pointer alternative. Support reduced motion without hiding state changes; routine navigation should not wait for decorative animation.
+13. **Verify the rendered experience.** Inspect representative routes and interactions at compact, tablet and desktop widths, both themes and supported languages. Include the narrowest supported width, long content, zoom, keyboard navigation and overflow checks. Screenshots need a recorded route, state, viewport and fresh runtime; a successful build alone does not prove usability.
+14. **Make completion claims match the evidence.** Use meaningful regression checks for changed behavior, then run the relevant type/build/lint checks. Record pass/fail results, remaining advisories and untested scopes. Distinguish fixtures from real services and source review from browser verification; do not claim full accessibility conformance or media-service success from a partial check.
+
+#### Adoption checklist
+
+- Define the receiving product's users, primary tasks, supported languages, themes and devices before applying the baseline.
+- Map the semantic roles to its own palette, typography, spacing, components and runtime tokens. Set breakpoints from actual content pressure. PSD colors, font family, navigation dimensions, the 210px tile threshold and asset names are local decisions, not universal defaults.
+- Remove references to this repository, local filesystem paths and dated PSD results. Keep only patterns that fit the receiving product, and record its intentional exceptions.
+- Add a fresh verification record with the actual routes, states, widths, commands, results and limits. Historical screenshots, test counts and scores are not transferable evidence.
+
 ### Do:
 
 - **Do** keep the graphite navy 232/72px rail, 56px minimum header rhythm and standard 16/24/32px horizontal page insets aligned across the shell.
@@ -542,3 +574,14 @@ This is the recorded outcome of the refinement, not a claim that every future re
 - **Don't** split a short form into artificial steps or hide completed-step context when users need it to verify later answers.
 - **Don't** canonize mock values, temporary sample content, or a device-level register unsupported by the production data contract.
 - **Don't** hide dashboard information to make a narrow layout fit or introduce page-level horizontal scrolling.
+
+
+## Audit corrections — 28 November 2026
+
+- Interactive control boundaries use `--control-border` through `--input`, separately from decorative `--hairline` dividers. Light and dark boundaries must contrast at least 3:1 with canvas and card surfaces. Do not darken every panel divider to achieve input contrast.
+- User dialogs restore focus to their connected opener after cancellation, Escape and successful submission. Page headings also set localized browser tab titles; standalone work-order sections use h2 and dialog sections use h3.
+- Users and Entra tables pin row actions at every width and account identifiers from the small breakpoint upward. On narrow phones the identity scrolls with the secondary fields, leaving enough space to read each column. Entra row actions use labelled icon buttons on compact screens. Horizontal scrolling remains keyboard accessible. Compact breadcrumbs show the current location; Home remains in the main navigation.
+- Permission rows show translated task names before their technical codes. The matrix scrolls in a bounded viewport with pinned column headings and a pinned permission column; each checkbox has the task name as its accessible description.
+- The sidebar uses a purpose-sized lossless WebP derived from the existing PSD logo. Preserve the original source asset for other uses.
+- Night map styling is scoped to `.map-base-tiles`; camera markers, status colors, popups and video are never inverted. This uses the configured tile source and does not introduce another tile service.
+- Dense live-video tiles below 210px show a compact icon/title state. The camera directory retains full instructions, and larger/mobile tiles retain the full helper text.

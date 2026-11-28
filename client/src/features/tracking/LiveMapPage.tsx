@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import L from 'leaflet';
 import { ListFilter, RotateCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -52,6 +53,7 @@ function useNow(ms: number): number {
 /** แผนที่ติดตาม: every camera's last position, moved live by `gps:batch`. */
 export function LiveMapPage() {
   const { t } = useLanguage();
+  useDocumentTitle(t('navigation.tracking'));
   const { devices, fixActiveSeconds, isPending, isError, refetch } = useLivePositions();
   const [search, setSearch] = useState('');
   const [state, setState] = useState<DeviceStateFilterValue>('all');

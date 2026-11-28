@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
 import { ListFilter, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -54,6 +55,7 @@ const EMPTY_RANGE: RangeFields = { startDate: '', startTime: '', endDate: '', en
  */
 export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {}) {
   const { t, language } = useLanguage();
+  useDocumentTitle(t('navigation.trackingHistory'));
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => parseHistoryQuery(params), [params]);
   const hasLoadedRange = Date.parse(params.get('from') ?? '') === Date.parse(query.from)

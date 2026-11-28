@@ -1,4 +1,4 @@
-import psdDarkLogo from '@/assets/logo/psd-dark.png';
+import psdDarkLogo from '@/assets/logo/psd-dark-sidebar.webp';
 
 export function BrandMark({ collapsed }: { collapsed?: boolean }) {
   return (
@@ -6,8 +6,8 @@ export function BrandMark({ collapsed }: { collapsed?: boolean }) {
       <img
         src={psdDarkLogo}
         alt="PSD Body worn camera"
-        width={932}
-        height={235}
+        width={512}
+        height={124}
         className={`h-auto shrink-0 object-contain ${
           collapsed ? 'max-h-7 w-12' : 'max-h-9 w-32'
         }`}

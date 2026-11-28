@@ -16,6 +16,18 @@ vi.mock('@/lib/apiClient', () => ({
 const t = (key: TranslationKey, params?: Record<string, string | number>) =>
   translate('th', key, params);
 
+it.each(['cancel', 'escape'] as const)('returns keyboard focus to Add after closing the user dialog with %s', async (method) => {
+  signIn(['users:read', 'users:manage']);
+  renderWithProviders(<UsersPage />);
+  const trigger = await screen.findByRole('button', { name: t('users.newButton') });
+  await userEvent.click(trigger);
+  await screen.findByRole('dialog');
+  if (method === 'escape') await userEvent.keyboard('{Escape}');
+  else await userEvent.click(screen.getByRole('button', { name: t('common.cancel') }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
 const row = (over: Partial<UserRow>): UserRow => ({
   id: '7',
   username: 'field1',

@@ -103,9 +103,9 @@ describe('EvidencePage download', () => {
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
 
-    const range = screen.getByRole('region', { name: 'เลือกช่วงเวลาที่ต้องการดู' });
-    const status = within(range).getByRole('region', { name: 'สถานะดาวน์โหลด MP4' });
-    expect(within(range).getByRole('button', { name: 'ดาวน์โหลด MP4' })).toBeDisabled();
+    const controls = screen.getByRole('complementary', { name: 'ตั้งค่าการดูย้อนหลัง' });
+    const status = within(controls).getByRole('region', { name: 'สถานะดาวน์โหลด MP4' });
+    expect(within(controls).getByRole('button', { name: 'ดาวน์โหลด MP4' })).toBeDisabled();
     expect(within(status).getByText('กำลังส่งคำขอ…')).toBeInTheDocument();
     await act(async () => resolveRequest(view(1)));
     expect(await within(status).findByText('รอคิว')).toBeInTheDocument();

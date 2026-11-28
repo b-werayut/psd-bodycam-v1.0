@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useId } from 'react';
 import { useRouteError } from 'react-router-dom';
 
@@ -13,6 +14,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 export function RouteErrorPage({ nested = false }: { nested?: boolean }) {
   const error = useRouteError();
   const { t } = useLanguage();
+  useDocumentTitle(t('common.routeError.title'));
   const titleId = useId();
   if (import.meta.env.DEV) console.error(error);
 

@@ -8,6 +8,7 @@ interface DataTableFrameProps {
   footer?: ReactNode;
   children: ReactNode;
   className?: string;
+  viewportClassName?: string;
 }
 
 export function DataTableFrame({
@@ -15,6 +16,7 @@ export function DataTableFrame({
   footer,
   children,
   className,
+  viewportClassName,
 }: DataTableFrameProps) {
   return (
     <section
@@ -22,7 +24,7 @@ export function DataTableFrame({
       aria-label={label}
       className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}
     >
-      <HorizontalScrollRegion label={label} viewportClassName="[&>div]:overflow-visible">
+      <HorizontalScrollRegion label={label} viewportClassName={cn('[&>div]:overflow-visible', viewportClassName)}>
         {children}
       </HorizontalScrollRegion>
       {footer ? (

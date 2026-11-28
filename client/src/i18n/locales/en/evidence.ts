@@ -1,7 +1,7 @@
 export const evidence = {
   'evidence.title': 'Playback',
   'evidence.controls.title': 'Playback controls',
-  'evidence.description': 'Search and watch past video from any camera for up to 30 days — pick a camera and a day, then choose a file',
+  'evidence.description': 'Video available for up to 30 days',
   'evidence.camera': 'Camera',
   'evidence.cameraPlaceholder': 'Search by camera code or name',
   'evidence.cameraNone': 'No camera matches your search',

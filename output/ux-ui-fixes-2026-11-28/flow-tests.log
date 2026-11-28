@@ -1,0 +1,204 @@
+
+> psd-bodycam-client@0.0.1 test
+> vitest run --maxWorkers=4 src/app/router.test.tsx src/components/map/MapCanvas.test.tsx src/features/evidence/EvidencePage.test.tsx src/features/evidence/EvidenceDownload.test.tsx src/features/users/EntraUsersPage.test.tsx src/features/work-orders/WorkOrdersPage.test.tsx src/features/streaming/LiveWallPage.test.tsx src/features/auth/LoginPage.test.tsx
+
+
+ RUN  v5.1.0 C:/Git/psd-bodycam-v1.0/client
+
+ ❯ src/features/evidence/EvidenceDownload.test.tsx (13 tests | 1 failed) 2502ms
+   ❯ EvidencePage download (13)
+     × shows pending download feedback with the range actions after clicking download 112ms
+Error: Uncaught [Error: render failed]
+    at reportException (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\helpers\runtime-script-errors.js:66:24)
+    at innerInvokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:353:9)
+    at invokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:233:9)
+    at HTMLUnknownElementImpl.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:104:17)
+    at HTMLUnknownElement.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\generated\EventTarget.js:241:34)
+    at Object.invokeGuardedCallbackDev (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4213:16)
+    at invokeGuardedCallback (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4277:31)
+    at beginWork$1 (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:27490:7)
+    at performUnitOfWork (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:26599:12) Error: render failed
+    at SettingsPage (C:/Git/psd-bodycam-v1.0/client/src/app/router.test.tsx:33:11)
+    at renderWithHooks (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:15486:18)
+    at mountIndeterminateComponent (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:20103:13)
+    at beginWork (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:21626:16)
+    at HTMLUnknownElement.callCallback (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\generated\EventListener.js:26:30)
+    at innerInvokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:350:25)
+    at invokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:233:9)
+    at HTMLUnknownElementImpl.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:104:17)
+Error: Uncaught [Error: render failed]
+    at reportException (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\helpers\runtime-script-errors.js:66:24)
+    at innerInvokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:353:9)
+    at invokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:233:9)
+    at HTMLUnknownElementImpl.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:104:17)
+    at HTMLUnknownElement.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\generated\EventTarget.js:241:34)
+    at Object.invokeGuardedCallbackDev (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4213:16)
+    at invokeGuardedCallback (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4277:31)
+    at beginWork$1 (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:27490:7)
+    at performUnitOfWork (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:26599:12) Error: render failed
+    at SettingsPage (C:/Git/psd-bodycam-v1.0/client/src/app/router.test.tsx:33:11)
+    at renderWithHooks (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:15486:18)
+    at mountIndeterminateComponent (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:20103:13)
+    at beginWork (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:21626:16)
+    at HTMLUnknownElement.callCallback (C:\Git\psd-bodycam-v1.0\client\node_modules\react-dom\cjs\react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\generated\EventListener.js:26:30)
+    at innerInvokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:350:25)
+    at invokeEventListeners (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:233:9)
+    at HTMLUnknownElementImpl.dispatchEvent (C:\Git\psd-bodycam-v1.0\client\node_modules\jsdom\lib\jsdom\living\events\EventTarget-impl.js:104:17)
+ ❯ src/features/auth/LoginPage.test.tsx (46 tests | 1 failed) 1188ms
+   ❯ LoginPage (46)
+     × ใช้ชื่อ Body Worn Camera ในชื่อแท็บเบราว์เซอร์ 21ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/auth/LoginPage.test.tsx > LoginPage > ใช้ชื่อ Body Worn Camera ในชื่อแท็บเบราว์เซอร์
+AssertionError: expected 'เข้าสู่ระบบ · PSD Body Worn Camera' to be 'PSD — Body Worn Camera' // Object.is equality
+
+Expected: "PSD — Body Worn Camera"
+Received: "เข้าสู่ระบบ · PSD Body Worn Camera"
+
+ ❯ src/features/auth/LoginPage.test.tsx:260:28
+    258|     await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค…
+    259|
+    260|     expect(document.title).toBe('PSD — Body Worn Camera');
+       |                            ^
+    261|   });
+    262|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/features/evidence/EvidenceDownload.test.tsx > EvidencePage download > shows pending download feedback with the range actions after clicking download
+TestingLibraryElementError: Unable to find an accessible element with the role "region" and name "สถานะดาวน์โหลด MP4"
+
+Here are the accessible roles:
+
+  heading:
+
+  Name "เลือกช่วงเวลาที่ต้องการดู":
+  <h2
+    class="text-control font-semibold"
+    id="evidence-range-title"
+  />
+
+  --------------------------------------------------
+  group:
+
+  Name "":
+  <div
+    class="group/field w-full flex-row items-center gap-3 grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]"
+    data-disabled="false"
+    data-invalid="false"
+    data-orientation="horizontal"
+    data-slot="field"
+    role="group"
+  />
+
+  Name "":
+  <div
+    class="group/field w-full flex-row items-center gap-3 grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]"
+    data-disabled="false"
+    data-invalid="false"
+    data-orientation="horizontal"
+    data-slot="field"
+    role="group"
+  />
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+<section
+  aria-labelledby="evidence-range-title"
+>
+  <div
+    class="evidence-inspector-section"
+  >
+    <h2
+      class="text-control font-semibold"
+      id="evidence-range-title"
+    >
+      เลือกช่วงเวลาที่ต้องการดู
+    </h2>
+    <div
+      class="flex w-full flex-col mt-2 gap-2"
+      data-slot="field-group"
+    >
+      <div
+        class="group/field w-full flex-row items-center gap-3 grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]"
+        data-disabled="false"
+        data-invalid="false"
+        data-orientation="horizontal"
+        data-slot="field"
+        role="group"
+      >
+        <label
+          class="peer-disabled:cursor-not-allowed peer-disabled:opacity-70 w-fit text-control font-medium leading-5 group-data-[disabled=true]/field:opacity-50"
+          data-slot="field-label"
+          for="evidence-from"
+        >
+          เริ่มต้น
+        </label>
+        <input
+          aria-invalid="false"
+          class="flex h-11 w-full rounded-lg border border-input bg-background px-3 py-1 text-control [@media(pointer:coarse)]:text-field ring-offset-background transition-[border-color,box-shadow] duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 motion-reduce:transition-none min-w-0 max-w-full"
+          id="evidence-from"
+          max="2026-11-28T23:59:59"
+          step="1"
+          type="datetime-local"
+          value="2026-11-27T10:00"
+        />
+      </div>
+      <div
+        class="group/field w-full flex-row items-center gap-3 grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]"
+        data-disabled="false"
+        data-invalid="false"
+        data-orientation="horizontal"
+        data-slot="field"
+        role="group"
+      >
+        <label
+          class="peer-disabled:cursor-not-allowed peer-disabled:opacity-70 w-fit text-control font-medium leading-5 group-data-[disabled=true]/field:opacity-50"
+          data-slot="field-label"
+          for="evidence-to"
+        >
+          สิ้นสุด
+        </label>
+        <input
+          aria-invalid="false"
+          class="flex h-11 w-full rounded-lg border border-input bg-background px-3 py-1 text-control [@media(pointer:coarse)]:text-field ring-offset-background transition-[border-color,box-shadow] duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 motion-reduce:transition-none min-w-0 max-w-full"
+          id="evidence-to"
+          step="1"
+          type="datetime-local"
+          value="2026-11-27T10:30"
+        />
+      </div>
+    </div>
+  </div>
+</section>
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/features/evidence/EvidenceDownload.test.tsx:107:34
+    105|
+    106|     const range = screen.getByRole('region', { name: 'เลือกช่วงเวลาที่…
+    107|     const status = within(range).getByRole('region', { name: 'สถานะดาว…
+       |                                  ^
+    108|     expect(within(range).getByRole('button', { name: 'ดาวน์โหลด MP4' }…
+    109|     expect(within(status).getByText('กำลังส่งคำขอ…')).toBeInTheDocumen…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 6 passed (8)
+      Tests  2 failed | 148 passed (150)
+   Start at  17:58:22
+   Duration  9.60s (tests 63%, environment 15%, import 12%, setup 5%, transform 4%)
+
+    Isolate  8 workers spawned · ~837ms startup each (spawn + environment, per file)
+             at least ~837ms faster with isolate: false — reuses workers across files instead of one per file
+

@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useId, type ReactNode } from 'react';
 import { ShieldAlert } from 'lucide-react';
 
@@ -19,6 +20,7 @@ export function RequirePermission({
   const user = useAuthStore((s) => s.user);
   const allowed = canEnter({ anyOf, allOf }, user?.permissions, user?.roleCode);
   const { t } = useLanguage();
+  useDocumentTitle(allowed ? undefined : t('permission.deniedTitle'));
   const titleId = useId();
 
   if (allowed) return <>{children}</>;

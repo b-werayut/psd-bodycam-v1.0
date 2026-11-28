@@ -1,0 +1,974 @@
+
+> psd-bodycam-client@0.0.1 test
+> vitest run --maxWorkers=4 src/styles/theme-tokens.test.ts src/features/users/UsersPage.test.tsx src/components/command-center/command-center-patterns.test.tsx src/features/work-orders/WorkOrderDetailPage.test.tsx src/features/users/components/RolePermissionsPanel.test.tsx
+
+
+ RUN  v5.1.0 C:/Git/psd-bodycam-v1.0/client
+
+ ❯ src/components/command-center/command-center-patterns.test.tsx (13 tests | 1 failed) 150ms
+   ❯ Command Center patterns (13)
+     × keeps browser tab identity in sync with the visible page heading 21ms
+ ❯ src/styles/theme-tokens.test.ts (17 tests | 2 failed) 11ms
+   ❯ operations semantic theme (17)
+     × keeps empty input boundaries distinguishable on working surfaces in :root 2ms
+     × keeps empty input boundaries distinguishable on working surfaces in .dark 1ms
+ ❯ src/features/users/components/RolePermissionsPanel.test.tsx (9 tests | 1 failed) 1569ms
+   ❯ RolePermissionsPanel (7)
+     × explains permission codes in plain language for visual and assistive navigation 203ms
+ ❯ src/features/work-orders/WorkOrderDetailPage.test.tsx (13 tests | 1 failed) 9380ms
+   × uses section headings directly below the standalone page title 5073ms
+ ❯ src/features/users/UsersPage.test.tsx (15 tests | 2 failed) 12265ms
+   × returns keyboard focus to Add after closing the user dialog with cancel 5304ms
+   × returns keyboard focus to Add after closing the user dialog with escape 5172ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/styles/theme-tokens.test.ts > operations semantic theme > keeps empty input boundaries distinguishable on working surfaces in :root
+AssertionError: expected 1.33127686307133 to be greater than or equal to 3
+ ❯ src/styles/theme-tokens.test.ts:104:87
+    102|     const inputRole = root.match(/--input:\s*var\(--([\w-]+)\)/)![1];
+    103|     for (const surface of ['canvas', 'surface']) {
+    104|       expect(contrastRatio(oklchToken(block, inputRole), oklchToken(bl…
+       |                                                                                       ^
+    105|     }
+    106|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  src/styles/theme-tokens.test.ts > operations semantic theme > keeps empty input boundaries distinguishable on working surfaces in .dark
+AssertionError: expected 1.4755332158141903 to be greater than or equal to 3
+ ❯ src/styles/theme-tokens.test.ts:104:87
+    102|     const inputRole = root.match(/--input:\s*var\(--([\w-]+)\)/)![1];
+    103|     for (const surface of ['canvas', 'surface']) {
+    104|       expect(contrastRatio(oklchToken(block, inputRole), oklchToken(bl…
+       |                                                                                       ^
+    105|     }
+    106|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  src/features/work-orders/WorkOrderDetailPage.test.tsx > uses section headings directly below the standalone page title
+TestingLibraryElementError: Unable to find role="heading" and name "ข้อมูลงาน"
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="mx-auto flex w-full max-w-[1200px] flex-col gap-6"
+    >
+      <header
+        aria-labelledby=":r0:"
+        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+      >
+        <div
+          class="min-w-0"
+        >
+          <h1
+            class="text-balance text-heading font-semibold text-foreground sm:text-display"
+            id=":r0:"
+          >
+            WO-0011 · ส่งของลาดพร้าว
+          </h1>
+          <p
+            class="mt-2 max-w-[70ch] text-pretty text-control leading-6 text-muted-foreground"
+          >
+            ปฏิบัติงานจริง 25/11/69 09:00 – ตอนนี้
+          </p>
+          <div
+            class="mt-3 text-xs font-medium text-muted-foreground"
+          >
+            <div
+              class="flex flex-wrap items-center gap-2"
+            >
+              <span
+                class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-success"
+                data-tone="success"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-1.5 shrink-0 rounded-full bg-success"
+                />
+                กำลังดำเนินการ
+              </span>
+              <span
+                class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-warning-foreground"
+                data-tone="warning"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-1.5 shrink-0 rounded-full bg-warning-foreground"
+                />
+                ควรตรวจสอบ
+              </span>
+              <span
+                class="text-xs text-muted-foreground"
+              >
+                ข้อมูลงานเปลี่ยนหลังปิดใบงาน
+              </span>
+            </div>
+          </div>
+        </div>
+        <div
+          class="flex w-full shrink-0 flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1 sm:w-auto sm:[&>*]:flex-none"
+        >
+          <a
+            class="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow] duration-200 aria-[pressed=true]:ring-1 aria-[pressed=true]:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 border border-input bg-background hover:bg-accent hover:text-accent-foreground active:bg-accent/70 px-4 py-2 min-h-11"
+            data-discover="true"
+            href="/work-orders"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-arrow-left size-4"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m12 19-7-7 7-7"
+              />
+              <path
+                d="M19 12H5"
+              />
+            </svg>
+            กลับไปรายการใบงาน
+          </a>
+        </div>
+      </header>
+      <div
+        class="grid min-h-0 min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <div
+          class="min-w-0 space-y-5 p-5 sm:p-6"
+        >
+          <section
+            aria-labelledby=":r2:"
+            class="min-w-0"
+            role="region"
+          >
+            <div
+              class="flex items-baseline justify-between gap-3"
+            >
+              <h3
+                class="text-subheading font-semibold"
+                id=":r2:"
+              >
+                ข้อมูลงาน
+              </h3>
+            </div>
+            <div
+              class="mt-3"
+            >
+              <dl
+                class="space-y-1.5"
+              >
+                <div
+                  class="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
+                >
+                  <dt
+                    class="text-sm leading-5 text-muted-foreground"
+                  >
+                    สถานที่
+                  </dt>
+                  <dd
+                    class="min-w-0 text-sm leading-5 [overflow-wrap:anywhere]"
+                  >
+                    คลังลาดพร้าว
+                  </dd>
+                </div>
+                <div
+                  class="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
+                >
+                  <dt
+                    class="text-sm leading-5 text-muted-foreground"
+                  >
+                    ที่อยู่
+                  </dt>
+                  <dd
+                    class="min-w-0 text-sm leading-5 [overflow-wrap:anywhere]"
+                  >
+          ...
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="mx-auto flex w-full max-w-[1200px] flex-col gap-6"
+    >
+      <header
+        aria-labelledby=":r0:"
+        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+      >
+        <div
+          class="min-w-0"
+        >
+          <h1
+            class="text-balance text-heading font-semibold text-foreground sm:text-display"
+            id=":r0:"
+          >
+            WO-0011 · ส่งของลาดพร้าว
+          </h1>
+          <p
+            class="mt-2 max-w-[70ch] text-pretty text-control leading-6 text-muted-foreground"
+          >
+            ปฏิบัติงานจริง 25/11/69 09:00 – ตอนนี้
+          </p>
+          <div
+            class="mt-3 text-xs font-medium text-muted-foreground"
+          >
+            <div
+              class="flex flex-wrap items-center gap-2"
+            >
+              <span
+                class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-success"
+                data-tone="success"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-1.5 shrink-0 rounded-full bg-success"
+                />
+                กำลังดำเนินการ
+              </span>
+              <span
+                class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-warning-foreground"
+                data-tone="warning"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-1.5 shrink-0 rounded-full bg-warning-foreground"
+                />
+                ควรตรวจสอบ
+              </span>
+              <span
+                class="text-xs text-muted-foreground"
+              >
+                ข้อมูลงานเปลี่ยนหลังปิดใบงาน
+              </span>
+            </div>
+          </div>
+        </div>
+        <div
+          class="flex w-full shrink-0 flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1 sm:w-auto sm:[&>*]:flex-none"
+        >
+          <a
+            class="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow] duration-200 aria-[pressed=true]:ring-1 aria-[pressed=true]:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 border border-input bg-background hover:bg-accent hover:text-accent-foreground active:bg-accent/70 px-4 py-2 min-h-11"
+            data-discover="true"
+            href="/work-orders"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-arrow-left size-4"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m12 19-7-7 7-7"
+              />
+              <path
+                d="M19 12H5"
+              />
+            </svg>
+            กลับไปรายการใบงาน
+          </a>
+        </div>
+      </header>
+      <div
+        class="grid min-h-0 min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <div
+          class="min-w-0 space-y-5 p-5 sm:p-6"
+        >
+          <section
+            aria-labelledby=":r2:"
+            class="min-w-0"
+            role="region"
+          >
+            <div
+              class="flex items-baseline justify-between gap-3"
+            >
+              <h3
+                class="text-subheading font-semibold"
+                id=":r2:"
+              >
+                ข้อมูลงาน
+              </h3>
+            </div>
+            <div
+              class="mt-3"
+            >
+              <dl
+                class="space-y-1.5"
+              >
+                <div
+                  class="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
+                >
+                  <dt
+                    class="text-sm leading-5 text-muted-foreground"
+                  >
+                    สถานที่
+                  </dt>
+                  <dd
+                    class="min-w-0 text-sm leading-5 [overflow-wrap:anywhere]"
+                  >
+                    คลังลาดพร้าว
+                  </dd>
+                </div>
+                <div
+                  class="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]"
+                >
+                  <dt
+                    class="text-sm leading-5 text-muted-foreground"
+                  >
+                    ที่อยู่
+                  </dt>
+                  <dd
+                    class="min-w-0 text-sm leading-5 [overflow-wrap:anywhere]"
+                  >
+          ...
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/features/work-orders/WorkOrderDetailPage.test.tsx:118:23
+    116| it('uses section headings directly below the standalone page title', a…
+    117|   renderPage();
+    118|   expect(await screen.findByRole('heading', { name: 'ข้อมูลงาน', level…
+       |                       ^
+    119|   expect(screen.getByRole('heading', { name: 'กล้องของใบงาน', level: 2…
+    120|   expect(screen.getByRole('heading', { name: 'ลำดับเหตุการณ์', level: …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  src/components/command-center/command-center-patterns.test.tsx > Command Center patterns > keeps browser tab identity in sync with the visible page heading
+AssertionError: expected '' to be 'Work orders · PSD Body Worn Camera' // Object.is equality
+
+- Expected
++ Received
+
+- Work orders · PSD Body Worn Camera
+
+ ❯ src/components/command-center/command-center-patterns.test.tsx:20:28
+     18|   it('keeps browser tab identity in sync with the visible page heading…
+     19|     const { rerender } = render(<PageHeader title="Work orders" />);
+     20|     expect(document.title).toBe('Work orders · PSD Body Worn Camera');
+       |                            ^
+     21|     rerender(<PageHeader title="วิดีโอย้อนหลัง" />);
+     22|     expect(document.title).toBe('วิดีโอย้อนหลัง · PSD Body Worn Camera…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  src/features/users/UsersPage.test.tsx > returns keyboard focus to Add after closing the user dialog with cancel
+Error: expect(element).toHaveFocus()
+
+Expected element with focus:
+  <button
+  class="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow] duration-200 aria-[pressed=true]:ring-1 aria-[pressed=true]:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:bg-primary/80 active:shadow-none px-4 py-2 min-h-11 w-full gap-2 sm:w-auto"
+>
+  <svg
+    aria-hidden="true"
+    class="lucide lucide-plus size-3.5"
+    data-icon="inline-start"
+    fill="none"
+    height="24"
+    stroke="currentColor"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="2"
+    viewBox="0 0 24 24"
+    width="24"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M5 12h14"
+    />
+    <path
+      d="M12 5v14"
+    />
+  </svg>
+  เพิ่มผู้ใช้
+</button>
+Received element with focus:
+  <body
+  style=""
+>
+  <div>
+    <div
+      class="mx-auto flex w-full max-w-[1600px] flex-col gap-6"
+    >
+      <header
+        aria-labelledby=":r0:"
+        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+      >
+        <div
+          class="min-w-0"
+        >
+          <h1 … />
+          <p … />
+        </div>
+      </header>
+      <div
+        data-orientation="horizontal"
+        dir="ltr"
+      >
+        <div
+          aria-label="ส่วนของหน้าผู้ใช้ระบบ"
+          aria-orientation="horizontal"
+          class="flex items-center gap-5 border-b border-border text-muted-foreground"
+          data-orientation="horizontal"
+          role="tablist"
+          style="outline: none;"
+          tabindex="0"
+        >
+          <button … />
+          <button … />
+        </div>
+        <div
+          aria-labelledby="radix-:r1:-trigger-users"
+          class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          data-orientation="horizontal"
+          data-state="active"
+          id="radix-:r1:-content-users"
+          role="tabpanel"
+          style=""
+          tabindex="0"
+        >
+          <div … />
+        </div>
+        <div
+          aria-labelledby="radix-:r1:-trigger-roles"
+          class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          data-orientation="horizontal"
+          data-state="inactive"
+          hidden=""
+          id="radix-:r1:-content-roles"
+          role="tabpanel"
+          tabindex="0"
+        />
+      </div>
+    </div>
+    <section
+      aria-atomic="false"
+      aria-label="Notifications alt+T"
+      aria-live="polite"
+      aria-relevant="additions text"
+      data-react-aria-top-layer="true"
+      tabindex="-1"
+    />
+  </div>
+</body>
+
+Ignored nodes: comments, script, style
+<html
+  lang="th"
+>
+  <head />
+  <body
+    style=""
+  >
+    <div>
+      <div
+        class="mx-auto flex w-full max-w-[1600px] flex-col gap-6"
+      >
+        <header
+          aria-labelledby=":r0:"
+          class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+        >
+          <div
+            class="min-w-0"
+          >
+            <h1
+              class="text-balance text-heading font-semibold text-foreground sm:text-display"
+              id=":r0:"
+            >
+              ผู้ใช้ระบบ
+            </h1>
+            <p
+              class="mt-2 max-w-[70ch] text-pretty text-control leading-6 text-muted-foreground"
+            >
+              จัดการบัญชีผู้ใช้และกำหนดสิทธิ์ของแต่ละบทบาท
+            </p>
+          </div>
+        </header>
+        <div
+          data-orientation="horizontal"
+          dir="ltr"
+        >
+          <div
+            aria-label="ส่วนของหน้าผู้ใช้ระบบ"
+            aria-orientation="horizontal"
+            class="flex items-center gap-5 border-b border-border text-muted-foreground"
+            data-orientation="horizontal"
+            role="tablist"
+            style="outline: none;"
+            tabindex="0"
+          >
+            <button
+              aria-controls="radix-:r1:-content-users"
+              aria-selected="true"
+              class="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none relative rounded-none px-0.5 py-1.5 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:after:opacity-100"
+              data-orientation="horizontal"
+              data-radix-collection-item=""
+              data-state="active"
+              id="radix-:r1:-trigger-users"
+              role="tab"
+              tabindex="-1"
+              type="button"
+            >
+              ผู้ใช้
+            </button>
+            <button
+              aria-controls="radix-:r1:-content-roles"
+              aria-selected="false"
+              class="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none relative rounded-none px-0.5 py-1.5 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:after:opacity-100"
+              data-orientation="horizontal"
+              data-radix-collection-item=""
+              data-state="inactive"
+              id="radix-:r1:-trigger-roles"
+              role="tab"
+              tabindex="-1"
+              type="button"
+            >
+              บทบาทและสิทธิ์
+            </button>
+          </div>
+          <div
+            aria-labelledby="radix-:r1:-trigger-users"
+            class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            data-orientation="horizontal"
+            data-state="active"
+            id="radix-:r1:-content-users"
+            role="tabpanel"
+            style=""
+            tabindex="0"
+          >
+            <div
+              class="flex flex-col gap-4"
+            >
+              <div
+                aria-label="ค้นหาและเครื่องมือผู้ใช้"
+                class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center [@media(pointer:fine)]:[&_button:not([role=checkbox])]:h-10 [@media(pointer:fine)]:[&_button:not([role=checkbox])]:min-h-10 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_label]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10"
+                role="toolbar"
+              >
+                <div
+                  class="relative w-full min-w-0 sm:max-w-sm"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    fill="none"
+                    height="24"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    width="24"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="m21 21-4.34-4.34"
+                    />
+                    <circle
+                      cx="11"
+                      cy="11"
+                 ...
+ ❯ src/features/users/UsersPage.test.tsx:28:39
+     26|   else await userEvent.click(screen.getByRole('button', { name: t('com…
+     27|   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInT…
+     28|   await waitFor(() => expect(trigger).toHaveFocus());
+       |                                       ^
+     29| });
+     30|
+ ❯ runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  src/features/users/UsersPage.test.tsx > returns keyboard focus to Add after closing the user dialog with escape
+Error: expect(element).toHaveFocus()
+
+Expected element with focus:
+  <button
+  class="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow] duration-200 aria-[pressed=true]:ring-1 aria-[pressed=true]:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:bg-primary/80 active:shadow-none px-4 py-2 min-h-11 w-full gap-2 sm:w-auto"
+>
+  <svg
+    aria-hidden="true"
+    class="lucide lucide-plus size-3.5"
+    data-icon="inline-start"
+    fill="none"
+    height="24"
+    stroke="currentColor"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="2"
+    viewBox="0 0 24 24"
+    width="24"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M5 12h14"
+    />
+    <path
+      d="M12 5v14"
+    />
+  </svg>
+  เพิ่มผู้ใช้
+</button>
+Received element with focus:
+  <body
+  style=""
+>
+  <div>
+    <div
+      class="mx-auto flex w-full max-w-[1600px] flex-col gap-6"
+    >
+      <header
+        aria-labelledby=":rc:"
+        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+      >
+        <div
+          class="min-w-0"
+        >
+          <h1 … />
+          <p … />
+        </div>
+      </header>
+      <div
+        data-orientation="horizontal"
+        dir="ltr"
+      >
+        <div
+          aria-label="ส่วนของหน้าผู้ใช้ระบบ"
+          aria-orientation="horizontal"
+          class="flex items-center gap-5 border-b border-border text-muted-foreground"
+          data-orientation="horizontal"
+          role="tablist"
+          style="outline: none;"
+          tabindex="0"
+        >
+          <button … />
+          <button … />
+        </div>
+        <div
+          aria-labelledby="radix-:rd:-trigger-users"
+          class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          data-orientation="horizontal"
+          data-state="active"
+          id="radix-:rd:-content-users"
+          role="tabpanel"
+          style=""
+          tabindex="0"
+        >
+          <div … />
+        </div>
+        <div
+          aria-labelledby="radix-:rd:-trigger-roles"
+          class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          data-orientation="horizontal"
+          data-state="inactive"
+          hidden=""
+          id="radix-:rd:-content-roles"
+          role="tabpanel"
+          tabindex="0"
+        />
+      </div>
+    </div>
+    <section
+      aria-atomic="false"
+      aria-label="Notifications alt+T"
+      aria-live="polite"
+      aria-relevant="additions text"
+      data-react-aria-top-layer="true"
+      tabindex="-1"
+    />
+  </div>
+</body>
+
+Ignored nodes: comments, script, style
+<html
+  lang="th"
+>
+  <head />
+  <body
+    style=""
+  >
+    <div>
+      <div
+        class="mx-auto flex w-full max-w-[1600px] flex-col gap-6"
+      >
+        <header
+          aria-labelledby=":rc:"
+          class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+        >
+          <div
+            class="min-w-0"
+          >
+            <h1
+              class="text-balance text-heading font-semibold text-foreground sm:text-display"
+              id=":rc:"
+            >
+              ผู้ใช้ระบบ
+            </h1>
+            <p
+              class="mt-2 max-w-[70ch] text-pretty text-control leading-6 text-muted-foreground"
+            >
+              จัดการบัญชีผู้ใช้และกำหนดสิทธิ์ของแต่ละบทบาท
+            </p>
+          </div>
+        </header>
+        <div
+          data-orientation="horizontal"
+          dir="ltr"
+        >
+          <div
+            aria-label="ส่วนของหน้าผู้ใช้ระบบ"
+            aria-orientation="horizontal"
+            class="flex items-center gap-5 border-b border-border text-muted-foreground"
+            data-orientation="horizontal"
+            role="tablist"
+            style="outline: none;"
+            tabindex="0"
+          >
+            <button
+              aria-controls="radix-:rd:-content-users"
+              aria-selected="true"
+              class="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none relative rounded-none px-0.5 py-1.5 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:after:opacity-100"
+              data-orientation="horizontal"
+              data-radix-collection-item=""
+              data-state="active"
+              id="radix-:rd:-trigger-users"
+              role="tab"
+              tabindex="-1"
+              type="button"
+            >
+              ผู้ใช้
+            </button>
+            <button
+              aria-controls="radix-:rd:-content-roles"
+              aria-selected="false"
+              class="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none relative rounded-none px-0.5 py-1.5 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:after:opacity-100"
+              data-orientation="horizontal"
+              data-radix-collection-item=""
+              data-state="inactive"
+              id="radix-:rd:-trigger-roles"
+              role="tab"
+              tabindex="-1"
+              type="button"
+            >
+              บทบาทและสิทธิ์
+            </button>
+          </div>
+          <div
+            aria-labelledby="radix-:rd:-trigger-users"
+            class="mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            data-orientation="horizontal"
+            data-state="active"
+            id="radix-:rd:-content-users"
+            role="tabpanel"
+            style=""
+            tabindex="0"
+          >
+            <div
+              class="flex flex-col gap-4"
+            >
+              <div
+                aria-label="ค้นหาและเครื่องมือผู้ใช้"
+                class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center [@media(pointer:fine)]:[&_button:not([role=checkbox])]:h-10 [@media(pointer:fine)]:[&_button:not([role=checkbox])]:min-h-10 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_label]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10"
+                role="toolbar"
+              >
+                <div
+                  class="relative w-full min-w-0 sm:max-w-sm"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    fill="none"
+                    height="24"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    width="24"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="m21 21-4.34-4.34"
+                    />
+                    <circle
+                      cx="11"
+                      cy="11"
+                 ...
+ ❯ src/features/users/UsersPage.test.tsx:28:39
+     26|   else await userEvent.click(screen.getByRole('button', { name: t('com…
+     27|   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInT…
+     28|   await waitFor(() => expect(trigger).toHaveFocus());
+       |                                       ^
+     29| });
+     30|
+ ❯ runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  src/features/users/components/RolePermissionsPanel.test.tsx > RolePermissionsPanel > explains permission codes in plain language for visual and assistive navigation
+TestingLibraryElementError: Unable to find an element with the text: พูดคุยผ่านกล้อง. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="flex flex-col gap-4"
+    >
+      <p
+        class="text-sm text-muted-foreground"
+      >
+        ดูได้อย่างเดียว — แก้ตารางสิทธิ์ได้เฉพาะผู้ดูแลระบบสูงสุด
+      </p>
+      <section
+        aria-label="ตารางสิทธิ์ตามบทบาท"
+        class="overflow-hidden rounded-xl border border-border bg-card"
+        role="region"
+      >
+        <div
+          class="relative min-w-0"
+        >
+          <div
+            aria-label="ตารางสิทธิ์ตามบทบาท"
+            class="overflow-x-auto overscroll-x-contain [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>div]:overflow-visible"
+            data-overflow="false"
+            data-slot="horizontal-scroll-viewport"
+          >
+            <div
+              class="relative w-full overflow-auto"
+            >
+              <table
+                class="w-full caption-bottom text-control min-w-[640px]"
+              >
+                <caption
+                  class="mt-4 text-sm text-muted-foreground sr-only"
+                >
+                  ตารางสิทธิ์ตามบทบาท
+                </caption>
+                <thead
+                  class="[&_tr]:border-b"
+                >
+                  <tr
+                    class="border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
+                  >
+                    <th
+                      class="h-11 border-b border-border bg-muted/40 px-4 text-left align-middle text-caption font-semibold text-muted-foreground [&:has([role=checkbox])]:pr-0"
+                      scope="col"
+                    >
+                      สิทธิ์
+                    </th>
+                    <th
+                      class="h-11 border-b border-border bg-muted/40 px-4 text-caption font-semibold text-muted-foreground [&:has([role=checkbox])]:pr-0 text-center align-top"
+                      scope="col"
+                    >
+                      <div
+                        class="flex flex-col items-center gap-1"
+                      >
+                        <span>
+                          ผู้ดูแลระบบ
+                        </span>
+                        <span
+                          class="max-w-40 text-xs font-normal text-muted-foreground"
+                        >
+                          บทบาทผู้ดูแลระบบมีสิทธิ์ทั้งหมด
+                        </span>
+                      </div>
+                    </th>
+                    <th
+                      class="h-11 border-b border-border bg-muted/40 px-4 text-caption font-semibold text-muted-foreground [&:has([role=checkbox])]:pr-0 text-center align-top"
+                      scope="col"
+                    >
+                      <div
+                        class="flex flex-col items-center gap-1"
+                      >
+                        <span>
+                          เจ้าหน้าที่
+                        </span>
+                      </div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody
+                  class="[&_tr:last-child]:border-0"
+                >
+                  <tr
+                    class="border-b border-border transition-colors data-[state=selected]:bg-muted bg-muted/50 hover:bg-muted/50"
+                  >
+                    <td
+                      class="h-12 px-4 align-middle [&:has([role=checkbox])]:pr-0 py-2 font-semibold"
+                      colspan="3"
+                    >
+                      แดชบอร์ด
+                    </td>
+                  </tr>
+                  <tr
+                    class="border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
+                  >
+                    <td
+                      class="h-12 px-4 py-3 align-middle [&:has([role=checkbox])]:pr-0"
+                    >
+                      <span
+                        class="nwl-mono text-xs"
+                      >
+                        dashboard:view
+                      </span>
+                    </td>
+                    <td
+                      class="h-12 px-4 py-3 align-middle [&:has([role=checkbox])]:pr-0 text-center"
+                    >
+                      <button
+                        aria-checked="true"
+                        aria-label="dashboard:view สำหรับ ผู้ดูแลระบบ"
+                        class="peer shrink-0 rounded-sm border border-primary ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground size-5 [@media(pointer:coarse)]:size-6"
+                        data-disabled=""
+                        data-state="checked"
+                        disabled=""
+                        role="checkbox"
+                        type="button"
+                        value="on"
+                      >
+                        <span
+                          class="flex items-center justify-center text-current"
+                          data-disabled=""
+                          data-state="checked"
+                          style="pointer-events: none;"
+                        >
+                          <svg
+                            ar...
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/features/users/components/RolePermissionsPanel.test.tsx:90:19
+     88|     renderWithProviders(<RolePermissionsPanel readOnly />);
+     89|     const talk = await screen.findByRole('checkbox', { name: t('users.…
+     90|     expect(screen.getByText('พูดคุยผ่านกล้อง')).toBeInTheDocument();
+       |                   ^
+     91|     expect(talk).toHaveAccessibleDescription('พูดคุยผ่านกล้อง');
+     92|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  7 failed | 60 passed (67)
+   Start at  17:53:44
+   Duration  14.19s (tests 76%, environment 11%, import 6%, setup 4%, transform 3%)
+

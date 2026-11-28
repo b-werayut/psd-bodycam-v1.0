@@ -1,0 +1,771 @@
+--- before/client/src/app/NotFoundPage.tsx
++++ after/client/src/app/NotFoundPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { Link } from 'react-router-dom';
+ 
+ import { buttonVariants } from '@/components/ui/button';
+@@ -5,6 +6,7 @@
+ 
+ export function NotFoundPage() {
+   const { t } = useLanguage();
++  useDocumentTitle(t('common.notFound.title'));
+   return (
+     <section className="mx-auto flex w-full max-w-xl flex-col items-center gap-5 py-16 text-center sm:py-24">
+       <h1 className="text-heading font-semibold sm:text-display">{t('common.notFound.title')}</h1>
+--- before/client/src/app/RouteErrorPage.tsx
++++ after/client/src/app/RouteErrorPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { useId } from 'react';
+ import { useRouteError } from 'react-router-dom';
+ 
+@@ -13,6 +14,7 @@
+ export function RouteErrorPage({ nested = false }: { nested?: boolean }) {
+   const error = useRouteError();
+   const { t } = useLanguage();
++  useDocumentTitle(t('common.routeError.title'));
+   const titleId = useId();
+   if (import.meta.env.DEV) console.error(error);
+ 
+--- before/client/src/components/BrandMark.tsx
++++ after/client/src/components/BrandMark.tsx
+@@ -1,4 +1,4 @@
+-import psdDarkLogo from '@/assets/logo/psd-dark.png';
++import psdDarkLogo from '@/assets/logo/psd-dark-sidebar.webp';
+ 
+ export function BrandMark({ collapsed }: { collapsed?: boolean }) {
+   return (
+@@ -6,8 +6,8 @@
+       <img
+         src={psdDarkLogo}
+         alt="PSD Body worn camera"
+-        width={932}
+-        height={235}
++        width={512}
++        height={124}
+         className={`h-auto shrink-0 object-contain ${
+           collapsed ? 'max-h-7 w-12' : 'max-h-9 w-32'
+         }`}
+--- before/client/src/components/command-center/DataTableFrame.tsx
++++ after/client/src/components/command-center/DataTableFrame.tsx
+@@ -8,6 +8,7 @@
+   footer?: ReactNode;
+   children: ReactNode;
+   className?: string;
++  viewportClassName?: string;
+ }
+ 
+ export function DataTableFrame({
+@@ -15,6 +16,7 @@
+   footer,
+   children,
+   className,
++  viewportClassName,
+ }: DataTableFrameProps) {
+   return (
+     <section
+@@ -22,7 +24,7 @@
+       aria-label={label}
+       className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}
+     >
+-      <HorizontalScrollRegion label={label} viewportClassName="[&>div]:overflow-visible">
++      <HorizontalScrollRegion label={label} viewportClassName={cn('[&>div]:overflow-visible', viewportClassName)}>
+         {children}
+       </HorizontalScrollRegion>
+       {footer ? (
+--- before/client/src/components/command-center/PageHeader.tsx
++++ after/client/src/components/command-center/PageHeader.tsx
+@@ -1,6 +1,7 @@
+ import { useId, type ReactNode } from 'react';
+ 
+ import { cn } from '@/lib/utils';
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ 
+ interface PageHeaderProps {
+   title: string;
+@@ -20,6 +21,7 @@
+   className,
+ }: PageHeaderProps) {
+   const titleId = useId();
++  useDocumentTitle(title);
+ 
+   return (
+     <header
+--- before/client/src/components/layout/Breadcrumb.tsx
++++ after/client/src/components/layout/Breadcrumb.tsx
+@@ -22,9 +22,9 @@
+         {trail.map((crumb, index) => {
+           const isCurrent = index === trail.length - 1;
+           return (
+-            <li key={crumb.to} className="flex min-w-0 items-center gap-1">
++            <li key={crumb.to} className={isCurrent ? 'flex min-w-0 items-center gap-1' : 'hidden min-w-0 items-center gap-1 sm:flex'}>
+               {index > 0 ? (
+-                <span aria-hidden="true" className="text-muted-foreground/50">
++                <span aria-hidden="true" className="hidden text-muted-foreground/50 sm:inline">
+                   ›
+                 </span>
+               ) : null}
+--- before/client/src/components/map/MapCanvas.tsx
++++ after/client/src/components/map/MapCanvas.tsx
+@@ -45,6 +45,7 @@
+         <SyncMapSize />
+         <ZoomControl position={zoomControlPosition} />
+         <TileLayer
++          className="map-base-tiles"
+           url={tiles.url}
+           attribution={tiles.attribution}
+           eventHandlers={{ tileerror: () => setTileFailed(true), tileload: () => setTileFailed(false) }}
+--- before/client/src/features/auth/LoginPage.test.tsx
++++ after/client/src/features/auth/LoginPage.test.tsx
+@@ -257,7 +257,7 @@
+     renderLogin();
+     await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
+ 
+-    expect(document.title).toBe('PSD — Body Worn Camera');
++    expect(document.title).toBe('เข้าสู่ระบบ · PSD Body Worn Camera');
+   });
+ 
+   it('แสดง wordmark แนวนอนในพื้นที่ที่อ่านโลโก้ได้ชัด', async () => {
+--- before/client/src/features/auth/LoginPage.tsx
++++ after/client/src/features/auth/LoginPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { Navigate, useLocation } from 'react-router-dom';
+ import {
+@@ -81,9 +82,7 @@
+   const busy = phase !== 'idle';
+   const showConfigFallback = configStatus !== 'ready' && phase === 'idle' && !config;
+ 
+-  useEffect(() => {
+-    document.title = 'PSD — Body Worn Camera';
+-  }, []);
++  useDocumentTitle(t('auth.signIn'));
+ 
+   const finishSignIn = useCallback(
+     (response: LoginResp, rawDestination?: string) => {
+--- before/client/src/features/auth/RequirePermission.tsx
++++ after/client/src/features/auth/RequirePermission.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { useId, type ReactNode } from 'react';
+ import { ShieldAlert } from 'lucide-react';
+ 
+@@ -19,6 +20,7 @@
+   const user = useAuthStore((s) => s.user);
+   const allowed = canEnter({ anyOf, allOf }, user?.permissions, user?.roleCode);
+   const { t } = useLanguage();
++  useDocumentTitle(allowed ? undefined : t('permission.deniedTitle'));
+   const titleId = useId();
+ 
+   if (allowed) return <>{children}</>;
+--- before/client/src/features/evidence/evidence.css
++++ after/client/src/features/evidence/evidence.css
+@@ -31,11 +31,29 @@
+     min-height: 0;
+   }
+ 
+-  /* The video determines row height; search and playback controls scroll here. */
++  /* Keep primary actions visible while the video determines the shared row height. */
+   .evidence-inspector {
+     contain: size;
+     min-height: 0;
++  }
++
++  .evidence-inspector-scroll {
+     overflow-y: auto;
++    overscroll-behavior-y: contain;
++    scrollbar-gutter: stable;
++  }
++
++  .evidence-action-footer {
++    max-height: 70%;
++    overflow-y: auto;
++    overscroll-behavior-y: contain;
++  }
++
++  .evidence-primary-actions {
++    position: sticky;
++    top: 0;
++    z-index: 1;
++    background: oklch(var(--card));
+   }
+ 
+   .evidence-inspector > * {
+--- before/client/src/features/evidence/EvidenceDownload.test.tsx
++++ after/client/src/features/evidence/EvidenceDownload.test.tsx
+@@ -103,9 +103,9 @@
+     setRange('10:00:00', '10:30:00');
+     fireEvent.click(exportButton()!);
+ 
+-    const range = screen.getByRole('region', { name: 'เลือกช่วงเวลาที่ต้องการดู' });
+-    const status = within(range).getByRole('region', { name: 'สถานะดาวน์โหลด MP4' });
+-    expect(within(range).getByRole('button', { name: 'ดาวน์โหลด MP4' })).toBeDisabled();
++    const controls = screen.getByRole('complementary', { name: 'ตั้งค่าการดูย้อนหลัง' });
++    const status = within(controls).getByRole('region', { name: 'สถานะดาวน์โหลด MP4' });
++    expect(within(controls).getByRole('button', { name: 'ดาวน์โหลด MP4' })).toBeDisabled();
+     expect(within(status).getByText('กำลังส่งคำขอ…')).toBeInTheDocument();
+     await act(async () => resolveRequest(view(1)));
+     expect(await within(status).findByText('รอคิว')).toBeInTheDocument();
+--- before/client/src/features/evidence/EvidencePage.tsx
++++ after/client/src/features/evidence/EvidencePage.tsx
+@@ -252,6 +252,8 @@
+         </div>
+ 
+         <aside aria-label={t('evidence.controls.title')} className="evidence-inspector flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
++          <div tabIndex={0} aria-label={t('evidence.controls.title')}
++            className="evidence-inspector-scroll min-h-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+           <div className="evidence-inspector-section evidence-search">
+             <FieldGroup className="gap-2">
+               <div className="evidence-search-camera-date grid gap-3">
+@@ -317,7 +319,7 @@
+           <Separator />
+           <section aria-labelledby="evidence-range-title">
+             <div className="evidence-inspector-section">
+-              <h3 id="evidence-range-title" className="text-control font-semibold">{t('evidence.range.title')}</h3>
++              <h2 id="evidence-range-title" className="text-control font-semibold">{t('evidence.range.title')}</h2>
+               <FieldGroup className="mt-2 gap-2">
+                 <Field orientation="horizontal" data-disabled={!device} data-invalid={!!rangeProblem} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]">
+                   <FieldLabel htmlFor="evidence-from">{t('evidence.range.from')}</FieldLabel>
+@@ -333,9 +335,10 @@
+                 </Field>
+               </FieldGroup>
+             </div>
+-            <Separator />
+-            <div className="evidence-inspector-section bg-muted/25">
+-              <div className={cn('grid gap-2', canExport && 'grid-cols-2')}>
++          </section>
++          </div>
++            <div className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card">
++              <div className={cn('evidence-primary-actions grid gap-2', canExport && 'grid-cols-2')}>
+                 <Button type="button" className="min-h-11 w-full" onClick={playRange} disabled={!canPlay}>
+                   <Play aria-hidden="true" className="size-4" />{t('evidence.play')}
+                 </Button>
+@@ -363,7 +366,6 @@
+                 <p id="evidence-range-error" role="alert" className="mt-2 text-caption text-destructive">{t(rangeProblem)}</p>
+               ) : null}
+             </div>
+-          </section>
+         </aside>
+       </div>
+ 
+--- before/client/src/features/evidence/components/EvidenceDownloadStatus.tsx
++++ after/client/src/features/evidence/components/EvidenceDownloadStatus.tsx
+@@ -18,7 +18,7 @@
+ 
+   return (
+     <section aria-labelledby="evidence-download-title" className="mt-3 flex min-w-0 flex-col gap-2">
+-      <h3 id="evidence-download-title" className="text-control font-semibold">{t('evidence.download.title')}</h3>
++      <h2 id="evidence-download-title" className="text-control font-semibold">{t('evidence.download.title')}</h2>
+       <div aria-live="polite" className="min-w-0 text-control">
+         {download.requesting ? (
+           <p>{t('evidence.download.requesting')}</p>
+--- before/client/src/features/streaming/LiveWallPage.tsx
++++ after/client/src/features/streaming/LiveWallPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { useQuery } from '@tanstack/react-query';
+ import { AnimatePresence, LazyMotion, domMax, m } from 'motion/react';
+ import { Eye, Maximize2, Minimize2 } from 'lucide-react';
+@@ -24,6 +25,7 @@
+ /** Adapted from Internal-BodyCam: camera rail, fixed screen slots and HLS players. */
+ export function LiveWallPage() {
+   const { t } = useLanguage();
++  useDocumentTitle(t('liveWall.title'));
+   const titleId = useId();
+   const [params, setParams] = useSearchParams();
+   const slots = useMemo(() => slotsFromParams(params), [params]);
+--- before/client/src/features/streaming/components/LiveWallTile.tsx
++++ after/client/src/features/streaming/components/LiveWallTile.tsx
+@@ -115,7 +115,7 @@
+         if (dropped) onDropCamera(dropped);
+       }}
+       className={cn(
+-        'flex h-full min-h-0 flex-col overflow-hidden rounded-md border-2 bg-card transition-colors motion-reduce:transition-none',
++        'live-wall-tile flex h-full min-h-0 flex-col overflow-hidden rounded-md border-2 bg-card transition-colors motion-reduce:transition-none',
+         selected ? 'border-primary' : 'border-border',
+         dragOver && 'border-info',
+       )}
+--- before/client/src/features/tracking/LiveMapPage.tsx
++++ after/client/src/features/tracking/LiveMapPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import L from 'leaflet';
+ import { ListFilter, RotateCw, TriangleAlert } from 'lucide-react';
+ import { useCallback, useEffect, useMemo, useState } from 'react';
+@@ -52,6 +53,7 @@
+ /** แผนที่ติดตาม: every camera's last position, moved live by `gps:batch`. */
+ export function LiveMapPage() {
+   const { t } = useLanguage();
++  useDocumentTitle(t('navigation.tracking'));
+   const { devices, fixActiveSeconds, isPending, isError, refetch } = useLivePositions();
+   const [search, setSearch] = useState('');
+   const [state, setState] = useState<DeviceStateFilterValue>('all');
+--- before/client/src/features/tracking-history/HistoryPage.tsx
++++ after/client/src/features/tracking-history/HistoryPage.tsx
+@@ -1,3 +1,4 @@
++import { useDocumentTitle } from '@/lib/useDocumentTitle';
+ import { useQuery } from '@tanstack/react-query';
+ import { ListFilter, TriangleAlert } from 'lucide-react';
+ import { useEffect, useMemo, useState } from 'react';
+@@ -54,6 +55,7 @@
+  */
+ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {}) {
+   const { t, language } = useLanguage();
++  useDocumentTitle(t('navigation.trackingHistory'));
+   const [params, setParams] = useSearchParams();
+   const query = useMemo(() => parseHistoryQuery(params), [params]);
+   const hasLoadedRange = Date.parse(params.get('from') ?? '') === Date.parse(query.from)
+--- before/client/src/features/users/UsersPage.test.tsx
++++ after/client/src/features/users/UsersPage.test.tsx
+@@ -23,7 +23,7 @@
+   await userEvent.click(trigger);
+   await screen.findByRole('dialog');
+   if (method === 'escape') await userEvent.keyboard('{Escape}');
+-  else await userEvent.click(screen.getByRole('button', { name: t('common.cancel'), exact: true }));
++  else await userEvent.click(screen.getByRole('button', { name: t('common.cancel') }));
+   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+   await waitFor(() => expect(trigger).toHaveFocus());
+ });
+--- before/client/src/features/users/UsersPage.tsx
++++ after/client/src/features/users/UsersPage.tsx
+@@ -199,7 +199,7 @@
+             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
+             <TableHeader>
+               <TableRow>
+-                <TableHead>{t('users.column.username')}</TableHead>
++                <TableHead className="z-20 w-40 min-w-32 bg-muted sm:sticky sm:left-0">{t('users.column.username')}</TableHead>
+                 <TableHead>{t('users.column.name')}</TableHead>
+                 <TableHead>{t('users.column.role')}</TableHead>
+                 <TableHead>{t('users.column.email')}</TableHead>
+@@ -207,7 +207,7 @@
+                 <TableHead>{t('users.column.azure')}</TableHead>
+                 <TableHead>{t('users.column.statusLastLogin')}</TableHead>
+                 {canManage ? (
+-                  <TableHead className="w-px whitespace-nowrap text-right">
++                  <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
+                     {t('users.column.actions')}
+                   </TableHead>
+                 ) : null}
+@@ -225,7 +225,7 @@
+                 const statusKey = STATUS_KEY[user.status];
+                 return (
+                   <TableRow key={user.id}>
+-                    <TableCell className="nwl-mono text-control font-medium">{user.username}</TableCell>
++                    <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
+                     <TableCell className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</TableCell>
+                     <TableCell className="text-sm">{user.roleName}</TableCell>
+                     <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
+@@ -248,7 +248,7 @@
+                       </div>
+                     </TableCell>
+                     {canManage ? (
+-                      <TableCell className="w-px whitespace-nowrap text-right">
++                      <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
+                         <div className="flex items-center justify-end gap-1.5">
+                           {actions.has('edit') ? (
+                             <ToolButton
+--- before/client/src/features/users/components/EntraDirectoryTable.tsx
++++ after/client/src/features/users/components/EntraDirectoryTable.tsx
+@@ -14,6 +14,7 @@
+ } from '@/components/ui/table';
+ import { useLanguage } from '@/i18n/useLanguage';
+ import { formatDateTime } from '@/lib/time';
++import { cn } from '@/lib/utils';
+ import {
+   conflictReasonKey,
+   fieldLabelKey,
+@@ -82,7 +83,7 @@
+       <TableCaption className="sr-only">{t('users.entraSync.tableCaption')}</TableCaption>
+       <TableHeader>
+         <TableRow>
+-          <TableHead className="w-10">
++          <TableHead className="z-20 w-10 min-w-10 bg-muted sm:sticky sm:left-0">
+             <Checkbox
+               aria-label={t('users.entraSync.bulk.selectPage')}
+               checked={pageSelected}
+@@ -91,10 +92,10 @@
+             />
+           </TableHead>
+           {columns.map((column) => (
+-            <TableHead key={column.field}>{t(column.labelKey)}</TableHead>
++            <TableHead key={column.field} className={column.field === 'userPrincipalName' ? 'z-20 w-40 min-w-40 bg-muted sm:sticky sm:left-10' : undefined}>{t(column.labelKey)}</TableHead>
+           ))}
+           <TableHead>{t('users.entraSync.column.status')}</TableHead>
+-          <TableHead className="w-px whitespace-nowrap text-right">
++          <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
+             {t('users.entraSync.column.actions')}
+           </TableHead>
+         </TableRow>
+@@ -102,7 +103,7 @@
+       <TableBody>
+         {rows.map((row) => (
+           <TableRow key={row.id}>
+-            <TableCell>
++            <TableCell className="z-10 w-10 min-w-10 bg-card sm:sticky sm:left-0">
+               {row.status === 'missing' ? (
+                 <Checkbox
+                   aria-label={t('users.entraSync.bulk.selectRow', { upn: row.userPrincipalName })}
+@@ -114,13 +115,14 @@
+             {columns.map((column) => (
+               <TableCell
+                 key={column.field}
+-                className={
++                className={cn(
++                  column.field === 'userPrincipalName' && 'z-10 w-40 min-w-40 max-w-40 bg-card [overflow-wrap:anywhere] sm:sticky sm:left-10',
+                   MONO_FIELDS.has(column.field)
+                     ? 'nwl-mono text-xs'
+                     : column.field === 'displayName'
+                       ? 'text-sm font-medium'
+                       : 'text-sm'
+-                }
++                )}
+               >
+                 {cellValue(column, row)}
+               </TableCell>
+@@ -135,25 +137,25 @@
+                 ) : null}
+               </div>
+             </TableCell>
+-            <TableCell className="w-px whitespace-nowrap text-right">
++            <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
+               {row.status === 'missing' ? (
+                 <Button
+                   type="button"
+                   variant="outline"
+                   size="sm"
+-                  className="min-h-11 gap-1.5"
++                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
+                   aria-label={t('users.entraSync.createUserFor', { upn: row.userPrincipalName })}
+                   onClick={() => onCreate(row)}
+                 >
+                   <UserPlus data-icon="inline-start" aria-hidden="true" />
+-                  {t('users.entraSync.createUser')}
++                  <span className="hidden md:inline">{t('users.entraSync.createUser')}</span>
+                 </Button>
+               ) : row.linkTo ? (
+                 <Button
+                   type="button"
+                   variant="outline"
+                   size="sm"
+-                  className="min-h-11 gap-1.5"
++                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
+                   aria-label={t('users.entraSync.linkUserFor', {
+                     upn: row.userPrincipalName,
+                     username: row.linkTo.username,
+@@ -162,10 +164,10 @@
+                   onClick={() => onLink(row)}
+                 >
+                   <Link2 data-icon="inline-start" aria-hidden="true" />
+-                  {t('users.entraSync.linkUser')}
++                  <span className="hidden md:inline">{t('users.entraSync.linkUser')}</span>
+                 </Button>
+               ) : (
+-                <span className="text-xs text-muted-foreground">
++                <span className="hidden text-xs text-muted-foreground md:inline">
+                   {t(
+                     row.status === 'conflict'
+                       ? 'users.entraSync.actionNeedsReview'
+--- before/client/src/features/users/components/RolePermissionsPanel.tsx
++++ after/client/src/features/users/components/RolePermissionsPanel.tsx
+@@ -1,4 +1,4 @@
+-import { Fragment, useState } from 'react';
++import { Fragment, useId, useState } from 'react';
+ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { Loader2 } from 'lucide-react';
+ 
+@@ -33,6 +33,7 @@
+  */
+ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
+   const { t } = useLanguage();
++  const matrixId = useId();
+   const qc = useQueryClient();
+   const [draft, setDraft] = useState<Record<string, string[]>>({});
+   const [error, setError] = useState<string | null>(null);
+@@ -167,14 +168,14 @@
+         </Alert>
+       ) : null}
+ 
+-      <DataTableFrame label={t('users.roles.matrix')}>
++      <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)]">
+         <Table className="min-w-[640px]">
+           <TableCaption className="sr-only">{t('users.roles.matrix')}</TableCaption>
+           <TableHeader>
+             <TableRow>
+-              <TableHead>{t('users.roles.permission')}</TableHead>
++              <TableHead className="sticky left-0 top-0 z-30 min-w-48 bg-muted">{t('users.roles.permission')}</TableHead>
+               {roleList.map((role) => (
+-                <TableHead key={role.id} className="text-center align-top">
++                <TableHead key={role.id} className="sticky top-0 z-20 min-w-28 bg-muted text-center align-top">
+                   <div className="flex flex-col items-center gap-1">
+                     <span>{role.name}</span>
+                     {isSuperAdmin(role) ? (
+@@ -197,8 +198,9 @@
+                 </TableRow>
+                 {group.codes.map((code) => (
+                   <TableRow key={code}>
+-                    <TableCell>
+-                      <span className="nwl-mono text-xs">{code}</span>
++                    <TableCell className="sticky left-0 z-10 max-w-64 bg-card">
++                      <span id={`${matrixId}-${code}`} className="block text-control font-medium">{t(`users.permission.${code}` as TranslationKey)}</span>
++                      <span className="mt-0.5 block nwl-mono text-xs text-muted-foreground">{code}</span>
+                       {reserved.has(code) ? (
+                         <span className="block text-xs text-muted-foreground">
+                           {t('users.permissions.reservedHint')}
+@@ -208,6 +210,7 @@
+                     {roleList.map((role) => (
+                       <TableCell key={role.id} className="text-center">
+                         <Checkbox
++                          aria-describedby={`${matrixId}-${code}`}
+                           aria-label={t('users.roles.cell', {
+                             permission: code,
+                             role: role.name,
+--- before/client/src/features/users/components/UserFormDialog.tsx
++++ after/client/src/features/users/components/UserFormDialog.tsx
+@@ -54,6 +54,7 @@
+   onClose: () => void;
+ }) {
+   const { t } = useLanguage();
++  const [returnFocusTo] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
+   const qc = useQueryClient();
+   const mode = user ? 'edit' : 'create';
+   const [original] = useState<UserFormValues>(() =>
+@@ -124,7 +125,13 @@
+         if (!next && !submit.isPending) onClose();
+       }}
+     >
+-      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl">
++      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl"
++        onCloseAutoFocus={(event) => {
++          if (returnFocusTo?.isConnected) {
++            event.preventDefault();
++            returnFocusTo.focus({ preventScroll: true });
++          }
++        }}>
+         <DialogHeader>
+           <DialogTitle>{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
+           <DialogDescription>
+--- before/client/src/features/work-orders/WorkOrderDetailContent.tsx
++++ after/client/src/features/work-orders/WorkOrderDetailContent.tsx
+@@ -32,16 +32,18 @@
+   );
+ }
+ 
+-function DetailSection({ title, children, className, actions }: {
++function DetailSection({ title, children, className, actions, headingLevel }: {
+   title: string;
+   children: ReactNode;
+   className?: string;
+   actions?: ReactNode;
++  headingLevel: 2 | 3;
+ }) {
+   const id = useId();
++  const Heading = headingLevel === 2 ? 'h2' : 'h3';
+   return <section role="region" aria-labelledby={id} className={cn('min-w-0', className)}>
+     <div className="flex items-baseline justify-between gap-3">
+-      <h3 id={id} className="text-subheading font-semibold">{title}</h3>
++      <Heading id={id} className="text-subheading font-semibold">{title}</Heading>
+       {actions}
+     </div>
+     <div className="mt-3">{children}</div>
+@@ -66,6 +68,7 @@
+   onWatch?: ComponentProps<typeof WorkOrderCameraList>['onWatch'];
+ }) {
+   const { t, language } = useLanguage();
++  const MapHeading = inDialog ? 'h3' : 'h2';
+   const eventsQuery = useQuery({
+     queryKey: ['work-orders', 'events', wo.id],
+     queryFn: () => workOrdersApi.events(wo.id),
+@@ -108,7 +111,7 @@
+   return (
+     <div className={cn('grid min-h-0 min-w-0', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog && 'lg:h-full')}>
+       <div className={cn('min-w-0 space-y-5 p-5 sm:p-6', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
+-        <DetailSection title={t('workOrders.detail.job')}>
++        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
+           <dl className="space-y-1.5">
+             <Field label={t('workOrders.detail.field.site')}>{full ? full.site.name ?? none : booking.detail ? none : booking.siteName ?? none}</Field>
+             {full ? <Field label={t('workOrders.detail.field.address')}>{full.site.address ?? none}</Field> : null}
+@@ -134,16 +137,16 @@
+           </dl>
+         </DetailSection>
+ 
+-        {wo.note ? <DetailSection title={t('workOrders.detail.note')} className="border-t border-border pt-5">
++        {wo.note ? <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.note')} className="border-t border-border pt-5">
+           <p className="whitespace-pre-wrap break-words text-sm leading-6">{wo.note}</p>
+         </DetailSection> : null}
+ 
+-        <DetailSection title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
++        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
+           actions={<span className="text-xs tabular-nums text-muted-foreground">{t('workOrders.detail.cameraCount', { count: wo.cameras.length })}</span>}>
+           <WorkOrderCameraList cameras={wo.cameras} detailed onWatch={onWatch} />
+         </DetailSection>
+ 
+-        <DetailSection title={t('workOrders.detail.timeline')} className="border-t border-border pt-5">
++        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.timeline')} className="border-t border-border pt-5">
+           {eventsQuery.isPending ? <AsyncState state="loading" {...asyncCopy} /> : eventsQuery.isError ? (
+             <AsyncState state="error" {...asyncCopy} errorDescription={queryErrorDescription(eventsQuery.error, t)}
+               onRetry={() => void eventsQuery.refetch()} />
+@@ -166,7 +169,7 @@
+ 
+       {full ? <section role="region" aria-labelledby={mapHeadingId}
+         className="flex min-h-0 min-w-0 flex-col border-t border-border p-4 lg:border-l lg:border-t-0">
+-        <h3 id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</h3>
++        <MapHeading id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</MapHeading>
+         {point ? <>
+           <div className={cn('h-80 min-h-0 overflow-hidden rounded-md border border-border sm:h-96', inDialog ? 'lg:h-auto lg:flex-1' : 'lg:h-[36rem]')}>
+             <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground" role="status">{t('common.loading')}</div>}>
+--- before/client/src/i18n/locales/en/users.ts
++++ after/client/src/i18n/locales/en/users.ts
+@@ -220,4 +220,28 @@
+   'users.resource.alerts': 'Alerts',
+   'users.resource.audit': 'Audit',
+   'users.resource.settings': 'System settings',
++  'users.permission.dashboard:view': 'View dashboard',
++  'users.permission.tracking:view': 'View current positions',
++  'users.permission.tracking:history': 'View route history',
++  'users.permission.work-orders:read': 'View work orders',
++  'users.permission.work-orders:edit-note': 'Edit work-order notes',
++  'users.permission.booking:read': 'View Booking details',
++  'users.permission.booking:refresh': 'Refresh Booking details',
++  'users.permission.devices:read': 'View cameras',
++  'users.permission.org:read': 'View employees',
++  'users.permission.org:manage': 'Manage employees',
++  'users.permission.users:read': 'View users and roles',
++  'users.permission.users:manage': 'Manage user accounts',
++  'users.permission.roles:manage': 'Manage role permissions',
++  'users.permission.streaming:view-live': 'View live video',
++  'users.permission.streaming:live-wall': 'Use the live wall',
++  'users.permission.streaming:talk': 'Talk through cameras',
++  'users.permission.playback:view': 'Play recorded video',
++  'users.permission.evidence:export': 'Create MP4 exports',
++  'users.permission.evidence:download': 'Download ready video exports',
++  'users.permission.notifications:read': 'View notifications',
++  'users.permission.alerts:view': 'View alerts',
++  'users.permission.alerts:manage': 'Manage alerts',
++  'users.permission.audit:view': 'View audit logs',
++  'users.permission.settings:manage': 'Manage system settings',
+ } as const;
+--- before/client/src/i18n/locales/th/users.ts
++++ after/client/src/i18n/locales/th/users.ts
+@@ -220,4 +220,28 @@
+   'users.resource.alerts': 'การเตือนภัย',
+   'users.resource.audit': 'Audit',
+   'users.resource.settings': 'ตั้งค่าระบบ',
++  'users.permission.dashboard:view': 'ดูภาพรวม',
++  'users.permission.tracking:view': 'ดูตำแหน่งปัจจุบัน',
++  'users.permission.tracking:history': 'ดูประวัติเส้นทาง',
++  'users.permission.work-orders:read': 'ดูใบงาน',
++  'users.permission.work-orders:edit-note': 'แก้ไขหมายเหตุใบงาน',
++  'users.permission.booking:read': 'ดูรายละเอียดงานจาก Booking',
++  'users.permission.booking:refresh': 'ขออัปเดตข้อมูลจาก Booking',
++  'users.permission.devices:read': 'ดูรายการกล้อง',
++  'users.permission.org:read': 'ดูข้อมูลพนักงาน',
++  'users.permission.org:manage': 'จัดการข้อมูลพนักงาน',
++  'users.permission.users:read': 'ดูผู้ใช้และบทบาท',
++  'users.permission.users:manage': 'จัดการบัญชีผู้ใช้',
++  'users.permission.roles:manage': 'กำหนดสิทธิ์ของบทบาท',
++  'users.permission.streaming:view-live': 'ดูภาพสดจากกล้อง',
++  'users.permission.streaming:live-wall': 'ดูภาพสดหลายจอ',
++  'users.permission.streaming:talk': 'พูดคุยผ่านกล้อง',
++  'users.permission.playback:view': 'ดูวิดีโอย้อนหลัง',
++  'users.permission.evidence:export': 'สร้างไฟล์วิดีโอ MP4',
++  'users.permission.evidence:download': 'ดาวน์โหลดไฟล์วิดีโอที่พร้อมแล้ว',
++  'users.permission.notifications:read': 'ดูการแจ้งเตือน',
++  'users.permission.alerts:view': 'ดูการเตือนภัย',
++  'users.permission.alerts:manage': 'จัดการการเตือนภัย',
++  'users.permission.audit:view': 'ดูประวัติการใช้งานระบบ',
++  'users.permission.settings:manage': 'แก้ไขการตั้งค่าระบบ',
+ } as const;
+--- before/client/src/styles/global.css
++++ after/client/src/styles/global.css
+@@ -700,3 +700,27 @@
+   }
+ }
+ 
++
++/* Night-map treatment affects base tiles only; markers, popups and video keep their colors. */
++.dark .map-base-tiles {
++  filter: invert(1) hue-rotate(180deg) saturate(0.65) brightness(0.85) contrast(0.9);
++}
++
++.live-wall-tile {
++  container-type: inline-size;
++}
++
++@container (max-width: 210px) {
++  .live-wall-tile .stream-stage__hint {
++    display: none;
++  }
++
++  .live-wall-tile .stream-stage__icon {
++    width: 24px;
++    height: 24px;
++  }
++
++  .live-wall-tile .stream-stage__title {
++    margin-top: 4px;
++  }
++}
+--- before/client/src/styles/tailwind.css
++++ after/client/src/styles/tailwind.css
+@@ -24,6 +24,7 @@
+     --text-primary: 0.2 0.03 258;
+     --text-secondary: 0.46 0.03 255;
+     --hairline: 0.89 0.014 255;
++    --control-border: 0.64 0.025 255;
+     --structural: 0.2 0.03 258;
+     --brand-primary: 0.44 0.115 249;
+     /* สีส้มจาก wordmark PSD (#f46313) — ใช้ยืนยันตัวตนแบรนด์ในพื้นที่เล็กเท่านั้น
+@@ -82,7 +83,7 @@
+     --destructive: var(--status-danger);
+     --destructive-foreground: 0.99 0 0;
+     --border: var(--hairline);
+-    --input: var(--hairline);
++    --input: var(--control-border);
+     --ring: var(--focus-ring);
+     --info: var(--status-info);
+     --info-foreground: 0.99 0 0;
+@@ -142,6 +143,7 @@
+     --text-primary: 0.94 0.012 255;
+     --text-secondary: 0.72 0.025 255;
+     --hairline: 0.3 0.035 258;
++    --control-border: 0.54 0.03 258;
+     --structural: 0.13 0.025 258;
+     --brand-primary: 0.54 0.12 249;
+     --brand-accent: 0.676 0.194 43;
+--- before/client/DESIGN.md
++++ after/client/DESIGN.md
+@@ -21,6 +21,8 @@
+   text-secondary-dark: "oklch(0.72 0.025 255)"
+   hairline: "oklch(0.89 0.014 255)"
+   hairline-dark: "oklch(0.3 0.035 258)"
++  control-border: "oklch(0.64 0.025 255)"
++  control-border-dark: "oklch(0.54 0.03 258)"
+   graphite-rail: "oklch(0.21 0.042 249)"
+   graphite-rail-dark: "oklch(0.15 0.03 249)"
+   graphite-foreground: "oklch(0.82 0.02 255)"
+@@ -265,7 +267,7 @@
+ 
+ The home route begins with the welcome title and signed-in user's name, followed by permitted workspace destinations. Groups reflow from one to two to three columns, with 32px between groups and a shared divided list inside each group. Routes without a destination are omitted. The home route has no fleet aggregates, GPS chart or invented activity totals.
+ 
+-Tracking, route history and live video own the full area below the application header and receive no standard page padding. Their operational side panels use 16px control insets and 18px headings. Evidence keeps a 16:9 video stage beside its selection inspector on desktop; the video determines row height and the inspector can scroll. On narrow screens, video and controls stack with all controls reachable.
++Tracking, route history and live video own the full area below the application header and receive no standard page padding. Their operational side panels use 16px control insets and 18px headings. Evidence keeps a 16:9 video stage beside its selection inspector on desktop; the video determines row height, search and range controls scroll independently, and primary playback/export actions remain visible in a separate footer. Export feedback can scroll within the bounded footer while its primary action row stays pinned. On narrow screens, video and controls stack with all controls reachable.
+ 
+ Responsive behavior preserves information rather than hiding it. Row contents may truncate locally, but the page must not acquire horizontal overflow at compact, tablet, or desktop widths.
+ 
+@@ -542,3 +544,14 @@
+ - **Don't** split a short form into artificial steps or hide completed-step context when users need it to verify later answers.
+ - **Don't** canonize mock values, temporary sample content, or a device-level register unsupported by the production data contract.
+ - **Don't** hide dashboard information to make a narrow layout fit or introduce page-level horizontal scrolling.
++
++
++## Audit corrections — 28 November 2026
++
++- Interactive control boundaries use `--control-border` through `--input`, separately from decorative `--hairline` dividers. Light and dark boundaries must contrast at least 3:1 with canvas and card surfaces. Do not darken every panel divider to achieve input contrast.
++- User dialogs restore focus to their connected opener after cancellation, Escape and successful submission. Page headings also set localized browser tab titles; standalone work-order sections use h2 and dialog sections use h3.
++- Users and Entra tables pin row actions at every width and account identifiers from the small breakpoint upward. On narrow phones the identity scrolls with the secondary fields, leaving enough space to read each column. Entra row actions use labelled icon buttons on compact screens. Horizontal scrolling remains keyboard accessible. Compact breadcrumbs show the current location; Home remains in the main navigation.
++- Permission rows show translated task names before their technical codes. The matrix scrolls in a bounded viewport with pinned column headings and a pinned permission column; each checkbox has the task name as its accessible description.
++- The sidebar uses a purpose-sized lossless WebP derived from the existing PSD logo. Preserve the original source asset for other uses.
++- Night map styling is scoped to `.map-base-tiles`; camera markers, status colors, popups and video are never inverted. This uses the configured tile source and does not introduce another tile service.
++- Dense live-video tiles below 210px show a compact icon/title state. The camera directory retains full instructions, and larger/mobile tiles retain the full helper text.

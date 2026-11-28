@@ -36,12 +36,14 @@ describe('password visibility', () => {
     const password = document.getElementById('user-password')!;
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveAttribute('aria-describedby', 'user-password-description');
+    expect(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }).querySelector('.lucide-eye-off')).toBeInTheDocument();
     await events.type(password, 'sample-password');
     await events.click(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }));
     expect(password).toHaveAttribute('type', 'text');
     expect(password).toHaveValue('sample-password');
 
     const hide = screen.getByRole('button', { name: 'ซ่อนรหัสผ่าน' });
+    expect(hide.querySelector('.lucide-eye')).toBeInTheDocument();
     hide.focus();
     await events.keyboard(' ');
     expect(password).toHaveAttribute('type', 'password');
@@ -49,6 +51,20 @@ describe('password visibility', () => {
     expect(api.post).not.toHaveBeenCalled();
     expect(api.patch).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each(['create', 'edit'] as const)('updates the %s password counter when typing and clearing', async (mode) => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog user={mode === 'edit' ? account() : undefined} onClose={vi.fn()} />);
+    const password = document.getElementById('user-password')!;
+    expect(screen.getByText('0/200')).toBeInTheDocument();
+    await events.type(password, 'sample-password');
+    expect(screen.getByText('15/200')).toBeInTheDocument();
+    await events.clear(password);
+    expect(screen.getByText('0/200')).toBeInTheDocument();
+    await events.paste('a'.repeat(201));
+    expect(password).toHaveValue('a'.repeat(200));
+    expect(screen.getByText('200/200')).toBeInTheDocument();
   });
 });
 

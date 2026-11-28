@@ -1,0 +1,13 @@
+
+> psd-bodycam-client@0.0.1 test
+> vitest run --maxWorkers=4 src/styles/theme-tokens.test.ts src/features/users/UsersPage.test.tsx src/components/command-center/command-center-patterns.test.tsx src/features/work-orders/WorkOrderDetailPage.test.tsx src/features/users/components/RolePermissionsPanel.test.tsx
+
+
+ RUN  v5.1.0 C:/Git/psd-bodycam-v1.0/client
+
+
+ Test Files  5 passed (5)
+      Tests  67 passed (67)
+   Start at  17:57:52
+   Duration  6.43s (tests 52%, environment 22%, import 13%, setup 8%, transform 5%)
+

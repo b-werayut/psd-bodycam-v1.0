@@ -1,3 +1,4 @@
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
@@ -81,9 +82,7 @@ export function LoginPage() {
   const busy = phase !== 'idle';
   const showConfigFallback = configStatus !== 'ready' && phase === 'idle' && !config;
 
-  useEffect(() => {
-    document.title = 'PSD — Body Worn Camera';
-  }, []);
+  useDocumentTitle(t('auth.signIn'));
 
   const finishSignIn = useCallback(
     (response: LoginResp, rawDestination?: string) => {

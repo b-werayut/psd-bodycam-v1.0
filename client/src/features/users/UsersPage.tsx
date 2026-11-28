@@ -199,7 +199,7 @@ export function UsersPage() {
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
             <TableHeader>
               <TableRow>
-                <TableHead>{t('users.column.username')}</TableHead>
+                <TableHead className="z-20 w-40 min-w-32 bg-muted sm:sticky sm:left-0">{t('users.column.username')}</TableHead>
                 <TableHead>{t('users.column.name')}</TableHead>
                 <TableHead>{t('users.column.role')}</TableHead>
                 <TableHead>{t('users.column.email')}</TableHead>
@@ -207,7 +207,7 @@ export function UsersPage() {
                 <TableHead>{t('users.column.azure')}</TableHead>
                 <TableHead>{t('users.column.statusLastLogin')}</TableHead>
                 {canManage ? (
-                  <TableHead className="w-px whitespace-nowrap text-right">
+                  <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
                     {t('users.column.actions')}
                   </TableHead>
                 ) : null}
@@ -225,7 +225,7 @@ export function UsersPage() {
                 const statusKey = STATUS_KEY[user.status];
                 return (
                   <TableRow key={user.id}>
-                    <TableCell className="nwl-mono text-control font-medium">{user.username}</TableCell>
+                    <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
                     <TableCell className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</TableCell>
                     <TableCell className="text-sm">{user.roleName}</TableCell>
                     <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
@@ -248,7 +248,7 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                     {canManage ? (
-                      <TableCell className="w-px whitespace-nowrap text-right">
+                      <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {actions.has('edit') ? (
                             <ToolButton
@@ -340,7 +340,7 @@ export function UsersPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
-      <PageHeader title={t('users.title')} description={t('users.description')} />
+      <PageHeader title={t('users.title')} />
 
       <Tabs defaultValue="users">
         <TabsList variant="underline" aria-label={t('users.tabs.label')}>

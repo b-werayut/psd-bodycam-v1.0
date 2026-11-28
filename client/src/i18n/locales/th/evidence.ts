@@ -1,7 +1,7 @@
 export const evidence = {
   'evidence.title': 'วิดีโอย้อนหลัง',
   'evidence.controls.title': 'ตั้งค่าการดูย้อนหลัง',
-  'evidence.description': 'ค้นหาและดูวิดีโอย้อนหลังของกล้องแต่ละตัวได้ไม่เกิน 30 วัน — เลือกกล้องและวัน แล้วเลือกไฟล์ที่ต้องการ',
+  'evidence.description': 'ดูวิดีโอย้อนหลังได้ไม่เกิน 30 วัน',
   'evidence.camera': 'กล้อง',
   'evidence.cameraPlaceholder': 'ค้นหาด้วยรหัสหรือชื่อกล้อง',
   'evidence.cameraNone': 'ไม่พบกล้องที่ตรงกับคำค้นหา',

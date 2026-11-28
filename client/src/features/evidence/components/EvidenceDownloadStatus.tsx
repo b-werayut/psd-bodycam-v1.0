@@ -18,7 +18,7 @@ export function EvidenceDownloadStatus({ download, blocked, onRequest }: {
 
   return (
     <section aria-labelledby="evidence-download-title" className="mt-3 flex min-w-0 flex-col gap-2">
-      <h3 id="evidence-download-title" className="text-control font-semibold">{t('evidence.download.title')}</h3>
+      <h2 id="evidence-download-title" className="text-control font-semibold">{t('evidence.download.title')}</h2>
       <div aria-live="polite" className="min-w-0 text-control">
         {download.requesting ? (
           <p>{t('evidence.download.requesting')}</p>

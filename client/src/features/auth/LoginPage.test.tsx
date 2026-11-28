@@ -257,7 +257,7 @@ describe('LoginPage', () => {
     renderLogin();
     await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
 
-    expect(document.title).toBe('PSD — Body Worn Camera');
+    expect(document.title).toBe('เข้าสู่ระบบ · PSD Body Worn Camera');
   });
 
   it('แสดง wordmark แนวนอนในพื้นที่ที่อ่านโลโก้ได้ชัด', async () => {

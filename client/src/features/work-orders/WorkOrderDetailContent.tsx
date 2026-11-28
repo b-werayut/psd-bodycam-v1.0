@@ -32,16 +32,18 @@ function Field({ label, children, className }: { label: string; children: ReactN
   );
 }
 
-function DetailSection({ title, children, className, actions }: {
+function DetailSection({ title, children, className, actions, headingLevel }: {
   title: string;
   children: ReactNode;
   className?: string;
   actions?: ReactNode;
+  headingLevel: 2 | 3;
 }) {
   const id = useId();
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return <section role="region" aria-labelledby={id} className={cn('min-w-0', className)}>
     <div className="flex items-baseline justify-between gap-3">
-      <h3 id={id} className="text-subheading font-semibold">{title}</h3>
+      <Heading id={id} className="text-subheading font-semibold">{title}</Heading>
       {actions}
     </div>
     <div className="mt-3">{children}</div>
@@ -66,6 +68,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
   onWatch?: ComponentProps<typeof WorkOrderCameraList>['onWatch'];
 }) {
   const { t, language } = useLanguage();
+  const MapHeading = inDialog ? 'h3' : 'h2';
   const eventsQuery = useQuery({
     queryKey: ['work-orders', 'events', wo.id],
     queryFn: () => workOrdersApi.events(wo.id),
@@ -108,7 +111,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
   return (
     <div className={cn('grid min-h-0 min-w-0', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog && 'lg:h-full')}>
       <div className={cn('min-w-0 space-y-5 p-5 sm:p-6', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
-        <DetailSection title={t('workOrders.detail.job')}>
+        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
           <dl className="space-y-1.5">
             <Field label={t('workOrders.detail.field.site')}>{full ? full.site.name ?? none : booking.detail ? none : booking.siteName ?? none}</Field>
             {full ? <Field label={t('workOrders.detail.field.address')}>{full.site.address ?? none}</Field> : null}
@@ -134,16 +137,16 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
           </dl>
         </DetailSection>
 
-        {wo.note ? <DetailSection title={t('workOrders.detail.note')} className="border-t border-border pt-5">
+        {wo.note ? <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.note')} className="border-t border-border pt-5">
           <p className="whitespace-pre-wrap break-words text-sm leading-6">{wo.note}</p>
         </DetailSection> : null}
 
-        <DetailSection title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
+        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
           actions={<span className="text-xs tabular-nums text-muted-foreground">{t('workOrders.detail.cameraCount', { count: wo.cameras.length })}</span>}>
           <WorkOrderCameraList cameras={wo.cameras} detailed onWatch={onWatch} />
         </DetailSection>
 
-        <DetailSection title={t('workOrders.detail.timeline')} className="border-t border-border pt-5">
+        <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.timeline')} className="border-t border-border pt-5">
           {eventsQuery.isPending ? <AsyncState state="loading" {...asyncCopy} /> : eventsQuery.isError ? (
             <AsyncState state="error" {...asyncCopy} errorDescription={queryErrorDescription(eventsQuery.error, t)}
               onRetry={() => void eventsQuery.refetch()} />
@@ -166,7 +169,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
 
       {full ? <section role="region" aria-labelledby={mapHeadingId}
         className="flex min-h-0 min-w-0 flex-col border-t border-border p-4 lg:border-l lg:border-t-0">
-        <h3 id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</h3>
+        <MapHeading id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</MapHeading>
         {point ? <>
           <div className={cn('h-80 min-h-0 overflow-hidden rounded-md border border-border sm:h-96', inDialog ? 'lg:h-auto lg:flex-1' : 'lg:h-[36rem]')}>
             <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground" role="status">{t('common.loading')}</div>}>

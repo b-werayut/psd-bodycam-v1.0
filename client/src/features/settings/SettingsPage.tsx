@@ -169,7 +169,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
-      <PageHeader title={t('settings.title')} description={t('settings.description')} />
+      <PageHeader title={t('settings.title')} />
 
       <Alert feedbackScope="page">
         <TriangleAlert aria-hidden="true" />

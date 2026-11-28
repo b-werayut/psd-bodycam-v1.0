@@ -31,11 +31,29 @@
     min-height: 0;
   }
 
-  /* The video determines row height; search and playback controls scroll here. */
+  /* Keep primary actions visible while the video determines the shared row height. */
   .evidence-inspector {
     contain: size;
     min-height: 0;
+  }
+
+  .evidence-inspector-scroll {
     overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .evidence-action-footer {
+    max-height: 70%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .evidence-primary-actions {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: oklch(var(--card));
   }
 
   .evidence-inspector > * {
