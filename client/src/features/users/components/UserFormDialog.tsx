@@ -263,7 +263,6 @@ export function UserFormDialog({
             >
               <PasswordInput
                 id="user-password"
-                placeholder={t('auth.passwordPlaceholder')}
                 showLabel={t('auth.showPassword')}
                 hideLabel={t('auth.hidePassword')}
                 value={values.password}

@@ -132,7 +132,7 @@ describe('LoginPage', () => {
     const password = screen.getByLabelText('รหัสผ่าน');
     expect(password).toBeRequired();
     expect(password).toHaveAttribute('name', 'password');
-    expect(password).toHaveAttribute('placeholder', '••••••••••');
+    expect(password).not.toHaveAttribute('placeholder');
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน' }),
@@ -835,10 +835,7 @@ describe('LoginPage', () => {
       'somchai.s',
     );
     expect(screen.getByLabelText('Password')).toBeRequired();
-    expect(screen.getByLabelText('Password')).toHaveAttribute(
-      'placeholder',
-      '••••••••••',
-    );
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('placeholder');
     expect(screen.getByRole('button', { name: 'Show password' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });

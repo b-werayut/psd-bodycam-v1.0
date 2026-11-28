@@ -6,7 +6,6 @@ export const auth = {
   'auth.username': 'ชื่อผู้ใช้',
   'auth.usernamePlaceholder': 'somchai.s',
   'auth.password': 'รหัสผ่าน',
-  'auth.passwordPlaceholder': '••••••••••',
   'auth.showPassword': 'แสดงรหัสผ่าน',
   'auth.hidePassword': 'ซ่อนรหัสผ่าน',
   'auth.signingIn': 'กำลังเข้าสู่ระบบ…',

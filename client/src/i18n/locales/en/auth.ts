@@ -6,7 +6,6 @@ export const auth = {
   'auth.username': 'Username',
   'auth.usernamePlaceholder': 'somchai.s',
   'auth.password': 'Password',
-  'auth.passwordPlaceholder': '••••••••••',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
   'auth.signingIn': 'Signing in…',

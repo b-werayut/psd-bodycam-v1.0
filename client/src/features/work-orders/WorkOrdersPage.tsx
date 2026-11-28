@@ -209,16 +209,16 @@ export function WorkOrdersPage() {
         ) : rows.length === 0 ? (
           <AsyncState state={filtered ? 'filtered-empty' : 'empty'} {...asyncCopy} />
         ) : (
-          <Table className="min-w-[1000px]">
+          <Table className="min-w-[1000px] [&_td]:align-top">
             <TableCaption className="sr-only">{t('workOrders.tableCaption')}</TableCaption>
             <TableHeader className="[&_th]:bg-muted">
               <TableRow>
                 <TableHead className="min-w-[200px]">{t('workOrders.column.workOrder')}</TableHead>
-                <TableHead>{t('workOrders.column.refs')}</TableHead>
+                <TableHead className="min-w-48">{t('workOrders.column.refs')}</TableHead>
                 <TableHead>{t('workOrders.column.status')}</TableHead>
-                <TableHead>{t('workOrders.column.window')}</TableHead>
-                <TableHead>{t('workOrders.column.team')}</TableHead>
-                <TableHead>{t('workOrders.column.cameras')}</TableHead>
+                <TableHead className="min-w-44">{t('workOrders.column.window')}</TableHead>
+                <TableHead className="min-w-32">{t('workOrders.column.team')}</TableHead>
+                <TableHead className="min-w-28">{t('workOrders.column.cameras')}</TableHead>
                 <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
                   {t('workOrders.column.tools')}
                 </TableHead>
@@ -247,15 +247,15 @@ export function WorkOrdersPage() {
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {row.booking.externalJobNo ? (
-                        <span className="block">
+                        <span className="block whitespace-nowrap">
                           {t('workOrders.bookingNo', { no: row.booking.externalJobNo })}
                         </span>
                       ) : null}
                       {row.booking.doNo ? (
-                        <span className="block">{t('workOrders.doNo', { no: row.booking.doNo })}</span>
+                        <span className="block whitespace-nowrap">{t('workOrders.doNo', { no: row.booking.doNo })}</span>
                       ) : null}
                       {row.booking.shNo ? (
-                        <span className="block">{t('workOrders.shNo', { no: row.booking.shNo })}</span>
+                        <span className="block whitespace-nowrap">{t('workOrders.shNo', { no: row.booking.shNo })}</span>
                       ) : null}
                     </TableCell>
                     <TableCell>
@@ -280,8 +280,8 @@ export function WorkOrdersPage() {
                     <TableCell>
                       <WorkOrderCameraList cameras={row.cameras} />
                     </TableCell>
-                    <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover:bg-muted/50">
-                      <div className="flex items-start justify-end gap-2">
+                    <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover:bg-muted">
+                      <div className="flex flex-col items-end justify-end gap-1 sm:flex-row sm:items-start sm:gap-2">
                         {canWatchLive && row.cameras.length > 0 ? (
                           <div className="flex flex-col gap-1">
                             {row.cameras.map((camera) => (

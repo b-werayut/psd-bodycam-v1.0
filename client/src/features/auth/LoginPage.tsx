@@ -510,7 +510,6 @@ export function LoginPage() {
                             ref={passwordInputRef}
                             id="password"
                             name="password"
-                            placeholder={t('auth.passwordPlaceholder')}
                             required
                             type={showPassword ? 'text' : 'password'}
                             autoComplete="current-password"

@@ -63,8 +63,10 @@ export function WorkOrderCameraList({ cameras, detailed = false, onWatch }: {
         <li key={camera.deviceRef} className="flex items-center gap-2 text-sm">
           {camera.deviceId ? (
             <>
-              <DeviceStateBadge state={camera.platformState} />
-              <span className="nwl-mono text-xs">{camera.deviceCode ?? camera.deviceRef}</span>
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <span className="nwl-mono break-all text-xs">{camera.deviceCode ?? camera.deviceRef}</span>
+                <DeviceStateBadge state={camera.platformState} />
+              </div>
               {watchable(camera) ? (
                 <ToolButton type="button" tone="view" aria-haspopup="dialog"
                   aria-label={t('workOrders.camera.watch', { camera: camera.deviceCode })}
