@@ -9,7 +9,7 @@ export const workOrders = {
   'workOrders.status.closed': 'Closed',
   'workOrders.status.cancelled': 'Cancelled',
   'workOrders.search': 'Search work orders',
-  'workOrders.searchPlaceholder': 'Work order no. / Booking / DO / SH',
+  'workOrders.searchPlaceholder': 'WO-202611 / BK-1 / DO-1 / SH-1',
   'workOrders.tableCaption': 'Work order list',
   'workOrders.summary': 'Showing {shown} of {total} · page {page}/{pages}',
   'workOrders.empty': 'No work orders yet',

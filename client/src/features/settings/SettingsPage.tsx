@@ -86,6 +86,7 @@ function SettingRow({ item }: { item: SettingItem }) {
           <div className="flex min-w-0 gap-2">
             <Input
               id={`${baseId}-value`}
+              placeholder={item.value ? t('settings.valuePlaceholder', { value: item.value }) : undefined}
               value={draft}
               onChange={(event) => {
                 setDraft(event.target.value);

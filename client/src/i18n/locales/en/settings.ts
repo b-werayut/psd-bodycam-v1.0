@@ -12,6 +12,7 @@ export const settings = {
   'settings.disabled': 'Disabled',
   'settings.toggle': 'Toggle {key}',
   'settings.valueOf': 'Value of {key}',
+  'settings.valuePlaceholder': '{value}',
   'settings.save': 'Save {key}',
   'settings.reset': 'Restore previous value of {key}',
   'settings.error.int': 'Must be a whole number',

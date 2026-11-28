@@ -150,6 +150,7 @@ export function UserFormDialog({
           >
             <Input
               id="user-username"
+              placeholder={t('auth.usernamePlaceholder')}
               value={values.username}
               onChange={(e) => {
                 setUsernameTaken(null);
@@ -169,6 +170,7 @@ export function UserFormDialog({
           >
             <Input
               id="user-firstname"
+              placeholder={t('users.form.firstNamePlaceholder')}
               value={values.firstName}
               onChange={(e) => set('firstName', e.target.value)}
               maxLength={NAME_MAX}
@@ -185,6 +187,7 @@ export function UserFormDialog({
           >
             <Input
               id="user-lastname"
+              placeholder={t('users.form.lastNamePlaceholder')}
               value={values.lastName}
               onChange={(e) => set('lastName', e.target.value)}
               maxLength={NAME_MAX}
@@ -221,6 +224,7 @@ export function UserFormDialog({
             <Input
               id="user-email"
               type="email"
+              placeholder={t('users.form.emailPlaceholder')}
               value={values.email}
               onChange={(e) => set('email', e.target.value)}
               maxLength={255}
@@ -237,6 +241,7 @@ export function UserFormDialog({
             <Input
               id="user-phone"
               type="tel"
+              placeholder={t('users.form.phonePlaceholder')}
               autoComplete="tel"
               value={values.phone}
               onChange={(e) => set('phone', e.target.value)}
@@ -258,6 +263,7 @@ export function UserFormDialog({
             >
               <PasswordInput
                 id="user-password"
+                placeholder={t('auth.passwordPlaceholder')}
                 showLabel={t('auth.showPassword')}
                 hideLabel={t('auth.hidePassword')}
                 value={values.password}

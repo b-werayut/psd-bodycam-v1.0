@@ -19,7 +19,7 @@ export function DeviceStateFilter({ value, onValueChange, disabled = false }: {
           ['offline', t('tracking.state.offline')], ['unknown', t('tracking.filter.unknown')],
         ] as const).map(([state, label]) => (
           <TabsTrigger key={state} value={state} disabled={disabled}
-            className="rounded-none px-2 py-1 text-xs shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none [&:not(:last-child)]:border-r [@media(pointer:fine)]:min-h-8">
+            className="rounded-none border-border px-2 py-1 text-xs shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-link data-[state=active]:shadow-none [&:not(:last-child)]:border-r [@media(pointer:fine)]:min-h-8">
             {label}
           </TabsTrigger>
         ))}

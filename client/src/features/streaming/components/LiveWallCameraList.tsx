@@ -49,7 +49,7 @@ export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, 
           <h2 className="text-subheading font-semibold">{t('liveWall.list.title')}</h2>
           {devices ? <span className="text-xs tabular-nums text-muted-foreground">{t('liveWall.list.count', { online: available.filter((device) => device.platformState === 'online').length, total: available.length })}</span> : null}
         </div>
-        <Input type="search" className="mt-2" aria-label={t('liveWall.list.search')} placeholder={t('liveWall.list.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Input type="search" className="mt-2" aria-label={t('liveWall.list.search')} placeholder={t('liveWall.list.searchPlaceholder')} value={search} onChange={(event) => setSearch(event.target.value)} />
         <div className="mt-2"><DeviceStateFilter value={state} onValueChange={setState} disabled={isLoading} /></div>
         <p className="mt-1.5 text-xs text-muted-foreground">{t('liveWall.list.hint')}</p>
         {filtered ? <div className="mt-1 flex items-center justify-between gap-2">

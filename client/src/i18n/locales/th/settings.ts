@@ -12,6 +12,7 @@ export const settings = {
   'settings.disabled': 'ปิดใช้งาน',
   'settings.toggle': 'สลับค่า {key}',
   'settings.valueOf': 'ค่าของ {key}',
+  'settings.valuePlaceholder': '{value}',
   'settings.save': 'บันทึกค่า {key}',
   'settings.reset': 'คืนค่าเดิมของ {key}',
   'settings.error.int': 'ต้องเป็นจำนวนเต็ม',

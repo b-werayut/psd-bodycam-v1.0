@@ -25,6 +25,7 @@ export const streaming = {
   'liveWall.list.title': 'Cameras',
   'liveWall.list.count': '{online} of {total} online',
   'liveWall.list.search': 'Search camera name or code',
+  'liveWall.list.searchPlaceholder': '1000027 / Camera 1',
   'liveWall.list.clearFilters': 'Clear filters',
   'liveWall.list.empty': 'No cameras match these filters',
   'liveWall.list.none': 'No cameras in your scope yet',

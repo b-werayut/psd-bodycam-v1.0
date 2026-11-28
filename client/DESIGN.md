@@ -395,6 +395,7 @@ All interactive components provide relevant default, hover, focus, active, selec
 
 - **Shape:** A muted 8px control well containing 6px segments.
 - **Selection:** The active segment moves to the solid surface with low elevation; selection remains keyboard-operable and visibly focused.
+- **Connectivity filters:** Use the readable `brand-link` role (`text-link`) for small selected labels on the existing primary tint. The primary button-fill color is not a text-contrast substitute in dark mode. Internal separators explicitly use `border-border` so both themes follow the same divider system.
 - **Behavior:** Selection changes the existing route filter, tab or layout that it names. It does not imply a new data source.
 
 ### Operational Rows and Ledgers

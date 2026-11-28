@@ -126,13 +126,13 @@ describe('LoginPage', () => {
     const username = screen.getByLabelText('ชื่อผู้ใช้');
     expect(username).toBeRequired();
     expect(username).toHaveAttribute('name', 'username');
-    expect(username).toHaveAttribute('placeholder', 'เช่น somchai.s');
+    expect(username).toHaveAttribute('placeholder', 'somchai.s');
     expect(username).toHaveAttribute('autocapitalize', 'none');
     expect(username).toHaveAttribute('spellcheck', 'false');
     const password = screen.getByLabelText('รหัสผ่าน');
     expect(password).toBeRequired();
     expect(password).toHaveAttribute('name', 'password');
-    expect(password).toHaveAttribute('placeholder', 'กรอกรหัสผ่าน');
+    expect(password).toHaveAttribute('placeholder', '••••••••••');
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน' }),
@@ -832,12 +832,12 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Username')).toBeRequired();
     expect(screen.getByLabelText('Username')).toHaveAttribute(
       'placeholder',
-      'e.g. somchai.s',
+      'somchai.s',
     );
     expect(screen.getByLabelText('Password')).toBeRequired();
     expect(screen.getByLabelText('Password')).toHaveAttribute(
       'placeholder',
-      'Enter password',
+      '••••••••••',
     );
     expect(screen.getByRole('button', { name: 'Show password' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();

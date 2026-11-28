@@ -135,7 +135,7 @@ export function AuditLogsPage() {
           }}
           options={(actions.data ?? []).map((a) => ({ value: a, label: a }))}
           ariaLabel={t('audit.filter.action')}
-          placeholder={t('audit.filter.allActions')}
+          placeholder={t('audit.filter.actionPlaceholder')}
           emptyText={t('common.pickerNotFound')}
           clearLabel={t('common.pickerClear')}
           className="w-full sm:w-52"

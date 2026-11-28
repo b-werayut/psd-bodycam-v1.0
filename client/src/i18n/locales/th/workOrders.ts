@@ -9,7 +9,7 @@ export const workOrders = {
   'workOrders.status.closed': 'ปิดแล้ว',
   'workOrders.status.cancelled': 'ยกเลิก',
   'workOrders.search': 'ค้นหาใบงาน',
-  'workOrders.searchPlaceholder': 'เลขใบงาน / Booking / DO / SH',
+  'workOrders.searchPlaceholder': 'WO-202611 / BK-1 / DO-1 / SH-1',
   'workOrders.tableCaption': 'รายการใบงาน',
   'workOrders.summary': 'แสดง {shown} จาก {total} รายการ · หน้า {page}/{pages}',
   'workOrders.empty': 'ยังไม่มีใบงาน',
