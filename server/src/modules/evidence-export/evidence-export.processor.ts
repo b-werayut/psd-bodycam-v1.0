@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
-import { copyFile, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -54,6 +54,8 @@ export class EvidenceExportProcessor {
   mediaDeps: MediaDeps;
   remux: typeof remuxToMp4 = remuxToMp4;
   private readonly active = new Map<bigint, AbortController>();
+  /** Set on shutdown: a job dequeued after that must not start (its row stays Queued and is re-queued later). */
+  private stopping = false;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -67,12 +69,18 @@ export class EvidenceExportProcessor {
   /**
    * Aborts every running export (kills its ffmpeg); each one then records Failed with this reason.
    * Called on shutdown while the DB pool is still open, so no row is left in Processing.
+   * It also stops new starts: `process()` returns without claiming, so a job dequeued in the same tick stays Queued.
    */
   abortActive(reason: string = SHUTDOWN_MESSAGE): void {
+    this.stopping = true;
     for (const controller of this.active.values()) controller.abort(new ExportFailure(reason, 'aborted by shutdown'));
   }
 
   async process(exportId: bigint): Promise<void> {
+    if (this.stopping) {
+      this.logger.warn(`Not starting evidence export ${exportId}: worker is stopping, it stays Queued`);
+      return;
+    }
     const [claimed] = await this.db
       .update(EvidenceExports)
       .set({ Status: EVIDENCE_EXPORT_STATUS.PROCESSING, StartedAt: new Date(), Progress: 0 })
@@ -153,15 +161,14 @@ export class EvidenceExportProcessor {
       const storage = evidenceStorage();
       const dir = storage.evidenceDir();
       await mkdir(dir, { recursive: true });
+      // The export id is always in the name on disk, so two exports of the same camera and start can never
+      // overwrite each other. `FileName` in the row stays the clean name for Content-Disposition.
+      const diskName = fileName.replace(/\.mp4$/, `_${exportId}.mp4`);
       // Copy to <name>.part, then rename: a reader or the cleanup never sees a half-written final file.
-      // The id keeps concurrent exports from sharing one .part.
-      const part = join(dir, `${fileName}.${exportId}.part`);
+      const part = join(dir, `${diskName}.part`);
       partPath = part;
       await copyFile(outFile, part);
-      const finalName = (await exists(join(dir, fileName)))
-        ? fileName.replace(/\.mp4$/, `_${exportId}.mp4`)
-        : fileName;
-      const finalAbsolute = join(dir, finalName);
+      const finalAbsolute = join(dir, diskName);
       await rename(part, finalAbsolute);
       partPath = null;
       storedAbsolute = finalAbsolute; // set only once it is ours: a failed rename must not delete someone else's file
@@ -172,8 +179,8 @@ export class EvidenceExportProcessor {
         .set({
           Status: EVIDENCE_EXPORT_STATUS.READY,
           Progress: 100,
-          FilePath: `evidence/${finalName}`,
-          FileName: finalName,
+          FilePath: `evidence/${diskName}`,
+          FileName: fileName,
           FileSizeBytes: BigInt(digest.size),
           Checksum: digest.sha256,
           MediaSeconds: Math.round(coveredSeconds(media.segments)),
@@ -207,14 +214,5 @@ export class EvidenceExportProcessor {
       this.active.delete(exportId);
       if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
-  }
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
   }
 }

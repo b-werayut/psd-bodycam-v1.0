@@ -12,6 +12,7 @@ import {
   type DownloadState,
 } from './evidenceDownload';
 import {
+  EVIDENCE_EXPORT_STATUS,
   evidenceExportsApi,
   type EvidenceExportRequest,
   type EvidenceExportView,
@@ -44,7 +45,7 @@ export function useEvidenceDownload() {
   const apply = useCallback((next: EvidenceExportView) => {
     setView(next);
     setState(stateOfStatus(next.status));
-    setError(next.status === 4 ? next.errorMessage : null);
+    setError(next.status === EVIDENCE_EXPORT_STATUS.FAILED ? next.errorMessage : null);
   }, []);
 
   const exportId = view?.id ?? null;
@@ -65,12 +66,19 @@ export function useEvidenceDownload() {
             setState('expired');
             return;
           }
+          const status = errorStatus(e);
+          if (status === 401 || status === 403) {
+            // the session or the permission is gone: polling again cannot help, so stop and say why
+            setError(backendMessage(e) ?? t('evidence.download.requestFailed'));
+            setState('failed');
+            return;
+          }
           // a failed poll (network blip) is not the end: try again
           setTick((n) => n + 1);
         });
     }, POLL_MS);
     return () => window.clearTimeout(timer);
-  }, [exportId, state, tick, apply]);
+  }, [exportId, state, tick, apply, t]);
 
   useEffect(
     () => () => {
@@ -129,16 +137,17 @@ export function useEvidenceDownload() {
         const code = errorCode(e);
         if (errorStatus(e) === 404 && (code === 'EXPORT_EXPIRED' || code === 'EXPORT_NOT_FOUND')) {
           setState('expired');
-        } else if (code === 'EXPORT_NOT_READY') {
+        } else if (code === 'EXPORT_NOT_READY' && state !== 'ready') {
           setState('processing');
         } else {
+          // Ready + EXPORT_NOT_READY: show the server message and stay put (polling would only bounce back to Ready)
           setError(backendMessage(e) ?? t('evidence.download.ticketFailed'));
         }
       })
       .finally(() => {
         if (epoch.current === mine) setDownloading(false);
       });
-  }, [view, t]);
+  }, [view, state, t]);
 
   return {
     state,

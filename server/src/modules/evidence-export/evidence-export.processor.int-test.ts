@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -160,7 +160,8 @@ describe('EvidenceExportProcessor.process', () => {
     expect(row.Progress).toBe(100);
     expect(row.ErrorMessage).toBeNull();
     expect(row.FileName).toBe('evidence_TEST-EVP-CAM_20261120-100000.mp4');
-    expect(row.FilePath).toBe(`evidence/${row.FileName}`);
+    const diskName = `evidence_TEST-EVP-CAM_20261120-100000_${id}.mp4`;
+    expect(row.FilePath).toBe(`evidence/${diskName}`);
     const absolute = join(storageDir, row.FilePath as string);
     expect(existsSync(absolute)).toBe(true);
     const bytes = readFileSync(absolute);
@@ -168,7 +169,7 @@ describe('EvidenceExportProcessor.process', () => {
     expect(row.FileSizeBytes).toBe(BigInt(bytes.length));
     expect(row.MediaSeconds).toBe(2);
     expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
-    expect(evidenceFiles()).toEqual([row.FileName]);
+    expect(evidenceFiles()).toEqual([diskName]);
     expect(row.CompletedAt).toBeInstanceOf(Date);
     expect((row.ExpiresAt as Date).getTime() - (row.CompletedAt as Date).getTime()).toBe(24 * 3_600_000);
     expect(row.StartedAt).toBeInstanceOf(Date);
@@ -177,7 +178,7 @@ describe('EvidenceExportProcessor.process', () => {
     expect(requestPlayback.mock.calls[0][1]).toEqual(startAt);
   });
 
-  it('a second export with the same start keeps both files (export id added to the name)', async () => {
+  it('a second export with the same start keeps both files (export id is always in the name on disk)', async () => {
     const first = await insertExport();
     const second = await insertExport();
     const processor = makeProcessor();
@@ -187,10 +188,12 @@ describe('EvidenceExportProcessor.process', () => {
 
     const a = await rowOf(first);
     const b = await rowOf(second);
-    expect(a.FileName).not.toBe(b.FileName);
-    expect(b.FileName).toContain(String(second));
-    expect(b.FilePath).toBe(`evidence/${b.FileName}`);
-    expect(evidenceFiles().sort()).toEqual([a.FileName, b.FileName].sort());
+    // the row keeps the clean download name; the files on disk differ
+    expect(a.FileName).toBe(b.FileName);
+    expect(a.FilePath).not.toBe(b.FilePath);
+    expect(a.FilePath).toContain(`_${first}.mp4`);
+    expect(b.FilePath).toContain(`_${second}.mp4`);
+    expect(evidenceFiles().sort()).toEqual([basename(a.FilePath as string), basename(b.FilePath as string)].sort());
   });
 
   it("'no-recordings' -> Failed with the Thai reason, no file", async () => {
@@ -264,6 +267,19 @@ describe('EvidenceExportProcessor.process', () => {
     expect((await rowOf(id)).Status).toBe(3);
   });
 
+  it('after abortActive() (shutdown) a dequeued job does not start: the row stays Queued', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+
+    processor.abortActive();
+    await processor.process(id);
+
+    const row = await rowOf(id);
+    expect(row.Status).toBe(1);
+    expect(row.StartedAt).toBeNull();
+    expect(requestPlayback).not.toHaveBeenCalled();
+  });
+
   it('a row that is not Queued is skipped untouched', async () => {
     const processing = await insertExport({ status: 2 });
     const ready = await insertExport({ start: new Date(startAt.getTime() + 60_000), status: 3 });
@@ -328,9 +344,9 @@ describe('EvidenceExportProcessor.process', () => {
     const dir = join(storageDir, 'evidence');
     mkdirSync(dir, { recursive: true });
     const name = 'evidence_TEST-EVP-CAM_20261120-100000.mp4';
-    writeFileSync(join(dir, name), 'someone-elses-file'); // forces the "_<id>" name ...
+    writeFileSync(join(dir, name), 'someone-elses-file');
     const blocked = join(dir, `evidence_TEST-EVP-CAM_20261120-100000_${id}.mp4`);
-    mkdirSync(blocked); // ... which is a non-empty directory, so rename fails
+    mkdirSync(blocked); // the on-disk name is a non-empty directory, so rename fails
     writeFileSync(join(blocked, 'blocker'), 'x');
 
     await makeProcessor().process(id);

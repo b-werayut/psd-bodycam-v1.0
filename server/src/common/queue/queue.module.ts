@@ -60,7 +60,9 @@ class QueueLifecycle implements OnApplicationShutdown {
               connection,
               prefix: queuePrefix(),
               // A failed export is not retried by the queue: the user presses download again (new row).
-              defaultJobOptions: { attempts: 1, removeOnComplete: { age: 3600, count: 200 }, removeOnFail: { age: 86_400 } },
+              // The DB row is the state, so no finished job is kept: a lingering failed job with the same id would
+              // make every later `add` for that Queued row a no-op (BullMQ ignores an existing job id).
+              defaultJobOptions: { attempts: 1, removeOnComplete: true, removeOnFail: true },
             })
           : null,
     },

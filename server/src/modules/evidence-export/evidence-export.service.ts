@@ -155,7 +155,7 @@ export class EvidenceExportService {
     return this.readyFile(row);
   }
 
-  /** Ready + unexpired + file on disk, else 404. */
+  /** Ready + unexpired + file on disk, else 404 (a Ready row whose file is missing becomes Expired). */
   private async readyFile(row: ExportRow): Promise<{ absolutePath: string; fileName: string; size: number }> {
     if (row.Status === EVIDENCE_EXPORT_STATUS.EXPIRED) throw expired();
     if (row.Status !== EVIDENCE_EXPORT_STATUS.READY || !row.FilePath || !row.FileName) throw notReady();
@@ -166,8 +166,13 @@ export class EvidenceExportService {
       if (!stat.isFile()) throw new Error('not a file');
       return { absolutePath, fileName: row.FileName, size: stat.size };
     } catch {
-      this.logger.warn(`Evidence export ${row.Id} is Ready but its file is missing or unreadable`);
-      throw notReady();
+      // The file is gone for good: close the row, or request() would keep reusing it and block the range for 24 h.
+      this.logger.warn(`Evidence export ${row.Id} is Ready but its file is missing or unreadable (${row.FilePath}); marking Expired`);
+      await this.db
+        .update(EvidenceExports)
+        .set({ Status: EVIDENCE_EXPORT_STATUS.EXPIRED })
+        .where(and(eq(EvidenceExports.Id, row.Id), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.READY)));
+      throw expired();
     }
   }
 

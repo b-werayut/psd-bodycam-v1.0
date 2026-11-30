@@ -244,3 +244,20 @@ Representative captures: `evidence-actions-final.jpg`, `users-mobile-320-final.j
 ### Limits of this verification
 
 Settings and Audit Logs were exercised through their permission-denied states; their privileged content was reviewed in source/tests because a working Super Admin session was unavailable. Physical touch gestures and a screen reader were not tested. This pass did not start a live stream, two-way talk or a real MP4 export; automated tests cover their existing UI states. The browser was signed out and restored to the Thai/light login screen after QA. This correction pass does not certify complete WCAG compliance or production media-service behavior.
+
+## UI/UX Pro Max brand and usability refinement — 28 November 2026
+
+The existing PSD navy/orange logo, graphite navigation, Noto Sans Thai typography, semantic colors and Prism Glass login already form a coherent visual system. The requested review retained them and changed only the work-order list's compressed data layout. The local skill search matched Minimalism & Swiss Style for operational dashboards; its hierarchy, whitespace and consistency guidance fits this product. Its generic monochrome palette and square-corner defaults were not adopted over the established PSD system.
+
+- Work-order references remain readable on individual lines, with content widths reserved for time windows, teams and cameras. Top-aligned cells make rows easier to scan. In the measured first row at 1280px, height fell from 132.5px to 86.5px, approximately 35% less, without reducing the existing type sizes.
+- Compact camera entries put the code above its status badge. Detailed camera entries retain their existing arrangement and live-view permissions.
+- Phone row tools stack vertically, preserving both actions and the full work-order number in the initial 320px view. Sticky action cells remain opaque on hover. Narrow/tablet layouts intentionally scroll inside the table rather than overflowing the document.
+- Reviewed the rendered login, home, work-order list/detail dialog, Users/form/roles, Entra, evidence, tracking, history and live-wall surfaces. The other reviewed surfaces retained their current design because no further restyling was justified by this pass.
+- Targeted browser checks covered 320×740, 390×844, 768×1024, 1280×720 and 1440×960, with Thai/English and light/dark cases. Verified localized titles, meaningful content, no framework overlay and no document overflow in the recorded work-order cases. This was not every combination of viewport, theme and language.
+- Interaction proof: search reduced four data rows to one; Closed reduced them to one; All restored four; the detail dialog opened from the table and restored trigger focus on close. Keyboard arrows scrolled the table and exposed the camera column alongside pinned tools.
+- Validation: 4 targeted test files / 63 tests passed; TypeScript/Vite production build, client ESLint and scoped `git diff --check` passed. Existing Vite large-chunk advisories remain. No tests were added merely to assert presentation class names.
+- A LanguageProvider context mismatch appeared during a live module update. A fresh reload followed by status-filter interactions produced no new console warnings/errors; the issue did not reproduce in that check.
+
+Screenshots and browser measurements are outside the repository in the task's temporary `psd-brand-review-PO7MGn` directory, including `work-orders-before-desktop.jpg`, `work-orders-wide-light.jpg`, `work-orders-wide-dark.jpg`, `work-orders-phone-320-light.jpg`, `checks.json` and `fresh-console.json`. The preview was signed out and restored to Thai/light with the viewport override reset.
+
+Limits: this pass did not exercise privileged Settings/Audit content, production Microsoft sign-in, physical touch hardware, a screen reader, real camera streaming/talk or a new MP4 export. Preserved surfaces received visual inspection rather than a repeat of the earlier exhaustive interaction audit.

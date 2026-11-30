@@ -126,6 +126,15 @@ describe('download ticket and file', () => {
     const res = await ctx.http.get(t.body.url).set('Range', 'bytes=1000-2000').timeout(3000);
     expect(res.status).toBe(416);
     expect(res.headers['content-range']).toBe(`bytes */${FILE.length}`);
+    // the error is the standard JSON envelope, without the file headers `send` had already set
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    // Express may add a weak ETag for the JSON body itself; the file's strong one must be gone
+    expect(res.headers.etag ?? 'W/').toMatch(/^W\//);
+    expect(res.headers['last-modified']).toBeUndefined();
+    expect(res.body.code).toBe('RANGE_NOT_SATISFIABLE');
+    expect(typeof res.body.correlationId).toBe('string');
+    expect(res.body.correlationId).not.toBe('');
   });
 
   it('a file deleted after the ticket was issued answers 404 instead of hanging', async () => {
@@ -164,12 +173,28 @@ describe('download ticket and file', () => {
     expect((await ctx.http.get(t.body.url)).status).toBe(404);
   });
 
-  it('missing file or not-ready row: 404 EXPORT_NOT_READY (Thai)', async () => {
+  it('Ready row whose file is gone: 404 EXPORT_EXPIRED, row becomes Expired, the same range gets a new row', async () => {
     const noFile = await insertReady({ withFile: false });
     const a = await ticketFor(noFile);
     expect(a.status).toBe(404);
-    expect(a.body.code).toBe('EXPORT_NOT_READY');
+    expect(a.body.code).toBe('EXPORT_EXPIRED');
     expect(a.body.message).toMatch(/[฀-๿]/);
+    const [row] = await ctx.sql`select "Status", "DeviceId", "StartAt", "EndAt" from "EvidenceExports" where "Id" = ${noFile}`;
+    expect(row.Status).toBe(5);
+    const created = await ctx.http
+      .post('/api/evidence-exports')
+      .set('Authorization', operator)
+      .send({
+        deviceCode: CODE,
+        startAt: (row.StartAt as Date).toISOString(),
+        endAt: (row.EndAt as Date).toISOString(),
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.id).not.toBe(noFile);
+    expect(created.body.status).toBe(1);
+  });
+
+  it('not-ready row: 404 EXPORT_NOT_READY (Thai)', async () => {
     const [queued] = await ctx.sql`insert into "EvidenceExports" ("DeviceId", "StartAt", "EndAt", "RequestedBy") values (${deviceId}, now() - interval '3 hours', now() - interval '2 hours', ${operatorId}) returning "Id"`;
     const b = await ticketFor(String(queued.Id));
     expect(b.status).toBe(404);

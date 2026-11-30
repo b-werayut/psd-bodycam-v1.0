@@ -217,19 +217,34 @@ describe('EvidencePage download', () => {
     expect(evidenceExportsApi.request).toHaveBeenCalledTimes(2);
   });
 
-  it('goes back to polling when the ticket says the file is not ready yet', async () => {
+  it('a Ready row answered EXPORT_NOT_READY shows the server message and stays Ready (no polling loop)', async () => {
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(READY);
     vi.mocked(evidenceExportsApi.ticket).mockRejectedValue(
-      apiError(404, { code: 'EXPORT_NOT_READY', message: 'ยังไม่พร้อม' }),
+      apiError(404, { code: 'EXPORT_NOT_READY', message: 'ไฟล์ยังไม่พร้อมดาวน์โหลด' }),
     );
-    vi.mocked(evidenceExportsApi.get).mockResolvedValue(view(2, { progress: 90 }));
     renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
     await userEvent.click(await screen.findByRole('button', { name: /evidence_CAM-1/ }));
     await tick();
-    expect(await screen.findByText('กำลังแปลงไฟล์ 90%')).toBeInTheDocument();
+    expect(await screen.findByText('ไฟล์ยังไม่พร้อมดาวน์โหลด')).toBeInTheDocument();
+    expect(screen.getByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
+    expect(evidenceExportsApi.get).not.toHaveBeenCalled();
+  });
+
+  it('a 403 while polling stops the polling and shows the server message', async () => {
+    vi.mocked(evidenceExportsApi.request).mockResolvedValue(view(1));
+    vi.mocked(evidenceExportsApi.get).mockRejectedValue(apiError(403, { code: 'FORBIDDEN', message: 'ไม่มีสิทธิ์' }));
+    renderPage();
+    await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
+    setRange('10:00:00', '10:30:00');
+    fireEvent.click(exportButton()!);
+    await screen.findByText('รอคิว');
+    await tick();
+    expect(await screen.findByText('ไม่มีสิทธิ์')).toBeInTheDocument();
+    await tick();
+    expect(evidenceExportsApi.get).toHaveBeenCalledTimes(1);
   });
 
   it('treats a 404 while polling as expired', async () => {

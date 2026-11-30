@@ -325,3 +325,34 @@ describe('user text vs log detail (ExportFailure)', () => {
     expect(error.detail).toContain('ECONNRESET');
   });
 });
+
+describe('abort while ffmpeg is being fed', () => {
+  it('throws the abort reason, not "ffmpeg stopped early"', async () => {
+    const controller = new AbortController();
+    const reason = new ExportFailure('ระบบหยุดทำงานระหว่างแปลงไฟล์ กรุณาสั่งใหม่', 'aborted by shutdown');
+    const media: CollectedMedia = {
+      segments: [{ url: 'http://dss.local/proxy/1000057/a.ts', durationSeconds: 4, sequence: 0 }],
+      mapUrl: null,
+      inputFormat: 'mpegts',
+    };
+    const d: MediaDeps = {
+      ...fakeDeps({}).deps,
+      // abort during the fetch, then hand back a chunk too big for the pipe so the writer waits for drain / exit
+      fetchBytes: () => {
+        controller.abort(reason);
+        return Promise.resolve(Buffer.alloc(8 * 1024 * 1024));
+      },
+    };
+
+    const error = await remuxToMp4({
+      media,
+      outFile: join(tmpdir(), 'evidence-media-abort-out.mp4'),
+      ffmpegPath: process.execPath,
+      deps: d,
+      signal: controller.signal,
+      onProgress: () => undefined,
+    }).catch((e: unknown) => e);
+
+    expect(error).toBe(reason);
+  });
+});

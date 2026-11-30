@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Logger, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { getCorrelationId } from '../../common/context/request-context';
 import { Audit } from '../../common/audit/audit.decorator';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -51,11 +52,18 @@ export class EvidenceExportController {
           if (err && !res.headersSent) {
             const status = err.status ?? err.statusCode ?? 404;
             this.logger.warn(`Evidence download failed with status ${status}: ${err.message}`);
+            // `send` emits 'headers' before it rejects (416 / 412), so the success headers are already set: drop them,
+            // keep Content-Range of a 416, and answer in the standard error envelope.
+            for (const name of ['Content-Disposition', 'ETag', 'Last-Modified', 'Accept-Ranges', 'Content-Length']) {
+              res.removeHeader(name);
+            }
             for (const [name, value] of Object.entries(err.headers ?? {})) res.setHeader(name, value);
+            res.type('application/json');
             res.status(status).json({
               statusCode: status,
               code: status === 416 ? 'RANGE_NOT_SATISFIABLE' : 'EXPORT_NOT_FOUND',
               message: status === 416 ? 'ช่วงข้อมูลที่ขอไม่ถูกต้อง' : 'ไม่พบไฟล์ หรือไฟล์หมดอายุแล้ว',
+              correlationId: getCorrelationId() ?? (res.getHeader('X-Correlation-Id') as string | undefined) ?? 'unknown',
             });
           }
           resolve();

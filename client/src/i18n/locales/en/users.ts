@@ -61,7 +61,7 @@ export const users = {
   'users.form.phonePlaceholder': '0812345678',
   'users.form.errorPhoneLong': 'Phone number is longer than 30 characters',
   'users.form.password': 'Password',
-  'users.form.passwordHint': 'At least 10 characters',
+  'users.form.passwordHint': 'At least 10 characters · No lowercase or uppercase requirement',
   'users.form.role': 'Role',
   'users.form.select': 'Select',
   'users.form.errorUsernameRequired': 'Enter a username',

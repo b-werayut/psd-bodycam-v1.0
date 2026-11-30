@@ -302,7 +302,8 @@ export async function remuxToMp4(input: {
   const write = async (chunk: Buffer): Promise<boolean> => {
     if (state.exited) return false;
     if (!child.stdin.write(chunk)) {
-      await Promise.race([once(child.stdin, 'drain'), exited]);
+      // once() rejects on a stdin error (EPIPE after ffmpeg exits); the exit state below decides what that means
+      await Promise.race([once(child.stdin, 'drain').catch(() => undefined), exited]);
     }
     return !state.exited;
   };

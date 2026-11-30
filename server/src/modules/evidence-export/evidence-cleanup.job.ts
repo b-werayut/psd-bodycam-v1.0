@@ -6,9 +6,12 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { and, eq, lte } from 'drizzle-orm';
+import type { Queue } from 'bullmq';
+import { and, eq, lt, lte } from 'drizzle-orm';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { EvidenceExportJob } from '../../common/queue/queue.constants';
+import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { EvidenceExports } from '../../db/schema';
@@ -22,10 +25,12 @@ export const EVIDENCE_CLEANUP_INTERVAL_MS = 60_000;
 export const STALE_PART_MS = 3_600_000;
 /** Grace after the export timeout before a Processing row counts as stuck (its own timeout fires first). */
 export const STUCK_GRACE_MS = 5 * 60_000;
+/** A Queued row older than this with no running job is added to the queue again. */
+export const REQUEUE_AFTER_MS = 2 * 60_000;
 
 /**
  * Worker role `media`: every minute expires Ready exports past `ExpiresAt` (file deleted, row -> Expired),
- * fails Processing rows older than timeout + 5 min, and removes `evidence/*.part` left by a crash. Safe to run in several workers: each step is idempotent.
+ * fails Processing rows older than timeout + 5 min, re-adds Queued rows older than 2 min (a no-op while their job exists), and removes `evidence/*.part` left by a crash. Safe to run in several workers: each step is idempotent.
  */
 @Injectable()
 export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
@@ -34,7 +39,10 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
   private stopped = false;
   private running: Promise<unknown> | null = null;
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    @Inject(EVIDENCE_EXPORT_QUEUE) private readonly queue: Queue<EvidenceExportJob> | null = null,
+  ) {}
 
   onApplicationBootstrap(): void {
     this.schedule(0);
@@ -90,8 +98,43 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
     const stuck = await failStuckProcessing(this.db, new Date(now.getTime() - evidenceExportEnv().timeoutMs - STUCK_GRACE_MS));
     if (stuck.length) this.logger.warn(`Failed ${stuck.length} evidence export(s) stuck in Processing`);
 
+    await this.requeueStale(now);
     await this.removeStaleParts(storage.evidenceDir(), now);
     return expired;
+  }
+
+  /**
+   * A Queued row whose job is gone (Redis was down at `add`, a job lost) would show "queued" forever.
+   * Same job id as the api uses, so `add` does nothing while the job still exists.
+   */
+  async requeueStale(now: Date = new Date()): Promise<number> {
+    if (!this.queue) return 0;
+    let rows: { id: bigint }[];
+    try {
+      rows = await this.db
+        .select({ id: EvidenceExports.Id })
+        .from(EvidenceExports)
+        .where(
+          and(
+            eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.QUEUED),
+            lt(EvidenceExports.CreatedAt, new Date(now.getTime() - REQUEUE_AFTER_MS)),
+          ),
+        )
+        .orderBy(EvidenceExports.Id);
+    } catch (error) {
+      this.logger.warn(`Could not list stale queued evidence exports: ${error instanceof Error ? error.name : 'error'}`);
+      return 0;
+    }
+    let added = 0;
+    for (const { id } of rows) {
+      try {
+        await this.queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` });
+        added += 1;
+      } catch (error) {
+        this.logger.warn(`Could not re-enqueue evidence export ${id}: ${error instanceof Error ? error.name : 'error'}`);
+      }
+    }
+    return added;
   }
 
   private async removeStaleParts(dir: string, now: Date): Promise<void> {

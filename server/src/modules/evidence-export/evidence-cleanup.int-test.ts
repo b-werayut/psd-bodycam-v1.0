@@ -5,7 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { hashPassword } from '../../common/auth/password';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { bootHttpContext, createTestUsers, dropTestUsers, eventually, type HttpContext } from '../../test/int-helpers';
+import { Worker } from 'bullmq';
+import { EVIDENCE_EXPORT, queueConnection, queuePrefix } from '../../common/queue/queue.constants';
+import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { EvidenceCleanupJob } from './evidence-cleanup.job';
 
 const PREFIX = 't_evc_';
@@ -153,5 +156,70 @@ describe('EvidenceCleanupJob stuck Processing rows', () => {
     await new EvidenceCleanupJob(db).purgeExpired(NOW);
 
     expect(await statusOf(inside)).toBe(2);
+  });
+});
+
+describe('EvidenceCleanupJob re-queues Queued rows whose job is gone', () => {
+  const queuedRow = async (minute: number, createdAgoMs: number): Promise<bigint> => {
+    const start = new Date(Date.UTC(2026, 10, 21, 3, minute));
+    const [row] = await ctx.sql`
+      insert into "EvidenceExports" ("DeviceId", "StartAt", "EndAt", "Status", "RequestedBy", "CreatedAt")
+      values (${deviceId}, ${start}, ${new Date(start.getTime() + 60_000)}, 1, ${userId}, ${new Date(Date.now() - createdAgoMs)})
+      returning "Id"`;
+    return row.Id as bigint;
+  };
+
+  it('adds only Queued rows older than 2 minutes, with the same job id as the api', async () => {
+    const old = await queuedRow(1, 3 * 60_000);
+    await queuedRow(2, 30_000);
+    const add = vi.fn().mockResolvedValue({});
+
+    const added = await new EvidenceCleanupJob(db, { add } as never).requeueStale(new Date());
+
+    expect(added).toBe(1);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][1]).toEqual({ exportId: String(old) });
+    expect(add.mock.calls[0][2]).toEqual({ jobId: `evidence-export-${old}` });
+  });
+
+  it('an add error is logged and does not stop the cleanup round', async () => {
+    await queuedRow(3, 5 * 60_000);
+    const add = vi.fn().mockRejectedValue(new Error('redis down'));
+
+    await expect(new EvidenceCleanupJob(db, { add } as never).purgeExpired(new Date())).resolves.toBeTypeOf('number');
+    expect(add).toHaveBeenCalled();
+  });
+
+  it('with a real queue: a failed job leaves no trace, so cleanup re-adds the row and the job runs', async () => {
+    const queue = ctx.app.get(EVIDENCE_EXPORT_QUEUE) as import('bullmq').Queue;
+    await queue.obliterate({ force: true });
+    const id = await queuedRow(4, 5 * 60_000);
+    const seen: string[] = [];
+    const connection = queueConnection(process.env.REDIS_URL ?? '', 'worker');
+    let attempt = 0;
+    const worker = new Worker(
+      EVIDENCE_EXPORT,
+      async (job) => {
+        attempt += 1;
+        if (attempt === 1) throw new Error('db blip'); // the claim UPDATE failed
+        seen.push(String((job.data as { exportId: string }).exportId));
+      },
+      { connection, prefix: queuePrefix() },
+    );
+    try {
+      await queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` });
+      await eventually(async () => attempt === 1);
+      // removeOnFail: the failed job is gone, so the same id can be added again
+      await eventually(async () => (await queue.getJob(`evidence-export-${id}`)) === undefined);
+
+      await new EvidenceCleanupJob(db, queue).requeueStale(new Date());
+
+      await eventually(async () => seen.length === 1);
+      expect(seen).toEqual([String(id)]);
+    } finally {
+      await worker.close();
+      connection.disconnect();
+      await queue.obliterate({ force: true });
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { defaultMediaDeps } from './evidence-media';
+import { collectSegments, defaultMediaDeps } from './evidence-media';
+import { ExportFailure } from './evidence-export-failure';
 
 beforeEach(() => {
   vi.stubEnv('STREAM_ALLOWED_HOSTS', 'camera.test');
@@ -104,5 +105,25 @@ describe('evidence media redirects', () => {
       defaultMediaDeps.fetchBytes('https://camera.test/a.ts', new AbortController().signal),
     ).rejects.toThrow(/ส่งต่อ/);
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('non-ok vendor answer', () => {
+  it('has short Thai user text and an English detail, and the log reason is the detail', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('nope', { status: 503 })));
+    const error = (await defaultMediaDeps
+      .fetchText('https://camera.test/list.m3u8', new AbortController().signal)
+      .catch((e: unknown) => e)) as ExportFailure;
+
+    expect(error).toBeInstanceOf(ExportFailure);
+    expect(error.message).toMatch(/[฀-๿]/);
+    expect(error.detail).toBe('HTTP 503');
+
+    // collectSegments wraps it: the wrapper's detail must be the English one, not the Thai message
+    const wrapped = (await collectSegments('https://camera.test/list.m3u8', 4, defaultMediaDeps, new AbortController().signal).catch(
+      (e: unknown) => e,
+    )) as ExportFailure;
+    expect(wrapped.detail).toBe('HTTP 503');
+    expect(wrapped.detail).not.toMatch(/[฀-๿]/);
   });
 });
