@@ -72,7 +72,7 @@ describe('GpsPollService.loop (Review Focus 1)', () => {
       if (running > 0) overlapped = true;
       running++;
       starts.push(Date.now());
-      await new Promise((resolve) => setTimeout(resolve, 40_000)); // 40 s cycle > 15 s interval
+      await new Promise((resolve) => setTimeout(resolve, 40_000));
       running--;
       return { devices: 100, observed: 100, fixes: 77, failed: 0, elapsedMs: 40_000 };
     });

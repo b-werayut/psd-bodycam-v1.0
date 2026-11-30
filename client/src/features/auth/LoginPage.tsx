@@ -68,9 +68,6 @@ export function LoginPage() {
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
-  // ระบบเป็นฝ่ายตัด session (ผู้ดูแลระงับบัญชี) -> ข้อความรอดข้าม clear() มาที่นี่
-  // ⚠️ initializer ต้อง**อ่านอย่างเดียว** ห้ามเรียก consumeNotice() ตรงนี้ — StrictMode เรียกซ้ำ
-  // รอบสองจะได้ null แล้ว React เก็บค่ารอบสองไว้ = ข้อความหายเงียบ ๆ เฉพาะตอนรันจริง (เทสต์ไม่เจอ)
   const [signedOutNotice] = useState(() => useAuthStore.getState().notice);
   useEffect(() => {
     if (signedOutNotice) useAuthStore.getState().consumeNotice();
@@ -207,7 +204,6 @@ export function LoginPage() {
       if (rejected && (info.code === null || info.code === 'INVALID_CREDENTIALS')) {
         setError({ key: 'auth.errorInvalid' });
       } else if (rejected && info.code) {
-        // locked / disabled: the backend's own Thai message says what to do next
         setError({ message: info.message });
       } else {
         setError({ key: 'auth.errorUnavailable' });

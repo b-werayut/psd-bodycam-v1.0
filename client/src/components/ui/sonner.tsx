@@ -3,11 +3,6 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
 const MOBILE_QUERY = '(max-width: 639px)';
 
-/**
- * จอกว้าง: ขวาบน แต่เว้นใต้ header (AppLayout `min-h-14` = 3.5rem, sticky) ไม่ให้บังกระดิ่ง/เมนูผู้ใช้
- * ⚠️ ไม่วางขวาล่าง — บังปุ่มบันทึกท้าย dialog และแถบปุ่ม sticky ที่คนกำลังจะกดซ้ำ (user decision 2026-10-16)
- * เปลี่ยนความสูง header ต้องแก้ค่านี้ด้วย
- */
 const DESKTOP_OFFSET = { top: 'calc(3.5rem + 12px)', right: 16, bottom: 16, left: 16 };
 
 export function Toaster({ position, swipeDirections, ...props }: ToasterProps) {

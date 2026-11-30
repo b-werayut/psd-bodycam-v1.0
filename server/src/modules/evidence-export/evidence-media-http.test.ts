@@ -16,7 +16,6 @@ afterEach(() => {
 
 function slowMediaResponse(delayMs: number) {
   vi.useFakeTimers();
-  // Node's native timeout clock isn't replaced by Vitest's fake timers.
   vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
@@ -119,7 +118,6 @@ describe('non-ok vendor answer', () => {
     expect(error.message).toMatch(/[฀-๿]/);
     expect(error.detail).toBe('HTTP 503');
 
-    // collectSegments wraps it: the wrapper's detail must be the English one, not the Thai message
     const wrapped = (await collectSegments('https://camera.test/list.m3u8', 4, defaultMediaDeps, new AbortController().signal).catch(
       (e: unknown) => e,
     )) as ExportFailure;

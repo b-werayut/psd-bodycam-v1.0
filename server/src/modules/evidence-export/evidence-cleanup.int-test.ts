@@ -94,7 +94,7 @@ describe('EvidenceCleanupJob.purgeExpired', () => {
 
   it('a path escaping the storage root is not deleted and the row still expires', async () => {
     const outsideName = `evc-outside-${Date.now()}.mp4`;
-    const outside = join(tmpdir(), outsideName); // storageDir lives directly in tmpdir()
+    const outside = join(tmpdir(), outsideName);
     writeFileSync(outside, 'x');
     const [row] = await ctx.sql`
       insert into "EvidenceExports" ("DeviceId", "StartAt", "EndAt", "Status", "RequestedBy", "FilePath", "ExpiresAt")
@@ -145,7 +145,7 @@ describe('EvidenceCleanupJob stuck Processing rows', () => {
 
     const [row] = await ctx.sql`select "Status", "ErrorMessage", "CompletedAt" from "EvidenceExports" where "Id" = ${stuck}`;
     expect(row.Status).toBe(4);
-    expect(row.ErrorMessage).toBe('งานค้าง กรุณาสั่งใหม่');
+    expect(row.ErrorMessage).toBe('งานค้าง ให้สั่งใหม่');
     expect(row.CompletedAt).toBeInstanceOf(Date);
     expect(await statusOf(fresh)).toBe(2);
   });
@@ -201,7 +201,7 @@ describe('EvidenceCleanupJob re-queues Queued rows whose job is gone', () => {
       EVIDENCE_EXPORT,
       async (job) => {
         attempt += 1;
-        if (attempt === 1) throw new Error('db blip'); // the claim UPDATE failed
+        if (attempt === 1) throw new Error('db blip');
         seen.push(String((job.data as { exportId: string }).exportId));
       },
       { connection, prefix: queuePrefix() },
@@ -209,7 +209,6 @@ describe('EvidenceCleanupJob re-queues Queued rows whose job is gone', () => {
     try {
       await queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` });
       await eventually(async () => attempt === 1);
-      // removeOnFail: the failed job is gone, so the same id can be added again
       await eventually(async () => (await queue.getJob(`evidence-export-${id}`)) === undefined);
 
       await new EvidenceCleanupJob(db, queue).requeueStale(new Date());

@@ -1,15 +1,7 @@
-/** ค่าตาม spec — สะสม 80ms ก่อนเริ่มเล่น · เก็บไม่เกิน 300ms (เกินให้ทิ้งส่วนเก่า) */
 export const TALK_JITTER = { prebufferMs: 80, maxMs: 300 } as const;
 
 export type JitterBufferOptions = { sampleRate: number; prebufferMs: number; maxMs: number };
 
-/**
- * buffer เสียงขาลงแบบ ring buffer (ไม่ allocate ระหว่างเล่น — `pullInto` เขียนลง array ของ worklet ตรง ๆ)
- *
- * - ยังสะสมไม่ถึง prebuffer = เล่นเงียบ และยังไม่ดึงข้อมูลออก
- * - เกิน max = ทิ้ง sample เก่าสุด (กันดีเลย์สะสมเมื่อเครือข่ายส่งมาเป็นก้อน)
- * - ข้อมูลขาดระหว่างเล่น (underrun) = เติมเงียบส่วนที่ขาด แล้วกลับไปสะสมใหม่
- */
 export class JitterBuffer {
   private readonly ring: Float32Array;
   private readonly prebuffer: number;

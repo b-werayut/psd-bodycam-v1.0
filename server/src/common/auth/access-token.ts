@@ -4,7 +4,6 @@ import type { JwtPayload } from './auth-user';
 const DEV_FALLBACK_SECRET = 'dev-insecure-jwt-secret-change-me';
 const DEFAULT_TTL = '15m';
 
-/** JWT_ACCESS_SECRET; dev may run without it, production may not. */
 export function accessTokenSecret(env: NodeJS.ProcessEnv = process.env): string {
   const secret = (env.JWT_ACCESS_SECRET ?? '').trim();
   if (secret) return secret;
@@ -16,7 +15,6 @@ export function accessTokenSecret(env: NodeJS.ProcessEnv = process.env): string 
 
 const key = (env: NodeJS.ProcessEnv) => new TextEncoder().encode(accessTokenSecret(env));
 
-/** HS256, lifetime ACCESS_TOKEN_TTL (default 15m). `now` is for tests. */
 export function signAccessToken(
   payload: JwtPayload,
   env: NodeJS.ProcessEnv = process.env,
@@ -32,7 +30,6 @@ export function signAccessToken(
     .sign(key(env));
 }
 
-/** The payload, or null for any invalid, tampered or expired token. */
 export async function verifyAccessToken(
   token: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -40,7 +37,6 @@ export async function verifyAccessToken(
   try {
     const { payload } = await jwtVerify(token, key(env), { algorithms: ['HS256'] });
     if (typeof payload.sub !== 'string') return null;
-    // Tokens issued before the naming migration remain valid until their normal expiry.
     const roleCode = payload.roleCode === 'SUPERADMIN' ? 'SUPER_ADMIN'
       : payload.roleCode === 'TEAMLEADER' ? 'TEAM_LEADER' : payload.roleCode;
     return {
@@ -57,7 +53,6 @@ export async function verifyAccessToken(
 
 const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
-/** `15m`, `1h`, `30s`, `900` (seconds) ⇒ absolute exp; anything else ⇒ 15 minutes. */
 function expiry(issuedAt: number, raw: string | undefined): number {
   const match = /^(\d+)\s*([smhd]?)$/.exec((raw ?? DEFAULT_TTL).trim());
   const seconds = match ? Number(match[1]) * UNIT_SECONDS[match[2] || 's'] : 15 * 60;

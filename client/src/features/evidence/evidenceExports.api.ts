@@ -1,6 +1,5 @@
 import { api } from '@/lib/apiClient';
 
-/** `EvidenceExports.Status` — same values as the server (`EVIDENCE_EXPORT_STATUS`). */
 export const EVIDENCE_EXPORT_STATUS = {
   QUEUED: 1,
   PROCESSING: 2,
@@ -14,12 +13,10 @@ export type EvidenceExportView = {
   status: number;
   progress: number;
   fileName: string | null;
-  /** bigint as a string */
   fileSizeBytes: string | null;
   startAt: string;
   endAt: string;
   expiresAt: string | null;
-  /** short Thai text from the server, shown as is */
   errorMessage: string | null;
 };
 

@@ -2,7 +2,6 @@ import { Global, Inject, Injectable, Logger, Module, type OnApplicationShutdown 
 import type { RedisClientType } from 'redis';
 import { closeRedis, openOptionalRedis } from './redis-connect';
 
-/** Shared Redis client (`RedisClientType | null`). null = REDIS_URL not set. Check `isReady` on every use. */
 export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
 
 @Injectable()

@@ -3,7 +3,6 @@ import type { DssClient, VendorDevice, VendorDeviceReading, VendorInventory } fr
 
 const BASE_LAT = 13.7563;
 const BASE_LNG = 100.5018;
-/** ≈ 110 m */
 const RADIUS_DEG = 0.001;
 const CYCLE_MS = 10 * 60_000;
 
@@ -14,10 +13,6 @@ const indexOf = (vendorDeviceId: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
-/**
- * The simulator (DL56, `DSS_DRIVER=mock`): N bodycams `SIM-0001`…, each circling its own point near
- * Bangkok. Every 10th camera is offline; every other 7th is online indoors (no GPS fix).
- */
 export class DssMockClient implements DssClient {
   private readonly logger = new Logger(DssMockClient.name);
   private warned = false;
@@ -74,10 +69,6 @@ export class DssMockClient implements DssClient {
   }
 }
 
-/**
- * FNV-1a + the murmur3 finaliser: ids that differ in the last character (SIM-0001, SIM-0002, …) land far
- * apart, so the simulated cameras cover the city instead of a line.
- */
 function hashToUnit(value: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < value.length; i++) {

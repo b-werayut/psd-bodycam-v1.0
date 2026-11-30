@@ -7,7 +7,6 @@ export type ApiErrorInfo = {
   code: string | null;
   message: string;
   correlationId: string | null;
-  /** The body's `details` as sent (shape depends on `code`), or null when absent. */
   details: unknown;
   isNetwork: boolean;
 };
@@ -43,13 +42,11 @@ export function apiErrorOf(error: unknown, t: Translate): ApiErrorInfo {
   };
 }
 
-/** A 4xx answer: the request itself was refused, so repeating it gives the same result. */
 export function isClientError(error: unknown): boolean {
   const status = error instanceof AxiosError ? error.response?.status : undefined;
   return status !== undefined && status >= 400 && status < 500;
 }
 
-/** The backend's own (Thai) `message`, or null when the error carries none (network, non-API). */
 export function backendMessage(error: unknown): string | null {
   if (!(error instanceof AxiosError)) return null;
   const message = (error.response?.data as { message?: unknown } | undefined)?.message;

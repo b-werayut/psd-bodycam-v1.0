@@ -1,6 +1,3 @@
-// Settings shipped by data migrations (Part 3 Settings keys). Adding a key = SETTING_DEFAULTS + SETTING_BOUNDS
-// + a data migration. A missing row falls back to these defaults.
-
 export const SETTING_VALUE_TYPE = { STRING: 1, INT: 2, BOOL: 3 } as const;
 
 export const SETTING_DEFAULTS = {
@@ -17,6 +14,10 @@ export const SETTING_DEFAULTS = {
   'streaming.url-ttl-seconds': 180,
   'streaming.talk-max-seconds': 600,
   'streaming.download-max-minutes': 120,
+  'camera.activation-debounce-minutes': 15,
+  'session.merge-gap-minutes': 15,
+  'session.unknown-max-minutes': 30,
+  'session.max-segment-hours': 12,
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
@@ -37,21 +38,22 @@ export const SETTING_BOUNDS: Record<SettingKey, SettingBound> = {
   'streaming.url-ttl-seconds': { min: 30, max: 3600 },
   'streaming.talk-max-seconds': { min: 60, max: 3600 },
   'streaming.download-max-minutes': { min: 5, max: 1440 },
+  'camera.activation-debounce-minutes': { min: 1, max: 60 },
+  'session.merge-gap-minutes': { min: 0, max: 240 },
+  'session.unknown-max-minutes': { min: 5, max: 240 },
+  'session.max-segment-hours': { min: 1, max: 24 },
 };
 
-/** `atLeast` must be ≥ `factor` × `of` (Part 3 §3.11: unknown-after ≥ 2 × poll). */
 export type SettingPairRule = { atLeast: SettingKey; factor: number; of: SettingKey };
 
 export const SETTING_PAIR_RULES: readonly SettingPairRule[] = [
   { atLeast: 'status.unknown-after-seconds', factor: 2, of: 'gps.poll-interval-seconds' },
 ];
 
-/** Keys whose change must be checked against another setting. */
 export function pairedKeysOf(key: string): SettingKey[] {
   return SETTING_PAIR_RULES.flatMap((r) => (r.atLeast === key ? [r.of] : r.of === key ? [r.atLeast] : []));
 }
 
-/** Checks every pair rule whose two keys are both in `values`. */
 export function checkSettingPairs(
   values: Partial<Record<SettingKey, number>>,
 ): { ok: true } | { ok: false; message: string } {

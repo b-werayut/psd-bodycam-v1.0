@@ -1,7 +1,3 @@
-/**
- * Tells open sockets of a user that their session was cut (suspend, delete, password reset) so the
- * client signs out at once. Bound to RealtimeGateway.revokeUserSessions in UsersModule.
- */
 export const SESSION_REVOCATION_NOTIFIER = Symbol('SESSION_REVOCATION_NOTIFIER');
 
 export type SessionRevocation = { scope: 'account'; reason: string };

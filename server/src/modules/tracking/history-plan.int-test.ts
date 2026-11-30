@@ -2,10 +2,6 @@ import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { monthlyPartitionsAhead } from '../../db/partitions';
 
-// The route history query (TrackingReadService.deviceHistory) must read one camera's range through the
-// primary key of only the partition(s) of that range. Same SQL shape as the service, literal values so the
-// planner prunes at plan time. The < 2 s at 10M rows target is measured by hand (plan Task 14).
-
 const sql = postgres(process.env.DATABASE_URL as string, { max: 1, onnotice: () => {} });
 
 afterAll(async () => {

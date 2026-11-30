@@ -68,6 +68,38 @@ describe('password visibility', () => {
   });
 });
 
+describe('password requirement', () => {
+  it('blocks creating a user without a password', async () => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('label[for="user-password"]')).not.toHaveTextContent('ไม่บังคับ');
+    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
+    await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
+    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ตั้งรหัสผ่าน');
+    expect(api.post).not.toHaveBeenCalled();
+
+    await events.type(document.getElementById('user-password')!, 'short');
+    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('อย่างน้อย 10 ตัวอักษร');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the password optional when editing', async () => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('label[for="user-password"]')).toHaveTextContent('ไม่บังคับ');
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
+    await events.click(within(dialog).getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { roleCode: 'VIEWER' }));
+  });
+});
+
 describe('Microsoft-managed profile fields', () => {
   it.each([null, 'somchai@example.test'])('allows renaming an unlinked username with email %s', async (email) => {
     const events = userEvent.setup();
@@ -108,9 +140,10 @@ describe('Microsoft-managed profile fields', () => {
     const phone = screen.getByLabelText(/เบอร์โทร/);
     expect(phone).toBeEnabled();
     await events.type(phone, '0812345678');
+    await events.type(screen.getByLabelText('รหัสผ่าน'), 'Somchai-Pass-123');
     await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', expect.objectContaining({
-      username: 'somchai', phone: '0812345678',
+      username: 'somchai', phone: '0812345678', password: 'Somchai-Pass-123',
     })));
   });
   it.each([

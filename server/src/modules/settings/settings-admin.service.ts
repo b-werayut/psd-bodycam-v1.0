@@ -15,7 +15,6 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Settings } from '../../db/schema';
 
-/** Shape of client `SettingItem` (client/src/features/settings/settings.api.ts). */
 export type SettingItemView = {
   key: string;
   value: string;
@@ -61,7 +60,6 @@ export class SettingsAdminService {
     return toView(updated);
   }
 
-  /** A value that breaks a pair rule against the other key's stored value ⇒ 400 (Part 3 §3.11). */
   private async assertPairs(key: string, normalized: string): Promise<void> {
     const others = pairedKeysOf(key);
     if (others.length === 0) return;

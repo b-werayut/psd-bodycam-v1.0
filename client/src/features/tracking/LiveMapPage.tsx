@@ -1,13 +1,10 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
-import L from 'leaflet';
 import { ListFilter, RotateCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import bodycamOffline from '@/assets/markers/bodycam-offline.png';
-import bodycamOnline from '@/assets/markers/bodycam-online.png';
+import { cameraMarkerIcon } from '@/components/map/cameraMarkerIcon';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { MarkerClusterLayer, type ClusterMarker } from '@/components/map/MarkerClusterLayer';
-import type { DeviceDisplayState } from '@/components/status/deviceStateTone';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -21,26 +18,6 @@ import type { LiveDevice } from './liveMerge';
 import { isStaleFix } from './positionAge';
 import { useLivePositions } from './useLivePositions';
 
-const iconCache = new Map<string, L.DivIcon>();
-
-/** One shared icon per look, so an unchanged marker keeps its icon object (no DOM swap). */
-function markerIcon(state: DeviceDisplayState, stale: boolean, selected: boolean): L.DivIcon {
-  const key = `${state}|${stale}|${selected}`;
-  let icon = iconCache.get(key);
-  if (!icon) {
-    const attrs = `data-state="${state}"${stale ? ' data-stale' : ''}${selected ? ' data-selected' : ''}`;
-    icon = L.divIcon({
-      className: 'tracking-marker-icon',
-      html: `<span class="tracking-marker" ${attrs}><img class="tracking-marker__pin" src="${state === 'online' ? bodycamOnline : bodycamOffline}" alt="" /></span>`,
-      iconSize: [40, 48],
-      iconAnchor: [20, 46],
-    });
-    iconCache.set(key, icon);
-  }
-  return icon;
-}
-
-/** Re-renders every `ms` so time-based looks (dimmed markers, "x min ago") age without new data. */
 function useNow(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -50,7 +27,6 @@ function useNow(ms: number): number {
   return now;
 }
 
-/** แผนที่ติดตาม: every camera's last position, moved live by `gps:batch`. */
 export function LiveMapPage() {
   const { t } = useLanguage();
   useDocumentTitle(t('navigation.tracking'));
@@ -73,7 +49,6 @@ export function LiveMapPage() {
     setSelectedId(id);
     setFocusSelection(false);
   }, []);
-  // a stopped pipeline sends nothing: markers must still dim as their fix ages (review #7)
   const now = useNow(15_000);
 
   const filtered = useMemo(() => {
@@ -96,7 +71,11 @@ export function LiveMapPage() {
                 lat: d.lat,
                 lng: d.lng,
                 title: d.deviceCode,
-                icon: markerIcon(d.platformState, isStaleFix(d.lastFixAt, fixActiveSeconds, now), d.id === selectedId),
+                icon: cameraMarkerIcon({
+                  state: d.platformState,
+                  stale: isStaleFix(d.lastFixAt, fixActiveSeconds, now),
+                  selected: d.id === selectedId,
+                }),
                 onClick: () => selectMarker(d.id),
               },
             ],

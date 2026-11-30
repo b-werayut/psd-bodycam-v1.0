@@ -27,7 +27,6 @@ interface CameraDirectoryPanelProps {
   unlocatedDetails?: ReactNode;
 }
 
-/** Tracking controls followed by an always-visible camera directory. */
 export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
   const { t } = useLanguage();
   const searchId = useId();

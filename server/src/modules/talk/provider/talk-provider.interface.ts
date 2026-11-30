@@ -14,18 +14,13 @@ export interface TalkProvider {
     downlinkSampleRate: number;
     frameMs: number;
   }>;
-  stop(talkId: string): Promise<void>; // เรียกซ้ำได้
+  stop(talkId: string): Promise<void>;
   openAudio(talkId: string): Promise<TalkAudioChannel>;
 }
 
 export type TalkStartInput = Parameters<TalkProvider['start']>[0];
 export type TalkStartResult = Awaited<ReturnType<TalkProvider['start']>>;
 
-/**
- * ความล้มเหลวที่ provider แปลเป็นข้อความผู้ใช้แล้ว (ตาราง "Error handling" ใน spec)
- * `message` = รายละเอียดเทคนิคสำหรับ log และ TalkSessions.ErrorMessage · `userMessage` = ข้อความที่ตอบ browser
- * · `vendorCode` = code ของ FastAPI (1004 = อุปกรณ์มีสายค้าง → 409)
- */
 export class TalkProviderError extends Error {
   constructor(
     readonly userMessage: string,

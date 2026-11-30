@@ -15,7 +15,6 @@ export class QueryAuditLogsDto {
   @Max(100)
   pageSize = 50;
 
-  /** username, action, resource type, path or correlation id (contains, case-insensitive) */
   @IsOptional()
   @IsString()
   @MaxLength(100)

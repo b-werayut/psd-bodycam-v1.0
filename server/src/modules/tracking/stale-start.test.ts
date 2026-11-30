@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { confirmsStaleStartLanding, STALE_START_RULES, type RoutePoint } from './stale-start';
 
-// Ported from the reference route-builder.test.ts (real data: camera 1000027, 2026-10-22).
 const T0 = new Date('2026-09-01T03:00:00.000Z');
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
 type Place = { lat: number; lng: number };

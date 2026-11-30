@@ -32,7 +32,7 @@ export type EvidenceExportView = {
 };
 
 const notFound = () => new AppException(404, 'EXPORT_NOT_FOUND', 'ไม่พบรายการดาวน์โหลด หรือลิงก์หมดอายุแล้ว');
-const expired = () => new AppException(404, 'EXPORT_EXPIRED', 'ไฟล์หมดอายุแล้ว กรุณาขอดาวน์โหลดใหม่');
+const expired = () => new AppException(404, 'EXPORT_EXPIRED', 'ไฟล์หมดอายุแล้ว ให้ขอดาวน์โหลดใหม่');
 const notReady = () => new AppException(404, 'EXPORT_NOT_READY', 'ไฟล์ยังไม่พร้อมดาวน์โหลด');
 
 function toView(row: ExportRow): EvidenceExportView {
@@ -81,7 +81,6 @@ export class EvidenceExportService {
       .from(Devices)
       .where(and(eq(Devices.DeviceCode, input.deviceCode), eq(Devices.IsDeleted, false)));
     if (!device) throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
-    // Retired cameras keep their recordings on the platform, so only the per-device switch blocks export.
     if (!device.streamingEnabled) {
       throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพ');
     }
@@ -115,8 +114,6 @@ export class EvidenceExportService {
       return created;
     });
 
-    // After commit. Adding an existing job id is a BullMQ no-op, so a repeat request is harmless.
-    // If the queue is unreachable the Queued row stays and is re-enqueued by the worker on start.
     if (row.Status === EVIDENCE_EXPORT_STATUS.QUEUED) await this.enqueue(row.Id);
     return toView(row);
   }
@@ -155,7 +152,6 @@ export class EvidenceExportService {
     return this.readyFile(row);
   }
 
-  /** Ready + unexpired + file on disk, else 404 (a Ready row whose file is missing becomes Expired). */
   private async readyFile(row: ExportRow): Promise<{ absolutePath: string; fileName: string; size: number }> {
     if (row.Status === EVIDENCE_EXPORT_STATUS.EXPIRED) throw expired();
     if (row.Status !== EVIDENCE_EXPORT_STATUS.READY || !row.FilePath || !row.FileName) throw notReady();
@@ -166,7 +162,6 @@ export class EvidenceExportService {
       if (!stat.isFile()) throw new Error('not a file');
       return { absolutePath, fileName: row.FileName, size: stat.size };
     } catch {
-      // The file is gone for good: close the row, or request() would keep reusing it and block the range for 24 h.
       this.logger.warn(`Evidence export ${row.Id} is Ready but its file is missing or unreadable (${row.FilePath}); marking Expired`);
       await this.db
         .update(EvidenceExports)
@@ -176,7 +171,6 @@ export class EvidenceExportService {
     }
   }
 
-  /** Fresh check at open time: account still active and the role still carries evidence:download. */
   private async canDownload(userId: bigint): Promise<boolean> {
     const [user] = await this.db
       .select({ roleId: Users.RoleId, roleCode: Roles.Code })

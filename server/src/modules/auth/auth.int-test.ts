@@ -20,7 +20,6 @@ class GuardTestController {
     return { ok: true };
   }
 
-  // No permission decorator on purpose: the guard must refuse it (secure by default).
   @Get('bare')
   bare() {
     return { ok: true };
@@ -327,7 +326,6 @@ describe('guards', () => {
     expect((await http.get('/api/guard-test/audit')).status).toBe(401);
   });
 
-  // Get the token before building the next request: supertest starts/stops the server per request.
   const getAs = async (path: string, username: string) => {
     const token = await tokenOf(username);
     return http.get(path).set('Authorization', token);

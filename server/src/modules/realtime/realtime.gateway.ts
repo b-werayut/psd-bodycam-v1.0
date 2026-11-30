@@ -16,11 +16,6 @@ import { USER_STATUS } from '../auth/lockout';
 import type { SessionRevocation } from '../users/session-revocation.notifier';
 import { roomsForClient, userRoom } from './realtime-rooms';
 
-/**
- * `connect_error` message when the handshake token is missing / invalid / belongs to an account that
- * can no longer sign in. The client refreshes its token and calls `socket.connect()` (socket.io does not
- * retry after a middleware refusal). ASCII only — matches client `lib/socket.ts`.
- */
 export const REALTIME_UNAUTHORIZED = 'unauthorized';
 
 @WebSocketGateway({ namespace: REALTIME_NAMESPACE, cors: { origin: corsOrigins(), credentials: true } })
@@ -28,7 +23,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);
   private warnedNoBus = false;
 
-  /** Set only in the api process; the worker pushes through the Redis emitter instead. */
   @WebSocketServer()
   server!: Server;
 
@@ -37,7 +31,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly emitter: RealtimeEmitterService,
   ) {}
 
-  /** Authenticate in the handshake middleware so a refusal is a `connect_error`, not a silent drop. */
   afterInit(namespace: Namespace): void {
     namespace.use((socket, next) => {
       this.authenticate(socket).then(
@@ -57,10 +50,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     await client.join(roomsForClient({ sub: user.sub, roleCode: access?.roleCode ?? '', permissions: access?.permissions ?? [] }));
   }
 
-  /**
-   * Ends every open socket of the user (suspend, delete, admin password reset): the client signs out at
-   * once instead of waiting for its access token to expire. Covers web and mobile (both are in user:{id}).
-   */
   revokeUserSessions(userId: bigint, payload: SessionRevocation): void {
     const bus = this.bus;
     if (!bus) return;
@@ -72,7 +61,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     }
   }
 
-  /** Socket.IO server in the api, Redis emitter in the worker, null when neither is available. */
   get bus(): BroadcastBus | null {
     if (this.server) return this.server;
     const emitterBus = this.emitter.bus;
@@ -89,7 +77,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (!token) throw new Error('missing token');
     const payload = await verifyAccessToken(token);
     if (!payload) throw new Error('invalid token');
-    // A suspended / deleted account must not reconnect with an access token that has not expired yet.
     const [user] = await this.db
       .select({ Id: Users.Id, RoleId: Users.RoleId, RoleCode: Roles.Code })
       .from(Users)
@@ -98,7 +85,6 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       .limit(1);
     if (!user) throw new Error('account not active');
     socket.data.user = payload;
-    // rooms follow the role's current grants, not the ones baked into the token
     const permissions = await new PermissionCheckService(this.db).roleGrants(user.RoleId, user.RoleCode as RoleCode);
     socket.data.access = { roleCode: user.RoleCode, permissions };
   }

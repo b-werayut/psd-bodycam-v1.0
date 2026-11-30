@@ -9,11 +9,6 @@ import type { PermissionCode } from './permission-catalog';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { PERMISSIONS_KEY } from './require-permission.decorator';
 
-/**
- * Last global guard. Secure by default: a handler without @Public / @LoginOnly / @RequirePermission
- * is refused. SUPER_ADMIN bypasses permission checks (still audited by the interceptor).
- * Every refusal leaves an ACCESS_DENIED row (Result 2).
- */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(
@@ -28,7 +23,7 @@ export class PermissionsGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = req.user;
-    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบ');
+    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
 
     if (this.reflector.getAllAndOverride<boolean>(LOGIN_ONLY_KEY, targets)) return true;
 

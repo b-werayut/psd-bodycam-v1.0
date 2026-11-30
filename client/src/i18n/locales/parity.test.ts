@@ -21,7 +21,6 @@ describe('locale parity', () => {
     for (const key of Object.keys(th)) {
       expect(key).toMatch(prefixes);
       expect(key.toLowerCase()).not.toContain('compan');
-      // single-department system: no department keys at all
       expect(key.toLowerCase()).not.toContain('department');
     }
   });

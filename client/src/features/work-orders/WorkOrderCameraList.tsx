@@ -11,11 +11,9 @@ type WatchableCamera = WorkOrderCamera & { deviceId: string; deviceCode: string 
 const isWatchable = (camera: WorkOrderCamera): camera is WatchableCamera =>
   Boolean(camera.deviceId && camera.deviceCode) && camera.platformState === 'online';
 
-/** The job's cameras with their platform state; shared by the list and the detail page. */
 export function WorkOrderCameraList({ cameras, detailed = false, onWatch }: {
   cameras: WorkOrderCamera[];
   detailed?: boolean;
-  /** Opens the live dialog, which the caller owns so it survives list refreshes; no callback = no ดูสด button. */
   onWatch?: (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => void;
 }) {
   const { t } = useLanguage();

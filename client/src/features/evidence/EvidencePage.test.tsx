@@ -50,7 +50,6 @@ const device = (id: string, code: string, extra: Partial<WallDevice> = {}): Wall
 });
 
 const TODAY = bangkokDateOf(new Date());
-/** A fixed past day: today's range is clipped to "now" and future-checked, which flakes just after midnight. */
 const NOW_DAY = shiftDay(TODAY, -1);
 const file = (startAt: string, endAt: string, extra: Partial<RecordingFile> = {}): RecordingFile => ({
   startAt,
@@ -83,7 +82,6 @@ const renderAt = (search = '') =>
     </MemoryRouter>,
   );
 
-/** The explicit playback action; file and timeline buttons only select a range. */
 const rangePlay = () => screen.getByRole('button', { name: 'ดูย้อนหลัง' });
 const fileButtons = () => within(screen.getByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' })).getAllByRole('button');
 
@@ -444,7 +442,7 @@ describe('EvidencePage', () => {
   it('moves the day list past midnight without a reload', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {
-      vi.setSystemTime(new Date('2026-11-26T16:59:40.000Z')); // 23:59:40 on 26 Nov, Bangkok
+      vi.setSystemTime(new Date('2026-11-26T16:59:40.000Z'));
       renderAt();
       const select = screen.getByLabelText('วัน') as HTMLSelectElement;
       expect(select.options[0]!.value).toBe('2026-11-26');

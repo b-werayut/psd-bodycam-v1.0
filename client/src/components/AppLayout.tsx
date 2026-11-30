@@ -15,7 +15,6 @@ import {
   DialogTitle,
 } from './ui/dialog';
 
-/** Map workspaces own the entire area below the application header. */
 const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall']);
 
 function AppLayoutContent() {
@@ -35,8 +34,6 @@ function AppLayoutContent() {
   const signedIn = Boolean(useAuthStore((state) => state.accessToken));
   const consumeNotice = useAuthStore((state) => state.consumeNotice);
   useEffect(() => {
-    // ⚠️ ไม่มี token แล้ว = ระบบเพิ่งตัด session ทิ้ง ข้อความนั้นเป็นของ "หน้า login"
-    // กินตรงนี้ = toast แวบเดียวบนหน้าที่กำลังจะถูกเด้งทิ้ง แล้วหน้า login ไม่เหลืออะไรให้อ่าน
     if (!notice || !signedIn) return;
     const taken = consumeNotice();
     if (taken) actionToast.error(t(taken.key, taken.params));
@@ -66,9 +63,6 @@ function AppLayoutContent() {
             tabIndex={-1}
             className={cn(
               'min-w-0 flex-1 outline-none',
-              // หน้าเต็มจอ: main เป็น flex column + ลูกโดยตรงยืดเต็ม — กรอบนอกเป็นแค่ min-h-dvh
-              // บนมือถือ (flex-col) ความสูงของ main จึงไม่ "definite" และ h-full ของหน้าตกไปที่ min-h
-              // เหลือแถบว่างใต้แผนที่ (desktop รอดเพราะ lg:flex-row ยืด cross-axis ให้)
               isFullBleedRoute
                 ? 'flex min-h-0 flex-col overflow-hidden p-0 [&>*]:flex-1'
                 : 'px-4 py-6 sm:px-6 sm:py-7 xl:px-8 xl:py-8',

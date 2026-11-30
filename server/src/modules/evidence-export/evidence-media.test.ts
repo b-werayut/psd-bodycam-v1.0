@@ -19,7 +19,6 @@ import {
 
 type Script = Record<string, string | string[]>;
 
-/** fetch ปลอม — playlist ที่ระบุเป็น array = คำตอบแต่ละรอบที่โหลดซ้ำ (รอบสุดท้ายตอบซ้ำไปเรื่อย ๆ) */
 function fakeDeps(script: Script) {
   let clock = 0;
   const calls: string[] = [];
@@ -165,7 +164,6 @@ describe('ไม่แตะ segment สุดท้ายของ playback ses
   });
 
   it('เลือก segment แค่ที่ครอบช่วงที่ขอ — ท่อนที่ DSS ส่งเกินมาไม่ดึง', () => {
-    // 87 วินาที ขอเกินไป 10 = 97 วินาที → 24 ตัวเต็ม + ท่อนสั้น 1 วินาทีท้าย session
     const padded = [...Array.from({ length: 24 }, (_, i) => seg(i)), seg(24, 1)];
 
     const needed = segmentsCovering(padded, 87);
@@ -235,7 +233,6 @@ describe('ข้อความเมื่อดึงจากแพลตฟ�
       inputFormat: 'mpegts',
     };
 
-    // ffmpeg แทนด้วย node — segment แรกล้มก่อนเขียนอะไรลง stdin จึงไม่ขึ้นกับว่า process ลูกทำอะไร
     await expect(
       remuxToMp4({
         media,
@@ -281,7 +278,6 @@ describe('user text vs log detail (ExportFailure)', () => {
   const deps = (): MediaDeps => ({ ...fakeDeps({}).deps, fetchBytes: () => Promise.resolve(Buffer.from('x')) });
 
   it('ffmpeg exits non-zero: the message is short Thai, stderr and exit code are only in detail', async () => {
-    // node stands in for ffmpeg: it rejects the ffmpeg flags with an English message on stderr
     const error = await remuxToMp4({
       media,
       outFile: join(tmpdir(), 'evidence-media-test-out.mp4'),
@@ -329,7 +325,7 @@ describe('user text vs log detail (ExportFailure)', () => {
 describe('abort while ffmpeg is being fed', () => {
   it('throws the abort reason, not "ffmpeg stopped early"', async () => {
     const controller = new AbortController();
-    const reason = new ExportFailure('ระบบหยุดทำงานระหว่างแปลงไฟล์ กรุณาสั่งใหม่', 'aborted by shutdown');
+    const reason = new ExportFailure('ระบบหยุดทำงานระหว่างแปลงไฟล์ ให้สั่งใหม่', 'aborted by shutdown');
     const media: CollectedMedia = {
       segments: [{ url: 'http://dss.local/proxy/1000057/a.ts', durationSeconds: 4, sequence: 0 }],
       mapUrl: null,
@@ -337,7 +333,6 @@ describe('abort while ffmpeg is being fed', () => {
     };
     const d: MediaDeps = {
       ...fakeDeps({}).deps,
-      // abort during the fetch, then hand back a chunk too big for the pipe so the writer waits for drain / exit
       fetchBytes: () => {
         controller.abort(reason);
         return Promise.resolve(Buffer.alloc(8 * 1024 * 1024));

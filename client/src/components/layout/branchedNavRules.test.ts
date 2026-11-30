@@ -45,7 +45,6 @@ describe('สถานะพับกลุ่ม', () => {
     writeFoldedGroups(new Set(['people']));
     expect([...readFoldedGroups()]).toEqual(['people']);
 
-    // 'assets' was a group before the menu was cut down — a stale value is dropped too
     window.localStorage.setItem(FOLDED_GROUPS_STORAGE_KEY, '["system","assets","hacked",3]');
     expect([...readFoldedGroups()]).toEqual(['system']);
 

@@ -17,21 +17,12 @@ import { safeErrorSummary } from '../inbound/inbound-call-log.service';
 import { BookingInboxProcessor } from './booking-inbox.processor';
 
 export const INBOX_RETRY_INTERVAL_MS = 300_000;
-/** A Pending row younger than this is still the queue's; older ones were missed (or their worker died). */
 export const INBOX_PENDING_GRACE_MS = 60_000;
 export const INBOX_RETRY_BATCH = 200;
 const LEASE_KEY = 'booking:inbox-retry';
 const LEASE_TTL_SECONDS = 300;
 const INBOX = { PENDING: 1, FAILED: 3 } as const;
 
-/**
- * Worker role `integration` (design §4.4): every 5 minutes, and once at start, picks Pending rows the queue
- * missed plus Failed rows straight from the DB (no BullMQ, so it works with Redis down) and runs
- * `BookingInboxProcessor.process` on them one by one. Duplicate runs are harmless: the processor takes
- * `FOR UPDATE SKIP LOCKED` on each row.
- *
- * Stops in `beforeApplicationShutdown` so a running sweep does not hit a DB pool that Nest already closed.
- */
 @Injectable()
 export class InboxRetryJob implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger(InboxRetryJob.name);
@@ -58,7 +49,6 @@ export class InboxRetryJob implements OnApplicationBootstrap, BeforeApplicationS
     await this.stop();
   }
 
-  /** Returns how many rows it picked. Candidate ids come from a plain, non-locking select. */
   async runOnce(now: Date): Promise<number> {
     const rows = await this.db
       .select({ id: IntegrationInbox.Id })
@@ -100,8 +90,6 @@ export class InboxRetryJob implements OnApplicationBootstrap, BeforeApplicationS
   private async sweep(): Promise<void> {
     try {
       const run = () => this.runOnce(new Date());
-      // Redis not ready (down or not configured): sweep without a lease; SKIP LOCKED prevents double work.
-      // Redis ready: `withLock` returning null then means another instance holds the lease.
       if (!this.redis?.isReady) await run();
       else await this.lock.withLock(LEASE_KEY, LEASE_TTL_SECONDS, run);
     } catch (err) {

@@ -3,12 +3,8 @@ import type { DrizzleDB } from '../../db/db.types';
 import { EvidenceExports } from '../../db/schema';
 import { EVIDENCE_EXPORT_STATUS } from './evidence-export-rules';
 
-export const STUCK_EXPORT_MESSAGE = 'งานค้าง กรุณาสั่งใหม่';
+export const STUCK_EXPORT_MESSAGE = 'งานค้าง ให้สั่งใหม่';
 
-/**
- * A Processing row started before `cutoff` can never finish (its worker died): Failed, the user asks again.
- * Guarded by `Status = Processing`, so a row that finishes meanwhile is not overwritten. Returns the ids.
- */
 export async function failStuckProcessing(db: DrizzleDB, cutoff: Date): Promise<bigint[]> {
   const rows = await db
     .update(EvidenceExports)

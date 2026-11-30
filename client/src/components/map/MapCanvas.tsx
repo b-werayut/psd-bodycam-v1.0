@@ -7,7 +7,6 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { cn } from '@/lib/utils';
 import { MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM, tileLayerConfig } from './mapConfig';
 
-/** Keep Leaflet in sync while a sidebar or panel changes the available map area. */
 function SyncMapSize() {
   const map = useMap();
   useEffect(() => {
@@ -21,7 +20,6 @@ function SyncMapSize() {
   return null;
 }
 
-/** Base map (react-leaflet) with the configured tile server and a notice when tiles fail to load. */
 export function MapCanvas({
   center = MAP_DEFAULT_CENTER,
   zoom = MAP_DEFAULT_ZOOM,

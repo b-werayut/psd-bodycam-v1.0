@@ -14,7 +14,6 @@ export type InboundCallLogEntry = {
   requestExcerpt?: string;
 };
 
-/** Cuts text to at most `max` UTF-8 bytes without splitting a multi-byte character. */
 export function capUtf8(text: string, max = EXCERPT_MAX): string {
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= max) return text;
@@ -23,21 +22,18 @@ export function capUtf8(text: string, max = EXCERPT_MAX): string {
   return buf.subarray(0, end).toString('utf8');
 }
 
-/** Excerpt of a request body for the call log: at most 4 KB (bytes), never headers. */
 export function excerptOf(body: Buffer | string | undefined): string | undefined {
   if (body === undefined) return undefined;
   const text = typeof body === 'string' ? body : body.subarray(0, EXCERPT_MAX * 2).toString('utf8');
   return capUtf8(text);
 }
 
-/** Error summary that is safe to log: drizzle query errors carry the SQL params (the whole body) in their message. */
 export function safeErrorSummary(err: unknown): string {
   const e = err as { name?: string; message?: string; cause?: { message?: string } } | null;
   const message = e?.cause?.message ?? e?.message ?? String(err);
   return `${e?.name ?? 'Error'}: ${message}`.slice(0, 300);
 }
 
-/** Writes `IntegrationCallLogs` rows for the inbound endpoint. Never throws. */
 @Injectable()
 export class InboundCallLogService {
   private readonly logger = new Logger(InboundCallLogService.name);

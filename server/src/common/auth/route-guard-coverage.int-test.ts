@@ -34,7 +34,6 @@ describe('route guard coverage', () => {
       const proto = Object.getPrototypeOf(instance);
       for (const name of scanner.getAllMethodNames(proto)) {
         const handler = proto[name];
-        // Route handlers only (private helpers such as AuthController.issue are not endpoints).
         if (Reflect.getMetadata(PATH_METADATA, handler) === undefined) continue;
         handlers++;
         const marks = [
@@ -47,7 +46,6 @@ describe('route guard coverage', () => {
         if (marks.length !== 1) {
           problems.push(`${wrapper.name}.${name}: ${marks.length ? marks.join(' + ') : 'ไม่มี decorator สิทธิ์'}`);
         }
-        // Writes leave an audit row. @Public auth endpoints (login/refresh/logout) audit inside AuthService.
         const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod;
         if (method !== RequestMethod.GET && marks[0] !== '@Public' && !Reflect.getMetadata(AUDIT_KEY, handler)) {
           problems.push(`${wrapper.name}.${name}: เขียนข้อมูลแต่ไม่มี @Audit`);

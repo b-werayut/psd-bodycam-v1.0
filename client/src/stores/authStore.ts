@@ -3,7 +3,6 @@ import type { TranslationKey } from '@/i18n/locales/th';
 
 export type AuthNotice = { key: TranslationKey; params?: Record<string, string> };
 
-/** Web roles plus TEAM_LEADER (mobile only; it has no web menu but the API can still return it). */
 export type RoleCode = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR' | 'VIEWER' | 'TEAM_LEADER';
 
 export type AuthUser = {
@@ -23,7 +22,6 @@ type AuthState = {
   epoch: number;
   notice: AuthNotice | null;
   setAuth: (accessToken: string, user: AuthUser) => void;
-  /** Pass a notice when the system ends the session; it survives clear() and shows on the login page. */
   clear: (notice?: AuthNotice) => void;
   setNotice: (notice: AuthNotice) => void;
   consumeNotice: () => AuthNotice | null;

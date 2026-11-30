@@ -10,8 +10,6 @@ import { BookingProjectionService } from '../projection/booking-projection.servi
 import { BookingInboxProcessor } from './booking-inbox.processor';
 import { InboxRetryJob } from './inbox-retry.job';
 
-// Design §4.4: the retry sweep picks Pending (> 1 min old) and Failed rows straight from the DB.
-
 const PREFIX = 'T8R-';
 const NOW = new Date('2098-07-15T00:00:00Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
@@ -46,8 +44,6 @@ const woCount = async (jobId: string) =>
     await ctx.sql`select w."Id" from "WorkOrders" w join "BookingJobs" b on b."Id" = w."BookingJobId" where b."ExternalJobId" = ${jobId}`
   ).length;
 
-// The sweep is global: rows other suites leave behind (e.g. the inbound endpoint test) would be processed too,
-// so every BOOKING inbox row and the job / WO it may have produced ('J-1') is removed with ours.
 const OURS = `(b."ExternalJobId" like 'T8R-%' or b."ExternalJobId" = 'J-1')`;
 const cleanup = async () => {
   await ctx.sql`delete from "IntegrationInbox" where "Source" = 'BOOKING'`;

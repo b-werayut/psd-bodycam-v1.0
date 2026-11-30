@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -15,12 +15,17 @@ import { useTalkSession } from '@/features/talk/useTalkSession';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { usePermission } from '@/lib/usePermission';
+import { cn } from '@/lib/utils';
 import type { LiveTarget } from '../livePlayer';
 import type { LiveSession } from '../streaming.api';
 import { StreamPlayer } from './StreamPlayer';
+import './live-stream-dialog.css';
 
-/** Live view + two-way talk in a dialog. Closing = unmount, which stops talk and the live stream. */
-export function LiveStreamDialog({ device, onClose }: { device: LiveTarget; onClose: () => void }) {
+export function LiveStreamDialog({ device, onClose, locationPanel }: {
+  device: LiveTarget;
+  onClose: () => void;
+  locationPanel?: ReactNode;
+}) {
   const { t } = useLanguage();
   const deviceName = normalizedDeviceName(device.deviceName);
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
@@ -41,10 +46,21 @@ export function LiveStreamDialog({ device, onClose }: { device: LiveTarget; onCl
     >
       <DialogContent
         closeLabel={t('streaming.closeDialog')}
-        className="gap-0 overflow-x-hidden overflow-y-auto p-0 sm:w-[calc(100%-2rem)] sm:max-w-[67rem]"
+        onInteractOutside={locationPanel ? (event) => event.preventDefault() : undefined}
+        onEscapeKeyDown={locationPanel ? (event) => event.preventDefault() : undefined}
+        className={cn(
+          'gap-0 overflow-x-hidden overflow-y-auto p-0 sm:w-[calc(100%-2rem)] sm:max-w-[67rem]',
+          locationPanel && 'work-order-live-dialog overflow-hidden sm:max-w-[77rem] lg:max-w-[min(77rem,calc(160dvh-2rem))]',
+        )}
       >
-        <DialogHeader className="mb-0 border-b border-border px-4 py-3 pr-14">
-          <div data-slot="device-identity" className="min-w-0">
+        <DialogHeader className={cn(
+          'mb-0 shrink-0 border-b border-border px-4 py-3 pr-14',
+          locationPanel && 'work-order-live-dialog__header',
+        )}>
+          <div data-slot="device-identity" className={cn(
+            'min-w-0',
+            locationPanel && 'border-l-[3px] border-info pl-4',
+          )}>
             <DialogTitle data-slot="device-identity-primary" className="truncate text-subheading">
               {deviceName ?? device.deviceCode}
             </DialogTitle>
@@ -65,15 +81,29 @@ export function LiveStreamDialog({ device, onClose }: { device: LiveTarget; onCl
           <DialogDescription className="sr-only">{t('streaming.description')}</DialogDescription>
         </DialogHeader>
 
-        <StreamPlayer
-          device={device}
-          onSessionChange={setLiveSession}
-          forceMuted={talk.state === 'active'}
-        />
+        <div className={cn(
+          locationPanel && 'work-order-live-dialog__media min-h-0 overflow-y-auto overscroll-contain',
+        )}>
+          <StreamPlayer
+            className="min-w-0"
+            device={device}
+            onSessionChange={setLiveSession}
+            forceMuted={talk.state === 'active'}
+            hideIdleHint={Boolean(locationPanel)}
+          />
+          {locationPanel}
+        </div>
 
-        <DialogFooter className="border-t border-border px-4 py-3 sm:items-center sm:justify-between">
-          {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : <span />}
-          <Button variant="outline" onClick={onClose}>
+        <DialogFooter className={cn(
+          'shrink-0 border-t border-border px-4 py-3 sm:items-center sm:justify-between',
+          locationPanel && 'work-order-live-dialog__footer flex-row items-center justify-between',
+        )}>
+          {locationPanel ? (
+            <div className="work-order-live-dialog__talk">
+              {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : null}
+            </div>
+          ) : canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : <span />}
+          <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className="shrink-0">
             {t('streaming.close')}
           </Button>
         </DialogFooter>

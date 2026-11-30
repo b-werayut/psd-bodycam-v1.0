@@ -11,7 +11,6 @@ const STATUS_MAP: Record<string, CanonicalBookingStatus> = {
   CANCELLED: 5, REJECTED: 5,
 };
 
-/** Case- and space-insensitive; anything unknown ⇒ 9. */
 export function canonicalStatus(raw: string): CanonicalBookingStatus {
   return STATUS_MAP[raw.trim().toUpperCase()] ?? 9;
 }
@@ -43,7 +42,6 @@ export type BookingJobSnapshot = {
 };
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-/** Validation lets empty strings through; the mapper treats blank as absent (title, teamRef, leaderRef, deviceRefs). */
 const ref = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 const date = (v: unknown): Date | null => (typeof v === 'string' ? new Date(v) : null);
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { RedisClientType } from 'redis';
 import { RedisLockService } from './redis-lock.service';
 
-// Sweeps must not run unlocked when Redis is missing (Part 2 §2.6) — unlike the reference.
 describe('RedisLockService without Redis (fail-safe)', () => {
   it('withLock returns null and never runs the job when there is no client', async () => {
     const lock = new RedisLockService(null);

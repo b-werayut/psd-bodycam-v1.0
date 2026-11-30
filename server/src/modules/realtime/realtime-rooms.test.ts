@@ -20,12 +20,21 @@ describe('realtime rooms', () => {
     ]);
   });
 
-  it('SUPER_ADMIN joins both whatever its permission list says', () => {
+  it('work-order camera notifications require work-order access', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: ['work-orders:read'] })).toEqual([
+      'org',
+      'user:7',
+      'work-orders',
+    ]);
+  });
+
+  it('SUPER_ADMIN joins every room whatever its permission list says', () => {
     expect(roomsForClient({ sub: '1', roleCode: 'SUPER_ADMIN', permissions: [] })).toEqual([
       'org',
       'user:1',
       'tracking',
       'alerts',
+      'work-orders',
     ]);
   });
 

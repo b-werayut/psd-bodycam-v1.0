@@ -15,7 +15,6 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-/** frame ขาลง 40ms ที่ 8 kHz = 320 sample = 640 byte */
 const downlinkFrame = (value: number) => encodePcm16le(new Float32Array(320).fill(value));
 
 function receive(playback: FakeProcessor, bytes: ArrayBuffer) {

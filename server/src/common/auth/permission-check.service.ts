@@ -15,11 +15,6 @@ import {
 export class PermissionCheckService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  /**
-   * Permissions a role carries in its access token, in catalog order.
-   * SUPER_ADMIN ⇒ the whole catalog. Other roles ⇒ their RolePermissions rows, minus the SUPER_ADMIN-reserved
-   * codes, always — even if a row was inserted straight into the DB (DL51).
-   */
   async roleGrants(roleId: bigint, roleCode: RoleCode): Promise<PermissionCode[]> {
     if (roleCode === 'SUPER_ADMIN') return [...PERMISSION_CODES];
     const rows = await this.db

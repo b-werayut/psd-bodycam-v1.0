@@ -31,7 +31,7 @@ const rows = () => ctx.sql`select * from "EvidenceExports" where "DeviceId" in (
 beforeAll(async () => {
   storageDir = mkdtempSync(join(tmpdir(), 'evx-int-'));
   vi.stubEnv('STORAGE_LOCAL_DIR', storageDir);
-  vi.stubEnv('EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR', '100000'); // per-IP counter lives in Redis and survives runs
+  vi.stubEnv('EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR', '100000');
   ctx = await bootHttpContext();
   add = vi.fn().mockResolvedValue({});
   const queue = ctx.app.get(EVIDENCE_EXPORT_QUEUE);
@@ -88,7 +88,6 @@ describe('POST /api/evidence-exports', () => {
     const b = await post(w);
     expect(b.body.id).toBe(a.body.id);
     expect((await rows()).length).toBe(1);
-    // adding an existing job id is a BullMQ no-op, so a repeat may re-add but never with another id
     expect(add.mock.calls.every((c) => c[2].jobId === `evidence-export-${a.body.id}`)).toBe(true);
   });
 

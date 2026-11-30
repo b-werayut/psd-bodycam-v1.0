@@ -8,7 +8,6 @@ import { EntraBulkCreateDialog } from './EntraBulkCreateDialog';
 vi.mock('@/lib/apiClient', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
 
 beforeEach(() => {
-  // Include SUPER_ADMIN even for ADMIN to exercise cached/stale-response protection in the UI.
   vi.mocked(api.get).mockResolvedValue({ data: { data: [
     { id: '1', code: 'SUPER_ADMIN', name: 'ผู้ดูแลระบบสูงสุด', isSystem: true },
     { id: '2', code: 'ADMIN', name: 'ผู้ดูแลระบบ', isSystem: true },

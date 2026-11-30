@@ -17,7 +17,6 @@ const shift = (place: Place, northM: number, eastM = 0): Place => ({
   lat: place.lat + northM / 110_540,
   lng: place.lng + eastM / (111_320 * Math.cos((place.lat * Math.PI) / 180)),
 });
-/** a time `seconds` from "now - 10 minutes" (inside the future filter, fresh enough to read) */
 const base = () => Date.now() - 10 * 60_000;
 const fix = (deviceId: bigint, place: Place, at: Date | null, extra: Partial<GpsFix> = {}): GpsFix => ({
   deviceId,

@@ -10,7 +10,6 @@ import { TALK_PROVIDER, TalkProviderError, type TalkProvider } from './provider/
 import { TALK_END_REASON, TALK_MESSAGE, TALK_STATUS } from './talk-constants';
 import { TALK_RELAY_OPTIONS, type TalkRelayOptions } from './talk-relay';
 
-/** 8000 Hz x 40 ms x 2 byte: the frame the mock driver speaks (same as the DSS middleware). */
 const FRAME_BYTES = 640;
 const READY = JSON.stringify({ type: 'ready' });
 const PREFIX = 't_talkws_';
@@ -38,7 +37,7 @@ beforeAll(async () => {
   provider = kit.ctx.app.get<TalkProvider>(TALK_PROVIDER);
   relayOptions = kit.ctx.app.get<TalkRelayOptions>(TALK_RELAY_OPTIONS);
   originalRevalidateMs = relayOptions.revalidateMs;
-  relayOptions.revalidateMs = 200; // tests do not wait for the real 15 s round
+  relayOptions.revalidateMs = 200;
 });
 
 afterEach(async () => {

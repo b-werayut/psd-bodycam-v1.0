@@ -26,7 +26,6 @@ function makeFakeSocket() {
   const listeners = new Map<string, Set<Listener>>();
   const socket = {
     connected: false,
-    // socket.io: true while connected or retrying; false after the server refused the handshake
     active: true,
     on: vi.fn((event: string, listener: Listener) => {
       const eventListeners = listeners.get(event) ?? new Set<Listener>();
@@ -75,7 +74,6 @@ function Subscriber({
 describe('RealtimeProvider', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    // ต้องล้าง notice ด้วย ไม่งั้นข้อความจากเทสต์ก่อนหน้าค้างมาให้เทสต์ถัดไปเห็นว่า "หลุด"
     useAuthStore.setState({ accessToken: 'token-a', user: null, notice: null });
     vi.mocked(refreshToken).mockResolvedValue('fresh-token');
   });
@@ -260,13 +258,11 @@ describe('RealtimeProvider', () => {
     );
     await waitFor(() => expect(fake.listenerCount('connect_error')).toBe(1));
 
-    // server down / token refused: socket.io gives up, the refresh fails too
     fake.socket.active = false;
     act(() => fake.emit('connect_error', new Error('unauthorized')));
     await waitFor(() => expect(refreshToken).toHaveBeenCalled());
     expect(fake.socket.connect).not.toHaveBeenCalled();
 
-    // later an API call refreshes the session: the socket must come back on its own
     act(() => {
       useAuthStore.setState({ accessToken: 'token-b' });
     });

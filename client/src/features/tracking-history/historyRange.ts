@@ -1,5 +1,3 @@
-// Route history range = a window of at most 36 h picked as Bangkok date + time (Asia/Bangkok whatever
-// the browser zone), a whole Bangkok day by default. The server checks the same rules (400 INVALID_RANGE).
 
 export const HISTORY_PATH = '/tracking/history';
 export const HISTORY_MAX_HOURS = 36;
@@ -9,28 +7,23 @@ const DAY_MS = 24 * HOUR_MS;
 const BANGKOK_OFFSET_MS = 7 * HOUR_MS;
 
 export type HistoryQuery = { deviceId: string | null; from: string; to: string };
-/** UTC ISO instants */
 export type HistoryWindow = { from: string; to: string };
-/** `yyyy-MM-dd` / `HH:mm[:ss]`, Bangkok wall time */
 export type RangeFields = { startDate: string; startTime: string; endDate: string; endTime: string };
 export type RangeProblem = 'incomplete' | 'endBeforeStart' | 'tooLong' | 'future';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** `yyyy-MM-dd` of `date` in Bangkok. */
 export function bangkokDateOf(date: Date): string {
   const shifted = new Date(date.getTime() + BANGKOK_OFFSET_MS);
   return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
 }
 
-/** `HH:mm[:ss]` of `date` in Bangkok, preserving nonzero seconds. */
 function bangkokTimeOf(date: Date): string {
   const shifted = new Date(date.getTime() + BANGKOK_OFFSET_MS);
   const hm = `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
   return shifted.getUTCSeconds() ? `${hm}:${pad(shifted.getUTCSeconds())}` : hm;
 }
 
-/** Bangkok `yyyy-MM-dd` + `HH:mm[:ss]` → UTC ISO; null when malformed or the date does not exist (no roll-over). */
 export function bangkokInstant(dateYmd: string, timeHm: string): string | null {
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd);
   const time = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeHm);
@@ -55,7 +48,6 @@ export function windowOfFields(fields: RangeFields): HistoryWindow | null {
   return from && to ? { from, to } : null;
 }
 
-/** Same rules as the server, checked before loading (a start up to now; the server allows 5 min of skew). */
 export function rangeProblem(window: HistoryWindow | null, now: Date = new Date()): RangeProblem | null {
   if (!window) return 'incomplete';
   const from = Date.parse(window.from);
@@ -66,7 +58,6 @@ export function rangeProblem(window: HistoryWindow | null, now: Date = new Date(
   return null;
 }
 
-/** The whole window moved by `days` × 24 h (a 20:00–06:00 shift becomes the same shift of another night). */
 export function shiftWindow(window: HistoryWindow, days: number): HistoryWindow {
   const by = days * DAY_MS;
   return {
@@ -75,7 +66,6 @@ export function shiftWindow(window: HistoryWindow, days: number): HistoryWindow 
   };
 }
 
-/** The window covers more than one Bangkok day (a whole day ending at 00:00 of the next does not). */
 export function spansDays(window: HistoryWindow): boolean {
   return bangkokDateOf(new Date(window.from)) !== bangkokDateOf(new Date(Date.parse(window.to) - 1));
 }
@@ -85,7 +75,6 @@ function startOfDay(dateYmd: string): number {
   return Date.UTC(y, m - 1, d) - BANGKOK_OFFSET_MS;
 }
 
-/** 00:00 of the day → 00:00 of the next day, Bangkok, as UTC ISO. */
 export function dayWindowOf(dateYmd: string): { from: string; to: string } {
   const start = startOfDay(dateYmd);
   return { from: new Date(start).toISOString(), to: new Date(start + DAY_MS).toISOString() };
@@ -99,7 +88,6 @@ export function isFutureDay(dateYmd: string, now: Date = new Date()): boolean {
   return startOfDay(dateYmd) > now.getTime();
 }
 
-/** URL ⇒ query; a missing, broken, longer than HISTORY_MAX_HOURS or future range falls back to today. */
 export function parseHistoryQuery(params: URLSearchParams, now: Date = new Date()): HistoryQuery {
   const deviceId = params.get('deviceId')?.trim() || null;
   const from = Date.parse(params.get('from') ?? '');
@@ -119,7 +107,6 @@ export function historySearch(query: HistoryQuery): string {
   return params.toString();
 }
 
-/** Link to the route history: no times ⇒ today; a work window ⇒ its last HISTORY_MAX_HOURS. */
 export function historyHref(input: { deviceId: string; startAt?: string; endAt?: string | null; now?: Date }): string {
   const now = input.now ?? new Date();
   let window = dayWindowOf(bangkokDateOf(now));

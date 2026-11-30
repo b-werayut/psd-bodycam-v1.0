@@ -113,7 +113,7 @@ export class UsersService {
       (target.AzureObjectId || dto.azureObjectId)) {
       throw new AppException(
         409, 'MICROSOFT_USERNAME_READ_ONLY',
-        'ชื่อผู้ใช้ของบัญชีนี้อ้างอิงจาก Microsoft กรุณาแก้ไขที่ Microsoft',
+        'ชื่อผู้ใช้ของบัญชีนี้อ้างอิงจาก Microsoft ให้แก้ไขที่ Microsoft',
       );
     }
     const microsoftProfile = Boolean(target.Email?.trim() || target.AzureObjectId || dto.azureObjectId);
@@ -124,7 +124,7 @@ export class UsersService {
     )) {
       throw new AppException(
         409, 'MICROSOFT_PROFILE_READ_ONLY',
-        'ชื่อ นามสกุล และอีเมลของบัญชีนี้อ้างอิงจาก Microsoft กรุณาแก้ไขที่ Microsoft แล้วซิงก์ข้อมูลอีกครั้ง',
+        'ชื่อ นามสกุล และอีเมลของบัญชีนี้อ้างอิงจาก Microsoft ให้แก้ไขที่ Microsoft แล้วซิงก์ข้อมูลอีกครั้ง',
       );
     }
     const changes: Partial<typeof Users.$inferInsert> = { UpdatedAt: new Date(), UpdatedBy: actor.id };
@@ -160,7 +160,6 @@ export class UsersService {
         Status: plan.status,
         UpdatedAt: new Date(),
         UpdatedBy: actor.id,
-        // Restoring also lifts a password lockout, so an admin can unlock a locked user at once.
         ...(enabled ? { FailedLoginCount: 0, LockedUntil: null } : {}),
       })
       .where(eq(Users.Id, id));
@@ -185,7 +184,6 @@ export class UsersService {
     await this.cutAllSessions(id, REVOKE_REASON.DELETED);
   }
 
-  /** Ends every session of the user (refresh tokens + push tokens) in one transaction, then tells open sockets. */
   async cutAllSessions(userId: bigint, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
     const result = await this.db.transaction(async (tx) => {
       const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
@@ -196,7 +194,6 @@ export class UsersService {
         .returning({ Id: PushTokens.Id });
       return { revokedSessions, revokedPushTokens: pushed.length };
     });
-    // After commit only (realtime events never precede the data they describe).
     this.notifier.notify(userId, { scope: 'account', reason });
     return result;
   }
@@ -218,7 +215,6 @@ export class UsersService {
     return out;
   }
 
-  /** The live user, or 404 — also 404 for an SUPER_ADMIN account when the caller is not SUPER_ADMIN (DL55). */
   private async visible(actor: AuthUser, id: bigint): Promise<UserJoinedRow> {
     const [row] = await this.db
       .select(columns)
@@ -236,7 +232,6 @@ export class UsersService {
     return role.Id;
   }
 
-  /** Friendly 409s before the insert/update; the unique indexes still catch races (rethrowUnique). */
   private async assertAvailable(
     values: { username?: string; email?: string | null; azureObjectId?: string | null },
     exceptId?: bigint,

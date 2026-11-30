@@ -20,7 +20,7 @@ export function writeStoredTheme(theme: Theme) {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
-    // storage unavailable: keep in-memory state only
+    return undefined;
   }
 }
 

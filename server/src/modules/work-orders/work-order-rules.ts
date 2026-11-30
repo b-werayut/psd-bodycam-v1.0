@@ -1,14 +1,11 @@
 import type { BookingJobSnapshot, CanonicalBookingStatus } from '../booking-integration/mapper/mapper-v1';
 
-/** 6 Planned · 1 Open · 2 Closed · 3 Cancelled (enum numbers are append-only). */
 export type WoStatus = 1 | 2 | 3 | 6;
 
 export type JobFacts = { status: CanonicalBookingStatus; checkInAt: Date | null; checkOutAt: Date | null };
 
-/** The FULL target state: the writer applies it verbatim (every "stays as it is" path echoes the current values). */
 export type WorkOrderDecision = {
   status: WoStatus;
-  /** 1 BookingCheckout, 3 SafetyTimeout (never produced here, only preserved), null when not closed. */
   closeReason: 1 | 3 | null;
   openedAt: Date | null;
   closedAt: Date | null;
@@ -22,12 +19,10 @@ export type CurrentWorkOrder = {
   closedAt: Date | null;
 };
 
-/** Checked in and not (yet) checked out again. */
 export function isCheckedIn(job: JobFacts): boolean {
   return job.checkInAt !== null && (job.checkOutAt === null || job.checkInAt.getTime() > job.checkOutAt.getTime());
 }
 
-/** Design §4.7: the work-order status follows check-in / check-out times (cancel and canonical 4 aside). */
 export function decideWorkOrderStatus(current: CurrentWorkOrder | null, job: JobFacts, now: Date): WorkOrderDecision {
   if (job.status === 5) {
     if (current?.status === 2) {
@@ -71,7 +66,6 @@ export function decideWorkOrderStatus(current: CurrentWorkOrder | null, job: Job
 
 const BANGKOK_OFFSET_MS = 7 * 3600_000;
 
-/** YYYYMM of the Asia/Bangkok month (UTC+7, no DST). */
 export function workOrderPeriod(at: Date): string {
   const d = new Date(at.getTime() + BANGKOK_OFFSET_MS);
   return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`;

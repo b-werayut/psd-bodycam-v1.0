@@ -1,7 +1,6 @@
 import type { AuthUser } from '../../common/auth/auth-user';
 import { availableUserActions, type UserAction } from './admin-protection';
 
-/** Shape of client `UserRow` (client/src/features/users/users.api.ts) + server-computed actions. */
 export type UserRowView = {
   id: string;
   username: string;

@@ -1,8 +1,6 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-// P1 tables and their DB-level invariants (Part 4 §4.4 B, C, D, H).
-
 const sql = postgres(process.env.DATABASE_URL as string, { max: 1, onnotice: () => {} });
 
 function yyyymm(offsetMonths: number): string {
@@ -133,7 +131,6 @@ describe('P1 schema', () => {
         values (${team}, ${b}, 1, '2026-01-02T00:00:00Z', '2026-01-04T00:00:00Z')`).rejects.toMatchObject({
         constraint_name: 'EX_TeamMembers_LeaderNoOverlap',
       });
-      // back-to-back windows are fine ('[)' range)
       await expect(sql`
         insert into "TeamMembers" ("TeamId", "UserId", "Role", "ValidFrom", "ValidTo")
         values (${team}, ${b}, 1, '2026-01-03T00:00:00Z', '2026-01-04T00:00:00Z')`).resolves.toBeDefined();
@@ -156,7 +153,6 @@ describe('P1 schema', () => {
       await expect(sql`
         insert into "TeamMembers" ("TeamId", "UserId", "Role", "ValidFrom")
         values (${t2}, ${c}, 1, '2027-01-01T00:00:00Z')`).rejects.toMatchObject({
-        // both guard this case; which one fires first is up to PostgreSQL
         constraint_name: expect.stringMatching(/^(UQ_TeamMembers_ActiveLeader|EX_TeamMembers_LeaderNoOverlap)$/),
       });
     });

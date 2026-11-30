@@ -11,18 +11,10 @@ import {
 import { cn } from '@/lib/utils';
 import { ToolButton } from './ToolButton';
 
-/**
- * เมนู "•••" ท้ายแถวตาราง — ใช้เมื่อคอลัมน์เครื่องมือมีตั้งแต่ 3 ปุ่มขึ้นไป
- * ปุ่มที่ใช้บ่อยที่สุดของหน้านั้นอยู่นอกเมนู ที่เหลือยุบเข้ามา
- *
- * ⚠️ 2 ปุ่มไม่ต้องยุบ — ไม่ได้ลดความรก แต่เพิ่มคลิกไปถึงทุกอย่าง (ผู้ใช้ตัดสิน 2026-09-23)
- * ⚠️ ห้าม render เมนูเปล่า — ถ้าทุกรายการถูกซ่อนตามสิทธิ์/สถานะ ให้ผู้เรียกไม่ render ตัวเมนูเลย
- */
 export function RowActionsMenu({
   label,
   children,
 }: {
-  /** ชื่อปุ่มที่ screen reader อ่าน — ต้องระบุว่าเป็นแถวไหน เช่น "การทำงานอื่นของ field1" */
   label: string;
   children: ReactNode;
 }) {
@@ -50,11 +42,6 @@ export function RowActionItem({
 }: {
   icon: ReactNode;
   label: string;
-  /**
-   * เหตุผลที่กดไม่ได้ — แสดงเป็น**ข้อความในเมนู** ไม่ใช่แค่ `title`
-   * ⚠️ Radix ตั้ง `pointer-events-none` ให้รายการที่ disabled ดังนั้น tooltip ไม่ขึ้นเลย
-   * และมือถือไม่มี hover อยู่แล้ว · ไม่มีบรรทัดนี้ = กฎ "disable พร้อมบอกเหตุผล" หายไปเงียบ ๆ
-   */
   reason?: string;
   tone?: 'neutral' | 'danger';
   disabled?: boolean;

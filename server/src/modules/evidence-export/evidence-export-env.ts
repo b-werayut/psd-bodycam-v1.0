@@ -14,7 +14,6 @@ function positive(raw: string | undefined, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** Read at call time so tests (and a restarted worker) see the current environment. */
 export function evidenceExportEnv(env: Record<string, string | undefined> = process.env): EvidenceExportEnv {
   const timeoutMinutes = Math.min(MAX_TIMEOUT_MINUTES, positive(env.EVIDENCE_EXPORT_TIMEOUT_MINUTES, DEFAULT_TIMEOUT_MINUTES));
   return {

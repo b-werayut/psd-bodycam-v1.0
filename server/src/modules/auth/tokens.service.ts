@@ -8,13 +8,9 @@ import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { RefreshTokens } from '../../db/schema';
 import { refreshTokenState } from './refresh-reuse';
 
-const invalid = (message = 'session หมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่') =>
+const invalid = (message = 'session หมดอายุหรือถูกยกเลิก ให้เข้าสู่ระบบใหม่') =>
   new AppException(401, 'REFRESH_INVALID', message);
 
-/**
- * Refresh tokens are 32 random bytes; only their SHA-256 is stored. Every use rotates the token.
- * P0 issues web sessions only (no UserDevices — mobile devices arrive in P5).
- */
 @Injectable()
 export class TokensService {
   private readonly logger = new Logger(TokensService.name);
@@ -29,11 +25,6 @@ export class TokensService {
     return raw;
   }
 
-  /**
-   * Swaps a live token for a new one. The row is locked (FOR UPDATE) so two requests with the same
-   * cookie serialize: the second sees a just-replaced token ⇒ REFRESH_RACE, and the session survives.
-   * A token replaced longer ago than the grace window ⇒ theft ⇒ every session of the user is revoked.
-   */
   async rotate(raw: string): Promise<{ userId: bigint; newRaw: string }> {
     const outcome = await this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -73,17 +64,16 @@ export class TokensService {
       case 'rotated':
         return { userId: outcome.userId, newRaw: outcome.newRaw };
       case 'race':
-        throw new AppException(401, 'REFRESH_RACE', 'session ถูกต่ออายุจากอีกแท็บพร้อมกัน กรุณาลองใหม่');
+        throw new AppException(401, 'REFRESH_RACE', 'session ถูกต่ออายุจากอีกแท็บพร้อมกัน ลองใหม่');
       case 'reuse':
         await this.revokeAllForUser(outcome.userId);
         this.logger.warn(`refresh token reused (user ${outcome.userId}) - revoking all sessions of the user`);
-        throw invalid('ตรวจพบการใช้ session ซ้ำ ระบบยกเลิกการเข้าสู่ระบบทั้งหมดของบัญชีนี้ กรุณาเข้าสู่ระบบใหม่');
+        throw invalid('ตรวจพบการใช้ session ซ้ำ ระบบยกเลิกการเข้าสู่ระบบทั้งหมดของบัญชีนี้ ให้เข้าสู่ระบบใหม่');
       default:
         throw invalid();
     }
   }
 
-  /** Ends the session of this token. Returns its owner, or null for an unknown / already ended token. */
   async revoke(raw: string): Promise<bigint | null> {
     const [row] = await this.db
       .update(RefreshTokens)
@@ -93,7 +83,6 @@ export class TokensService {
     return row?.UserId ?? null;
   }
 
-  /** Ends every live session of the user, except the one holding `keepRaw` (e.g. after a password change). */
   async revokeAllForUser(userId: bigint, executor: DrizzleExecutor = this.db, keepRaw?: string): Promise<number> {
     const rows = await executor
       .update(RefreshTokens)

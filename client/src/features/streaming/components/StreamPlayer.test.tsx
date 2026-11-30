@@ -121,7 +121,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** jsdom ไม่มี MediaSource — เทสต์ที่ต้องการเส้นทาง hls.js ต้องใส่เอง */
 function withMediaSource() {
   vi.stubGlobal('MediaSource', class {});
 }
@@ -369,7 +368,6 @@ describe('StreamPlayer — จอย่อยและการคืนโค�
     await waitFor(() =>
       expect(streamingApi.startLive).toHaveBeenLastCalledWith({ DeviceCode: '1000057' }),
     );
-    // ค้างไว้ = stop ตอน cleanup ของเทสต์นี้ค้างในคิวที่ใช้ร่วมทั้งไฟล์ และหน่วงเทสต์ถัดไป
     vi.mocked(streamingApi.stopLive).mockResolvedValue(undefined as never);
   });
 
@@ -424,7 +422,7 @@ describe('StreamPlayer — ถ้อยคำของโหมดย้อน�
     expect(screen.getAllByText('ไม่พบไฟล์บันทึกในช่วงเวลานี้').length).toBeGreaterThan(0);
     expect(screen.queryByText('ขอภาพสดไม่สำเร็จ')).toBeNull();
     expect(screen.queryByText(/กล้องออฟไลน์/)).toBeNull();
-    expect(screen.queryByText('ไม่มีสัญญาณวีดีโอ')).toBeNull();
+    expect(screen.queryByText('ไม่มีสัญญาณวิดีโอ')).toBeNull();
     expect(feedback.error).not.toHaveBeenCalled();
   });
 
@@ -455,7 +453,7 @@ describe('StreamPlayer — ถ้อยคำของโหมดย้อน�
 
     expect(await screen.findByText('เล่นจบแล้ว')).toBeInTheDocument();
     expect(screen.queryByText(/กล้องออฟไลน์/)).toBeNull();
-    expect(screen.queryByText('ไม่มีสัญญาณวีดีโอ')).toBeNull();
+    expect(screen.queryByText('ไม่มีสัญญาณวิดีโอ')).toBeNull();
   });
 
   it('โหมดภาพสดยังใช้ถ้อยคำเดิมทุกจุด', async () => {
@@ -463,7 +461,7 @@ describe('StreamPlayer — ถ้อยคำของโหมดย้อน�
     renderPlayer();
 
     expect(await screen.findByText('ขอภาพสดไม่สำเร็จ')).toBeInTheDocument();
-    expect(screen.getByText('ไม่มีสัญญาณวีดีโอ')).toBeInTheDocument();
+    expect(screen.getByText('ไม่มีสัญญาณวิดีโอ')).toBeInTheDocument();
     expect(screen.getByText('กล้องออฟไลน์ · ยังไม่ได้เชื่อมต่อแหล่งสัญญาณ')).toBeInTheDocument();
   });
 

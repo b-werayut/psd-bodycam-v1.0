@@ -4,10 +4,6 @@ export const DOWNLOAD_TICKET_TTL_MS = 60_000;
 
 type TicketPayload = { e: string; u: string; x: number };
 
-/**
- * Download ticket = AES-GCM seal of {export, requester, expiry}. Stateless, so several people can ask
- * for the same file at once; the GCM tag stops forged or edited export ids. Key: streamUrlKey().
- */
 export function sealDownloadTicket(
   payload: { exportId: bigint; userId: bigint },
   key: Buffer,

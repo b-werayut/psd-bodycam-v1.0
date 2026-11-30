@@ -11,7 +11,6 @@ const LABEL_KEY = {
   unknown: 'tracking.state.unknown',
 } as const;
 
-// Reuse Internal-BodyCam's DeviceOnlineBadge presentation for all camera connectivity badges.
 const CONNECTIVITY_PRESENTATION = {
   online: {
     className: 'border-success/30 bg-success/10 text-success',

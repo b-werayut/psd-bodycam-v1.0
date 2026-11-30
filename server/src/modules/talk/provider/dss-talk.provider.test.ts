@@ -121,7 +121,7 @@ describe('DssTalkProvider.start', () => {
     [1002, 'RTSP handshake failed', 'เชื่อมต่อช่องเสียงของกล้องไม่สำเร็จ'],
     [1003, 'AMR', 'กล้องรุ่นนี้ใช้รูปแบบเสียงที่ระบบยังไม่รองรับ'],
     [1004, 'device busy', 'อุปกรณ์นี้มีผู้ใช้อื่นกำลังคุยอยู่'],
-    [5000, 'boom', 'ระบบเสียงขัดข้อง กรุณาลองใหม่'],
+    [5000, 'boom', 'ระบบเสียงขัดข้อง ลองใหม่'],
   ])('FastAPI code %i -> ข้อความตามตาราง error ของ spec', async (code, desc, message) => {
     startHandler = (res) => json(res, { code, desc, data: null });
 

@@ -104,6 +104,8 @@ export const workOrdersApi = {
       })
       .then((r) => r.data),
   detail: (id: string) => api.get<WorkOrderDetail>(`/work-orders/${id}`).then((r) => r.data),
+  cameras: (id: string) =>
+    api.get<{ data: WorkOrderCamera[] }>(`/work-orders/${id}/cameras`).then((r) => r.data.data),
   events: (id: string) =>
     api.get<{ data: WorkOrderEvent[] }>(`/work-orders/${id}/events`).then((r) => r.data.data),
 };

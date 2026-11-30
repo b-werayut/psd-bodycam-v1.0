@@ -1,7 +1,3 @@
-// Password lockout (like the reference, with one change: a lock that has ended starts the count again,
-// so a user gets the full number of attempts after waiting it out).
-
-/** Users.Status. 3 stays reserved (the reference's LOCKED); a lock is LockedUntil only. */
 export const USER_STATUS = { ACTIVE: 1, INACTIVE: 2 } as const;
 
 export type LockoutPolicy = { maxFailed: number; lockMinutes: number };
@@ -32,5 +28,5 @@ export function decideFailure(
 }
 
 export function lockedMessage(retryAfterMinutes: number): string {
-  return `บัญชีถูกล็อกชั่วคราวเพราะกรอกรหัสผ่านผิดหลายครั้ง กรุณาลองใหม่ในอีก ${retryAfterMinutes} นาที`;
+  return `บัญชีถูกล็อกชั่วคราวเพราะกรอกรหัสผ่านผิดหลายครั้ง ลองใหม่ในอีก ${retryAfterMinutes} นาที`;
 }

@@ -39,8 +39,6 @@ function SettingRow({ item }: { item: SettingItem }) {
     },
     onError: (error) => {
       const { message } = apiErrorOf(error, t);
-      // A checkbox has no separate Save step, so a failed save must not leave it showing a value
-      // the server rejected. Text inputs keep the draft so the user can fix it.
       if (isBool) setDraft(item.value);
       setServerError(message);
       actionToast.error(t('settings.saveFailed'), message);

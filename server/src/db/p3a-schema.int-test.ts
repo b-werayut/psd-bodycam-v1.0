@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { bootHttpContext, type HttpContext } from '../test/int-helpers';
 
-// P3a tables and their DB-level invariants (Part 4 §4.4 E, F + design §4.2 deviations).
-
 let ctx: HttpContext;
 
 const cleanup = async () => {

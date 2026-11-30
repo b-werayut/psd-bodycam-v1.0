@@ -11,10 +11,6 @@ import {
 const BAR_WIDTH_PX = 2;
 const BAR_STEP_PX = 3;
 
-/**
- * วาดประวัติระดับเสียงเป็นแท่งที่ไหลไปทางซ้าย (port จาก drawWave ของ React Bits "Voice Pill")
- * แท่งใหม่สุดอยู่ขวา (ติดเวลา) · แท่งเก่าจางหายใน 55% ทางซ้าย · ความทึบตามระดับเสียง
- */
 function paint(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
@@ -54,11 +50,6 @@ function paint(
   ctx.globalAlpha = 1;
 }
 
-/**
- * แถบคลื่นเสียงใน voice pill — วาดบน canvas ทุก frame (ไม่ setState จึงไม่ทำให้ TalkControl render ตาม)
- * สีอ่านจาก CSS `color` ของ canvas เอง จึงตามธีมสว่าง/มืด
- * หยุดวาดเมื่อสายจบ (ภาพสุดท้ายค้างไว้ระหว่างจางออก)
- */
 export function TalkWaveform({
   active,
   muted,
@@ -78,7 +69,6 @@ export function TalkWaveform({
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
 
-    // อ่านสีใหม่ทุกครั้งที่ดันแท่ง — ผู้ใช้สลับธีมระหว่างคุยได้ ถ้าอ่านครั้งเดียวแท่งจะกลืนพื้นหลัง
     let color = getComputedStyle(canvas).color;
     let history: number[] = [];
     let envelope = 0;
@@ -107,6 +97,5 @@ export function TalkWaveform({
     return () => window.cancelAnimationFrame(raf);
   }, [active]);
 
-  // decorative: hidden from assistive tech and never focusable
   return <canvas ref={canvasRef} className="voice-pill__wave" aria-hidden="true" tabIndex={-1} />;
 }

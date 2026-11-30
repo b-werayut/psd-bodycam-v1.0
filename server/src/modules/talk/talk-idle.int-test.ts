@@ -13,7 +13,7 @@ const sql = () => kit.ctx.sql;
 beforeAll(async () => {
   kit = await bootTalkKit(PREFIX);
   talk = kit.ctx.app.get(TalkService);
-  talk.onModuleDestroy(); // stop the app's own 30 s sweep so it cannot race the explicit calls below
+  talk.onModuleDestroy();
   provider = kit.ctx.app.get<TalkProvider>(TALK_PROVIDER);
 });
 afterEach(async () => {
@@ -24,7 +24,6 @@ afterAll(async () => {
   await kit?.close();
 });
 
-/** Insert a stuck call straight into the DB: API died mid-call / browser never connected the WS. */
 async function makeTalk(options: {
   status: number;
   requestedAgoSeconds: number;

@@ -22,7 +22,6 @@ import { TalkService, type TalkClosedBy } from './talk.service';
 
 export const TALK_RELAY_OPTIONS = Symbol('TALK_RELAY_OPTIONS');
 
-/** ค่าที่เทสต์ปรับได้ — แก้ object ที่ได้จาก app.get(TALK_RELAY_OPTIONS) ก่อนเปิดสาย */
 export type TalkRelayOptions = { revalidateMs: number };
 
 type TalkCall = {
@@ -36,21 +35,13 @@ type TalkCall = {
 };
 
 type CallOutcome = {
-  /** null = browser ปิดเองอยู่แล้ว */
   browserCode: number | null;
-  /** null = FastAPI ปิดเองอยู่แล้ว หรือยังต่อไม่ติด */
   upstreamCode: number | null;
-  /** null = row ถูกปิดไปก่อนแล้ว (revalidate / REST stop) */
   reason: TalkEndReason | null;
   closeCode: number | null;
   closedBy: TalkClosedBy;
 };
 
-/**
- * WebSocket path แยกจาก Socket.IO (ไม่เพิ่ม event ของ Socket.IO) — เกาะ event `upgrade` ของ HTTP server เอง
- * รับเฉพาะ pathname /api/talk/ws · ส่งต่อ PCM16LE สองทางระหว่าง browser กับ FastAPI ·
- * ไม่ log และไม่เก็บเสียงเลย (PDPA)
- */
 @Injectable()
 export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(TalkRelay.name);
@@ -59,7 +50,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private server: HttpServer | null = null;
 
   private readonly onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    if (!isTalkWsRequest(req.url)) return; // path อื่น (เช่น /socket.io/) เป็นของ engine.io
+    if (!isTalkWsRequest(req.url)) return;
     void this.accept(req, socket, head);
   };
 
@@ -72,7 +63,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
   onApplicationBootstrap(): void {
     const adapter = this.adapterHost.httpAdapter;
-    if (!adapter) return; // โปรเซส worker (createApplicationContext) ไม่มี HTTP server
+    if (!adapter) return;
     this.server = adapter.getHttpServer() as HttpServer;
     this.server.on('upgrade', this.onUpgrade);
   }
@@ -85,7 +76,6 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async accept(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    // socket ของ upgrade ยังไม่มี listener ของ error — client ตัดระหว่างรอ DB แล้วโปรเซสล้มได้
     socket.on('error', (error: Error) => this.logger.debug(`socket of ${TALK_WS_PATH}: ${error.message}`));
 
     const ticket = talkTicketFromUrl(req.url);
@@ -99,17 +89,13 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
     }
 
     if (!socket.writable) {
-      // browser ไปแล้ว (หรือ engine.io ตัดเพราะเกิน 1 วินาที) — ticket ถูกใช้ไปแล้วจึงต้องปิดสายเอง
       if (row) void this.talk.hangUp(row, TALK_END_REASON.DISCONNECTED, { closeCode: null, closedBy: 'browser' });
       return;
     }
 
-    // ตอบ 101 ทันทีหลังใช้ ticket แล้วค่อยต่อ FastAPI — engine.io ทำลาย upgrade ที่ไม่ใช่ของตัวเอง
-    // ถ้ายังไม่มีไบต์ตอบกลับภายใน 1 วินาที (destroyUpgradeTimeout)
     this.wss.handleUpgrade(req, socket, head, (browser) => {
       browser.on('error', (error: Error) => this.logger.warn(`audio WS (browser side) error: ${error.message}`));
       if (!row) {
-        // ticket ผิด / หมดอายุ / ใช้แล้ว — รับ upgrade แล้วปิด 4401 ให้ browser แปล code เป็นข้อความได้
         browser.close(TALK_CLOSE_CODE.TICKET, closeReasonFor(TALK_CLOSE_CODE.TICKET));
         return;
       }
@@ -132,7 +118,6 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
       row,
       browser,
       upstream: null,
-      // ขนาด frame มาจากค่าที่ FastAPI ตอบตอน start (8000 Hz × 40 ms = 640 byte) — ไม่ฮาร์ดโค้ด
       guard: new UplinkFrameGuard(uplinkFrameBytes(row.UplinkSampleRate, row.FrameMs)),
       timer: null,
       checking: false,
@@ -160,7 +145,6 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     if (call.finished) {
-      // browser ไปก่อนที่ FastAPI จะต่อติด
       channel.close(TALK_CLOSE_CODE.GOING_AWAY, closeReasonFor(TALK_CLOSE_CODE.GOING_AWAY));
       return;
     }
@@ -175,7 +159,6 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private fromBrowser(call: TalkCall, data: RawData, isBinary: boolean): void {
     if (call.finished) return;
     const frame = rawDataToBuffer(data);
-    // browser ส่งได้แค่ PCM เป็น binary — text / ขนาดผิด / เกิน 75 frame ต่อวินาที = ปิด 1008
     if (!isBinary || call.guard.check(frame.length, Date.now()) !== 'ok') {
       this.finish(call, {
         browserCode: TALK_CLOSE_CODE.FRAME,
@@ -186,7 +169,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
       });
       return;
     }
-    call.upstream?.send(frame); // ก่อน ready ยังไม่มีขา FastAPI — ทิ้ง
+    call.upstream?.send(frame);
   }
 
   private fromUpstream(call: TalkCall, frame: Buffer): void {
@@ -224,7 +207,6 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       const verdict = await this.talk.revalidate(call.row.Id);
       if (!verdict.ok) {
-        // 4006 = revalidate ปิด row + เขียน audit ให้แล้ว · 4004 = row ถูกปิดไปก่อน (เช่น REST stop ที่ instance อื่น)
         this.finish(call, {
           browserCode: verdict.closeCode,
           upstreamCode: verdict.closeCode,
@@ -234,14 +216,12 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
         });
       }
     } catch (error) {
-      // DB ใช้ไม่ได้ = ไม่มีใครเขียนการถอนสิทธิ์ลง DB ได้เช่นกัน จึงปล่อยสายไว้แล้วตรวจใหม่รอบหน้า
       this.logger.warn(`revalidation of call ${call.row.Id} failed: ${(error as Error).message}`);
     } finally {
       call.checking = false;
     }
   }
 
-  /** ฝั่งใดปิด ให้ปิดอีกฝั่งด้วย code ที่แปลแล้ว + ปิด row ครั้งเดียว (spec: "ฝั่งใดปิด ให้ปิดอีกฝั่งด้วย code เดียวกัน") */
   private finish(call: TalkCall, outcome: CallOutcome): void {
     if (!this.settle(call)) return;
     if (outcome.upstreamCode !== null) {
@@ -261,12 +241,10 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private async shutdown(call: TalkCall): Promise<void> {
     if (!this.settle(call)) return;
     call.upstream?.close(TALK_CLOSE_CODE.GOING_AWAY, closeReasonFor(TALK_CLOSE_CODE.GOING_AWAY));
-    // browser ได้ 1006 = "สายหลุด" ซึ่ง client แปลได้อยู่แล้ว — ไม่เพิ่ม close code ใหม่ให้ขา browser
     call.browser.terminate();
     await this.talk.hangUp(call.row, TALK_END_REASON.DISCONNECTED, { closeCode: null, closedBy: 'system' });
   }
 
-  /** ปิดสายได้ครั้งเดียว — คืน false ถ้ามีอีกฝั่งปิดไปแล้ว */
   private settle(call: TalkCall): boolean {
     if (call.finished) return false;
     call.finished = true;

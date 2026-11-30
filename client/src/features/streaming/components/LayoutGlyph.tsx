@@ -1,6 +1,5 @@
 import { gridShapeFor } from '../liveWall';
 
-/** ไอคอนรูปตารางของปุ่มแบ่งจอ — วาดจากรูปทรงจริง (gridShapeFor) จึงตรงกับตารางที่จะได้เสมอ */
 export function LayoutGlyph({ count }: { count: number }) {
   const { columns, rows } = gridShapeFor(count);
   return (

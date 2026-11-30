@@ -1,6 +1,5 @@
 import type { PermissionCode, RoleCode } from '../../common/auth/permission-catalog';
 
-/** What the web client stores as the signed-in user (client `AuthUser` in stores/authStore.ts). */
 export type AuthUserView = {
   id: string;
   username: string;

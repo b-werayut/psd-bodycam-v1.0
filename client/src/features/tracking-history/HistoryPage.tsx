@@ -45,14 +45,6 @@ const PROBLEM_KEY: Record<RangeProblem, TranslationKey> = {
 };
 const EMPTY_RANGE: RangeFields = { startDate: '', startTime: '', endDate: '', endTime: '' };
 
-/**
- * ประวัติเส้นทาง: choose a camera and a Bangkok start–end window of at most 36 h before searching.
- * The range fields filter work orders immediately; Show route or choosing a camera loads the route.
- */
-/**
- * `viewSwitch`: shown as the history tab of แผนที่ติดตาม (with the ตำแหน่งปัจจุบัน | ประวัติเส้นทาง tabs).
- * The ประวัติเส้นทาง menu itself shows only the route history, with no tabs.
- */
 export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {}) {
   const { t, language } = useLanguage();
   useDocumentTitle(t('navigation.trackingHistory'));
@@ -72,7 +64,6 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     setSeen(context);
     setWorkOrderId('');
   }
-  // back / forward or a link changes the loaded window: the fields follow it
   useEffect(() => setDraft(hasLoadedRange ? rangeFieldsOf({ from: query.from, to: query.to }) : EMPTY_RANGE),
     [query.from, query.to, hasLoadedRange]);
 
@@ -114,7 +105,6 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     queryKey: ['tracking', 'history', query.deviceId, query.from, query.to],
     queryFn: () => historyApi.history(query.deviceId!, query.from, query.to),
     enabled: hasCamera && hasLoadedRange,
-    // every request writes an audit row: never refetch on its own
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -128,19 +118,16 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     const search = window ? new URLSearchParams(historySearch({ deviceId, ...window })) : new URLSearchParams();
     if (window) setDraft(rangeFieldsOf(window));
     else if (deviceId) search.set('deviceId', deviceId);
-    // opened as a tab of แผนที่ติดตาม (`?view=history`): stay in that view
     const view = params.get(VIEW_PARAM);
     if (view) search.set(VIEW_PARAM, view);
     setParams(search);
   };
 
-  // valid fields that differ from what is loaded: the results below are not for them yet
   const pending =
     problem === null && draftWindow !== null && (!hasLoadedRange || draftWindow.from !== query.from || draftWindow.to !== query.to);
   const show = () => {
     if (!hasCamera || !draftWindow) return;
     if (pending) return go({ window: draftWindow });
-    // same range again = an explicit retry / refresh (e.g. today so far) — a user action, audited like any load
     setFocus(null);
     if (query.deviceId) void history.refetch();
   };

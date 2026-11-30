@@ -48,7 +48,6 @@ beforeAll(async () => {
   const [row] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = 'SIM-0001'`;
   sim1 = String(row.Id);
 
-  // 2 hours ago: 10 min still at A, 10 min walk north, then one impossible jump (suspect)
   t0 = Date.now() - 2 * 3_600_000;
   const ingest = new GpsIngestService(
     ctx.app.get<DrizzleDB>(DRIZZLE),
@@ -64,7 +63,6 @@ beforeAll(async () => {
   await ingest.ingest([
     { deviceId: BigInt(sim1), recordedAt: new Date(t0 + 1230_000), lat: 14.5, lng: 100.5, speedKph: null },
   ]);
-  // a retired camera never shows on the live map
   await ctx.sql`update "Devices" set "Status" = 4 where "DeviceCode" = 'SIM-0100'`;
 });
 

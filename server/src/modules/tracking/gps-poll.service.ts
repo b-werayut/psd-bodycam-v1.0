@@ -33,7 +33,6 @@ export function gpsPollOptions(env: Record<string, string | undefined> = process
   return { enabled, concurrency };
 }
 
-/** Runs `worker` over `items` with at most `size` in flight. */
 export async function runPool<T>(items: readonly T[], size: number, worker: (item: T) => Promise<void>): Promise<void> {
   let cursor = 0;
   const runners = Array.from({ length: Math.min(size, items.length) }, async () => {
@@ -42,12 +41,6 @@ export async function runPool<T>(items: readonly T[], size: number, worker: (ite
   await Promise.all(runners);
 }
 
-/**
- * GpsPoll (worker `tracking` role): one DSS `/location` call per camera gives GPS + online/offline (DL32).
- * Every live camera, every cycle — no cap. A cycle never overlaps the previous one: the next starts
- * `gps.poll-interval-seconds` after this one ends (a slow DSS makes cycles longer, never skips cameras).
- * Never calls Booking (real-time path).
- */
 @Injectable()
 export class GpsPollService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(GpsPollService.name);
@@ -88,7 +81,6 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
     this.timer = null;
   }
 
-  /** null = no lock (another worker polls, or Redis is down) — DSS is not called. */
   tick(): Promise<PollResult | null> {
     return this.lock.withLock(LOCK_KEY, LOCK_TTL_SECONDS, () => this.pollOnce());
   }
@@ -129,7 +121,6 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
 
     const ingested = await this.ingest.ingest(fixes);
     const fresh = new Set(ingested.freshDeviceIds);
-    // a fresh fix means the camera is on even when DSS did not say so
     const observations: Observation[] = [];
     for (const [deviceId, online] of states) {
       const state = online ?? (fresh.has(deviceId) ? true : null);

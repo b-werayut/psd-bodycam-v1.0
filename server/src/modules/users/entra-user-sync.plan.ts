@@ -175,7 +175,6 @@ export function planEntraUserSync(
 
     const patch: UserPatch = {};
     if (!local.AzureObjectId) patch.AzureObjectId = entra.id;
-    // Phone remains editable locally; Microsoft only fills it when no phone is stored.
     if (!clean(local.Phone)) {
       const phone = [entra.mobilePhone, ...(entra.businessPhones ?? [])]
         .map(clean).find((value) => value !== null && value.length <= MAX.Phone);

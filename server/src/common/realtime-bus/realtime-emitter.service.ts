@@ -4,10 +4,6 @@ import { createClient, type RedisClientType } from 'redis';
 import { closeRedis, connectWithDeadline, redisUrl } from '../redis/redis-connect';
 import { REALTIME_NAMESPACE, REALTIME_REDIS_KEY, type BroadcastBus } from './realtime-bus.types';
 
-/**
- * Lets a process without a Socket.IO server (the worker) push events to sockets held by the api,
- * through Redis. `bus` is null until Redis answers; data is in the DB either way.
- */
 @Injectable()
 export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(RealtimeEmitterService.name);

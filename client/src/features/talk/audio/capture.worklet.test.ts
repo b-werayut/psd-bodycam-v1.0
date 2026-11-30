@@ -18,7 +18,6 @@ afterAll(() => {
 const quantum = (value: number) => new Float32Array(128).fill(value);
 const silentOutput = () => [[new Float32Array(128)]];
 
-/** frame 40ms ที่ 8 kHz = 320 sample (ค่าจาก start response: 8000 × 40 / 1000) */
 function createCapture() {
   return scope.create(TALK_PROCESSOR.capture, { targetRate: 8000, frameSamples: 320 });
 }
@@ -30,11 +29,9 @@ describe('capture.worklet', () => {
 
   it('**48 kHz → frame 8 kHz ละ 640 byte พอดี** ส่งแบบ transfer', () => {
     const capture = createCapture();
-    // 14 quantum = 1792 sample ที่ 48k → 299 sample ที่ 8k ยังไม่ครบ frame
     for (let i = 0; i < 14; i += 1) capture.process([[quantum(0.5)]], silentOutput());
     expect(capture.port.postMessage).not.toHaveBeenCalled();
 
-    // quantum ที่ 15 = 1920 sample = 40ms พอดี → ครบ 320 sample
     capture.process([[quantum(0.5)]], silentOutput());
     expect(capture.port.postMessage).toHaveBeenCalledTimes(1);
     const [frame, transfer] = capture.port.postMessage.mock.calls[0] as [PcmFrame, ArrayBuffer[]];
@@ -47,7 +44,6 @@ describe('capture.worklet', () => {
   it('**ปิดไมค์ (track.enabled false = input เป็น 0)** ยังส่ง frame เงียบ 640 byte ทุก 40ms', () => {
     const capture = createCapture();
 
-    // 45 quantum ที่ 48k = 120ms = 3 frame
     for (let i = 0; i < 45; i += 1) capture.process([[quantum(0)]], silentOutput());
 
     expect(capture.port.postMessage).toHaveBeenCalledTimes(3);

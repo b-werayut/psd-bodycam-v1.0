@@ -1,7 +1,5 @@
-/** One monthly range partition (UTC month boundaries, Part 4 §4.9). */
 export type MonthlyPartition = { suffix: string; from: string; to: string };
 
-/** The current UTC month and `monthsAhead` months after it. */
 export function monthlyPartitionsAhead(now: Date, monthsAhead: number): MonthlyPartition[] {
   const out: MonthlyPartition[] = [];
   for (let i = 0; i <= monthsAhead; i++) {

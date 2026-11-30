@@ -7,7 +7,6 @@ import {
   type PlaybackProcessorOptions,
 } from './workletProtocol';
 
-/** ตัดเสียงเหนือ 3.4 kHz ก่อนลดเป็น 8 kHz (Nyquist 4 kHz) กัน aliasing */
 export const UPLINK_LOWPASS_HZ = 3400;
 
 export type TalkAudioConfig = {
@@ -17,24 +16,12 @@ export type TalkAudioConfig = {
   onFrame: (frame: PcmFrame) => void;
 };
 
-/**
- * ทุกอย่างที่แตะ Web Audio อยู่หลัง interface นี้ — `useTalkSession` ใช้ผ่าน `createTalkAudio()`
- * และเทสต์ของ hook / dialog mock โมดูลนี้ทั้งโมดูล (jsdom ไม่มี AudioContext)
- */
 export type TalkAudio = {
-  /** โหลด worklet 2 ตัวแล้วต่อ graph: ไมค์ → lowpass → capture → (เงียบ) destination · playback → destination */
   connect(stream: MediaStream, config: TalkAudioConfig): Promise<void>;
-  /** frame PCM16LE ขาลงจาก WS — ส่งเข้า playback worklet แบบ transfer */
   play(frame: ArrayBuffer): void;
-  /** ปลดทุก node และปิด AudioContext — เรียกซ้ำได้ */
   close(): void;
 };
 
-/**
- * สร้าง AudioContext **ทันทีที่เรียก** (ผู้เรียกต้องเรียกใน click handler — Safari ไม่ยอมให้
- * context ที่สร้างหลัง await ออกเสียง) · **ไม่กำหนด sampleRate** ให้ใช้ rate ของอุปกรณ์ เพราะ
- * Firefox ต่อไมค์เข้า context ที่ rate ต่างจากไมค์ไม่ได้ — แปลง rate เองใน worklet แทน
- */
 export function createTalkAudio(): TalkAudio {
   const context = new AudioContext({ latencyHint: 'interactive' });
   let source: MediaStreamAudioSourceNode | null = null;
@@ -68,7 +55,6 @@ export function createTalkAudio(): TalkAudio {
         processorOptions: captureOptions,
       });
       capture.port.onmessage = (event: MessageEvent<PcmFrame>) => config.onFrame(event.data);
-      // capture ออกเงียบเสมอ — ต่อเข้า destination เพื่อให้ browser ดึง process() ตลอดเวลา
       source.connect(lowpass).connect(capture).connect(context.destination);
 
       const playbackOptions: PlaybackProcessorOptions = { sourceRate: config.downlinkSampleRate };

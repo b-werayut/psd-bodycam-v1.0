@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { BranchedNav } from './BranchedNav';
 
-/** ความสูงแถวของ branched menu — drawer บนมือถือใช้ 44px ให้ได้เป้ากดขั้นต่ำ */
 const BRANCHED_ROW_HEIGHT = { desktop: 40, drawer: 44 } as const;
 
 export interface AppSidebarProps {

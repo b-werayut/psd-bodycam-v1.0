@@ -20,19 +20,9 @@ import { failStuckProcessing } from './evidence-export-recovery';
 import { EVIDENCE_EXPORT_STATUS } from './evidence-export-rules';
 import { EvidenceExportProcessor } from './evidence-export.processor';
 
-/** Shutdown waits this long for a running export; a row cut off stays Processing and recovery fails it later. */
 const CLOSE_TIMEOUT_MS = 10_000;
-/** Exports run for minutes: the lock is renewed by BullMQ while the event loop is free. */
 const LOCK_DURATION_MS = 120_000;
 
-/**
- * Worker role `media`: consumes `evidence-export` (`{ exportId }`, added by the api after commit).
- * The queue only wakes the processor up (it ignores the job name); the DB row is the state.
- * On start `recoverOnStart` re-enqueues Queued rows the queue lost and fails Processing rows that never finished.
- *
- * Stops in `beforeApplicationShutdown`, before Nest closes the DB pool: it first aborts running exports (kills their
- * ffmpeg), which then record Failed "ระบบหยุดทำงาน..." while the pool is still open, then closes the BullMQ worker.
- */
 @Injectable()
 export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger(EvidenceExportWorker.name);
@@ -53,7 +43,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
       this.logger.warn('REDIS_URL is not set - evidence-export queue not started');
     } else {
       const connection = queueConnection(url, 'worker');
-      // Without a listener ioredis would print every reconnect error unhandled.
       connection.on('error', (err) => this.logger.warn(`evidence-export queue Redis: ${err.message}`));
       this.connection = connection;
       const worker = new Worker<EvidenceExportJob>(
@@ -62,7 +51,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
         { connection, prefix: queuePrefix(), concurrency: env.concurrency, lockDuration: LOCK_DURATION_MS },
       );
       worker.on('error', (err) => this.logger.warn(`evidence-export queue: ${err.message}`));
-      // The processor records its own failures in the row; this only fires for a bad job or an unreachable DB.
       worker.on('failed', (job, err) => this.logger.warn(`evidence-export job ${job?.id ?? '?'} failed: ${err.name}`));
       this.worker = worker;
     }
@@ -71,10 +59,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
     );
   }
 
-  /**
-   * - a Processing row whose `StartedAt` is older than the timeout can never finish: Failed, the user presses download again;
-   * - every Queued row is added to the queue again (the job id `evidence-export-{Id}` makes an existing job a no-op).
-   */
   async recoverOnStart(): Promise<void> {
     const { timeoutMs } = evidenceExportEnv();
     const stale = await failStuckProcessing(this.db, new Date(Date.now() - timeoutMs));
@@ -99,7 +83,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
     await this.stop();
   }
 
-  /** Fallback (idempotent) for a context closed without the before-shutdown phase. */
   async onApplicationShutdown(): Promise<void> {
     await this.stop();
   }
@@ -108,7 +91,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
     return this.worker !== null;
   }
 
-  /** Warns at boot: without ffmpeg every export fails, better found now than by the first user. */
   private checkFfmpeg(path: string): void {
     const probe = spawn(path, ['-version'], { stdio: 'ignore', windowsHide: true });
     probe.on('error', () => {
@@ -120,7 +102,6 @@ export class EvidenceExportWorker implements OnApplicationBootstrap, BeforeAppli
     const { worker, connection } = this;
     this.worker = null;
     this.connection = null;
-    // Abort first: close() would wait for exports that run for minutes, and after the pool closes they could not write their result.
     this.processor.abortActive();
     if (worker) {
       let timer: NodeJS.Timeout | undefined;

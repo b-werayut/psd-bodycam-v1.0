@@ -26,11 +26,6 @@ import { rolesApi, type RoleRow } from '../users.api';
 const GROUPS = groupPermissions();
 const isSuperAdmin = (role: RoleRow) => role.code === 'SUPER_ADMIN';
 
-/**
- * Permission matrix. The server decides: `readOnly` when the caller lacks roles:manage (ADMIN sees
- * the matrix but cannot change it), and the SUPER_ADMIN-reserved codes from GET /roles are locked for every
- * role but SUPER_ADMIN — the server would refuse them anyway (400 PERMISSION_RESERVED_FOR_SUPER_ADMIN).
- */
 export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
   const { t } = useLanguage();
   const matrixId = useId();

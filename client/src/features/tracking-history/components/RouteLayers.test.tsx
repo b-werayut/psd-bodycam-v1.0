@@ -54,7 +54,6 @@ function ViewBeforePaint({ onView }: { onView: (center: L.LatLng) => void }) {
 }
 
 describe('RouteLayers (review #1)', () => {
-  // jsdom has no SVGSVGElement.createSVGRect, so Leaflet thinks SVG is unsupported; browsers have it
   const browser = L.Browser as { svg: boolean };
   const hadSvg = browser.svg;
   beforeAll(() => {
@@ -83,7 +82,7 @@ describe('RouteLayers (review #1)', () => {
   it('draws travelled segments solid and no-signal gaps dashed, even on a canvas-preferring map', () => {
     const { container } = render(
       <LanguageProvider>
-        {/* same option as MapCanvas */}
+        {}
         <MapContainer center={[13.77, 100.55]} zoom={12} preferCanvas style={{ height: 400, width: 400 }}>
           <RouteLayers route={route} focus={null} />
         </MapContainer>

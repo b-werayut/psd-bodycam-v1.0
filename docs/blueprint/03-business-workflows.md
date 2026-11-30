@@ -66,11 +66,12 @@ sequenceDiagram
 
 กติกา:
 - `applyObservation` เป็น `UPDATE` เดียว ใช้ `IS DISTINCT FROM` ตรวจ transition · เวลาใช้ DB `now()` · แถว `DeviceState` มีอยู่แล้วตั้งแต่ `DeviceSync` สร้างกล้อง (DL67) จึงไม่ upsert · transaction สั้น 1 ต่อกล้อง เรียงตาม `DeviceId` (`server/src/modules/device-status/device-status.service.ts`)
+- **ช่วงที่ไม่ได้ข้อมูล (DL89)**: ใน `UPDATE` เดียวกัน ถ้า `LastObservedAt` เดิมเก่ากว่า `status.unknown-after-seconds` ระบบเขียน `ObservationGapFrom` = `LastObservedAt` เดิม และ `ObservationGapUntil` = DB `now()` (เก็บเฉพาะช่วงล่าสุด) · เป็นหลักฐานให้ session engine ปิด session ที่คร่อมช่วงที่ไม่เห็นกล้อง แม้ sweep หยุด / Redis ล่ม / worker restart (กฎ 5a ใน §3.4.3)
 - **ไม่ล้างสถานะเป็น null** เมื่อ DSS หลุด/worker restart (ต่างจาก `clearPlatformStatuses()` ของ reference) — ความเก่าของข้อมูลถูกตีความเป็น UNKNOWN เอง · DSS ตอบไม่ได้ / ตอบผิดรูป ⇒ ไม่มี observation ของกล้องนั้นในรอบนั้น (ไม่เดาสถานะ) และกล้องอื่นในรอบเดียวกันไม่กระทบ
 - GPS fix ที่สดถือเป็น ONLINE observation ด้วย (source = DssLocation) — fix ใหม่ที่ DSS ไม่ได้บอก status ⇒ นับเป็น online · fix ที่ valid ใช้คำนวณ `DeviceState.IsAtDepot`
 - **แหล่งสถานะเดียวคือ GpsPoll** (DL32): `/location` ให้ทั้ง GPS และ online/offline ในรอบเดียว · ไม่มี StatusPoll / BRMS MQ / device webhook จึงไม่ต้องตัดสินลำดับระหว่าง source · observation ซ้ำแค่ bump `LastObservedAt`
 - **GpsPoll ทุกกล้อง ทุกรอบ** (DL70 · `server/src/modules/tracking/gps-poll.service.ts`): กล้องที่ `IsDeleted = false` และ `Status ≠ 4` ทั้งหมด ไม่มี cap จำนวน · ส่งคำขอพร้อมกัน `GPS_POLL_CONCURRENCY` (default 8 · 1–32) · รอบไม่ซ้อนกัน — รอบถัดไปเริ่ม `gps.poll-interval-seconds` หลังรอบก่อนจบ · รอบนานกว่า interval ⇒ log warn ไม่ข้ามกล้อง · lock `gps:poll` (TTL 300 วินาที) · ปิดด้วย `GPS_POLL_ENABLED=false`
-- **ไม่มี event `device:status`** (DL35): `DeviceState` ใช้ภายใน session engine เท่านั้น · หน้าจอที่แสดงสถานะกล้อง (ภาพสดหลายจอ / คอลัมน์กล้องในหน้า ใบงาน / แผนที่ติดตาม / ก่อนเปิด live) ได้สถานะจาก DSS device list ผ่าน API ตอนเปิดหน้า (cache Redis — DL45, DL69) · ตำแหน่งบนแผนที่ยังมาทาง `gps:batch` ตามเดิม
+- **สถานะกล้องบนหน้าจอ** มาจาก DSS device list ผ่าน API (cache Redis — DL45, DL69) · หน้าใบงานและแผนที่ติดตามอ่านสถานะใหม่เมื่อได้รับ `workorder:camera-status-changed` และ `tracking:camera-status-changed` ตามลำดับ · หมุดบนแผนที่ติดตามและในหน้าต่างดูสดอัปเดตพิกัดจาก `gps:batch` สำหรับผู้ใช้ที่มี `tracking:view`
 
 **GPS ingest** (`server/src/modules/tracking/gps-ingest.service.ts` · port pipeline ของ reference แต่ตัด road matching):
 1. ตัดจุดที่เวลาเกินอนาคต > 2 นาที (เทียบเวลา server) และจุดที่ `RecordedAt` ≤ `DeviceState.LastFixAt` (เก่า / ซ้ำ)
@@ -296,6 +297,8 @@ sequenceDiagram
 
 ### 3.4.3 Decision table ของ `decide()` (ต่ออุปกรณ์ ต่อรอบ)
 
+**สถานะการทำ (DL89 · P2 ส่วนฝั่งกล้อง)**: ทำแล้วใน code (`server/src/modules/sessions/decide.ts`) — ข้อ **1, 2 (ส่วนเปิด + ฐาน), 3, 4, 4a, 5, 5a, 7, 9, 12** · **ยังไม่ทำ (รอ P3b / spec Booking)**: ข้อ **6, 8, 10, 11** (ต้องมีใบงาน / ทีม / matching) และ pass ระดับ WO (`NeedsReview` / `SafetyTimeout`) — รอบนี้ `TeamId` / `WorkOrderId` เป็น null และ session ที่เปิดเป็น `AwaitingMatch` (หรือ `Classified` + `IdleOrCharging` เมื่ออยู่ฐาน)
+
 | # | เงื่อนไข | การกระทำ |
 |---|---|---|
 | 1 | อุปกรณ์ Retired / Inactive | ปิด open session (ถ้ามี) · ไม่เปิดใหม่ |
@@ -310,6 +313,22 @@ sequenceDiagram
 | 10 | มี open session `AwaitingMatch` / `NoTeam` · match ได้ HIGH | ถ้า session เริ่มก่อนช่วงงาน − window-before: split ที่จุดนั้น (`StartInferred = PlannedBoundary`) แล้ว attach successor · ไม่งั้น attach ทั้ง session |
 | 11 | มี open session ใน WO A (ยังไม่ check-out) · `now ≥ A.PlannedEndAt` และงาน B ของทีม/กล้องเดียวกันเป็น HIGH · `matching.auto-switch-enabled` | split ที่ `max(A.PlannedEndAt, B.BookingCheckInAt ?? B.PlannedStartAt)` |
 | 12 | อื่น ๆ | hold |
+
+กฎเพิ่มจากการ implement (DL89):
+
+| # | เงื่อนไข | การกระทำ |
+|---|---|---|
+| 4a | มี open session · `DeviceStatusHistory` มีช่วง OFFLINE ที่เริ่มหลัง `StartedAt` และยาว ≥ merge gap (นับถึงช่วงจบ หรือ now ถ้ายังไม่จบ) | ปิด `EndedAt` = เวลาเริ่มช่วง OFFLINE แรกที่เข้าเงื่อนไข · `DeviceOffline` — ใช้ข้อเท็จจริงที่บันทึกไว้ ผลจึงถูกต้องแม้ sweep หยุดไปนาน |
+| 5a | มี open session · `ObservationGapFrom` อยู่หลัง `StartedAt` และช่วง gap ยาว ≥ unknown max | ปิด `EndedAt` = `ObservationGapFrom` · `StatusUnknown` · session ใหม่เปิดได้หลังเห็นกล้องอีกครั้ง (`ObservationGapUntil`) + debounce |
+| 1 (ขยาย) | อุปกรณ์ไม่ active = ถูกลบ / retire / `Status = 4` Inactive (**Maintenance `Status = 3` นับว่ายัง active**) | ปิด `EndedAt` = DB `now()` · `EndReason` 10 `DeviceDeactivated` |
+
+กติกาของการปิด (ข้อ 1, 4, 4a, 5, 5a):
+- เวลาปิดที่เป็นไปได้หลายข้อแข่งกัน **เวลาที่เร็วที่สุดชนะ** · เสมอกันให้ลำดับ 1, 4a, 5a, 4, 5
+- **ข้อ 7 (cap) บังคับกับทุกการปิด**: ถ้าเวลาปิดเลยขอบ cap ที่ `StartedAt + k × max-segment` ต้อง split ที่ขอบ cap ก่อน แล้วค่อยปิด segment สุดท้าย
+- **ข้อ 7 และ 9 ทำเฉพาะตอนกล้อง ONLINE** (กล้อง offline / unknown ไม่ split)
+- ข้อ 9 เมื่อกล้องอยู่ฐานแต่ไม่มี fix สด (`atBase` = null) ให้คงประเภทเดิม ไม่ split — กล้องที่ชาร์จในอาคารจึงไม่ถูกตัดเป็นท่อน
+- ถ้าเวลาปิด ≤ `StartedAt` ของ segment สุดท้าย (segment ว่างเปล่า) ⇒ **ลบ segment นั้นทิ้ง (discard)** แล้ว push `session:closed` ด้วย `endedAt` = `StartedAt` ของมัน
+- session ถัดไปเปิดได้เมื่อ online ต่อเนื่อง ≥ debounce นับจาก `max(StateSince, ปลาย gap ที่ยาว, EndedAt ล่าสุด)`
 
 pass ระดับ WO ใน sweep เดียวกัน:
 
@@ -533,10 +552,10 @@ User flow (DL47):
 | `status.unknown-after-seconds` | 120 | 30–3600 และ ≥ 2 × `gps.poll-interval-seconds` (PATCH ที่ทำให้ผิดเงื่อนไขนี้ ⇒ 400 `SETTING_OUT_OF_RANGE`) | คำนวณ UNKNOWN · `fixActiveSeconds` (§3.0) |
 | `status.display-cache-seconds` | 10 | 0–60 (0 = ไม่ cache) | อายุ cache Redis ของสถานะกล้องที่ `api` ดึงจาก DSS ให้หน้าจอ (DL45, DL69) · ไม่กระทบ session engine |
 | `gps.poll-interval-seconds` | 15 | 5–300 | GpsPoll — นับจากรอบก่อนจบ (DL70) · `fixActiveSeconds` (§3.0) |
-| `camera.activation-debounce-minutes` | **15** **[Confirmed — Q3]** | 1–60 | เปิด session |
-| `session.merge-gap-minutes` | 15 | 0–240 | ตัด session เมื่อ offline (ไม่ใช่การปิดใบงาน) |
-| `session.unknown-max-minutes` | 30 | 5–240 | ปิด session เมื่อ unknown |
-| `session.max-segment-hours` | 12 | 1–24 (**ผูกกับ playback 24 ชม.**) | split |
+| `camera.activation-debounce-minutes` | **15** **[Confirmed — Q3]** | 1–60 | เปิด session · **มีใน code แล้ว** (migration `0016`, Category `session` — DL89) |
+| `session.merge-gap-minutes` | 15 | 0–240 | ตัด session เมื่อ offline (ไม่ใช่การปิดใบงาน) · **มีใน code แล้ว** |
+| `session.unknown-max-minutes` | 30 | 5–240 | ปิด session เมื่อ unknown · **มีใน code แล้ว** |
+| `session.max-segment-hours` | 12 | 1–24 (**ผูกกับ playback 24 ชม.**) | split · **มีใน code แล้ว** |
 | `depot.fix-max-age-minutes` | 30 | 5–240 | ตรวจอยู่ฐาน (ไม่มีผลจนกว่า `Depots` มีข้อมูล — DL53) |
 | `tracking.stop-min-minutes` | 5 | 1–120 | ประวัติเส้นทาง: จอดนิ่งนานอย่างน้อยเท่านี้จึงแสดงเป็นจุดจอด |
 | `tracking.stop-radius-meters` | 50 | 10–500 | ประวัติเส้นทาง: รัศมีที่ถือว่ายังจอดอยู่ที่เดิม |

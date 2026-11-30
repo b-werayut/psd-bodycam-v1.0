@@ -1,7 +1,6 @@
 import type { TranslationKey } from '@/i18n/locales/th';
 import { VALUE_TYPE, type SettingItem } from './settings.api';
 
-/** Unknown categories render their raw code; later phases add session, matching, workorder, booking. */
 export const CATEGORY_LABEL_KEY: Record<string, TranslationKey> = {
   auth: 'settings.category.auth',
   tracking: 'settings.category.tracking',
@@ -11,7 +10,6 @@ export const CATEGORY_LABEL_KEY: Record<string, TranslationKey> = {
   streaming: 'settings.category.streaming',
 };
 
-/** Client-side check only — the server stays the authority (SETTING_OUT_OF_RANGE). */
 export function validateSettingInput(item: SettingItem, raw: string): TranslationKey | null {
   const value = raw.trim();
 

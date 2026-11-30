@@ -47,7 +47,6 @@ let http: ReturnType<typeof supertest>;
 const realFetch = globalThis.fetch;
 const graphCalls: string[] = [];
 
-/** Microsoft endpoints answered locally; everything else goes to the real fetch. */
 function stubMicrosoft() {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;

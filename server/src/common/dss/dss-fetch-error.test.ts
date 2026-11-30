@@ -8,7 +8,6 @@ import {
 
 const LOGIN_URL = 'http://dss.example.test:3004/api/v1/auth/login';
 
-/** ทรงเดียวกับที่ undici โยนจริง: TypeError ห่อ cause ที่มี code */
 function fetchFailed(code: string): Error {
   const cause = Object.assign(new Error(`connect ${code} 1.2.3.4:3004`), {
     code,

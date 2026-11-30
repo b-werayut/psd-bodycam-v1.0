@@ -7,9 +7,6 @@ import {
   type StaleStartRules,
 } from './stale-start';
 
-// Port of the reference route-builder.ts without road matching (no OSRM: no movingRuns /
-// matchSegments). The stale-start rule lives in stale-start.ts, shared with the GPS ingest.
-
 export type { RoutePoint } from './stale-start';
 
 export type RouteRules = {
@@ -29,9 +26,7 @@ export type RouteStop = {
   lat: number;
   lng: number;
   noSignalSeconds: number;
-  /** ระยะตามเส้นทาง (ม.) จากจุดแวะก่อนหน้า — จุดแวะแรกนับจากจุดเริ่ม */
   distanceFromPrevM: number;
-  /** ระหว่างทางมีช่วงไม่มีสัญญาณ ช่วงนั้นนับเป็นเส้นตรง */
   distanceFromPrevApprox: boolean;
 };
 
@@ -42,7 +37,6 @@ export type RouteGap = {
   seconds: number;
   from: LatLng;
   to: LatLng;
-  /** ระยะเส้นตรง (ม.) ระหว่างจุดที่สัญญาณหายกับจุดที่กลับมา — ไม่รู้เส้นทางจริง */
   distanceM: number;
 };
 
@@ -56,15 +50,10 @@ export type BuiltRoute = {
   segments: DrawnLine[];
   gaps: RouteGap[];
   timeline: Array<RouteStop | RouteGap>;
-  /** จุดแรกหลังกล้องเพิ่งเชื่อมต่อที่เป็นพิกัดค้าง/พิกัดเพี้ยน จึงไม่ใช้เป็นจุดเริ่มและไม่นำมาวาด (ข้อมูลดิบยังอยู่ครบ) */
   staleStartCount: number;
-  /** จุดที่ GPS เด้งออกไปแล้วกลับที่เดิม จึงไม่นำมาวาดและไม่นำมาหาจุดแวะ (ข้อมูลดิบยังอยู่ครบ) */
   spikeCount: number;
-  /** จุดที่ถูกเลื่อนไปค่ากลางของจุดข้างเคียงเพราะกล้องแทบไม่ขยับ (ข้อมูลดิบยังอยู่ครบ) */
   smoothedCount: number;
-  /** ระยะตามเส้นทางทั้งช่วง (ม.) — ช่วงไม่มีสัญญาณนับเป็นเส้นตรง */
   totalDistanceM: number;
-  /** มีช่วงไม่มีสัญญาณที่นับเป็นเส้นตรงอยู่ในระยะรวม */
   totalDistanceApprox: boolean;
 };
 
@@ -72,22 +61,6 @@ export const MAX_DRAWN_POINTS = 2000;
 const INITIAL_EPSILON_M = 5;
 const MAX_SIMPLIFY_ROUNDS = 20;
 
-/**
- * เกณฑ์ "เด้งไป-กลับ" — GPS สะท้อนตึก/อยู่ในอาคาร โยนพิกัดออกไปหลายร้อยเมตรถึงหลายกิโลแล้วจุดถัดไปกลับที่เดิม
- * ตัวกรอง 200 กม./ชม. ตอนรับข้อมูลจับไม่ได้ เพราะจุดห่างกัน 35–60 วิ ความเร็วที่คำนวณได้จึงแค่ 50–180
- *
- * ต้องครบทุกข้อ (เทียบกับจุดล่าสุดที่เก็บไว้ = anchor):
- * - ทุกจุดที่ออกไปห่าง anchor ≥ `minDistanceM` และออกไปติดกันไม่เกิน `maxPoints` จุด
- * - จุดถัดไปกลับมาใกล้ anchor ไม่เกิน `returnRatio` ของระยะที่ไกลที่สุด
- * - ไปกลับภายใน `maxSeconds` — นานกว่านั้นอาจไปจริงระหว่างที่ไม่มีสัญญาณ
- * - ความเร็วไปกลับขั้นต่ำ (2 × ระยะ ÷ เวลา) ≥ `minRoundTripKph` — เดินไปแล้วเดินกลับจึงไม่โดน
- * - ⚠️ ระยะที่ออกไป ≥ `contextFactor` × ระยะของช่วงก่อน anchor และหลังจุดที่กลับ — **ข้อนี้คือสิ่งที่กันรถกลับรถจริง**
- *   รถที่วิ่งอยู่ทุกช่วงยาวพอ ๆ กัน ปลายกลับรถจึงห่างไม่เกิน ~2 ช่วง ส่วน GPS เด้งออกจากกลุ่มจุดที่แทบไม่ขยับ
- *   ไม่มีช่วงรอบข้างให้เทียบเลย (มีแค่ 3 จุด) = ไม่ตัด
- *
- * ⚠️ แยกไม่ออก: รถจอดอยู่ ออกไปกลับรถแล้วกลับมาจอดจุดเดิมภายใน 3 จุด/5 นาที — หน้าตาเหมือน GPS เด้งทุกประการ
- * จึงต้องแสดงจำนวนจุดที่ตัดบนจอเสมอ ห้ามตัดเงียบ
- */
 export const SPIKE_RULES = {
   minDistanceM: 250,
   returnRatio: 0.35,
@@ -99,7 +72,6 @@ export const SPIKE_RULES = {
 
 export type SpikeRules = { [K in keyof typeof SPIKE_RULES]: number };
 
-/** จำนวนจุดตั้งแต่ `start` ที่เด้งออกไปจาก anchor (จุดล่าสุดใน `kept`) แล้วกลับ — 0 = ไม่ใช่ */
 function spikeRunAt(
   points: RoutePoint[],
   start: number,
@@ -131,7 +103,6 @@ function spikeRunAt(
   return 0;
 }
 
-/** ตัดจุดเด้งไป-กลับ — `keptIndex` = index ของจุดที่เหลือใน `points` (ใช้หาช่วงไม่มีสัญญาณจากจุดดิบ) */
 export function dropSpikes(points: RoutePoint[], rules: SpikeRules = SPIKE_RULES) {
   const kept: RoutePoint[] = [];
   const keptIndex: number[] = [];
@@ -151,7 +122,6 @@ export function dropSpikes(points: RoutePoint[], rules: SpikeRules = SPIKE_RULES
   return { kept, keptIndex, spikeCount };
 }
 
-/** ตัดพิกัดค้างตอนเพิ่งเชื่อมต่อ — `keptIndex` = index ของจุดที่เหลือใน `points` (ใช้หาช่วงไม่มีสัญญาณจากจุดดิบ) */
 export function dropStaleStarts(
   points: RoutePoint[],
   gapSeconds: number,
@@ -176,19 +146,6 @@ export function dropStaleStarts(
   return { kept, keptIndex, staleStartCount };
 }
 
-/**
- * ปรับให้เรียบเฉพาะช่วงที่กล้อง "แทบไม่ขยับ" — GPS ในเมือง/ในอาคารแกว่งรอบจุดเดิมหลายร้อยเมตรแบบสุ่มทิศ
- * ซึ่งไม่ใช่รูปไป-กลับ `dropSpikes` จึงจับไม่ได้ (กล้อง 1000027 วันที่ 2026-10-07 ช่วง 14:00–15:50)
- *
- * - แทนพิกัดด้วยค่ามัธยฐานแยกแกน lat/lng ของจุดข้างเคียงข้างละ `halfWindow` จุด
- *   นับเฉพาะเพื่อนบ้านที่ห่างไม่เกิน 2 × `gapSeconds` (นิยามความสดเดียวกับช่วงขาดสัญญาณ)
- * - ⚠️ หน้าต่างต้องสมมาตรเสมอ (ข้างที่สั้นกว่ากำหนดขนาด) — หน้าต่างเบี้ยวที่ต้น/ปลายช่วงดึงจุดเข้าด้านในหนึ่งช่วงเต็ม
- *   จุดแรก/สุดท้ายของทั้งเส้นจึงไม่ถูกแตะ (หมุดเริ่ม/สิ้นสุดตรงกับข้อมูลจริง)
- * - ⚠️ **ทำเฉพาะหน้าต่างที่ระยะขจัด (จุดแรก→จุดสุดท้าย) ≤ `maxStraightness` ของระยะทางเดิน** — คือวนอยู่ที่เดิม
- *   ถ้าไม่มีข้อนี้ มัธยฐานแยกแกนจะตัดยอดโค้งของการเดินทางจริงบนถนนคดเคี้ยวออกนอกถนนได้ถึงหนึ่งช่วง
- *   (วัดกับข้อมูลจริง 1000027 วันที่ 2026-10-06 ได้ ~500 ม.) · มุมเลี้ยวตั้งฉากแบบผังตารางไม่โดนอยู่แล้ว
- * - ข้อจำกัดที่ยอมรับ: ปลายกลับรถ (ระยะขจัดเป็น 0) ถูกตัดมนไม่เกินหนึ่งช่วงระหว่างจุด
- */
 export const SMOOTH_RULES = {
   halfWindow: 2,
   maxStraightness: 0.5,
@@ -248,11 +205,6 @@ export function smoothStationary(
 
 type Silence = { startAt: Date; endAt: Date; seconds: number };
 
-/**
- * ช่วงที่ไม่มีพิกัดเลยเกิน `gapSeconds` ระหว่างจุดดิบ index `from`..`to`
- * ⚠️ นับจากจุดดิบ ไม่ใช่จุดที่เหลือหลังตัด — จุดเด้งแปลว่ากล้องมีสัญญาณแต่พิกัดเพี้ยน
- * นับจากจุดที่เหลือจะเปลี่ยนการตัดจุดเด้งทุกครั้งให้กลายเป็น "ไม่มีสัญญาณ"
- */
 function silencesBetween(
   points: RoutePoint[],
   from: number,
@@ -269,7 +221,6 @@ function silencesBetween(
 
 type Cluster = { first: number; last: number; sumLat: number; sumLng: number; count: number };
 
-/** จับกลุ่มจุดที่อยู่ในรัศมีจากจุดกึ่งกลางของกลุ่ม — กลุ่มข้ามช่วงขาดสัญญาณได้ (กรณีเข้าอาคารแล้วออกมาที่เดิม) */
 function clusterPoints(points: RoutePoint[], radiusM: number) {
   const clusters: Cluster[] = [];
   const clusterOf: number[] = [];
@@ -312,8 +263,6 @@ export function buildRoute(raw: RoutePoint[], rules: RouteRules): BuiltRoute {
     };
   }
 
-  // ลำดับสำคัญ: ตัดพิกัดค้างก่อน — ไม่งั้น dropSpikes ใช้พิกัดค้างเป็น anchor
-  // แล้วจึงตัดจุดเด้ง — ค่ามัธยฐานที่มีจุดเด้ง 2 กม. ปนอยู่ในหน้าต่างจะถูกดึงเพี้ยน
   const fresh = dropStaleStarts(raw, rules.gapSeconds);
   const { kept, keptIndex: despikedIndex, spikeCount } = dropSpikes(fresh.kept);
   const keptIndex = despikedIndex.map((i) => fresh.keptIndex[i]);
@@ -331,9 +280,7 @@ export function buildRoute(raw: RoutePoint[], rules: RouteRules): BuiltRoute {
     lat: cluster.sumLat / cluster.count,
     lng: cluster.sumLng / cluster.count,
   }));
-  // วัดระยะจากจุดกึ่งกลางของจุดแวะแทนพิกัดที่อยู่ในจุดแวะ — GPS ที่แกว่งระหว่างจอดจึงไม่นับเป็นระยะทาง
   const measuredAt = (i: number): LatLng => (isStop[clusterOf[i]] ? centroids[clusterOf[i]] : points[i]);
-  /** ระยะสะสมถึงจุด i (ม.) และจำนวนช่วงไม่มีสัญญาณ (นับเป็นเส้นตรง) ที่ผ่านมาถึงจุด i */
   const travelled = [0];
   const gapsSoFar = [0];
 
@@ -352,8 +299,6 @@ export function buildRoute(raw: RoutePoint[], rules: RouteRules): BuiltRoute {
       segment = [];
       const insideOneStop = clusterOf[i - 1] === clusterOf[i] && isStop[clusterOf[i]];
       if (!insideOneStop) {
-        // ไม่มีจุดเด้ง = ช่วงเดียวระหว่าง prev กับ cur ตรงกับของเดิมทุกประการ
-        // มีจุดเด้งคั่น = เวลาเป็นช่วงที่เงียบจริง แต่ปลายเส้นประเป็นจุดที่เชื่อถือได้ (prev/cur) ไม่ใช่จุดเด้ง
         const startAt = silent[0].startAt;
         const endAt = silent[silent.length - 1].endAt;
         gaps.push({
@@ -433,7 +378,6 @@ function distanceToSegment(p: Xy, a: Xy, b: Xy): number {
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-/** Douglas–Peucker แบบ stack (ไม่ recursive — 17,000 จุดต่อ segment ได้โดยไม่ล้น stack) */
 function douglasPeucker(line: DrawnLine, epsilonM: number): DrawnLine {
   if (line.length <= 2) return line.slice();
   const origin = line[0];
@@ -473,7 +417,6 @@ export function simplifySegments(
   );
 }
 
-/** Douglas–Peucker จาก 5 ม. คูณ 2 จนรวมไม่เกิน `maxPoints` — ใช้ทั้งเส้นจากพิกัดจริงและเส้นที่ปรับตามถนน */
 export function simplifyLines(lines: DrawnLine[], maxPoints = MAX_DRAWN_POINTS): DrawnLine[] {
   let epsilon = INITIAL_EPSILON_M;
   let result = lines.map((line) => douglasPeucker(line, epsilon));

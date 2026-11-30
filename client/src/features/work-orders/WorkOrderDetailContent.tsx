@@ -13,7 +13,6 @@ import { workOrderStatusView } from './workOrderView';
 
 const WorkOrderSiteMap = lazy(() => import('./WorkOrderSiteMap').then((module) => ({ default: module.WorkOrderSiteMap })));
 
-/** Blueprint Part 4 ReviewReasons; source-neutral copy (DL64). */
 const REVIEW_REASON_KEYS: Record<number, TranslationKey> = {
   1: 'workOrders.detail.reviewReason.1',
   2: 'workOrders.detail.reviewReason.2',

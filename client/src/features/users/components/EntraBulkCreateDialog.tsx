@@ -34,10 +34,6 @@ import { useAssignableRoles } from '../useAssignableRoles';
 const listClassName =
   'flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border border-border px-3 py-2 text-sm';
 
-/**
- * Creates one SSO-only account per selected Entra row with one role for the group. Each row is its
- * own POST /users, so one failure (e.g. 409 USERNAME_TAKEN) does not stop the rest.
- */
 export function EntraBulkCreateDialog({
   rows,
   onClose,
@@ -47,7 +43,6 @@ export function EntraBulkCreateDialog({
 }) {
   const { t } = useLanguage();
   const qc = useQueryClient();
-  // Frozen at open: the directory refetches while accounts are being created.
   const [plan] = useState(() => planBulkCreate(rows));
   const [roleCode, setRoleCode] = useState('');
   const [running, setRunning] = useState(false);
@@ -187,7 +182,7 @@ export function EntraBulkCreateDialog({
               <ul className={`${listClassName} text-muted-foreground`}>
                 {skipped.map((candidate) => (
                   <li key={candidate.oid}>
-                    {candidate.upn} — {candidate.skip ? t(bulkSkipKey(candidate.skip)) : null}
+                    {candidate.upn}: {candidate.skip ? t(bulkSkipKey(candidate.skip)) : null}
                   </li>
                 ))}
               </ul>

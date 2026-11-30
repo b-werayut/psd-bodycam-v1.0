@@ -94,7 +94,6 @@ const q = (w: { from: string; to: string }, deviceId = '1') =>
 const todayYmd = bangkokDateOf(new Date());
 const d1 = shiftDay(todayYmd, -1);
 const d2 = shiftDay(todayYmd, -2);
-/** last night 20:00 → this morning 06:00, Bangkok */
 const night = { from: bangkokInstant(d1, '20:00')!, to: bangkokInstant(todayYmd, '06:00')! };
 const setField = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const chooseCamera = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
@@ -218,7 +217,7 @@ describe('HistoryPage', () => {
     expect(picker).toBeDisabled();
     await chooseCamera(user, 'SIM-0001');
     expect(picker).toBeDisabled();
-    expect(picker).toHaveAttribute('placeholder', 'เลือกช่วงเวลาเริ่มต้น–สิ้นสุดก่อนค้นหาใบงาน');
+    expect(picker).toHaveAttribute('placeholder', 'เลือกช่วงเวลาก่อนค้นหาใบงาน');
     expect(workOrdersApi.list).not.toHaveBeenCalled();
     setField('เริ่มต้น', `${d1}T08:00`);
     expect(picker).toBeDisabled();
@@ -433,16 +432,15 @@ describe('HistoryPage', () => {
 
   it('an edited range that is not loaded yet says so until Show route', async () => {
     const user = userEvent.setup();
-    // A completed day keeps 08:00 in the past even when the suite runs before 08:00 Bangkok time.
     renderAt(q(yesterday));
     await screen.findByTestId('route');
-    expect(screen.queryByText('ช่วงในช่องยังไม่ได้โหลด — กด ดูเส้นทาง')).not.toBeInTheDocument();
+    expect(screen.queryByText('ช่วงเวลาที่กรอกยังไม่ได้โหลด กด ดูเส้นทาง')).not.toBeInTheDocument();
 
     setField('เริ่มต้น', `${d1}T08:00`);
-    expect(screen.getByText('ช่วงในช่องยังไม่ได้โหลด — กด ดูเส้นทาง')).toBeInTheDocument();
+    expect(screen.getByText('ช่วงเวลาที่กรอกยังไม่ได้โหลด กด ดูเส้นทาง')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
-    await waitFor(() => expect(screen.queryByText('ช่วงในช่องยังไม่ได้โหลด — กด ดูเส้นทาง')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('ช่วงเวลาที่กรอกยังไม่ได้โหลด กด ดูเส้นทาง')).not.toBeInTheDocument());
   });
 
   it('Show route on the range already loaded loads it again (retry / refresh)', async () => {

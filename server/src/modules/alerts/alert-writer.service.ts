@@ -17,7 +17,6 @@ export type RaiseAlertInput = {
   dedupeKey: string;
 };
 
-/** `alert:new` payload (ids as strings, like every JSON id). */
 export type AlertNewEvent = {
   alertId: string;
   alertType: number;
@@ -28,11 +27,6 @@ export type AlertNewEvent = {
   occurredAt: string;
 };
 
-/**
- * Writes Alerts. One open alert per DedupeKey (`UQ_Alerts_OpenDedupe`). Call it after the caller's
- * transaction commits: the push goes out at once. P1 alerts are SUPER_ADMIN-only (alert 13), so the push goes
- * to each active SUPER_ADMIN's `user:{id}` room; the `alerts` room and Notifications come with P2.
- */
 @Injectable()
 export class AlertWriterService {
   private readonly logger = new Logger(AlertWriterService.name);
@@ -42,7 +36,6 @@ export class AlertWriterService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  /** null = an open alert with this key already exists (nothing written, nothing pushed). */
   async raise(input: RaiseAlertInput): Promise<bigint | null> {
     const [row] = await this.db
       .insert(Alerts)
@@ -72,7 +65,6 @@ export class AlertWriterService {
     return row.id;
   }
 
-  /** Resolves the open alert of this key (system resolve); returns how many rows changed. */
   async resolve(dedupeKey: string): Promise<number> {
     const rows = await this.db
       .update(Alerts)
@@ -93,7 +85,6 @@ export class AlertWriterService {
         .where(and(eq(Roles.Code, 'SUPER_ADMIN'), eq(Users.Status, 1), eq(Users.IsDeleted, false)));
       for (const admin of admins) bus.to(userRoom(admin.id)).emit('alert:new', event);
     } catch (error) {
-      // the alert is in the DB either way; a lost push only delays what the screen shows
       this.logger.warn(`Failed to push alert:new: ${error instanceof Error ? error.message : String(error)}`);
     }
   }

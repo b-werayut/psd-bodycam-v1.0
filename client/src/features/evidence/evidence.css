@@ -1,4 +1,3 @@
-/* Use the available page width and keep the picture at its natural ratio. */
 .evidence-player .stream-stage {
   aspect-ratio: 16 / 9;
   flex: none;
@@ -31,7 +30,6 @@
     min-height: 0;
   }
 
-  /* Keep primary actions visible while the video determines the shared row height. */
   .evidence-inspector {
     contain: size;
     min-height: 0;
@@ -70,7 +68,6 @@
     padding: 12px;
   }
 
-  /* Selection is already shown in the inspector and file buttons. */
   .evidence-timeline-description,
   .evidence-timeline-selection {
     display: none;

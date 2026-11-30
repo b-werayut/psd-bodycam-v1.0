@@ -1,7 +1,6 @@
 import type { ResolvedDevice } from '../devices/device-refs';
 import type { DisplayStatus } from '../devices/device-status-display.service';
 
-/** Real work period: Booking check-in → check-out (or the close time when Booking never sent a check-out). */
 export function workWindowOf(
   checkInAt: Date | null,
   checkOutAt: Date | null,
@@ -22,7 +21,6 @@ export type WorkOrderCamera = {
   fromSession: false;
 };
 
-/** `DeviceRefs` in the order Booking sent them; a ref that matches no camera shows `deviceId: null` + unknown. */
 export function camerasOf(
   deviceRefs: string[] | null,
   resolved: Map<string, ResolvedDevice>,
@@ -76,7 +74,6 @@ export type BookingFull = {
   detail: true;
 };
 
-/** One joined database row (work order + its job + team + leader). */
 export type WorkOrderRecord = {
   id: bigint;
   workOrderNo: string;
@@ -165,7 +162,6 @@ export function toWorkOrderRow(r: WorkOrderRecord, cameras: WorkOrderCamera[]) {
     workWindow: workWindowOf(r.checkInAt, r.checkOutAt, r.closedAt),
     openedAt: iso(r.openedAt),
     closedAt: iso(r.closedAt),
-    // arrives with sessions (P2)
     lastActivityAt: null as string | null,
     cameras,
     rowVersion: r.rowVersion,

@@ -17,10 +17,6 @@ export type HttpContext = {
   close(): Promise<void>;
 };
 
-/**
- * Boots AppModule exactly like main.api.ts (via configureApp) against the _test database.
- * `controllers` adds test-only controllers; the global guards and filters still apply to them.
- */
 export async function bootHttpContext(options: { controllers?: Type<unknown>[] } = {}): Promise<HttpContext> {
   const sql = postgres(process.env.DATABASE_URL as string, {
     max: 4,
@@ -45,12 +41,10 @@ export async function bootHttpContext(options: { controllers?: Type<unknown>[] }
   };
 }
 
-/** Runs `fn` inside a request context as `user` (for services that read the current user). */
 export function asUser<T>(user: AuthUserLike, fn: () => Promise<T>): Promise<T> {
   return requestContext.run({ correlationId: randomUUID(), userId: user.id, user }, fn);
 }
 
-/** Polls `probe` until it returns a truthy value or the timeout elapses. */
 export async function eventually<T>(
   probe: () => Promise<T | undefined | null | false>,
   timeoutMs = 3000,
@@ -69,10 +63,6 @@ export async function eventually<T>(
 
 export type TestUserSpec = { username: string; role: string; status?: number; email?: string | null };
 
-/**
- * Inserts users for a test (same password for all). Removes leftovers of the same usernames first.
- * Returns username ⇒ Id.
- */
 export async function createTestUsers(
   sql: TestSql,
   users: TestUserSpec[],
@@ -95,10 +85,6 @@ export async function createTestUsers(
   return ids;
 }
 
-/**
- * Hard-deletes test users (any username matching one of `patterns`, SQL LIKE) and every row that
- * points at them, so FKs (CreatedBy / UpdatedBy / DeletedBy, Settings.UpdatedBy, TeamMembers) never block.
- */
 export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<void> {
   if (!patterns.length) return;
   const ids: bigint[] = [];
@@ -120,7 +106,6 @@ export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<v
   await sql`delete from "Users" where "Id" in ${sql(ids)}`;
 }
 
-/** Logs in through the API and returns the Bearer header value. */
 export async function bearerFor(
   http: ReturnType<typeof supertest>,
   username: string,
@@ -131,11 +116,8 @@ export async function bearerFor(
   return `Bearer ${r.body.accessToken}`;
 }
 
-/**
- * Removes every camera and what hangs off it (P1+). Device tests share one test DB and DeviceSync
- * marks any local camera missing from its vendor list, so each device test starts from no cameras.
- */
 export async function resetDevices(sql: TestSql): Promise<void> {
+  await sql`delete from "TrackingSessions"`;
   await sql`delete from "EvidenceExports"`;
   await sql`delete from "TalkSessions"`;
   await sql`delete from "StreamingSessions"`;
@@ -146,7 +128,6 @@ export async function resetDevices(sql: TestSql): Promise<void> {
   await sql`delete from "Devices"`;
 }
 
-/** A RealtimeGateway stand-in that records every emit as [room, event, payload]. */
 export function recordingGateway(): { gateway: { bus: unknown }; emits: [string, string, unknown][] } {
   const emits: [string, string, unknown][] = [];
   const target = (room: string) => ({

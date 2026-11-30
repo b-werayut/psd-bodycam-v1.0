@@ -5,7 +5,6 @@ import { DeviceSyncService } from './device-sync.service';
 import { DevicesController } from './devices.controller';
 import { DevicesService } from './devices.service';
 
-/** Devices: read API + DeviceSync (the job itself runs only in the worker, see TrackingWorkerModule). */
 @Module({
   imports: [AlertsModule],
   controllers: [DevicesController],

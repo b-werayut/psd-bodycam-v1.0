@@ -7,10 +7,6 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/i18n/useLanguage';
 
-/**
- * `nested`: a child-route error. It renders inside AppLayout's `<main>`, so it is a labelled
- * `<section>` and not a second full-height `<main>`. Root-level errors (no shell) keep `<main>`.
- */
 export function RouteErrorPage({ nested = false }: { nested?: boolean }) {
   const error = useRouteError();
   const { t } = useLanguage();

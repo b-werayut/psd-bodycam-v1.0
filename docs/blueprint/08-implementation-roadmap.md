@@ -97,6 +97,8 @@ flowchart LR
 - Recording index job (ใช้ DSS recording search) · alerts `CAMERA_ACTIVE_NO_TEAM`, `RECORDING_OUTSIDE_WORK` (alert เรื่องใบงานตัดออกแล้ว — DL58) · ตาราง `Notifications` + หน้า แจ้งเตือน (รับทราบ / ปิดเรื่อง — DL57) + push `alert:new` เข้า room `alerts` (ตาราง `Alerts` มีตั้งแต่ P1 — DL66)
 - Client: หน้า ใบงาน `/work-orders` + `/work-orders/:id` สร้างแล้วใน **P3a** (อ่านอย่างเดียว · DL84) · P2 เติมคอลัมน์กล้องจาก session · ปุ่ม ดูสด / ดูย้อนหลัง เปิดใน P4 (DL53) · Booking panel เต็มใน P3b · ไม่มีหน้า Tracking sessions (DL53)
 
+**สถานะ (2026-11-30 · DL89)**: ทำแล้ว — **P2 ส่วนฝั่งกล้อง (แบบ A)**: ตาราง `TrackingSessions` + คอลัมน์ `DeviceState.ObservationGapFrom` / `Until` + settings 4 ตัว (migration `0016_p2_tracking_sessions`) · `decide()` (pure) กฎข้อ 1, 2, 3, 4, 4a, 5, 5a, 7, 9, 12 · `SessionSweep` ทุก 30 วินาทีใน worker `tracking` · push `session:opened` / `session:closed` (`teamId` / `workOrderId` เป็น null) · สคริปต์ตรวจ `npm run sessions:verify` (กฎ V1–V7) · วิธีทดสอบกับกล้องจริงอยู่ใน `docs/runbooks/local-dev.md` · **ยังไม่ทำ (รอ spec Booking / P3b)**: matching + กฎข้อ 6, 8, 10, 11 · pass ระดับ WO (`NeedsReview` / `SafetyTimeout`) · `RecordingSegments` + recording index · alerts `CAMERA_ACTIVE_NO_TEAM` / `RECORDING_OUTSIDE_WORK` + หน้า แจ้งเตือน · คอลัมน์กล้องจาก session ในหน้า ใบงาน
+
 **Acceptance criteria**
 - unit test ของ `decide()` ครอบทุกแถวใน decision table + scenario: battery swap < / ≥ merge gap, สลับกล้องสำรอง, Booking check-out ขณะกล้องเปิด (**ไม่เกิด loop**), กล้องชาร์จที่ฐาน, max segment, status flap, unknown ยาว, worker restart กลางคัน
 - รัน 2 worker พร้อมกัน 1,000 รอบ ⇒ ไม่มี session ซ้อน (constraint ไม่ถูกละเมิด, ไม่มี error ค้าง)

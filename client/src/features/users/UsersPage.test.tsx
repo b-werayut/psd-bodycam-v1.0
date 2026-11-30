@@ -195,7 +195,6 @@ describe('UsersPage', () => {
     renderWithProviders(<UsersPage />);
 
     await screen.findByText('admin1');
-    // own row: the server sends ['edit'] => edit button, no suspend / delete menu
     expect(
       screen.getByRole('button', { name: t('users.editUser', { name: 'admin1' }) }),
     ).toBeInTheDocument();
@@ -276,6 +275,7 @@ describe('UsersPage', () => {
       expect(within(dialog).getByRole('option', { name: 'เจ้าหน้าที่' })).toBeInTheDocument(),
     );
     await userEvent.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'OPERATOR');
+    await userEvent.type(within(dialog).getByLabelText(t('users.form.password')), 'Field1-Pass-12345');
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
     await waitFor(() =>
@@ -283,6 +283,7 @@ describe('UsersPage', () => {
         username: 'field1',
         firstName: 'ซ้ำ', lastName: '',
         roleCode: 'OPERATOR',
+        password: 'Field1-Pass-12345',
       }),
     );
     const error = await waitFor(() => {
@@ -325,7 +326,6 @@ describe('UsersPage', () => {
     await screen.findByText('field1');
     await userEvent.click(screen.getByRole('button', { name: t('users.newButton') }));
     const dialog = await screen.findByRole('dialog');
-    // the role is the only select: there is no department to pick
     expect(within(dialog).getAllByRole('combobox')).toEqual([
       within(dialog).getByLabelText(t('users.form.role')),
     ]);

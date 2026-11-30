@@ -86,23 +86,17 @@ export function AppHeader({
     loggingOut.current = true;
     const token = useAuthStore.getState().accessToken;
     if (!token) {
-      // The session already ended (expired / revoked): nothing to revoke, and clearing again would
-      // wipe the notice the login page is about to show (e.g. sessionExpired).
       navigate('/login', { replace: true });
       return;
     }
 
-    // A refresh still in flight rotates the cookie: capture it before resetting the refresh state, and
-    // revoke only after it settles, so the rotated cookie is the one revoked, not the one it used up.
     const pendingRefresh = waitForPendingRefresh();
 
-    // Sign out locally first, so the screen never waits on the network.
     clear();
     resetRefreshState();
     resetQueryCache();
     navigate('/login', { replace: true });
 
-    // Then revoke the refresh cookie in the background.
     void pendingRefresh
       .then(() => authApi.logout(token))
       .catch(() => {

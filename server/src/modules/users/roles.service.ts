@@ -19,7 +19,6 @@ const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบบท
 export class RolesService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  /** Roles for pickers and the permission matrix. The SUPER_ADMIN role is hidden from non-SUPER_ADMIN callers. */
   async list(actor: AuthUser) {
     const rows = await this.db
       .select({ Id: Roles.Id, Code: Roles.Code, Name: Roles.Name, IsSystem: Roles.IsSystem })
@@ -38,7 +37,6 @@ export class RolesService {
     return { data, total: data.length };
   }
 
-  /** Replaces the role's grants. SUPER_ADMIN's own row set is fixed (it bypasses checks anyway). */
   async setPermissions(roleId: bigint, requested: string[]): Promise<{ data: PermissionCode[]; total: number }> {
     const role = await this.role(roleId);
     if (role.Code === 'SUPER_ADMIN') {

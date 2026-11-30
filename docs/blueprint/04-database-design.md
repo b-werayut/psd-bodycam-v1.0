@@ -275,7 +275,7 @@ erDiagram
 | `DeviceAssignments.Kind` | 1 Primary · 2 Temporary (กล้องสำรอง) |
 | `TrackingSessions.MatchState` | 1 Attached (มี WO) · 2 AwaitingMatch (ยังไม่มี WO — รอข้อมูล Booking, re-match อัตโนมัติ) · 3 NoTeam (กล้องไม่ได้ผูกทีม) · 4 Classified (ไม่มี WO — **ระบบตั้งเองเท่านั้น** เมื่อชาร์จที่ฐาน, `Classification = 1`) · match ไม่ได้ ⇒ ไม่สร้าง WO · ไม่มีการตั้งค่าโดยคน (DL33) |
 | `TrackingSessions.StartInferred` | 1 Observed (StateSince) · 2 SplitBoundary · 3 PlannedBoundary (สลับงานอัตโนมัติ) |
-| `TrackingSessions.EndReason` | 1 DeviceOffline · 2 StatusUnknown · 3 WorkOrderClosed (Booking check-out/cancel) · 4 JobSwitched · 5 MaxSegment · 6 DeviceReassigned · 7 AdminSplit · 8 *(สงวน — เดิม WorkOrderVoided · เลิกใช้ DL33)* · 9 AtBaseChanged · ห้ามใช้เลขที่สงวนซ้ำ |
+| `TrackingSessions.EndReason` | 1 DeviceOffline · 2 StatusUnknown · 3 WorkOrderClosed (Booking check-out/cancel) · 4 JobSwitched · 5 MaxSegment · 6 DeviceReassigned · 7 AdminSplit · 8 *(สงวน — เดิม WorkOrderVoided · เลิกใช้ DL33)* · 9 AtBaseChanged · 10 DeviceDeactivated (กล้อง retire / ลบ / Status = 4 Inactive · Status 3 Maintenance นับว่ายัง active — DL89) · ห้ามใช้เลขที่สงวนซ้ำ |
 | `TrackingSessions.Classification` | 1 IdleOrCharging (ระบบตั้งเองเมื่ออยู่ในรัศมีฐาน) · 2 *(สงวน — เดิม Test · เลิกใช้ DL33)* · 3 *(สงวน — เดิม Training · เลิกใช้ DL33)* · 9 *(สงวน — เดิม Other · เลิกใช้ DL33)* · ห้ามใช้เลขที่สงวนซ้ำ |
 | `WorkOrders.Status` | 1 Open (Booking check-in) · 2 Closed · 3 Cancelled (Booking ยกเลิก — ยังดูหลักฐานได้) · 4 *(สงวน — เดิม Voided · เลิกใช้ DL33)* · 5 *(สงวน — เดิม Merged · เลิกใช้ DL33)* · 6 Planned (รอเริ่ม — ได้รับงานแล้วแต่ยังไม่ check-in · DL37) · ห้ามใช้เลขที่สงวนซ้ำ · **สถานะตาม Booking เท่านั้น** |
 | `WorkOrders.CloseReason` | 1 BookingCheckout (check-out หรือ Completed จาก Booking — ทางปิดหลัก) · 2 *(สงวน — เดิม NoBookingData · เลิกใช้ DL33)* · 3 SafetyTimeout (ไม่ check-out ครบ 7 วัน — `workorder.force-close-after-hours`) · ห้ามใช้เลขที่สงวนซ้ำ · **ไม่มีการปิดโดยคนในระบบนี้** |
@@ -408,6 +408,7 @@ Constraints: `CK_TeamMembers_Window` (`ValidTo IS NULL OR ValidTo > ValidFrom`) 
 | LastHeading | smallint | | |
 | LastFixValid | boolean | | |
 | LastBatteryPercent | smallint | | ถ้า vendor ส่ง (DSS `/location` ปัจจุบันไม่ส่ง) |
+| ObservationGapFrom / ObservationGapUntil | timestamptz | | ช่วงล่าสุดที่ระบบไม่ได้ observation ของกล้องเลย (เพิ่มใน `0016_p2_tracking_sessions` · DL89): `applyObservations` เขียนทั้งคู่ใน UPDATE เดียวกันเมื่อ `LastObservedAt` เดิมเก่ากว่า `status.unknown-after-seconds` (`From` = `LastObservedAt` เดิม · `Until` = DB `now()`) · เก็บเฉพาะช่วงล่าสุด · session engine ใช้ตรวจ session ที่คร่อมช่วงนี้ (กฎ 5a ใน §3.4.3) |
 | IsAtDepot | boolean | | คำนวณตอน observation: fix valid อายุ ≤ `depot.fix-max-age-minutes` อยู่ในรัศมี `Depots` · null = ไม่มี fix · (vendor ไม่มี charging state — Q21) |
 | UpdatedAt | timestamptz | NN | |
 
@@ -461,7 +462,7 @@ Constraints: `CK_DevAsg_Window` · `EX_DevAsg_NoOverlap` EXCLUDE gist (`DeviceId
 
 PK `PK_GpsLocations (DeviceId, RecordedAt)` (รวม partition key ⇒ `ON CONFLICT DO NOTHING` ใช้ได้, แทน unique + index ซ้ำซ้อนของ reference) · BRIN `(RecordedAt)` ต่อ partition · ไม่มี surrogate Id
 
-**TrackingSessions** — ช่วงที่กล้องเปิดต่อเนื่องและสังกัด WO เดียวกัน
+**TrackingSessions** — ช่วงที่กล้องเปิดต่อเนื่องและสังกัด WO เดียวกัน · **สร้างแล้ว** ใน `0016_p2_tracking_sessions` (DL89) · ตัวเขียน lifecycle เดียวคือ `SessionSweep` (`server/src/modules/sessions/`) · รอบนี้ `TeamId` / `WorkOrderId` เป็น null เสมอ (matching รอ P3b)
 | Column | Type | Null | หมายเหตุ |
 |---|---|---|---|
 | Id | bigint identity | PK | |
@@ -480,7 +481,7 @@ PK `PK_GpsLocations (DeviceId, RecordedAt)` (รวม partition key ⇒ `ON CON
 | RecordingIndexedAt | timestamptz | | |
 | CreatedAt / UpdatedAt | timestamptz | NN | |
 
-Constraints: `CK_TS_Window` (`EndedAt IS NULL OR EndedAt > StartedAt`) · `CK_TS_Attached` (`(MatchState = 1) = (WorkOrderId IS NOT NULL)`) · **`UQ_TS_OpenPerDevice (DeviceId) WHERE EndedAt IS NULL`** · **`EX_TS_NoOverlap`** EXCLUDE gist (`DeviceId =`, `tstzrange(StartedAt, EndedAt, '[)') &&`) · IX `(WorkOrderId)`, `(DeviceId, StartedAt DESC)`, `(TeamId, StartedAt DESC)`, `IX_TS_Unresolved (StartedAt) WHERE MatchState IN (2,3)` (session ที่รอ re-match อัตโนมัติ)
+Constraints: `CK_TS_Window` (`EndedAt IS NULL OR EndedAt > StartedAt`) · `CK_TS_Attached` (`(MatchState = 1) = (WorkOrderId IS NOT NULL)`) · **`UQ_TS_OpenPerDevice (DeviceId) WHERE EndedAt IS NULL`** · **`EX_TS_NoOverlap`** EXCLUDE gist (`DeviceId =`, `tstzrange(StartedAt, EndedAt, '[)') &&`) · IX ชื่อตาม code: `IX_TS_WorkOrder (WorkOrderId)`, `IX_TS_Device (DeviceId, StartedAt DESC)`, `IX_TS_Team (TeamId, StartedAt DESC)`, `IX_TS_Unresolved (StartedAt) WHERE MatchState IN (2,3)` (session ที่รอ re-match อัตโนมัติ)
 
 **RecordingSegments** — cache รายการไฟล์บันทึกจาก DSS recording search (แทน `PlaybackRecords`) · **ยังไม่สร้าง** (DL87): หน้า วิดีโอย้อนหลัง ค้น DSS สด ๆ · ตารางนี้ + recording index มากับ P2 เพื่อติดป้ายใบงาน
 `Id`, `DeviceId NN`, `Channel smallint NN default 1`, `VendorFileId varchar(128) NN`, `StartAt NN`, `EndAt NN`, `DurationSeconds integer`, `SourceType smallint`, `IndexedAt NN` · `UQ_RecSeg_File (DeviceId, Channel, VendorFileId)` (reference ลืม Channel) · IX `(DeviceId, StartAt)`
@@ -634,6 +635,7 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 
 1. **Baseline** `0000_baseline` จาก `drizzle-kit generate` — ตารางของ P0 ใน `schema.ts` (Roles, Users, Permissions, RolePermissions, UserDevices, RefreshTokens, PushTokens, Settings + `Departments` เดิม) · **`0002_drop_departments`** (DL53): ลบ FK / index / คอลัมน์ `Users.DepartmentId`, `Employees.DepartmentId` แล้ว `DROP TABLE "Departments"` (ไม่ใช้ `CASCADE` — มี object อื่นอ้างถึงให้ migration fail แทนการลบเงียบ) · **ช่วง dev (ก่อน go-live production ครั้งแรก) ข้อมูลใน DB ทิ้งได้** — แก้ / รวม / generate migration ใหม่ทั้งชุด และ drop-recreate DB ได้ (DL50) · **หลัง go-live: append-only** ไม่แก้ไฟล์ที่ apply แล้ว เพิ่มไฟล์ใหม่ต่อท้ายเท่านั้น
 2. **`0001_extensions_partitions` (custom SQL — P0)**: `CREATE EXTENSION btree_gist` · `AuditLogs` แบบ `PARTITION BY RANGE ("OccurredAt")` (PK `(OccurredAt, Id)`, `Id` ใช้ sequence `AuditLogs_Id_seq`) + partition `AuditLogs_default` + block `DO $$` สร้าง `AuditLogs_YYYYMM` ของเดือนปัจจุบันและ 2 เดือนถัดไป (ขอบเดือน UTC) + index `IX_AuditLogs_Occurred (OccurredAt DESC)`, `IX_AuditLogs_User (UserId, OccurredAt DESC)` บนตารางแม่
+3. **Migration ของ P2 (มีแล้ว)**: `0016_p2_tracking_sessions` (`TrackingSessions` + index / CHECK ตามชื่อใน code + `EX_TS_NoOverlap` EXCLUDE gist + คอลัมน์ `DeviceState.ObservationGapFrom` / `ObservationGapUntil` + settings 4 ตัว Category `session` — DL89)
 3. **Migration ของ P4 (มีแล้ว)**: `0015_p4_evidence_exports` (`EvidenceExports` + index + setting `streaming.download-max-minutes` — DL88) ต่อจาก `0013_p4_live_streaming` / `0014_p4_talk`
 3. **Migration ของ P1 (มีแล้ว)**: `0005_p1_devices` (drizzle-kit generate — `Devices`, `DeviceState`, `DeviceStatusHistory`, `Teams`, `TeamMembers`, `Depots`, `Alerts`) + `0006_p1_tracking_custom` (custom SQL — `GpsLocations` partitioned + BRIN แบบเดียวกับ `AuditLogs`, `EX_TeamMembers_LeaderNoOverlap` และ settings ของ P1 Category `tracking`) · **Custom SQL ของ phase ถัดไป** (ช่วง dev แก้ไฟล์เดิมแล้ว reset DB หรือแยกไฟล์ใหม่ก็ได้ — DL50): exclusion constraints ใส่ใน migration ของ phase ที่สร้างตารางนั้น เพราะ drizzle-kit generate `EXCLUDE` ไม่ได้: `EX_TS_NoOverlap` (P2) · `EX_DevAsg_NoOverlap` (phase ที่สร้าง `DeviceAssignments`) — ตัวอย่างใน §4.9
 4. **Reference data ผ่าน custom data migration** (`npm run db:generate -- --custom`, ทุก statement `ON CONFLICT DO NOTHING`): roles, permissions, role-permissions, settings defaults — ของ P0 คือ **`0003_reference_data`** (5 role, catalog 24 ตัว + สิทธิ์ตั้งต้นของแต่ละ role, `auth.max-failed-logins` / `auth.lockout-minutes`) สร้างจาก `server/src/common/auth/permission-catalog.ts` และมี `reference-data.int-test.ts` กันไม่ให้ SQL กับ catalog เพี้ยนกัน · **seed ใช้เฉพาะ dev** (`npm run db:seed` — ผู้ใช้ทดสอบ 1 บัญชีต่อ role โดยรหัสอ้างอิงหัวหน้าทีมเก็บใน Users · ปฏิเสธเมื่อ `NODE_ENV=production`) (แก้กับดัก "ห้ามรัน seed ใน production" ของ reference)
@@ -748,7 +750,7 @@ export const TrackingSessions = pgTable('TrackingSessions', {
   EndedAt: tstz('EndedAt'),
   StartInferred: smallint('StartInferred').notNull().default(1),
   EndReason: smallint('EndReason'),
-  MatchState: smallint('MatchState').notNull(),
+  MatchState: smallint('MatchState').notNull().default(2),
   Classification: smallint('Classification'),
   ClassifiedAt: tstz('ClassifiedAt'),
   PrevSessionId: ref('PrevSessionId', (): AnyPgColumn => TrackingSessions.Id),
@@ -759,7 +761,8 @@ export const TrackingSessions = pgTable('TrackingSessions', {
 }, (t) => [
   uniqueIndex('UQ_TS_OpenPerDevice').on(t.DeviceId).where(sql`"EndedAt" IS NULL`),
   index('IX_TS_WorkOrder').on(t.WorkOrderId),
-  index('IX_TS_Device_Started').on(t.DeviceId, t.StartedAt.desc()),
+  index('IX_TS_Device').on(t.DeviceId, t.StartedAt.desc()),
+  index('IX_TS_Team').on(t.TeamId, t.StartedAt.desc()),
   index('IX_TS_Unresolved').on(t.StartedAt).where(sql`"MatchState" IN (2,3)`),
   check('CK_TS_Window', sql`"EndedAt" IS NULL OR "EndedAt" > "StartedAt"`),
   check('CK_TS_Attached', sql`("MatchState" = 1) = ("WorkOrderId" IS NOT NULL)`),

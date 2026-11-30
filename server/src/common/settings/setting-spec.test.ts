@@ -20,6 +20,17 @@ describe('setting spec', () => {
     expect(SETTING_BOUNDS['streaming.download-max-minutes']).toEqual({ min: 5, max: 1440 });
   });
 
+  it('session engine settings defaults and bounds', () => {
+    expect(SETTING_DEFAULTS['camera.activation-debounce-minutes']).toBe(15);
+    expect(SETTING_BOUNDS['camera.activation-debounce-minutes']).toEqual({ min: 1, max: 60 });
+    expect(SETTING_DEFAULTS['session.merge-gap-minutes']).toBe(15);
+    expect(SETTING_BOUNDS['session.merge-gap-minutes']).toEqual({ min: 0, max: 240 });
+    expect(SETTING_DEFAULTS['session.unknown-max-minutes']).toBe(30);
+    expect(SETTING_BOUNDS['session.unknown-max-minutes']).toEqual({ min: 5, max: 240 });
+    expect(SETTING_DEFAULTS['session.max-segment-hours']).toBe(12);
+    expect(SETTING_BOUNDS['session.max-segment-hours']).toEqual({ min: 1, max: 24 });
+  });
+
   it('lockout defaults: 3 wrong passwords, 15 minutes', () => {
     expect(SETTING_DEFAULTS['auth.max-failed-logins']).toBe(3);
     expect(SETTING_DEFAULTS['auth.lockout-minutes']).toBe(15);
@@ -88,7 +99,6 @@ describe('setting spec', () => {
     expect(bad).toMatchObject({ ok: false });
     expect(bad.ok ? '' : bad.message).toContain('status.unknown-after-seconds');
     expect(bad.ok ? '' : bad.message).toContain('122');
-    // a rule with a missing side is not checked
     expect(checkSettingPairs({ 'gps.poll-interval-seconds': 300 })).toEqual({ ok: true });
   });
 });

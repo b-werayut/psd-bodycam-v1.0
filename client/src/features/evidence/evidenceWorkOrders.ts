@@ -1,6 +1,5 @@
 import { workOrdersApi, type WorkOrderRow } from '../work-orders/workOrders.api';
 
-/** Camera filtering happens before server pagination; never download unrelated work orders. */
 export async function loadCameraWorkOrders(deviceId: string): Promise<WorkOrderRow[]> {
   const rows: WorkOrderRow[] = [];
   for (let page = 1; ; page += 1) {
@@ -10,7 +9,6 @@ export async function loadCameraWorkOrders(deviceId: string): Promise<WorkOrderR
   }
 }
 
-/** Actual check-in/check-out period only; planned work has no recorded work period yet. */
 export function workOrderDayRange(
   order: Pick<WorkOrderRow, 'workWindow'>,
   day: { from: string; to: string },

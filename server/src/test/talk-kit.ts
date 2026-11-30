@@ -3,7 +3,6 @@ import { hashPassword } from '../common/auth/password';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from './int-helpers';
 import { LiveStreamProvider } from '../modules/streaming/live-stream.provider';
 
-/** Shared setup for the talk integration tests (not a test file itself). */
 export const TALK_TEST_PASSWORD = 'Test@12345';
 
 export type TalkKit = {
@@ -14,7 +13,6 @@ export type TalkKit = {
   openLive(auth: string, deviceCode: string): Promise<string>;
   startTalk(auth: string, streamSessionToken: string): ReturnType<ReturnType<HttpContext['http']['post']>['send']>;
   stopTalk(auth: string, id: string): ReturnType<ReturnType<HttpContext['http']['post']>['send']>;
-  /** Fresh login: a new JWT reflects the role's current grants. */
   relogin(name: 'owner' | 'other' | 'viewer' | 'leader'): Promise<string>;
   grantTalk(roleCode: string): Promise<void>;
   revokeTalk(roleCode: string): Promise<void>;

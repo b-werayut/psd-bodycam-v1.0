@@ -10,17 +10,12 @@ export type ClusterMarker = {
   lat: number;
   lng: number;
   icon: L.DivIcon;
-  /** accessible name of the marker (camera code) */
   title?: string;
   onClick?: () => void;
 };
 
 type Entry = L.Marker & { __onClick?: () => void };
 
-/**
- * Brings `group` in line with `next`, keyed by id: kept markers move / change icon in place, gone ones
- * are removed, new ones added — the group is never rebuilt, so open clusters and the view stay put.
- */
 export function syncClusterMarkers(
   group: L.MarkerClusterGroup,
   current: ReadonlyMap<string, L.Marker>,
@@ -50,7 +45,6 @@ export function syncClusterMarkers(
   return out;
 }
 
-/** Clustered markers on the surrounding react-leaflet map. */
 export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarker[] }) {
   const map = useMap();
   const groupRef = useRef<L.MarkerClusterGroup | null>(null);

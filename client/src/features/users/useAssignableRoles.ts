@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
 import { rolesApi } from './users.api';
 
-/** Keep assignable role lists separate for each caller and filter privileged options locally. */
 export function useAssignableRoles() {
   const actor = useAuthStore((state) => state.user);
   const query = useQuery({

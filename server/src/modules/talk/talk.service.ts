@@ -45,7 +45,6 @@ const USER_OPEN_INDEX = 'UX_Talk_User_Open';
 
 export type TalkClosedBy = 'browser' | 'vendor' | 'system';
 
-/** Data written to AuditLogs.Changes when Nest hangs up itself (REST stop is audited by @Audit). */
 export type TalkStopAudit = { closeCode: number | null; closedBy: TalkClosedBy };
 
 export type TalkVerdict = { ok: true } | { ok: false; closeCode: number };
@@ -93,7 +92,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditWriterService,
   ) {}
 
-  /** TalkIdle: sweep every 30 s. The UPDATE is conditional on status, so api and worker may both run it. */
   onModuleInit(): void {
     this.idleTimer = setInterval(() => {
       void this.expireStaleTalks().catch((error: unknown) =>
@@ -107,12 +105,10 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.idleTimer);
   }
 
-  /** POST /api/talk/sessions */
   async start(user: AuthUser, streamSessionToken: string): Promise<StartTalkResult> {
     if (!(await this.settings.getBool('streaming.enabled'))) {
       throw new AppException(403, 'STREAMING_DISABLED', 'ระบบปิดการดูภาพสดไว้');
     }
-    // A JWT can hold a grant for up to 15 minutes after it is revoked: always re-read the DB.
     if (!(await this.canTalk(user.id))) {
       throw new AppException(403, 'FORBIDDEN', TALK_MESSAGE.DENIED);
     }
@@ -150,7 +146,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(TalkSessions.Id, requested.Id), eq(TalkSessions.Status, TALK_STATUS.REQUESTED)))
       .returning({ Id: TalkSessions.Id });
     if (!active) {
-      // The row was closed while we waited for the middleware (e.g. TalkIdle): do not leave its call open.
       await this.stopVendor(started.talkId);
       throw new AppException(502, 'TALK_START_FAILED', TALK_MESSAGE.SYSTEM_ERROR);
     }
@@ -165,7 +160,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** POST /api/talk/sessions/:id/stop: owner only (others get 404), repeatable, no permission check (anyone may hang up). */
   async stop(user: AuthUser, talkSessionId: bigint): Promise<StopTalkResult> {
     const [row] = await this.db
       .select()
@@ -180,7 +174,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       await this.stopVendor(row.VendorTalkId);
       return toStopResult(ended);
     }
-    // The relay closed it in the same instant: return the latest state.
     const [latest] = await this.db.select().from(TalkSessions).where(eq(TalkSessions.Id, row.Id)).limit(1);
     return toStopResult(latest);
   }
@@ -189,10 +182,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return consumeTalkTicket(this.db, ticket);
   }
 
-  /**
-   * The relay calls this every 15 s. A WebSocket has no request context, so the user and role are loaded
-   * from the row. Covers a revoked grant, a suspended user, a disabled device and an ended live view.
-   */
   async revalidate(talkSessionId: bigint, now: Date = new Date()): Promise<TalkVerdict> {
     const [state] = await this.db
       .select({
@@ -247,10 +236,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return { ok: true };
   }
 
-  /**
-   * The only place a row is closed. Idempotent (`WHERE Status IN (1, 2)`): returns null when someone
-   * closed it first, never overwriting their EndReason. `failure` closes it as FAILED with an ErrorMessage.
-   */
   async end(
     row: Pick<TalkSessionRow, 'Id' | 'StartedAt'>,
     reason: TalkEndReason,
@@ -275,7 +260,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return updated ?? null;
   }
 
-  /** Close a call Nest hangs up itself (or the browser dropped) and write the STOP_TALK audit. */
   async endWithAudit(
     row: TalkSessionRow,
     reason: TalkEndReason,
@@ -287,7 +271,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return ended;
   }
 
-  /** For the relay: close the row, audit, tell the middleware to drop the call. Never throws (TalkIdle is the backstop). */
   async hangUp(row: TalkSessionRow, reason: TalkEndReason, audit: TalkStopAudit): Promise<void> {
     try {
       const ended = await this.endWithAudit(row, reason, audit);
@@ -297,10 +280,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * TalkIdle: an open call whose LastAccessAt (or RequestedAt) is older than 60 s is EXPIRED. Covers an API that
-   * died mid-call and a browser that vanished before the WS connected. The relay bumps LastAccessAt every 15 s.
-   */
   async expireStaleTalks(now: Date = new Date()): Promise<number> {
     const deadline = now.getTime() - TALK_IDLE_EXPIRE_MS;
     const open = await this.db
@@ -326,7 +305,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return closed;
   }
 
-  /** Fresh Users + Roles read (same shape as StreamingService.currentAccess). */
   private async canTalk(userId: bigint): Promise<boolean> {
     const [user] = await this.db
       .select({ roleId: Users.RoleId, roleCode: Roles.Code })
@@ -372,10 +350,8 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(TalkSessions.DeviceId, deviceId), inArray(TalkSessions.Status, TALK_OPEN_STATUSES)));
 
     for (const { row, firstName, lastName } of open) {
-      // Our own call still connecting (double click / two tabs while the middleware answers): wait, never steal.
       if (row.UserId === userId && row.Status === TALK_STATUS.REQUESTED) throw alreadyStarting();
       if (row.UserId !== userId) throw deviceBusy(fullName({ firstName, lastName }));
-      // Our own stale call on this device (e.g. an old tab): hang it up, then start fresh.
       await this.endWithAudit(row, TALK_END_REASON.USER_STOPPED, {
         closeCode: TALK_CLOSE_CODE.STOPPED,
         closedBy: 'system',
@@ -384,7 +360,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** One call per user: an open call on another camera is a 409 (we do not hang it up for them). */
   private async assertUserFree(userId: bigint, deviceId: bigint): Promise<void> {
     const [other] = await this.db
       .select({ Id: TalkSessions.Id })
@@ -413,10 +388,8 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
         .returning();
       return row;
     } catch (error) {
-      // Simultaneous requests passed the pre-checks; the DB lets only one open call per device and per user.
       if (isUniqueViolation(error, USER_OPEN_INDEX)) throw userBusy();
       if (isUniqueViolation(error, DEVICE_OPEN_INDEX)) {
-        // Postgres reports the device index first even for our own double click: re-read who holds the device.
         const owner = await this.openTalkOwner(live.deviceId);
         if (owner?.userId === userId) throw alreadyStarting();
         throw deviceBusy(owner?.name ?? null);
@@ -443,7 +416,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     if (known?.vendorCode === TALK_VENDOR_CODE.BUSY) {
       return new AppException(409, 'TALK_DEVICE_BUSY', known.userMessage);
     }
-    // Only the provider's Thai userMessage reaches the client, never the middleware's raw text.
     return new AppException(502, 'TALK_START_FAILED', known?.userMessage ?? TALK_MESSAGE.SYSTEM_ERROR);
   }
 
@@ -464,7 +436,6 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
         .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
         .where(eq(Users.Id, row.UserId))
         .limit(1);
-      // The call's owner is the actor. The relay / TalkIdle path has no request context, so pass everything.
       await this.audit.insert({
         action: 'STOP_TALK',
         result: 1,
@@ -495,7 +466,6 @@ function toStopResult(row: TalkSessionRow): StopTalkResult {
   };
 }
 
-/** drizzle wraps postgres.js errors in `cause`: check both layers. */
 function isUniqueViolation(error: unknown, constraint: string): boolean {
   for (const candidate of [error, (error as { cause?: unknown } | null)?.cause]) {
     const pg = candidate as { code?: unknown; constraint_name?: unknown } | null | undefined;

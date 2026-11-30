@@ -1,14 +1,18 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, resetDevices, type HttpContext } from '../../test/int-helpers';
+import { SettingsService } from '../../common/settings/settings.service';
 import { DeviceStatusService } from './device-status.service';
 
 let ctx: HttpContext;
 let a: bigint;
 let b: bigint;
 
-const service = () => new DeviceStatusService(ctx.app.get<DrizzleDB>(DRIZZLE));
+const service = () => {
+  const db = ctx.app.get<DrizzleDB>(DRIZZLE);
+  return new DeviceStatusService(db, new SettingsService(db));
+};
 const stateOf = async (id: bigint) => (await ctx.sql`select * from "DeviceState" where "DeviceId" = ${id}`)[0];
 const historyOf = (id: bigint) =>
   ctx.sql`select * from "DeviceStatusHistory" where "DeviceId" = ${id} order by "Id"`;
@@ -119,5 +123,76 @@ describe('DeviceStatusService.applyObservations', () => {
   it('a device without a DeviceState row is skipped, not an error', async () => {
     const lonely = await addDevice('T4-C', false);
     await expect(service().applyObservations([{ deviceId: lonely, state: 1 }])).resolves.toEqual({ changed: [] });
+  });
+});
+
+describe('DeviceStatusService observation gap', () => {
+  const ageObservation = (id: bigint, seconds: number) =>
+    ctx.sql`update "DeviceState" set "LastObservedAt" = now() - make_interval(secs => ${seconds}) where "DeviceId" = ${id}`;
+  const setThreshold = (value: string | null) =>
+    value === null
+      ? ctx.sql`delete from "Settings" where "SettingKey" = 'status.unknown-after-seconds'`
+      : ctx.sql`
+          insert into "Settings" ("SettingKey", "SettingValue", "ValueType")
+          values ('status.unknown-after-seconds', ${value}, 2)
+          on conflict ("SettingKey") do update set "SettingValue" = excluded."SettingValue"`;
+
+  afterEach(async () => {
+    await ctx.sql`update "Settings" set "SettingValue" = '120' where "SettingKey" = 'status.unknown-after-seconds'`;
+  });
+
+  it('records the gap when an observation arrives after LastObservedAt went stale', async () => {
+    await service().applyObservations([{ deviceId: a, state: 1 }]);
+    await ageObservation(a, 600);
+    const before = await stateOf(a);
+    const historyBefore = (await historyOf(a)).length;
+
+    const result = await service().applyObservations([{ deviceId: a, state: 1 }]);
+
+    expect(result.changed).toEqual([]);
+    const after = await stateOf(a);
+    expect(after.ObservationGapFrom).toEqual(before.LastObservedAt);
+    expect(Math.abs(after.ObservationGapUntil.getTime() - after.LastObservedAt.getTime())).toBeLessThan(50);
+    expect(after.StateSince).toEqual(before.StateSince);
+    expect((await historyOf(a)).length).toBe(historyBefore);
+  });
+
+  it('does not touch the gap when observations are fresh', async () => {
+    await service().applyObservations([{ deviceId: a, state: 1 }]);
+    const oldFrom = new Date('2026-01-01T00:00:00Z');
+    const oldUntil = new Date('2026-01-01T01:00:00Z');
+    await ctx.sql`update "DeviceState" set "ObservationGapFrom" = ${oldFrom}, "ObservationGapUntil" = ${oldUntil} where "DeviceId" = ${a}`;
+    await ageObservation(a, 30);
+
+    await service().applyObservations([{ deviceId: a, state: 1 }]);
+
+    const after = await stateOf(a);
+    expect(after.ObservationGapFrom).toEqual(oldFrom);
+    expect(after.ObservationGapUntil).toEqual(oldUntil);
+  });
+
+  it('does not record a gap for a device never observed before', async () => {
+    await service().applyObservations([{ deviceId: a, state: 1 }]);
+    const after = await stateOf(a);
+    expect(after.ObservationGapFrom).toBeNull();
+    expect(after.ObservationGapUntil).toBeNull();
+  });
+
+  it('uses status.unknown-after-seconds for the threshold', async () => {
+    await setThreshold('300');
+    await service().applyObservations([
+      { deviceId: a, state: 1 },
+      { deviceId: b, state: 1 },
+    ]);
+    await ageObservation(a, 240);
+    await ageObservation(b, 360);
+
+    await service().applyObservations([
+      { deviceId: a, state: 1 },
+      { deviceId: b, state: 1 },
+    ]);
+
+    expect((await stateOf(a)).ObservationGapFrom).toBeNull();
+    expect((await stateOf(b)).ObservationGapFrom).toBeInstanceOf(Date);
   });
 });

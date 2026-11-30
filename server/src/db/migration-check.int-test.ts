@@ -10,7 +10,6 @@ describe('migration drift guard at boot', () => {
   let tmp: string;
 
   beforeAll(() => {
-    // Copy of server/drizzle plus one journal entry the test DB has never applied.
     tmp = mkdtempSync(join(tmpdir(), 'bwc-migrations-'));
     cpSync(DRIZZLE_DIR, tmp, { recursive: true });
     const journalPath = join(tmp, 'meta', '_journal.json');

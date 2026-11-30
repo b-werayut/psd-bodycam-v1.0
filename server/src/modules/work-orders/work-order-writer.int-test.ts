@@ -4,8 +4,6 @@ import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
 import { WorkOrderWriter, type WorkOrderUpsertInput } from './work-order-writer.service';
 
-// Design §4.7: 1:1 upsert, numbering per Bangkok month, events, NeedsReview reason 1, LastActivityAt untouched.
-
 let ctx: HttpContext;
 let db: DrizzleDB;
 let writer: WorkOrderWriter;
@@ -104,7 +102,6 @@ describe('WorkOrderWriter.upsertFromBooking', () => {
   it('creates WO-YYYYMM-00001 then 00002 in the same Bangkok month', async () => {
     const j1 = await insertJob('T6W-1');
     const j2 = await insertJob('T6W-2');
-    // 1 Mar 00:00 in Bangkok is still 28 Feb in UTC; 31 Mar 23:59 in Bangkok is still March
     const c1 = await upsert(input(j1, { now: new Date('2099-03-01T00:00:00+07:00'), teamId: team1 }));
     const c2 = await upsert(input(j2, { now: new Date('2099-03-31T23:59:00+07:00') }));
 
@@ -190,7 +187,6 @@ describe('WorkOrderWriter.upsertFromBooking', () => {
     expect(await woOf(j)).toEqual(before);
     expect(await eventsOf(before.Id as bigint)).toHaveLength(1);
 
-    // a new title is an update without a status event
     const renamed = await upsert({ ...first, title: 'ชื่อใหม่' });
     expect(renamed).toMatchObject({ status: 1, rowVersion: 2, change: 'updated', needsReview: false });
     expect(await woOf(j)).toMatchObject({ Title: 'ชื่อใหม่', RowVersion: 2 });
@@ -212,7 +208,6 @@ describe('WorkOrderWriter.upsertFromBooking', () => {
       ReviewReasons: [1],
     });
 
-    // already flagged: the same message changes nothing
     expect(await upsert(input(j, { teamId: team2, job: closedJob() }))).toBeNull();
   });
 

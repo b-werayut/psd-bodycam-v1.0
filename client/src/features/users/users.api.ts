@@ -3,7 +3,6 @@ import type { Paged } from '@/lib/paged';
 
 export const USER_STATUS = { ACTIVE: 1, INACTIVE: 2, LOCKED: 3 } as const;
 
-/** Row buttons the server allows for the caller (it decides; the page only shows them). */
 export type UserAction = 'edit' | 'suspend' | 'restore' | 'delete';
 
 export type UserRow = {
@@ -24,12 +23,10 @@ export type UserRow = {
 
 export type RoleRow = { id: string; code: string; name: string; isSystem: boolean };
 
-/** GET /roles: the server leaves SUPER_ADMIN out for non-SUPER_ADMIN callers and lists the SUPER_ADMIN-only codes. */
 export type RolesResponse = { roles: RoleRow[]; reservedPermissions: string[] };
 
 export type UserQuery = { page: number; pageSize: number; q?: string };
 
-/** No password ⇒ an SSO-only account; `azureObjectId` links it to its Microsoft Entra account. */
 export type CreateUserPayload = {
   username: string;
   firstName: string;
@@ -49,7 +46,6 @@ export type UpdateUserPayload = {
   phone?: string | null;
   roleCode?: string;
   password?: string;
-  /** null unlinks the Entra account */
   azureObjectId?: string | null;
 };
 
@@ -59,7 +55,6 @@ export type EntraSyncConflictReason =
   | 'ambiguousLocalMatch'
   | 'emailTakenOnApply';
 
-/** One Microsoft Graph user as the server sends it (the page shows only some of these fields). */
 export type EntraDirectoryUser = {
   id: string;
   userPrincipalName: string;
@@ -81,7 +76,6 @@ export type EntraDirectoryUser = {
   createdDateTime?: string | null;
 };
 
-/** Microsoft profile updates (`patch`, PascalCase) and fields that cannot be updated (`keptLocal`). */
 export type EntraSyncUpdate = {
   userId: string;
   username: string;
@@ -97,7 +91,6 @@ export type EntraSyncConflict = {
   detail: string;
 };
 
-/** GET /users/entra-directory and POST /users/sync-entra. The sync never creates accounts. */
 export type EntraSyncResult = {
   dryRun: boolean;
   entraTotal: number;
@@ -132,7 +125,6 @@ export const usersApi = {
   setAccess: (id: string, enabled: boolean) =>
     api.patch(`/users/${id}/access`, { enabled }).then((r) => r.data),
   remove: (id: string) => api.delete(`/users/${id}`).then((r) => r.data),
-  /** Dry run: compares the Entra directory with Users and writes nothing (`users:manage`). */
   entraDirectory: () =>
     api.get<EntraSyncResult>('/users/entra-directory').then((r) => r.data),
   syncEntra: (payload: EntraSyncPayload) =>

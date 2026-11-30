@@ -12,7 +12,6 @@ import { planDeviceSync } from './device-sync.plan';
 export type DeviceSyncResult = {
   created: number;
   updated: number;
-  /** newly missing this run */
   missing: number;
   reappeared: number;
   skipped: number;
@@ -24,11 +23,6 @@ const LOCK_KEY = 'device:sync';
 const LOCK_TTL_SECONDS = 600;
 const DEVICE_KIND_PRIMARY = 1;
 
-/**
- * The only writer of `Devices` (DL53): DSS device list → create / fill / mark missing. Never deletes.
- * A new camera gets its `DeviceState` row in the same transaction. Only a complete list may mark a
- * camera missing (a paged list would mark every camera on later pages).
- */
 @Injectable()
 export class DeviceSyncService {
   private readonly logger = new Logger(DeviceSyncService.name);
@@ -40,7 +34,6 @@ export class DeviceSyncService {
     private readonly alerts: AlertWriterService,
   ) {}
 
-  /** null = another instance holds the lock (or Redis is down). Throws when DSS fails. */
   syncOnce(): Promise<DeviceSyncResult | null> {
     return this.lock.withLock(LOCK_KEY, LOCK_TTL_SECONDS, () => this.run());
   }
@@ -63,7 +56,6 @@ export class DeviceSyncService {
         .from(Devices)
         .orderBy(asc(Devices.Id));
       const plan = planDeviceSync(inventory.devices, local);
-      // an "empty but complete" list while we know cameras is a DSS glitch, never "every camera is gone"
       const complete = inventory.complete && !(inventory.devices.length === 0 && local.some((row) => !row.isDeleted));
       if (inventory.complete && !complete) {
         this.logger.warn('DSS returned an empty device list although the system has cameras - no camera is marked missing this round');
@@ -120,8 +112,6 @@ export class DeviceSyncService {
       return { plan, reappeared, newlyMissing, complete };
     });
 
-    // after commit: bring alert 13 in line with VendorMissingSince (also repairs a run that died between the
-    // commit and the alert writes)
     await this.reconcileAlerts();
 
     const { plan } = outcome;
@@ -142,10 +132,6 @@ export class DeviceSyncService {
     return result;
   }
 
-  /**
-   * Every missing camera has had an alert 13 since it went missing (an SUPER_ADMIN's dismiss counts — not raised
-   * again); every open alert 13 of a camera that is no longer missing is resolved. Idempotent.
-   */
   private async reconcileAlerts(): Promise<void> {
     const missing = await this.db.execute<{ id: string; code: string }>(sql`
       select d."Id"::text as id, d."DeviceCode" as code from "Devices" d
@@ -162,7 +148,7 @@ export class DeviceSyncService {
           severity: ALERT_SEVERITY.WARNING,
           deviceId: BigInt(device.id),
           title: `กล้อง ${device.code} หายจากรายการอุปกรณ์ของ DSS`,
-          message: 'ตรวจรอบล่าสุดไม่พบกล้องนี้ในรายการอุปกรณ์ — ระบบไม่ลบกล้อง กรุณาตรวจที่ DSS',
+          message: 'ตรวจรอบล่าสุดไม่พบกล้องนี้ในรายการอุปกรณ์ ระบบไม่ลบกล้อง ให้ตรวจที่ DSS',
           dedupeKey: vendorMissingDedupeKey(device.id),
         });
       } catch (error) {

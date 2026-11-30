@@ -8,7 +8,6 @@ import { TALK_PROVIDER, type TalkProvider } from './talk-provider.interface';
   providers: [
     {
       provide: TALK_PROVIDER,
-      // read at module init (not import time) so env set before boot is honoured
       useFactory: (): TalkProvider => {
         const config = readDssConfig(process.env);
         Logger.log(`talk provider = ${config.driver}`, 'TalkProviderModule');

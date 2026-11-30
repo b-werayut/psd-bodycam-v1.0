@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from './common/auth/password';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from './test/int-helpers';
 
-/** Boots the app with some env overridden at boot (DbModule / Redis read env when the app starts). */
 async function bootWith(overrides: Record<string, string>): Promise<HttpContext> {
   const saved = Object.fromEntries(Object.keys(overrides).map((k) => [k, process.env[k]]));
   Object.assign(process.env, overrides);

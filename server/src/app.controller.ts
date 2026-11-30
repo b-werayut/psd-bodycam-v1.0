@@ -9,7 +9,6 @@ import type { DrizzleDB } from './db/db.types';
 
 const CHECK_TIMEOUT_MS = 3000;
 
-/** Liveness (/health) and dependency probes (/health/db, /health/redis) for k8s and the dev runbook. */
 @Controller()
 export class AppController {
   constructor(
@@ -30,7 +29,6 @@ export class AppController {
     return { status: 'ok' };
   }
 
-  /** 503 when Redis is down — the app still works (login, refresh), only cross-process features degrade. */
   @Public()
   @Get('health/redis')
   async healthRedis(): Promise<{ status: 'ok' }> {

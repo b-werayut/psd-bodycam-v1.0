@@ -116,7 +116,7 @@ describe('ข้อความผู้ใช้ (คำต่อคำจา�
   it('403 / 404 / 5xx', () => {
     expect(TALK_MESSAGE.DENIED).toBe('บทบาทของคุณไม่มีสิทธิ์คุยผ่านกล้อง — ติดต่อผู้ดูแลระบบ');
     expect(TALK_MESSAGE.NO_LIVE).toBe('ไม่พบภาพสดที่เปิดอยู่ — เปิดภาพสดก่อนเริ่มคุย');
-    expect(TALK_MESSAGE.SYSTEM_ERROR).toBe('ระบบเสียงขัดข้อง กรุณาลองใหม่');
+    expect(TALK_MESSAGE.SYSTEM_ERROR).toBe('ระบบเสียงขัดข้อง ลองใหม่');
     expect(TALK_MESSAGE.RTSP_FAILED).toBe('เชื่อมต่อช่องเสียงของกล้องไม่สำเร็จ');
     expect(TALK_MESSAGE.CODEC_UNSUPPORTED).toBe('กล้องรุ่นนี้ใช้รูปแบบเสียงที่ระบบยังไม่รองรับ');
     expect(TALK_MESSAGE.ALREADY_STARTING).toBe('กำลังเชื่อมต่อสายกับกล้องนี้อยู่ — รอสักครู่');

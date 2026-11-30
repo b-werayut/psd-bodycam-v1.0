@@ -9,14 +9,6 @@ body {
   background: oklch(var(--background));
   color: oklch(var(--foreground));
   font-family: var(--font-sans);
-  /*
-   * ขั้น body ของสเกล (14/20) — ไม่ตั้งไว้ ข้อความที่ไม่ได้ใส่คลาสขนาดจะตกไปที่
-   * ค่า default ของเบราว์เซอร์ (16px) ซึ่ง **ใหญ่กว่าทุกขั้นในสเกลยกเว้น field**
-   * เลยเห็นเป็นตัวใหญ่โดดขึ้นมาเป็นจุด ๆ ทั้งที่คลาสที่เขียนไว้ถูกหมดแล้ว
-   *
-   * ตั้งที่ body ไม่ใช่ html เพราะ rem ของ spacing/ขนาดไอคอนอิงจาก html
-   * ถ้าย้ายไปตั้งที่ html ระยะห่างทั้งแอปจะหดตามไปด้วย
-   */
   font-size: 14px;
   line-height: 20px;
   text-rendering: optimizeLegibility;
@@ -45,18 +37,12 @@ body {
   background-clip: padding-box;
 }
 
-/*
- * ข้อมูลเชิงเทคนิค (serial พิกัด เวลา จำนวน) — แยกด้วย **ตัวเลขความกว้างเท่ากัน**
- * ไม่ใช่ด้วยตระกูลฟอนต์ที่สอง: ตัวเลขที่เต้นไปมาระหว่างรีเฟรชคือปัญหาที่ต้องแก้จริง
- * ส่วนการมีสองตระกูลทำให้ป้ายที่ผสมภาษาเส้นฐานเหลื่อมกัน
- */
 .nwl-mono {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.015em;
 }
 
-/* Work-order identifiers stay brand-readable and use aligned numerals. */
 .work-order-id {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -71,7 +57,6 @@ body {
   display: none;
 }
 
-/* Facebook-style loading sweep shared by every shadcn Skeleton instance. */
 .nwl-skeleton-shimmer {
   position: relative;
   overflow: hidden;
@@ -104,7 +89,6 @@ body {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
-    /* A nonzero duration creates transitions even on otherwise static map panes. */
     transition-duration: 0s !important;
     transition-delay: 0s !important;
   }
@@ -115,13 +99,6 @@ body {
   }
 }
 
-/*
- * เมนูหลักแบบ branched menu (BranchedNav ใน AppSidebar ตอนกาง)
- * port จาก React Bits "Branched Menu" (reactbits.dev/micro/branched-menu) — สีมาจาก token ของ sidebar:
- * เมนูที่ไม่ได้เลือก (ตัวอักษร + ไอคอน) = เทา sidebar-icon · หน้าที่เลือก/hover = ขาว hover-foreground
- * เส้นกิ่ง = sidebar-foreground ผสมพื้น (สีทึบ จุดต่อเส้นจึงไม่เข้ม)
- * เส้นเน้น/ขีดหัวกลุ่ม/ไอคอนหน้าที่เลือก = ขาว (sidebar-indicator) ไม่ใช้สีฟ้าแบรนด์ (user instruction 2026-10-21)
- */
 .branched-nav {
   --bn-row: 40px;
   --bn-indent: 40px;
@@ -143,7 +120,6 @@ body {
   line-height: 1.2;
 }
 
-/* ราวซ้ายสุดที่จางลงด้านล่าง */
 .branched-nav::before {
   content: '';
   position: absolute;
@@ -263,7 +239,6 @@ body {
   transition: stroke-dashoffset var(--bn-draw) var(--bn-ease-out);
 }
 
-/* แถวเริ่มก่อนปลายกิ่ง 8px เพื่อให้พื้น hover เป็นแคปซูลที่กิ่งชี้เข้าหา ไม่ทับเส้น */
 .branched-nav__item {
   display: flex;
   align-items: center;
@@ -316,7 +291,6 @@ body {
   white-space: nowrap;
 }
 
-/* ---- Map markers (P1 แผนที่ติดตาม / ประวัติเส้นทาง). Colours come from the status tokens. */
 .tracking-marker {
   position: relative;
   display: block;
@@ -356,7 +330,6 @@ body {
   filter: hue-rotate(70deg);
 }
 
-/* Marker popup follows the theme: Leaflet's own wrapper is always white, which hides dark-theme text. */
 .tracking-camera-popup {
   margin-bottom: 0;
 }
@@ -400,7 +373,6 @@ body {
   color: oklch(var(--muted-foreground));
 }
 
-/* Leaflet colours every link in the map #0078A8; the route link uses the theme's primary instead. */
 .tracking-camera-popup .leaflet-popup-content a {
   color: oklch(var(--primary));
 }
@@ -455,15 +427,6 @@ body {
   background: oklch(var(--destructive));
 }
 
-/*
- * Voice pill ของการคุยผ่านกล้อง (TalkControl ใน LiveStreamDialog)
- * port จาก React Bits "Voice Pill" (reactbits.dev/micro/voice-pill) — สีมาจาก token ของธีม:
- * แคปซูล = muted · ไมค์ตอนพัก = muted-foreground · คลื่น/เวลา/ปุ่มหยุด = foreground
- *
- * ต่างจากต้นฉบับจุดเดียว: ต้นฉบับยื่นแคปซูลออกทางซ้ายของปุ่ม แต่ปุ่มเราชิดซ้ายของ footer (ยื่นแล้วล้นขอบ)
- * จึงให้ `.voice-pill-slot` เพิ่ม padding-left เท่าส่วนที่ยื่น ด้วยเวลา/easing เดียวกับ clip-path —
- * ขอบซ้ายของแคปซูลจึงอยู่กับที่ แล้วแคปซูลพองไปทางขวาแทน (ปุ่มหยุดเลื่อนไปอยู่ปลายขวา)
- */
 .voice-pill-slot {
   --vp-size: 40px;
   --vp-reach: 12px;
@@ -506,7 +469,6 @@ body {
     color 150ms ease;
 }
 
-/* พื้นที่กด 44px ทั้งที่ตัววงกลม 40px */
 .voice-pill::before {
   content: '';
   position: absolute;
@@ -656,7 +618,6 @@ body {
   transform: scale(1);
 }
 
-/* ปุ่มเปิด/ปิดไมค์ข้างแคปซูล — ทรงและสีชุดเดียวกับ voice pill */
 .voice-pill-aux {
   position: relative;
   display: inline-grid;
@@ -701,7 +662,6 @@ body {
 }
 
 
-/* Night-map treatment affects base tiles only; markers, popups and video keep their colors. */
 .dark .map-base-tiles {
   filter: invert(1) hue-rotate(180deg) saturate(0.65) brightness(0.85) contrast(0.9);
 }

@@ -15,7 +15,6 @@ import { GpsPollService } from './gps-poll.service';
 
 let ctx: HttpContext;
 
-/** The simulator with per-camera overrides and a call log. */
 class ScriptedDss implements DssClient {
   readonly calls: string[] = [];
   delayMs = 0;
@@ -42,7 +41,7 @@ const build = (dss: DssClient, lock?: RedisLockService) => {
   const poll = new GpsPollService(
     db,
     dss,
-    new DeviceStatusService(db),
+    new DeviceStatusService(db, settings),
     new GpsIngestService(db, settings, gateway),
     lock ?? realLock,
     settings,
@@ -75,7 +74,6 @@ describe('GpsPollService.tick (simulator, 100 cameras)', () => {
     await sync.syncOnce();
     const result = await poll.tick();
 
-    // 10 offline (every 10th), 13 online indoors (every other 7th), 77 with a fix
     expect(result).toMatchObject({ devices: 100, observed: 100, fixes: 77, failed: 0 });
     expect(new Set(dss.calls).size).toBe(100);
     expect(dss.calls).toHaveLength(100);

@@ -14,16 +14,10 @@ const pin = (kind: 'start' | 'end' | 'stop', text = '') =>
     iconAnchor: [13, 13],
   });
 
-/**
- * Draws a built route: travelled segments (solid), no-signal gaps (dashed), start / end pins and
- * numbered stops. Fits the map to the route when it changes and flies to `focus` (a timeline click).
- */
 export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [number, number] | null }) {
   const map = useMap();
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
-  // SVG for the route even though the map prefers canvas: the canvas renderer ignores `className`, so the
-  // token-coloured `.route-line` / dashed `.route-gap-line` styles would never apply (review #1)
   const renderer = useMemo(() => L.svg({ padding: 0.5 }), []);
 
   const bounds = useMemo(() => {

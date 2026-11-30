@@ -79,7 +79,7 @@ Role IDs และ code (DL81): `1 SUPER_ADMIN`, `2 ADMIN`, `3 OPERATOR`, `4 VIE
 
 อุปกรณ์มาจาก DSS อัตโนมัติ (job `DeviceSync` ใน worker — DL53) · ไม่มี endpoint แก้ไข / sync ด้วยมือ / ปลดระวาง / ตั้งสิทธิ์ดูภาพต่อเครื่อง / ฐาน (`/depots`) / ประวัติสถานะ / ประวัติผูกทีม
 
-**สถานะกล้องบนหน้าจอ (DL35):** สถานะ platform (online / offline) ใน `GET /devices`, `GET /tracking/positions` และคอลัมน์กล้องของ `GET /work-orders` — `api` ดึงจาก DSS ผ่าน DSS middleware ตอน request · ภาพสดหลายจอ, หน้า ใบงาน, แผนที่ติดตาม และก่อนเปิด live เรียกตอนเปิดหน้า · ไม่มี push `device:status` ทาง Socket.IO (`DeviceState` ยังอัปเดตโดย GpsPoll จาก `/location` เท่านั้น และใช้ภายใน session engine — DL32)
+**สถานะกล้องบนหน้าจอ (DL35):** สถานะ platform (online / offline) ใน `GET /devices`, `GET /tracking/positions` และคอลัมน์กล้องของ `GET /work-orders` มาจาก DSS device list ผ่าน cache ของ API · หน้าใบงานอ่านสถานะอีกครั้งเมื่อได้รับ `workorder:camera-status-changed` · รายละเอียดใช้ `GET /work-orders/:id/cameras` (ต้องมี `work-orders:read`) เพื่ออ่านเฉพาะกล้องของใบงาน · `DeviceState` ยังอัปเดตโดย GpsPoll จาก `/location` (DL32)
 - **cache (DL45, DL69)**: เรียก DSS device list (`GET /api/v1/devices`) ครั้งเดียวได้ทุกกล้อง แล้วเก็บผลรายกล้องใน Redis key `cache:{database}:device-status:{deviceId}` อายุ `status.display-cache-seconds` (10s) ใช้ร่วมทุก api pod (prefix ชื่อ database แยก dev `bwc` กับ test `bwc_test` บน Redis ตัวเดียวกัน) · เรียก DSS เฉพาะเมื่อมีกล้องที่ไม่อยู่ใน cache · Redis ล่ม ⇒ ถาม DSS ตรง (fail-open) · DSS ล่ม ⇒ คำนวณจาก `DeviceState` แทน (`platformStatusFetchedAt: null`) · กล้องที่ DSS ไม่ส่งมาใน list ⇒ `unknown`
 - ทุกอุปกรณ์ใน response มี `platformStatusFetchedAt` = เวลาที่ได้สถานะจาก DSS (ค่าจาก cache เก่าได้ ≤ 10s · `null` = DSS ตอบไม่ได้ ใช้สถานะล่าสุดในระบบ) ให้หน้าจอแสดงว่าอัปเดตเมื่อไร
 - `platformState` ใน view model = `"online" | "offline" | "unknown"` (ตอน fallback ไป `DeviceState` — unknown คำนวณที่ server จาก `LastObservedAt`)
@@ -440,9 +440,11 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
 | Event | Room | Payload | ใช้ที่ |
 |---|---|---|---|
 | `gps:batch` ✱ | `tracking` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix: true }] }` — เฉพาะจุด valid · ส่งหลังเขียน `GpsLocations` + `DeviceState` เสร็จ | แผนที่ (throttle flush 1s ที่ client) |
-| `session:opened` | `tracking` | `{ sessionId, deviceId, teamId, workOrderId, startedAt }` | dashboard, แผนที่ (halo), หน้า ใบงาน |
-| `session:closed` | `tracking` | `{ sessionId, deviceId, workOrderId, endedAt, endReason }` | |
+| `session:opened` | `tracking` | `{ sessionId, deviceId, teamId, workOrderId, startedAt }` · **ส่งจริงแล้ว (DL89)** หลัง commit ของ `SessionSweep` · id เป็น string · เวลาเป็น ISO · `teamId` / `workOrderId` เป็น null จนกว่า P3b จะมี matching | dashboard, แผนที่ (halo), หน้า ใบงาน |
+| `session:closed` | `tracking` | `{ sessionId, deviceId, workOrderId, endedAt, endReason }` · **ส่งจริงแล้ว (DL89)** · `workOrderId` เป็น null จนกว่า P3b · segment ว่างที่ถูกลบทิ้ง (discard) ก็ยังส่ง โดย `endedAt` = `StartedAt` ของมัน | |
 | `workorder:changed` | `tracking` + `team:{teamId}` ของใบงาน (DL47) | `{ workOrderId, status, needsReview, rowVersion, change: 'created'\|'statusChanged'\|'sessionAttached'\|... }` | หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด (invalidate query) · แอปหัวหน้าทีม (งานของฉัน / รายละเอียดใบงาน) |
+| `workorder:camera-status-changed` | `work-orders` (`work-orders:read`) | ไม่มี payload · worker ตรวจสถานะจาก DSS device list ผ่าน cache ทุก 15 วินาที | รายการและรายละเอียดใบงานอ่านสถานะกล้องใหม่ |
+| `tracking:camera-status-changed` | `tracking` (`tracking:view`) | ไม่มี payload · ใช้ผลจากรอบตรวจ DSS เดียวกับหน้าใบงาน | แผนที่ติดตามและแผนที่ในหน้าต่างดูสดอ่าน `GET /tracking/positions` ใหม่ |
 | `alert:new` ✱ | `alerts` / `user:{id}` | `{ alertId, alertType, severity, title, message, workOrderId?, deviceId? }` · P1 มีแค่ alert 13 ซึ่งส่งเข้า `user:{id}` ของ `SUPER_ADMIN` ที่ active ทุกคน (ยังไม่ใช้ room `alerts` — DL66) | toast, bell |
 | `stream:status` ✱ | `user:{id}` | `{ sessionToken, status, endReason }` | player |
 | `integration:status` | `org` (ทุกคน — payload ไม่มีข้อมูลอ่อนไหว) | `{ source: 'BOOKING', isStale, lastReceivedAt }` (DL46) · ไม่มีหน้ารายละเอียด integration (DL53) — ปัญหาการเชื่อมต่อแจ้ง `SUPER_ADMIN` ด้วย alert (§5.6) | banner "Booking data stale" ทุกหน้าที่แสดงข้อมูล Booking |
@@ -452,7 +454,7 @@ Client: queue + flush, REST snapshot เมื่อ reconnect (pattern `useLive
 
 `workorder:changed` ส่งเข้า room `tracking` เพราะไม่มี room รวมของผู้ใช้ web แล้ว (`org` มี `TEAM_LEADER` ด้วย) — ผู้ใช้ web ทุก role ได้ `tracking:view` ตามค่าเริ่มต้น (§5.7) · role ที่ไม่มี `tracking:view` ได้ข้อมูลใหม่เมื่อ refetch
 
-ไม่มี event `device:status` — สถานะ online/offline ไม่ push ขึ้นหน้าจอ หน้าจอดึงตอนเปิด (DL35 · §5.2 Devices)
+หน้าใบงานและแผนที่ติดตามดึงสถานะกล้องใหม่เมื่อ Socket.IO เชื่อมต่อกลับมา และตรวจซ้ำทุก 60 วินาทีขณะหน้าเปิดอยู่เพื่อรองรับเหตุการณ์ที่ตกหล่น
 
 ---
 

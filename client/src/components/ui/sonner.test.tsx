@@ -55,7 +55,6 @@ describe('Toaster', () => {
 
     expect(viewport).toHaveAttribute('data-y-position', 'top');
     expect(viewport).toHaveAttribute('data-x-position', 'right');
-    // header ของ AppLayout สูง min-h-14 (3.5rem) และ sticky — toast ต้องเริ่มใต้มัน
     const style = (viewport as HTMLElement).style;
     expect(style.getPropertyValue('--offset-top')).toBe('calc(3.5rem + 12px)');
     expect(style.getPropertyValue('--offset-right')).toBe('16px');

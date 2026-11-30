@@ -115,7 +115,6 @@ describe('AuditLogsPage', () => {
     fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 1 ตุลาคม 2026$/ }));
     fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 6 ตุลาคม 2026$/ }));
 
-    // Asia/Bangkok = UTC+7 whatever the machine's zone: 1 Oct 00:00 → 30 Sep 17:00Z
     await waitFor(() =>
       expect(lastParams()).toMatchObject({
         from: '2026-09-30T17:00:00.000Z',

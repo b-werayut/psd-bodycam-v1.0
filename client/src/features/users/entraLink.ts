@@ -1,6 +1,5 @@
 import type { EntraSyncResult } from './users.api';
 
-/** Entra oid (lowercased; Graph may send upper-case GUIDs) → current UPN. */
 export function upnByOid(result: EntraSyncResult): Map<string, string> {
   return new Map(
     result.entraUsers.map((user) => [user.id.trim().toLowerCase(), user.userPrincipalName]),
@@ -17,10 +16,6 @@ export type EntraLinkView = {
 
 const norm = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase();
 
-/**
- * How a local account's Entra link looks against the directory: not linked, directory not loaded,
- * UPN equal to the local email, UPN changed in Entra, or oid no longer in the directory.
- */
 export function entraLinkView(
   user: { email: string | null; azureObjectId: string | null },
   upnMap: Map<string, string> | null,

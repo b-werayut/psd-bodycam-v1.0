@@ -172,7 +172,7 @@ cd client; npm run dev
 
 ## 9. กล้อง: simulator หรือ DSS จริงผ่าน VPN (P1)
 
-worker role `tracking` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) รัน 3 งาน: DeviceSync (ตอนเริ่ม + ทุกชั่วโมง) → ตาราง `Devices`, GpsPoll (ทุก `gps.poll-interval-seconds` = 15 วินาที) → สถานะ + พิกัด, PartitionMaintenance (ตอนเริ่ม + ทุกวัน) → partition เดือนถัดไปของ `GpsLocations` / `AuditLogs` · งานทั้งหมดใช้ lock ใน Redis — Redis ไม่ขึ้นงานจะถูกข้าม
+worker role `tracking` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) รัน 4 งาน: DeviceSync (ตอนเริ่ม + ทุกชั่วโมง) → ตาราง `Devices`, GpsPoll (ทุก `gps.poll-interval-seconds` = 15 วินาที) → สถานะ + พิกัด, PartitionMaintenance (ตอนเริ่ม + ทุกวัน) → partition เดือนถัดไปของ `GpsLocations` / `AuditLogs`, SessionSweep (ทุก 30 วินาที — DL89) → `TrackingSessions` (ดู §9.2) · งานทั้งหมดใช้ lock ใน Redis — Redis ไม่ขึ้นงานจะถูกข้าม
 
 **Simulator (ค่าเริ่มต้น — ไม่ต้องต่อ VPN)**: `DSS_DRIVER=mock` ใน `server/.env` ⇒ กล้องจำลอง `SIM-0001`…`SIM-0100` (`DSS_MOCK_DEVICES`) เดินเป็นวงรอบจุดของตัวเองทั่วกรุงเทพ · ทุกตัวที่ 10 ออฟไลน์ · ทุกตัวที่ 7 (ที่ไม่ใช่ตัวที่ 10) ออนไลน์แต่ไม่มีพิกัด (เหมือนอยู่ในอาคาร)
 
@@ -215,6 +215,34 @@ Smart Booking ยังไม่ส่งข้อมูลจริง ใช�
 | `bad-signature` | ลายเซ็นผิด ⇒ `401` |
 | `burst` | ส่งใบงานใหม่ `--count` ใบ (ค่าเริ่มต้น 200) ติดกัน |
 | `demo` | ชุดสามใบงานข้างต้น |
+
+## 9.2 Session กล้อง (`TrackingSessions` · DL89)
+
+`SessionSweep` ใน worker `tracking` ดูกล้องทุกตัวทุก 30 วินาทีแล้วเปิด / ปิด / แยก session เองจากสถานะที่ GpsPoll เก็บไว้ (ยังไม่ผูกใบงาน — `TeamId` / `WorkOrderId` เป็น null) · ไม่อยากให้ worker บนเครื่องรัน: `SESSION_SWEEP_ENABLED=false` · Redis ไม่ขึ้น sweep จะหยุดรอ
+
+**ตรวจผลด้วยสคริปต์** (รันซ้ำได้ ไม่แก้ข้อมูล · ต้องมี `DATABASE_URL` ใน `server/.env`):
+
+```powershell
+cd server
+npm run sessions:verify -- --device 1000027 --from 2026-11-30T03:00:00Z --to 2026-11-30T09:00:00Z
+npm run sessions:verify -- --all
+```
+
+- `--device <code>` ใส่ซ้ำได้หลายตัว หรือใช้ `--all` (ห้ามใช้ทั้งสองอย่างพร้อมกัน) · ไม่ใส่ `--from` / `--to` = 24 ชั่วโมงล่าสุด · เวลาต้องมี `Z` หรือ offset (เช่น `+07:00`)
+- สคริปต์พิมพ์ timeline ของแต่ละกล้องแล้วตรวจกฎ V1–V7 (เผื่อเวลา 60 วินาที) เทียบกับ `DeviceStatusHistory` และ `DeviceState`
+- exit code: `0` ผ่าน · `1` พบ session ที่ผิดกฎ · `2` argument ผิด · `3` เกิด error ระหว่างรัน
+- สคริปต์เตือน (ไม่ทำให้ fail) เมื่อ setting ของ session ถูกเปลี่ยนในช่วงที่ตรวจ หรือเมื่อช่วงที่ไม่ได้ข้อมูล (`ObservationGapFrom` / `Until`) อยู่ในช่วงนั้น
+
+**ทดสอบกับกล้องจริง** (ต่อ VPN, `DSS_DRIVER=dss`, api + worker รันอยู่, กล้อง `1000027`):
+
+1. ตั้งค่าชั่วคราวที่หน้า ตั้งค่าระบบ (ต้องเป็น `SUPER_ADMIN`): `camera.activation-debounce-minutes` = 1 · `session.merge-gap-minutes` = 1 · `session.unknown-max-minutes` = 5 — **จดค่าเดิมไว้** (15 / 15 / 30)
+2. เปิดกล้อง ให้ออนไลน์ต่อเนื่องอย่างน้อย 2 นาที ⇒ มีแถว `TrackingSessions` เปิดอยู่ โดย `StartedAt` = เวลาที่กล้องออนไลน์จริง (ไม่ใช่เวลาที่ sweep เห็น)
+3. ปิดกล้องไม่ถึง 1 นาทีแล้วเปิดใหม่ ⇒ ยังเป็นแถวเดิม ไม่แตก
+4. ปิดกล้องเกิน 2 นาที ⇒ session ปิดที่เวลาที่กล้องหลุดจริง (`EndReason` 1 `DeviceOffline`)
+5. restart worker ตอนมี session เปิดอยู่ ⇒ แถวต้องไม่เปลี่ยน
+6. (ไม่บังคับ) ตัด VPN เกิน 5 นาที ⇒ session ปิดที่เวลาออนไลน์ล่าสุด (`EndReason` 2 `StatusUnknown`) และจะเปิด session ใหม่ได้ก็ต่อเมื่อเห็นกล้องอีกครั้งและออนไลน์ครบ debounce
+7. รัน `npm run sessions:verify -- --device 1000027 --from <เวลาเริ่มทดสอบ> --to <เวลาตอนนี้>` ⇒ timeline ตรงกับที่ทำ และผล `PASS`
+8. **คืนค่า setting ทั้ง 3 ตัว** กลับเป็น 15 / 15 / 30
 
 ## 10. ทดสอบ
 

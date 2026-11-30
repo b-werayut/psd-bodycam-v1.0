@@ -1,8 +1,3 @@
-/**
- * อ่าน HLS playlist ที่ DSS ส่งมาสำหรับ playback — ใช้ตอนแปลงเป็น MP4 (worker ดึง segment เองแล้ว pipe เข้า ffmpeg)
- * pure ทั้งไฟล์: ไม่มี network ไม่มี clock
- */
-
 export type HlsSegment = { url: string; durationSeconds: number; sequence: number };
 
 export type HlsVariant = { url: string; bandwidth: number | null };
@@ -10,13 +5,10 @@ export type HlsVariant = { url: string; bandwidth: number | null };
 export type HlsMediaPlaylist = {
   kind: 'media';
   segments: HlsSegment[];
-  /** `#EXT-X-MAP` = segment แบบ fMP4 ต้องส่ง init segment ก่อน · null = MPEG-TS */
   mapUrl: string | null;
   targetDurationSeconds: number | null;
   endList: boolean;
-  /** เหตุที่แปลงไม่ได้ (null = แปลงได้) — ตรวจครั้งเดียวที่นี่ ผู้เรียกไม่ต้องรู้รายละเอียดของ tag */
   unsupported: string | null;
-  /** English text for the server log only (never shown to the user): the tag value behind `unsupported`. */
   unsupportedDetail: string | null;
 };
 
@@ -24,8 +16,6 @@ export type HlsMasterPlaylist = { kind: 'master'; variants: HlsVariant[] };
 
 export type HlsPlaylist = HlsMediaPlaylist | HlsMasterPlaylist;
 
-// A name starts the list or follows a comma: anchoring it keeps a long unbroken run of name
-// characters from being rescanned at every position (SonarQube S8786)
 const ATTR = /(?:^|,)\s*([A-Z0-9-]+)=("[^"]*"|[^,]*)/g;
 
 function attributes(line: string): Record<string, string> {
@@ -117,7 +107,6 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
   return { kind: 'media', segments, mapUrl, targetDurationSeconds, endList, unsupported, unsupportedDetail };
 }
 
-/** ภาพหลักฐานเอาคุณภาพสูงสุด — bandwidth ไม่ระบุนับเป็น 0 · เท่ากันเอาตัวแรก */
 export function pickVariant(variants: HlsVariant[]): HlsVariant | null {
   let best: HlsVariant | null = null;
   for (const variant of variants) {
@@ -126,7 +115,6 @@ export function pickVariant(variants: HlsVariant[]): HlsVariant | null {
   return best;
 }
 
-/** playlist ที่โหลดซ้ำ (ยังไม่มี ENDLIST) — รวม segment ใหม่ต่อท้ายโดยไม่ซ้ำ ใช้ media sequence เป็นตัวตน */
 export function mergeSegments(known: HlsSegment[], fresh: HlsSegment[]): HlsSegment[] {
   const last = known.length ? known[known.length - 1].sequence : -1;
   return [...known, ...fresh.filter((segment) => segment.sequence > last)];
@@ -136,10 +124,6 @@ export function coveredSeconds(segments: HlsSegment[]): number {
   return segments.reduce((sum, segment) => sum + segment.durationSeconds, 0);
 }
 
-/**
- * playlist ที่ไม่มี ENDLIST จะรอต่อหรือพอแล้ว — ครบช่วงที่ขอ (เผื่อหนึ่ง segment) หรือไม่มี segment ใหม่นานเกิน idle
- * ไม่ล้มเมื่อได้ไม่ครบ: ไฟล์ที่ได้อาจสั้นกว่าช่วงที่ขอ — MediaSeconds บันทึกไว้ในแถว แต่หน้าจอยังไม่แสดงค่านี้
- */
 export function playlistSettled(input: {
   endList: boolean;
   coveredSeconds: number;

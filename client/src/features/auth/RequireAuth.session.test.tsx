@@ -9,8 +9,6 @@ import { api, resetRefreshState } from '@/lib/apiClient';
 import { useAuthStore, type AuthUser } from '@/stores/authStore';
 import { RequireAuth } from './RequireAuth';
 
-// Real apiClient + RequireAuth: what the login page will see after the boot / mid-session refresh.
-
 const USER: AuthUser = {
   id: '1',
   username: 'u',

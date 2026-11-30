@@ -42,7 +42,6 @@ const STOPPED: TalkStopResponse = {
   durationSeconds: 9,
 };
 
-/** 8000 Hz × 40ms × 2 byte */
 const FRAME_BYTES = 640;
 
 let audio: FakeTalkAudio;
@@ -83,7 +82,6 @@ function renderTalk(token: string | null = 'live-1') {
   });
 }
 
-/** กดเริ่มแล้วรอจน WS ถูกเปิด (ยังไม่ ready) */
 async function connect() {
   const hook = renderTalk();
   act(() => hook.result.current.start());
@@ -91,7 +89,6 @@ async function connect() {
   return { hook, socket: FakeWebSocket.latest() };
 }
 
-/** เชื่อมต่อจน server ส่ง ready = กำลังคุย */
 async function talk() {
   const connected = await connect();
   act(() => connected.socket.ready());
@@ -270,7 +267,6 @@ describe('useTalkSession — วางสาย', () => {
     expect(socket.close).toHaveBeenCalledWith(1000);
     expect(hook.result.current.notice).toEqual({ key: 'talk.ended.1000' });
 
-    // server ปิดตามด้วย 4004 หลัง REST stop — ต้องไม่ทับข้อความที่ผู้ใช้เลือกเอง
     act(() => socket.serverClose(4004));
     expect(hook.result.current.notice).toEqual({ key: 'talk.ended.1000' });
   });
@@ -321,7 +317,6 @@ describe('useTalkSession — server ปิดสาย', () => {
 
     expect(hook.result.current.state).toBe('error');
     expect(hook.result.current.notice).toEqual({ key: 'talk.ended.4401' });
-    // the server row may still be ACTIVE (e.g. a DB error while consuming the ticket): stop it over REST
     expect(talkApi.stop).toHaveBeenCalledWith('77');
   });
 
@@ -405,7 +400,6 @@ describe('useTalkSession — เริ่มไม่สำเร็จ', () => 
     expect(result.current.notice).toEqual({ text: 'อุปกรณ์นี้มีผู้ใช้อื่นกำลังคุยอยู่ (สมชาย ใจดี)' });
     expect(mic.track.stop).toHaveBeenCalled();
     expect(FakeWebSocket.instances).toHaveLength(0);
-    // กดเริ่มใหม่ได้
     act(() => result.current.start());
     expect(result.current.state).toBe('requesting-mic');
   });

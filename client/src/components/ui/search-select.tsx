@@ -34,7 +34,6 @@ export type SearchSelectProps = {
   'aria-invalid'?: boolean | 'false' | 'true';
   disabled?: boolean;
   className?: string;
-  /** ตัดบรรทัดแทนการตัดท้าย — ใช้เมื่อท้ายป้ายมีเหตุผลที่ตัวเลือกถูกปิด ซึ่งต้องอ่านได้ */
   wrapOptions?: boolean;
 };
 

@@ -42,7 +42,6 @@ export class AuthController {
     return this.issue(res, await this.auth.login(dto.username, dto.password));
   }
 
-  /** Microsoft Entra SSO: the SPA sends the id_token from MSAL, gets our tokens like a password login. */
   @Public()
   @RateLimit('auth-sso')
   @Post('azure')
@@ -57,7 +56,7 @@ export class AuthController {
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const raw = readRefreshCookie(req.headers.cookie);
-    if (!raw) throw new AppException(401, 'REFRESH_INVALID', 'ไม่พบ session กรุณาเข้าสู่ระบบ');
+    if (!raw) throw new AppException(401, 'REFRESH_INVALID', 'ไม่พบ session ให้เข้าสู่ระบบ');
     return this.issue(res, await this.auth.refresh(raw));
   }
 

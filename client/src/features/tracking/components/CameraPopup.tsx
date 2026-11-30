@@ -24,7 +24,6 @@ type CameraPopupProps = {
   focusRequest?: number;
 };
 
-/** What the marker popup shows — adapted from Internal-BodyCam's map device popup (no job / work-area rows). */
 export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onClose, onLayout }: Omit<CameraPopupProps, 'onClose'> & { onClose?: () => void; onLayout?: () => void }) {
   const { t } = useLanguage();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -59,7 +58,7 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
       <div className="flex min-w-0 items-start justify-between gap-3 pr-5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="min-w-0">
-          {/* div, not p: Leaflet gives every p inside a popup a 17px margin */}
+          {}
           <div className="truncate font-semibold text-foreground">{name ?? device.deviceCode}</div>
           <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</div>
           </div>
@@ -104,11 +103,6 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   );
 }
 
-/**
- * The popup over a clicked marker. Mount it keyed by device id: react-leaflet re-opens a standalone
- * popup whenever `position` changes, so the position is fixed at mount and live moves go straight to
- * the Leaflet popup — otherwise every `gps:batch` would close and re-open it.
- */
 export function CameraPopup(props: CameraPopupProps) {
   const { t } = useLanguage();
   const { onClose } = props;
@@ -124,7 +118,6 @@ export function CameraPopup(props: CameraPopupProps) {
     if (!element || !location) return false;
     const anchor = map.latLngToContainerPoint(location);
     const size = map.getSize();
-    // The 40 × 48 tracking pin is anchored at [20, 46]. Keep partial pins visible.
     const visible = anchor.x + 20 > 0 && anchor.x - 20 < size.x && anchor.y + 2 > 0 && anchor.y - 46 < size.y;
     element.classList.toggle('tracking-camera-popup--offscreen', !visible);
     element.setAttribute('aria-hidden', String(!visible));

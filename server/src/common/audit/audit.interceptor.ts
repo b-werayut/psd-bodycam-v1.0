@@ -8,7 +8,6 @@ import { AUDIT_KEY, type AuditMeta } from './audit.decorator';
 import { redactBody } from './audit-redact';
 import { AuditWriterService } from './audit-writer.service';
 
-/** Global interceptor: handlers marked @Audit get one AuditLogs row per call. */
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   constructor(

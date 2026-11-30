@@ -15,42 +15,25 @@ import {
   type HlsSegment,
 } from './hls-playlist';
 
-/**
- * ดึง playback ของ DSS มาเป็น MP4 — worker ดึง segment เองทีละตัวแล้ว pipe เข้า ffmpeg ทาง stdin
- * ไม่ให้ ffmpeg ต่อเน็ตเอง: ทุก URL ต้องผ่าน deps.assertAllowed (กติกาเดียวกับ proxy ภาพสดที่ตรวจทุก segment)
- * และ `-protocol_whitelist pipe` ทำให้ ffmpeg อ่านไฟล์ในเครื่องไม่ได้แม้ playlist จะชี้ file:///
- */
-
 export type MediaDeps = {
   fetchText(url: string, signal: AbortSignal): Promise<{ body: string; contentType: string | null }>;
   fetchBytes(url: string, signal: AbortSignal): Promise<Buffer>;
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
-  /** Throws unless the URL points at the allowed DSS media host (same rule as the live proxy). */
   assertAllowed(url: string): void;
 };
 
-// DSS may spend 60 seconds reading a segment upstream. Allow the gateway to finish
-// before cancelling our request; the export signal still enforces the job deadline.
 const REQUEST_TIMEOUT_MS = 90_000;
 const SEGMENT_ATTEMPTS = 3;
 const PLAYLIST_IDLE_LIMIT_MS = 60_000;
 
-/**
- * segment สุดท้ายของ playback session (ท่อนสั้นที่ DSS ตัดตรง endTime) บน prod ไม่เคยส่งจบ —
- * export ที่ล้มด้วย timeout ทุกแถวค้างที่ segment สุดท้ายพอดี (2026-10-28) จึงขอ DSS เกินท้ายไปอีกนิด
- * แล้วดึงแค่ segment ที่ครอบช่วงที่ผู้ใช้เลือก (segmentsCovering) — ไม่แตะ segment สุดท้ายของ session เลย
- * ต้องยาวกว่า segment หนึ่งตัวของ DSS (4 วินาที) ไม่งั้นท่อนท้ายที่ต้องใช้ยังเป็นท่อนสั้นตัวสุดท้ายอยู่
- */
 export const PLAYBACK_TAIL_PAD_SECONDS = 10;
 
-/** endTime ที่ส่งให้ DSS — ไม่เลยเวลาปัจจุบัน (ช่วงที่ยังไม่เกิดไม่มีภาพให้ขอ) */
 export function playbackRequestEnd(endAt: Date, now: Date): Date {
   const padded = endAt.getTime() + PLAYBACK_TAIL_PAD_SECONDS * 1000;
   return new Date(Math.max(endAt.getTime(), Math.min(padded, now.getTime())));
 }
 
-/** segment ตั้งแต่ตัวแรกจนครอบช่วงที่ขอ — ส่วนที่ DSS ส่งเกินมาจาก PLAYBACK_TAIL_PAD_SECONDS ไม่ต้องดึง */
 export function segmentsCovering(segments: HlsSegment[], requestedSeconds: number): HlsSegment[] {
   let covered = 0;
   for (let i = 0; i < segments.length; i += 1) {
@@ -64,10 +47,6 @@ function withTimeout(signal: AbortSignal): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 }
 
-/**
- * เหตุที่คำขอหนึ่งล้ม เป็นข้อความที่ผู้ใช้อ่านได้ — TimeoutError ของ AbortSignal.timeout มีแค่
- * "The operation was aborted due to timeout" ซึ่งไม่บอกว่ารออะไร นานเท่าไร
- */
 function vendorFailure(error: unknown): string {
   if (error instanceof Error && error.name === 'TimeoutError') {
     return `แพลตฟอร์มกล้องไม่ตอบภายใน ${REQUEST_TIMEOUT_MS / 1000} วินาที`;
@@ -75,9 +54,7 @@ function vendorFailure(error: unknown): string {
   return 'แพลตฟอร์มกล้องตอบกลับไม่สำเร็จ';
 }
 
-/** English text for the log only: the underlying error of a failed vendor call. */
 const rawReason = (error: unknown): string => {
-  // An ExportFailure message is Thai user text: the log gets its English detail only.
   if (error instanceof ExportFailure) return error.detail ?? 'export failure without detail';
   return error instanceof Error ? error.message : String(error);
 };
@@ -85,10 +62,6 @@ const rawReason = (error: unknown): string => {
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 3;
 
-/**
- * fetch that follows redirects itself: Node would follow them to any host. Every hop goes through the
- * allowed-host rule, like the live proxy (`LiveStreamProvider.fetchMedia`). The first URL is checked by the caller.
- */
 async function fetchAllowed(url: string, signal: AbortSignal): Promise<Response> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -136,7 +109,6 @@ export const defaultMediaDeps: MediaDeps = {
 export type CollectedMedia = {
   segments: HlsSegment[];
   mapUrl: string | null;
-  /** demuxer ของ ffmpeg ที่ต้องใช้อ่าน stdin — `mov` = fMP4 (มี EXT-X-MAP) */
   inputFormat: 'mpegts' | 'mov';
 };
 
@@ -146,7 +118,6 @@ async function loadPlaylist(url: string, deps: MediaDeps, signal: AbortSignal) {
   try {
     fetched = await deps.fetchText(url, signal);
   } catch (error) {
-    // งานถูกยกเลิก / เกินเวลาทั้งงาน = เหตุของงานเอง ส่งต่อตามเดิม
     if (signal.aborted) throw error;
     throw new ExportFailure(`ดึง playlist ไม่สำเร็จ: ${vendorFailure(error)}`, rawReason(error));
   }
@@ -176,7 +147,6 @@ export async function collectSegments(
 
   let segments = playlist.segments;
   let lastGrowthAt = deps.now();
-  // playback บางแบบป้อน segment ทีละน้อย (ไม่มี ENDLIST) — โหลดซ้ำจนครบช่วงหรือนิ่งเกิน 60 วินาที
   while (
     !playlistSettled({
       endList: playlist.endList,
@@ -206,10 +176,6 @@ export async function collectSegments(
   };
 }
 
-/**
- * remux โดยไม่ re-encode ภาพ (เร็ว ใช้ CPU น้อย) · เสียงแปลงเป็น AAC เพราะกล้องบางรุ่นส่ง G.711 ที่ MP4 ใส่ไม่ได้
- * `0:a:0?` = ไม่มีเสียงก็ไม่ล้ม · `+faststart` = เปิดเล่นได้ทันทีโดยไม่ต้องโหลดทั้งไฟล์
- */
 export function ffmpegRemuxArgs(inputFormat: CollectedMedia['inputFormat'], outFile: string): string[] {
   return [
     '-hide_banner',
@@ -227,7 +193,6 @@ export function ffmpegRemuxArgs(inputFormat: CollectedMedia['inputFormat'], outF
   ];
 }
 
-/** `label` = segment ที่เท่าไรจากทั้งหมด — ข้อความล้มต้องบอกว่าค้างตรงไหนของช่วง ไม่งั้นไล่หาสาเหตุไม่ได้ */
 async function fetchSegmentWithRetry(
   url: string,
   label: string,
@@ -251,10 +216,6 @@ async function fetchSegmentWithRetry(
   );
 }
 
-/**
- * ทุก segment ต้องได้ครบ — ล้มหลังลองครบ 3 ครั้ง = ทั้งงานล้ม (ไม่ข้ามเงียบแบบ middleware ที่ทำให้ไฟล์หลักฐานขาดช่วง)
- * โหลด segment ทั้งก้อนก่อนเขียน: ถ้าลองใหม่กลางทาง ข้อมูลครึ่ง segment จะไม่หลุดเข้า ffmpeg
- */
 export async function remuxToMp4(input: {
   media: CollectedMedia;
   outFile: string;
@@ -283,7 +244,7 @@ export async function remuxToMp4(input: {
     child.on('error', (error: NodeJS.ErrnoException) => {
       state.spawnError =
         error.code === 'ENOENT'
-          ? new ExportFailure('ไม่พบโปรแกรมแปลงไฟล์บนเครื่องประมวลผล กรุณาแจ้งผู้ดูแลระบบ', `ffmpeg not found ('${input.ffmpegPath}'); install it or set FFMPEG_PATH`)
+          ? new ExportFailure('ไม่พบโปรแกรมแปลงไฟล์บนเครื่องประมวลผล ให้แจ้งผู้ดูแลระบบ', `ffmpeg not found ('${input.ffmpegPath}'); install it or set FFMPEG_PATH`)
           : error;
       state.exited = true;
       resolve(null);
@@ -293,7 +254,6 @@ export async function remuxToMp4(input: {
       resolve(code);
     });
   });
-  // ffmpeg ปิด stdin เองเมื่อล้ม — EPIPE ไม่ใช่สาเหตุจริง สาเหตุจริงอยู่ใน stderr
   child.stdin.on('error', () => undefined);
 
   const kill = () => child.kill('SIGKILL');
@@ -302,7 +262,6 @@ export async function remuxToMp4(input: {
   const write = async (chunk: Buffer): Promise<boolean> => {
     if (state.exited) return false;
     if (!child.stdin.write(chunk)) {
-      // once() rejects on a stdin error (EPIPE after ffmpeg exits); the exit state below decides what that means
       await Promise.race([once(child.stdin, 'drain').catch(() => undefined), exited]);
     }
     return !state.exited;
@@ -324,9 +283,7 @@ export async function remuxToMp4(input: {
         signal,
       );
       if (!(await write(bytes))) {
-        // ffmpeg ปิดก่อนได้ครบ — ห้ามปล่อยไฟล์ที่ขาดช่วงออกไปเป็นหลักฐาน แม้ exit code จะเป็น 0
         await exited;
-        // Killed by our own abort (timeout / shutdown): that reason is the real cause, not "ffmpeg stopped".
         if (signal.aborted) {
           throw signal.reason instanceof Error ? signal.reason : new ExportFailure('ยกเลิกการแปลงไฟล์', 'aborted');
         }
@@ -356,7 +313,6 @@ export async function remuxToMp4(input: {
   }
 }
 
-/** SHA-256 + ขนาดของไฟล์ที่ได้ — เก็บไว้ในแถว ให้ตรวจภายหลังได้ว่าไฟล์ที่ส่งต่อกันไม่ถูกแก้ */
 export async function fileDigest(path: string): Promise<{ sha256: string; size: number }> {
   const hash = createHash('sha256');
   let size = 0;

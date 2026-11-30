@@ -29,7 +29,6 @@ function stay(place: Place, fromS: number, toS: number, stepS = 60): RoutePoint[
   return out;
 }
 
-/** เลื่อนไปทางเหนือ/ตะวันออกเป็นเมตร (ประมาณ — พอสำหรับระยะไม่กี่กิโลเมตร) */
 function shift(place: Place, northM: number, eastM = 0): Place {
   return {
     lat: place.lat + northM / 110_540,
@@ -92,7 +91,6 @@ describe('buildRoute', () => {
   it('พิกัดส่ายไปมารอบจุดเดิมในรัศมี -> ยังเป็นจุดแวะเดียว (ใช้จุดกึ่งกลางของกลุ่ม)', () => {
     const points: RoutePoint[] = [{ at: at(0), ...A }];
     for (let m = 1; m <= 10; m += 1) {
-      // ±0.0002° ≈ ±22 ม. — ห่างจากจุดกึ่งกลางของกลุ่มไม่เกิน ~33 ม. ตลอด (±0.0003 จะหลุดรัศมี 50 ที่จุดที่ 3)
       points.push({ at: at(m * 60), lat: A.lat + (m % 2 ? 0.0002 : -0.0002), lng: A.lng });
     }
 
@@ -172,7 +170,6 @@ describe('buildRoute', () => {
   });
 });
 
-/** ระยะจริงกับค่าที่ได้ต่างกันไม่เกิน 2 ม. (ปัดเป็นเมตร + เส้นตรงใน lat/lng ไม่ใช่วงกลมใหญ่พอดี) */
 function expectMeters(actual: number, expected: number) {
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(2);
 }
@@ -190,7 +187,6 @@ describe('buildRoute — ระยะทาง', () => {
   });
 
   it('ตามเส้นทาง ไม่ใช่เส้นตรง: ขึ้นเหนือ 2 กม. แล้วเลี้ยวไปตะวันออก 2 กม.', () => {
-    // ไม่ใช้ไป-กลับ: ปลายกลับรถถูก smoothStationary ตัดมนได้หนึ่งช่วง (ข้อจำกัดที่ยอมรับใน SMOOTH_RULES)
     const corner = shift(A, 2000);
     const end = shift(corner, 0, 2000);
     const route = buildRoute([...travel(A, corner, 0, 600), ...travel(corner, end, 615, 1200)], RULES);
@@ -256,12 +252,10 @@ describe('buildRoute — ระยะทาง', () => {
   });
 });
 
-/** แทนจุดที่ index ใน `points` ด้วยพิกัดใหม่ (เวลาเดิม) */
 function replaceAt(points: RoutePoint[], index: number, place: Place): RoutePoint[] {
   return points.map((point, i) => (i === index ? { at: point.at, ...place } : point));
 }
 
-/** รถวิ่งผ่านด้วยความเร็วคงที่ ไปถึงปลายแล้วกลับรถทันที วิ่งเลยจุดเริ่มต่อไป */
 function uTurn(kph: number, stepS: number, outS: number): RoutePoint[] {
   const metersPerSecond = kph / 3.6;
   const out: RoutePoint[] = [];
@@ -365,7 +359,6 @@ describe('dropSpikes', () => {
 
 describe('dropStaleStarts', () => {
   const GAP = 90;
-  /** ห่าง A ราว 5.8 กม. — แบบพิกัดค้างที่กล้อง 1000026/1000027 ส่งมาตอนเพิ่งเชื่อมต่อ */
   const OLD = shift(A, -5000, -3000);
 
   it('**เริ่มวันด้วยพิกัดค้างที่อยู่ไกล แล้ว 3 นาทีต่อมาได้พิกัดใหม่ที่นิ่ง -> ตัดจุดแรก**', () => {
@@ -476,8 +469,6 @@ describe('buildRoute — จุดเด้งไป-กลับ', () => {
   });
 
   it('**ตัดจุดเด้งแล้วช่วงห่างเกิน gapSeconds -> ไม่กลายเป็นช่วงขาดสัญญาณ (กล้องมีสัญญาณ แค่พิกัดเพี้ยน)**', () => {
-    // จุดดิบห่างกันไม่เกิน 50 วิ แต่หลังตัดจุดที่ 130 วิ จุดที่เหลือห่างกัน 100 วิ (> 90)
-    // ช่วงรวม 220 วิ ไม่ถึงเกณฑ์จุดแวะ — ถ้านับผิดจะโผล่เป็นช่วงขาดใน gaps
     const points: RoutePoint[] = [
       ...stay(A, 0, 80, 40),
       { at: at(130), ...FAR },
@@ -492,7 +483,6 @@ describe('buildRoute — จุดเด้งไป-กลับ', () => {
   });
 
   it('ไม่มีสัญญาณจริงหลังจุดเด้ง -> นับเฉพาะช่วงที่เงียบจริงใน noSignalSeconds', () => {
-    // จุดเด้งที่ 280 วิ แล้วเงียบ 280 -> 400 (120 วิ) · ช่วงจุดที่เหลือ 240 -> 400 = 160 วิ
     const points = [...stay(A, 0, 240, 40), { at: at(280), ...FAR }, ...stay(A, 400, 900, 40)];
 
     const route = buildRoute(points, RULES);
@@ -520,7 +510,6 @@ describe('buildRoute — จุดเด้งไป-กลับ', () => {
   });
 });
 
-/** อยู่กับที่แต่พิกัดแกว่ง ±meters วนเหนือ/ใต้/ตะวันออก/ตะวันตก/ตรงจุด (ไม่ถึงเกณฑ์จุดเด้ง 250 ม.) */
 function jitter(place: Place, fromS: number, toS: number, stepS: number, meters: number) {
   const offsets: Array<[number, number]> = [
     [meters, 0],
@@ -584,7 +573,6 @@ describe('smoothStationary', () => {
   });
 
   it('**ถนนคดเคี้ยว (ขึ้นเหนือ-ลงใต้สลับกันขณะวิ่งไปตะวันออก) -> ไม่แตะ — กันมัธยฐานตัดยอดโค้งของการเดินทางจริง**', () => {
-    // ถ้าไม่มีเกณฑ์ระยะขจัด ยอดโค้งแต่ละยอดจะถูกดึงลง ~280 ม. (ค่ามัธยฐานของ lat ในหน้าต่าง)
     const raw: RoutePoint[] = [];
     let north = 0;
     let east = 0;
@@ -607,7 +595,6 @@ describe('smoothStationary', () => {
   });
 
   it('ข้อจำกัดที่ยอมรับ: ปลายกลับรถถูกตัดมนไม่เกิน 1 ช่วงระหว่างจุด', () => {
-    // 60 กม./ชม. ทุก 50 วิ = ช่วงละ ~833 ม. · จุดที่ 300 วิคือปลายกลับรถพอดี
     const raw = uTurn(60, 50, 300);
     const tip = raw.findIndex((point) => point.at.getTime() === at(300).getTime());
 

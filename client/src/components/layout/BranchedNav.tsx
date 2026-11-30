@@ -16,15 +16,6 @@ export type BranchedNavGroup = { id: NavGroupId; labelKey: TranslationKey; items
 
 const MARKER_HEIGHT = 16;
 
-/**
- * เมนูหลักตอน sidebar กางอยู่ — port จาก React Bits "Branched Menu" (reactbits.dev/micro/branched-menu)
- * แต่ละกลุ่มแตกกิ่งจากลำต้น เส้นสีแบรนด์ลากจากบนสุดมาหาหน้าที่เลือก · กดหัวกลุ่มเพื่อพับ/กาง
- *
- * - ตั้งต้นเปิดทุกกลุ่ม (user decision 2026-10-15) · กลุ่มที่พับจำไว้ใน localStorage ของเบราว์เซอร์นั้น
- * - เปลี่ยนไปหน้าที่อยู่ในกลุ่มที่พับไว้ = กางกลุ่มนั้นให้เอง ไม่งั้นมองไม่เห็นว่าอยู่หน้าไหน
- * - sidebar ย่อ 72px ไม่ใช้ component นี้ (กลับเป็นไอคอนแบบเดิมใน AppSidebar)
- * สไตล์อยู่ใน `styles/global.css` (`.branched-nav*`) ใช้ token ของ sidebar
- */
 export function BranchedNav({
   groups,
   rowHeight,
@@ -58,7 +49,6 @@ export function BranchedNav({
     writeFoldedGroups(folded);
   }, [folded]);
 
-  // Place the first marker immediately; glide only between already-visible navigation groups.
   useLayoutEffect(() => {
     const place = (glide: boolean) => {
       const marker = markerRef.current;

@@ -101,11 +101,11 @@ describe('signInErrorOf', () => {
     const error = new AxiosError('Request failed');
     error.response = {
       status: 401,
-      data: { message: 'บัญชี a@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ' },
+      data: { message: 'บัญชี a@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ ติดต่อผู้ดูแลระบบ' },
     } as never;
 
     expect(signInErrorOf(error)).toEqual({
-      message: 'บัญชี a@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ',
+      message: 'บัญชี a@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ ติดต่อผู้ดูแลระบบ',
     });
   });
 

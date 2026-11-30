@@ -6,7 +6,6 @@ it('migrates existing names without truncation and removes the combined column',
   const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
   try {
     await sql.begin(async (tx) => {
-      // A temporary table shadows public.Users, isolating the migration from application data.
       await tx`create temporary table "Users" ("Id" integer, "FullName" varchar(200) not null) on commit drop`;
       const cases = [
         { Id: 1, FullName: 'สมชาย ใจดี', FirstName: 'สมชาย', LastName: 'ใจดี' },

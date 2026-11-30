@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
+import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { DeviceState, DeviceStatusHistory } from '../../db/schema';
@@ -9,15 +10,12 @@ export type Observation = { deviceId: bigint; state: PlatformState };
 
 export type StateChange = { deviceId: bigint; from: PlatformState | null; to: PlatformState };
 
-/**
- * Writes observations to the `DeviceState` hot row (UPDATE only — DeviceSync creates the row).
- * Times come from the DB `now()`. `StateSince` and a `DeviceStatusHistory` row only on a change, so a
- * worker restart or a DSS gap never resets them; nothing observed = the row is not touched (DL11).
- * One short transaction per camera, in `DeviceId` order (global lock order).
- */
 @Injectable()
 export class DeviceStatusService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly settings: SettingsService,
+  ) {}
 
   async applyObservations(
     items: readonly Observation[],
@@ -26,6 +24,9 @@ export class DeviceStatusService {
     const latest = new Map<bigint, Observation>();
     for (const item of items) latest.set(item.deviceId, item);
     const ordered = [...latest.values()].sort((x, y) => (x.deviceId < y.deviceId ? -1 : x.deviceId > y.deviceId ? 1 : 0));
+
+    const staleAfterSeconds = await this.settings.getInt('status.unknown-after-seconds');
+    const gapped = sql`"LastObservedAt" is not null and "LastObservedAt" < now() - make_interval(secs => ${staleAfterSeconds})`;
 
     const changed: StateChange[] = [];
     for (const item of ordered) {
@@ -41,6 +42,8 @@ export class DeviceStatusService {
         await tx
           .update(DeviceState)
           .set({
+            ObservationGapFrom: sql`case when ${gapped} then "LastObservedAt" else "ObservationGapFrom" end`,
+            ObservationGapUntil: sql`case when ${gapped} then now() else "ObservationGapUntil" end`,
             LastObservedAt: sql`now()`,
             LastSource: source,
             StateSourceObservedAt: sql`now()`,

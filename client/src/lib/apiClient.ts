@@ -6,7 +6,6 @@ const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
 
 export const API_BASE = BASE;
 
-/** A request that hangs longer than this fails instead of spinning forever. */
 export const REQUEST_TIMEOUT_MS = 15_000;
 
 export const api = axios.create({ baseURL: BASE, withCredentials: true, timeout: REQUEST_TIMEOUT_MS });
@@ -17,30 +16,15 @@ api.interceptors.request.use(
   (config: TrackedConfig) => {
     const { accessToken, epoch } = useAuthStore.getState();
     if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
-    // The session this request belongs to (setAuth / clear bump the epoch).
     config._epoch = epoch;
     return config;
   },
   undefined,
-  // Run at call time, not a microtask later, so the token and epoch are the caller's.
   { synchronous: true },
 );
 
-/**
- * Wait before the single retry after `REFRESH_RACE`. Another tab or request rotated the same
- * cookie at the same moment. The session is still alive and the cookie jar now holds the
- * winner's token. A plain `setTimeout`, so fake timers drive it in tests.
- */
 export const REFRESH_RACE_RETRY_MS = 750;
 
-/**
- * - `ok`: new access token stored.
- * - `unauthenticated`: 401, the session is dead. Auth is cleared, with a notice only if a
- *   session existed.
- * - `unreachable`: network error, 5xx or another non-401. Auth is left untouched.
- * - `stale`: the session changed (login, logout, another refresh) while this one ran, so the
- *   result was discarded.
- */
 export type RefreshOutcome =
   | { kind: 'ok'; token: string }
   | { kind: 'unauthenticated' }
@@ -56,8 +40,6 @@ function refreshErrorCode(error: unknown): string | undefined {
 }
 
 async function doRefresh(): Promise<RefreshOutcome> {
-  // Capture both at the start. `epoch` discards results after the session changed. `hadSession`
-  // decides whether a dead refresh is "your session expired" or just a first visit.
   const { epoch, accessToken } = useAuthStore.getState();
   const hadSession = accessToken !== null;
   const stale = () => useAuthStore.getState().epoch !== epoch;
@@ -77,8 +59,6 @@ async function doRefresh(): Promise<RefreshOutcome> {
         if (stale()) return { kind: 'stale' };
         continue;
       }
-      // No session means nothing to clear. Clearing anyway would wipe a notice already
-      // waiting for the login page, such as `auth.sessionRevoked`.
       if (hadSession) useAuthStore.getState().clear({ key: 'auth.sessionExpired' });
       return { kind: 'unauthenticated' };
     }
@@ -87,11 +67,9 @@ async function doRefresh(): Promise<RefreshOutcome> {
 
 let refreshing: Promise<RefreshOutcome> | null = null;
 
-/** Single-flight: concurrent callers share one `/auth/refresh` until it settles. */
 export function refreshSession(): Promise<RefreshOutcome> {
   if (!refreshing) {
     const current: Promise<RefreshOutcome> = doRefresh().finally(() => {
-      // Clear only our own slot. After `resetRefreshState()` a newer refresh may own it.
       if (refreshing === current) refreshing = null;
     });
     refreshing = current;
@@ -103,10 +81,6 @@ export function refreshToken(): Promise<string | null> {
   return refreshSession().then((outcome) => (outcome.kind === 'ok' ? outcome.token : null));
 }
 
-/**
- * Resolves once any in-flight refresh has settled, however it ended. Logout awaits this so it
- * revokes the cookie the refresh rotated to, not the one the refresh used up.
- */
 export function waitForPendingRefresh(): Promise<void> {
   return refreshing ? refreshing.then(() => undefined) : Promise.resolve();
 }
@@ -128,9 +102,6 @@ api.interceptors.response.use(
       original._retried = true;
       const { epoch, accessToken } = useAuthStore.getState();
       if (original._epoch !== undefined && original._epoch !== epoch) {
-        // The session changed while this request was in flight.
-        // Signed out meanwhile: never refresh (that would sign the user back in, or rotate the cookie
-        // logout is revoking). Refreshed / signed in meanwhile: retry once with the current token.
         if (!accessToken) return Promise.reject(error);
         original.headers.Authorization = `Bearer ${accessToken}`;
         original._epoch = epoch;

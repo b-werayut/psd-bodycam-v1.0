@@ -3,7 +3,6 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import type { Language } from '@/i18n/types';
 import { formatDateTime } from '@/lib/time';
 
-/** Work order status (blueprint Part 4): 6 Planned, 1 Open, 2 Closed, 3 Cancelled. */
 export function workOrderStatusView(status: number): { labelKey: TranslationKey; tone: StatusTone } {
   switch (status) {
     case 1:
@@ -23,10 +22,6 @@ type WindowSource = {
   booking: { plannedStartAt: string | null };
 };
 
-/**
- * Real work window if checked in; otherwise the planned start. Only an order that can still start
- * (Planned / Open) says "not started": a Closed (2) or Cancelled (3) one shows just the plan, else "—".
- */
 export function workWindowText(
   row: WindowSource,
   language: Language,

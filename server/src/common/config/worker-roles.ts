@@ -1,7 +1,6 @@
 export const WORKER_ROLES = ['tracking', 'integration', 'media'] as const;
 export type WorkerRole = (typeof WORKER_ROLES)[number];
 
-/** Parses WORKER_ROLES (comma list). Unset/empty = all roles. Result is trimmed, deduped, canonical order. */
 export function parseWorkerRoles(raw: string | undefined): WorkerRole[] {
   const tokens = (raw ?? '')
     .split(',')

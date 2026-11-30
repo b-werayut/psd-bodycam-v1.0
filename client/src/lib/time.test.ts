@@ -9,8 +9,6 @@ import {
   formatTime,
 } from './time';
 
-// Every expectation is fixed in Asia/Bangkok (UTC+7, no DST), so the result must not depend on
-// the machine's time zone. 17:30:05Z is already 00:30:05 on the next day in Bangkok.
 const LATE_UTC = '2026-11-04T17:30:05.000Z';
 
 describe('time helpers (Asia/Bangkok)', () => {

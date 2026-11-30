@@ -15,12 +15,6 @@ export type WorkOrderChangedEvent = {
 
 const logger = new Logger('WorkOrderEvents');
 
-/**
- * Pushes `workorder:changed` (design §4.7) to `tracking` and, when the order has a team, `team:{teamId}`.
- * Call only after the transaction that made the change has committed. The two rooms have disjoint
- * audiences (a TEAM_LEADER never joins `tracking`, web users never join `team:*`), so two emits never
- * deliver twice to one socket. Never throws: a lost push only delays a screen until its next refetch.
- */
 export function emitWorkOrderChanged(realtime: RealtimeGateway, c: WorkOrderChange): void {
   try {
     const bus = realtime.bus;

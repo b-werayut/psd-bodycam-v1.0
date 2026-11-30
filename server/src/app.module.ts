@@ -58,7 +58,6 @@ import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
   controllers: [AppController],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
-    // Order matters: who you are → how often → what you may do.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useExisting: RateLimitGuard },
     PermissionsGuard,

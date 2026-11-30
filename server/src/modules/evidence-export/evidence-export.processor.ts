@@ -27,34 +27,23 @@ const PROGRESS_WRITE_INTERVAL_MS = 2000;
 const GENERIC_FAILURE = 'แปลงไฟล์ไม่สำเร็จ';
 const THAI = /[฀-๿]/;
 
-export const SHUTDOWN_MESSAGE = 'ระบบหยุดทำงานระหว่างแปลงไฟล์ กรุณาสั่งใหม่';
+export const SHUTDOWN_MESSAGE = 'ระบบหยุดทำงานระหว่างแปลงไฟล์ ให้สั่งใหม่';
 
-/**
- * Only an `ExportFailure` (short Thai text written by this code) reaches the user. Anything else
- * (vendor / driver / system errors, which can carry URLs with tokens) becomes a generic Thai message.
- */
 function userMessage(error: unknown): string {
   return error instanceof ExportFailure && THAI.test(error.message) ? error.message.slice(0, 500) : GENERIC_FAILURE;
 }
 
-/** English log text for a failure: the detail (never shown to the user) with URLs masked. */
 function logReason(error: unknown): string {
   const raw = error instanceof ExportFailure ? (error.detail ?? '') : error instanceof Error ? error.message : '';
   return raw ? `: ${logSafe(raw)}` : '';
 }
 
-/**
- * Turns one Queued export into an MP4: DSS playback HLS -> segments -> ffmpeg (remux, no re-encode) -> storage.
- * Worker role `media` only (BullMQ calls it; tests call it directly). A row that is not Queued is skipped.
- */
 @Injectable()
 export class EvidenceExportProcessor {
   private readonly logger = new Logger(EvidenceExportProcessor.name);
-  /** Tests replace these two; the defaults are the real network and the real ffmpeg. */
   mediaDeps: MediaDeps;
   remux: typeof remuxToMp4 = remuxToMp4;
   private readonly active = new Map<bigint, AbortController>();
-  /** Set on shutdown: a job dequeued after that must not start (its row stays Queued and is re-queued later). */
   private stopping = false;
 
   constructor(
@@ -66,11 +55,6 @@ export class EvidenceExportProcessor {
     this.mediaDeps = { ...defaultMediaDeps, assertAllowed: (url) => void this.live.assertAllowed(url) };
   }
 
-  /**
-   * Aborts every running export (kills its ffmpeg); each one then records Failed with this reason.
-   * Called on shutdown while the DB pool is still open, so no row is left in Processing.
-   * It also stops new starts: `process()` returns without claiming, so a job dequeued in the same tick stays Queued.
-   */
   abortActive(reason: string = SHUTDOWN_MESSAGE): void {
     this.stopping = true;
     for (const controller of this.active.values()) controller.abort(new ExportFailure(reason, 'aborted by shutdown'));
@@ -115,14 +99,11 @@ export class EvidenceExportProcessor {
         .from(Devices)
         .where(eq(Devices.Id, claimed.DeviceId))
         .limit(1);
-      // Checked again at run time: the camera or the whole feature may have been switched off while queued.
-      // A retired camera is allowed: its recordings stay exportable.
       if (!device || device.isDeleted) throw new ExportFailure('อุปกรณ์ถูกลบจากระบบแล้ว', 'device missing or deleted');
       if (!device.streamingEnabled) throw new ExportFailure('ผู้ดูแลปิดการดูภาพของกล้องตัวนี้แล้ว', 'streaming disabled for the device');
       if (!(await this.settings.getBool('streaming.enabled'))) throw new ExportFailure('ระบบปิดการดูวิดีโอไว้', 'streaming.enabled is off');
 
       phase = 'playback';
-      // Asked past the end of the range; collectSegments keeps only what covers it (PLAYBACK_TAIL_PAD_SECONDS).
       const ticket = await this.recordings.requestPlayback(
         device.vendorDeviceId,
         claimed.StartAt,
@@ -161,17 +142,14 @@ export class EvidenceExportProcessor {
       const storage = evidenceStorage();
       const dir = storage.evidenceDir();
       await mkdir(dir, { recursive: true });
-      // The export id is always in the name on disk, so two exports of the same camera and start can never
-      // overwrite each other. `FileName` in the row stays the clean name for Content-Disposition.
       const diskName = fileName.replace(/\.mp4$/, `_${exportId}.mp4`);
-      // Copy to <name>.part, then rename: a reader or the cleanup never sees a half-written final file.
       const part = join(dir, `${diskName}.part`);
       partPath = part;
       await copyFile(outFile, part);
       const finalAbsolute = join(dir, diskName);
       await rename(part, finalAbsolute);
       partPath = null;
-      storedAbsolute = finalAbsolute; // set only once it is ours: a failed rename must not delete someone else's file
+      storedAbsolute = finalAbsolute;
 
       const completedAt = new Date();
       const [updated] = await this.db
@@ -190,13 +168,11 @@ export class EvidenceExportProcessor {
         .where(and(eq(EvidenceExports.Id, exportId), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.PROCESSING)))
         .returning({ id: EvidenceExports.Id });
       if (!updated) {
-        // Recovery closed this row while we worked: no row points at the file any more.
         await rm(storedAbsolute, { force: true }).catch(() => undefined);
         storedAbsolute = null;
       }
       this.logger.log(`Evidence export ${exportId} ready (${media.segments.length} segments, ${digest.size} bytes)`);
     } catch (error) {
-      // English log, never the message: vendor errors can carry URLs with tokens.
       this.logger.error(
         `Evidence export ${exportId} failed at '${phase}' (${error instanceof Error ? error.name : 'error'})${logReason(error)}`,
       );

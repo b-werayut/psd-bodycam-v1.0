@@ -7,10 +7,6 @@ import { SETTING_DEFAULTS, type SettingKey } from './setting-spec';
 
 const CACHE_TTL_MS = 30_000;
 
-/**
- * Reads Settings rows with a 30 s per-process cache. A PATCH invalidates this process at once;
- * other processes (worker) pick the change up within 30 s.
- */
 @Injectable()
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);

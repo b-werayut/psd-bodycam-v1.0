@@ -14,8 +14,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <ThemeProvider>
           <MotionProvider>
             {children}
-            {/* The one Toaster: it outlives route changes, so a toast raised on the way out
-                (e.g. a background logout that could not reach the server) still shows. */}
+            {}
             <Toaster />
           </MotionProvider>
         </ThemeProvider>

@@ -10,7 +10,6 @@ import { DeviceStatusDisplayService } from '../devices/device-status-display.ser
 import { fixMaxAgeSeconds } from './fix-freshness';
 import { buildRoute, toRouteJson, type RouteRules } from './route-builder';
 
-/** Raw points read per request; a normal 24 h is ~6,000 points at 15 s, so this only guards bad data. */
 export const ROUTE_READ_CAP = 50_000;
 
 const DEVICE_RETIRED = 4;
@@ -37,7 +36,6 @@ export class TrackingReadService {
     private readonly display: DeviceStatusDisplayService,
   ) {}
 
-  /** Live map snapshot: every camera that is not deleted or retired; then `gps:batch` keeps it moving. */
   async positions(): Promise<{ data: PositionView[]; total: number; fixActiveSeconds: number }> {
     const rows = await this.db
       .select({
@@ -77,7 +75,6 @@ export class TrackingReadService {
     return { data, total: data.length, fixActiveSeconds: await this.fixActiveSeconds() };
   }
 
-  /** Route of one camera over ≤ 36 h (HISTORY_MAX_RANGE_HOURS), valid points only (raw rows stay; suspects are counted). */
   async deviceHistory(deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
     const [device] = await this.db
       .select({ id: Devices.Id, code: Devices.DeviceCode, name: Devices.Name })

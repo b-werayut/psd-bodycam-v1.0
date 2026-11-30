@@ -11,7 +11,6 @@ describe('monthlyPartitionsAhead', () => {
   });
 
   it('uses the UTC month even when Bangkok is already in the next month', () => {
-    // 2026-11-30T20:00Z = 2026-12-01 03:00 in Asia/Bangkok
     expect(monthlyPartitionsAhead(new Date('2026-11-30T20:00:00Z'), 0)[0].suffix).toBe('202611');
   });
 

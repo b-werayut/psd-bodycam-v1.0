@@ -12,7 +12,6 @@ import { TalkService } from './talk.service';
   providers: [
     TalkService,
     TalkRelay,
-    // A plain object so tests can lower revalidateMs through app.get(TALK_RELAY_OPTIONS).
     { provide: TALK_RELAY_OPTIONS, useValue: { revalidateMs: TALK_REVALIDATE_MS } satisfies TalkRelayOptions },
   ],
   exports: [TalkService],

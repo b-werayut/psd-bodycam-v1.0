@@ -49,7 +49,6 @@ describe('assertExportRange', () => {
   });
 
   it('rejects a start before the earliest recording day', () => {
-    // earliest = 00:00 Bangkok 29 days back = 2026-10-27T17:00:00Z
     expect(() => assertExportRange(at('2026-10-27T16:59:00Z'), at('2026-10-27T17:30:00Z'), 120, NOW)).toThrow(AppException);
     expect(() => assertExportRange(at('2026-10-27T17:00:00Z'), at('2026-10-27T17:30:00Z'), 120, NOW)).not.toThrow();
   });

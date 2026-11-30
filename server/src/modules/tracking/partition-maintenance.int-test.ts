@@ -24,7 +24,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await resetDevices(ctx.sql);
-  // partitions this test made beyond what the migrations create
   await ctx.sql.unsafe(`DROP TABLE IF EXISTS "AuditLogs_${suffixAt(3)}"`);
   await ctx.sql.unsafe(`DROP TABLE IF EXISTS "GpsLocations_${suffixAt(3)}"`);
   await ctx.close();

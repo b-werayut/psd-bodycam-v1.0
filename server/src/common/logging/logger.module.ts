@@ -8,7 +8,6 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
   const options = {
     level: process.env.LOG_LEVEL ?? (isProd ? 'info' : 'debug'),
     genReqId: (req: { headers: Record<string, string | string[] | undefined>; id?: unknown }) => {
-      // Same derivation as RequestContextMiddleware; pino-http may run before it.
       const id = resolveCorrelationId(req);
       (req as { id?: unknown }).id = id;
       return id;
@@ -18,7 +17,6 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
-        // Booking inbound auth (inbound-auth.ts): the shared secret in api-key mode, the HMAC in hmac mode
         'req.headers["x-api-key"]',
         'req.headers["x-booking-signature"]',
       ],

@@ -9,7 +9,6 @@ import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { LiveMapPage } from './LiveMapPage';
 import type { LiveDevice } from './liveMerge';
 
-// Leaflet is exercised in the map component tests; here the map is a plain list of marker buttons.
 vi.mock('@/components/map/MapCanvas', () => ({
   MapCanvas: ({ children }: { children: ReactNode }) => <div data-testid="map">{children}</div>,
 }));
@@ -31,7 +30,7 @@ vi.mock('react-leaflet', async () => {
   return {
     Popup: forwardRef<HTMLDivElement, { children: ReactNode; position: [number, number]; autoPan?: boolean }>(
       ({ children, position, autoPan }, ref) => {
-        void ref; // The popup's imperative Leaflet methods are exercised in browser QA.
+        void ref;
         return <div data-testid="camera-popup" data-position={JSON.stringify(position)} data-auto-pan={String(autoPan)}>{children}</div>;
       },
     ),

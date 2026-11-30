@@ -35,7 +35,6 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; labelKey: TranslationKe
   { id: 'system', labelKey: 'navigation.group.system' },
 ];
 
-// Items without `to` render disabled until their phase adds a route.
 export const NAV_ITEMS: NavItem[] = [
   { labelKey: 'navigation.dashboard', icon: LayoutDashboard, group: 'overview', to: '/', permissions: ['dashboard:view'], end: true },
   { labelKey: 'navigation.liveWall', icon: MonitorPlay, group: 'operations', to: '/live-wall', permissions: ['streaming:live-wall'], allPermissions: ['streaming:view-live'] },
@@ -68,7 +67,6 @@ export function visibleNavItems(
   return NAV_ITEMS.filter((item) => canSee(item, permissions, roleCode));
 }
 
-/** Mirrors NavLink active rule: case-insensitive; end = exact path (trailing slash ok), otherwise the path or its children. */
 export function isNavItemActive(item: Pick<NavItem, 'to' | 'end'>, pathname: string): boolean {
   if (!item.to) return false;
   const to = item.to.toLowerCase();

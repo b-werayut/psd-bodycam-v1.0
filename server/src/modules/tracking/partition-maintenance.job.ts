@@ -11,7 +11,6 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { monthlyPartitionsAhead, partitionName } from '../../db/partitions';
 
-/** Partitioned tables and their partition key (constants only — used as raw identifiers). */
 const PARTITIONED = [
   { table: 'GpsLocations', key: 'RecordedAt' },
   { table: 'AuditLogs', key: 'OccurredAt' },
@@ -22,11 +21,6 @@ const LOCK_KEY = 'partition:maintenance';
 const LOCK_TTL_SECONDS = 300;
 export const PARTITION_MAINTENANCE_INTERVAL_MS = 24 * 3_600_000;
 
-/**
- * Creates next months' partitions ahead (current + 2, idempotent). A `_default` partition that already
- * holds rows of a month makes `PARTITION OF` fail, so that month is reported as blocked and logged —
- * running daily keeps `_default` empty. Dropping old months (retention) is P6.
- */
 @Injectable()
 export class PartitionMaintenanceJob implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(PartitionMaintenanceJob.name);
@@ -48,7 +42,6 @@ export class PartitionMaintenanceJob implements OnApplicationBootstrap, OnApplic
     this.timer = null;
   }
 
-  /** null = no lock (another worker runs it, or Redis is down). */
   runOnce(now: Date = new Date()): Promise<{ created: string[]; blocked: string[] } | null> {
     return this.lock.withLock(LOCK_KEY, LOCK_TTL_SECONDS, () => this.ensure(now));
   }

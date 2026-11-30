@@ -37,10 +37,8 @@ import { evidenceExportsApi } from './evidenceExports.api';
 import { useEvidenceDownload } from './useEvidenceDownload';
 import './evidence.css';
 
-/** Playback changes only when the user confirms the selected range. */
 type Playing = { startAt: string; endAt: string; nonce: number };
 
-/** The current time, refreshed every 30 s so the day list follows midnight while the page stays open. */
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -50,16 +48,11 @@ function useNow(): Date {
   return now;
 }
 
-/**
- * วิดีโอย้อนหลัง: pick a camera + day, list that day's recorded files, play a file or an edited range.
- * Camera/day changes load recordings once. Failed loads can be retried; typing only filters local choices.
- */
 export function EvidencePage() {
   const { t, language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const now = useNow();
   const today = bangkokDateOf(now);
-  // keyed by the Bangkok day, so the list is rebuilt only when the day turns over
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const days = useMemo(() => selectableDays(now), [today]);
   const dateParam = params.get('date') ?? '';
@@ -73,7 +66,6 @@ export function EvidencePage() {
     queryKey: ['evidence', 'recordings', deviceId, date],
     queryFn: () => streamingApi.recordings({ deviceId, ...dayRange(date) }),
     enabled: device !== null,
-    // every search writes an audit row and calls the camera platform: never refetch on its own
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -91,7 +83,6 @@ export function EvidencePage() {
     retry: false,
   });
 
-  // the range and the playing clip belong to one camera + day: a change drops them (and unmounts the player)
   const context = `${deviceId}|${date}`;
   const [seen, setSeen] = useState(context);
   const [fromField, setFromField] = useState('');
@@ -149,7 +140,6 @@ export function EvidencePage() {
     setToField(bangkokLocalInput(clip.endAt));
     setActiveKey(`${file.startAt}|${file.endAt}`);
   };
-  // Replaying an unchanged range deliberately remounts a server-closed player.
   const playRange = () => {
     if (!canPlay || !selection) return;
     setPlaying((current) => ({ ...selection, nonce: (current?.nonce ?? 0) + 1 }));
@@ -170,7 +160,6 @@ export function EvidencePage() {
   const overCap = maxMinutes !== null && rangeMinutes !== null && rangeMinutes > maxMinutes;
   const download = useEvidenceDownload();
   const resetDownload = download.reset;
-  // a different camera, day or range is a different export: drop the status (the server job keeps running)
   useEffect(() => {
     resetDownload();
   }, [context, fromField, toField, resetDownload]);

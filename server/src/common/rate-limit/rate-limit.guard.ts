@@ -33,7 +33,7 @@ export class RateLimitGuard implements CanActivate {
 
     this.logger.warn(`Rate limit ${name} exceeded by ${key} (${hit.count}/${spec.limit})`);
     context.switchToHttp().getResponse<Response>().setHeader('Retry-After', String(hit.retryAfterSeconds));
-    throw new AppException(429, 'TOO_MANY_REQUESTS', 'ส่งคำขอถี่เกินไป กรุณาลองใหม่ภายหลัง', {
+    throw new AppException(429, 'TOO_MANY_REQUESTS', 'ส่งคำขอถี่เกินไป ลองใหม่ภายหลัง', {
       retryAfterSeconds: hit.retryAfterSeconds,
     });
   }

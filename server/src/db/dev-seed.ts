@@ -3,9 +3,6 @@ import { hashPassword } from '../common/auth/password';
 import type { RoleCode } from '../common/auth/permission-catalog';
 import { normalizeUsername } from '../common/auth/username';
 
-// Dev-only demo data for this system (no data from the old system — DL19).
-// Roles / permissions / settings are NOT seeded here: they ship in drizzle/0003_reference_data.sql.
-
 type Env = Record<string, string | undefined>;
 
 export type SeedUser = { username: string; firstName: string; lastName: string; role: RoleCode; bookingEmployeeRef?: string };
@@ -19,7 +16,6 @@ export const SEED_USERS: readonly SeedUser[] = [
 
 export type SeedDepot = { code: string; name: string; lat: number; lng: number; radiusM: number };
 
-/** Mock charging bases (Q22): production has none until a depot screen exists (DL53). */
 export const SEED_DEPOTS: readonly SeedDepot[] = [
   { code: 'DEPOT-01', name: 'ฐานสำนักงาน (ทดสอบ)', lat: 13.7563, lng: 100.5018, radiusM: 150 },
   { code: 'DEPOT-02', name: 'ฐานจตุจักร (ทดสอบ)', lat: 13.8, lng: 100.55, radiusM: 150 },
@@ -40,17 +36,12 @@ export function seedPassword(role: RoleCode, env: Env): string {
   return role === 'SUPER_ADMIN' ? DEFAULT_ADMIN_PASSWORD : DEFAULT_DEMO_PASSWORD;
 }
 
-/**
- * Upserts the demo users in one transaction. Re-running resets the demo
- * accounts (role, password, active, unlocked) so the seed doubles as "reset dev logins".
- */
 export async function runDevSeed(
   sql: Sql,
   env: Env,
 ): Promise<{ users: number; depots: number }> {
   assertSeedAllowed(env);
 
-  // Hash outside the transaction: argon2 is slow on purpose.
   const users = await Promise.all(
     SEED_USERS.map(async (u) => ({
       ...u,

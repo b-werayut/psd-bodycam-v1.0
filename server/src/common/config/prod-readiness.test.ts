@@ -38,9 +38,7 @@ describe('checkProdEnv', () => {
     expect(check('CHANGE_ME')?.level).toBe('fail');
     expect(check(`CHANGE_ME_${'x'.repeat(40)}`)?.level).toBe('fail');
     expect(check('x'.repeat(31))?.level).toBe('fail');
-    // every secret counts: a strong current one does not hide a weak old one kept for rotation
     expect(check(`${'a'.repeat(32)},short`)?.level).toBe('fail');
-    // the secret itself never appears in the message
     expect(check('short-secret')?.message).not.toContain('short-secret');
   });
 

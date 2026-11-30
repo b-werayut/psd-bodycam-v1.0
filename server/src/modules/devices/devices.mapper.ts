@@ -16,7 +16,6 @@ export type DeviceListRow = {
   lastLng: number | null;
 };
 
-/** `GET /devices` row. `currentTeam` stays null until DeviceAssignments (P3a). */
 export type DeviceView = {
   id: string;
   deviceCode: string;

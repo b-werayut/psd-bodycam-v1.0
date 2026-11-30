@@ -80,7 +80,7 @@ describe('EvidenceExportWorker.recoverOnStart', () => {
 
     const staleRow = await rowOf(stale);
     expect(staleRow.Status).toBe(4);
-    expect(staleRow.ErrorMessage).toBe('งานค้าง กรุณาสั่งใหม่');
+    expect(staleRow.ErrorMessage).toBe('งานค้าง ให้สั่งใหม่');
     expect(staleRow.CompletedAt).toBeInstanceOf(Date);
     const freshRow = await rowOf(fresh);
     expect(freshRow.Status).toBe(2);
@@ -120,7 +120,6 @@ describe('EvidenceExportWorker shutdown', () => {
     );
     processor.mediaDeps = {
       ...processor.mediaDeps,
-      // a download that never finishes, until the export is aborted
       fetchText: (_url, signal) =>
         new Promise((_resolve, reject) => {
           signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -134,7 +133,7 @@ describe('EvidenceExportWorker shutdown', () => {
 
     const row = await rowOf(id);
     expect(row.Status).toBe(4);
-    expect(row.ErrorMessage).toBe('ระบบหยุดทำงานระหว่างแปลงไฟล์ กรุณาสั่งใหม่');
+    expect(row.ErrorMessage).toBe('ระบบหยุดทำงานระหว่างแปลงไฟล์ ให้สั่งใหม่');
     expect(row.CompletedAt).toBeInstanceOf(Date);
   });
 });

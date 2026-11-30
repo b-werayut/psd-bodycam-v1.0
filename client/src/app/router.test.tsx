@@ -11,7 +11,6 @@ import { useAuthStore, type AuthUser } from '@/stores/authStore';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { appRoutes } from './router';
 
-// RealtimeProvider (inside the signed-in shell) refreshes on a refused socket and resets on revoke.
 vi.mock('@/lib/apiClient', () => ({
   refreshSession: vi.fn(),
   refreshToken: vi.fn(() => Promise.resolve(null)),
@@ -26,8 +25,6 @@ vi.mock('@/features/auth/auth.api', () => ({
   },
 }));
 
-// The settings page body is never reached by the access tests below (RequirePermission denies
-// first). Only the SUPER_ADMIN error-boundary test renders it, and that test needs it to throw.
 vi.mock('@/features/settings/SettingsPage', () => ({
   SettingsPage: () => {
     throw new Error('render failed');
@@ -93,7 +90,6 @@ describe('router', () => {
     signIn(['dashboard:view']);
     renderAt('/');
     expect(await screen.findByRole('heading', { name: t('app.home.title') })).toBeInTheDocument();
-    // the app shell header also shows the full name, so scope to the page content
     expect(within(screen.getByRole('main')).getByText('สมชาย ใจดี')).toBeInTheDocument();
   });
 
@@ -125,7 +121,6 @@ describe('router', () => {
   it('allows a guarded route with permission', async () => {
     signIn(['users:read']);
     renderAt('/users');
-    // the page title matches its menu item ("ผู้ใช้ระบบ")
     expect(await screen.findByRole('heading', { name: t('navigation.users') })).toBeInTheDocument();
   });
 

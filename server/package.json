@@ -27,6 +27,7 @@
     "db:seed": "ts-node src/db/seed.ts",
     "prod:check": "ts-node scripts/prod-check.ts",
     "booking:simulate": "ts-node scripts/booking-simulate.ts",
+    "sessions:verify": "ts-node scripts/sessions-verify.ts",
     "coverage": "node scripts/ci-coverage.js",
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --coverage --reporter=default --reporter=junit --outputFile=test-results/junit.xml",

@@ -20,7 +20,6 @@ export class TalkController {
     return this.talk.start(user, dto.streamSessionToken);
   }
 
-  /** LoginOnly โดยเจตนา — ผู้ใช้ต้องวางสายได้เสมอแม้สิทธิ์ถูกถอดไปแล้ว (ตรวจแค่เจ้าของสาย) */
   @Post('sessions/:id/stop')
   @HttpCode(200)
   @LoginOnly()

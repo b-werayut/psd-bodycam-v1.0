@@ -2,7 +2,6 @@ const EARTH_RADIUS_M = 6_371_000;
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 
-/** Great-circle distance in meters. */
 export function haversineMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);

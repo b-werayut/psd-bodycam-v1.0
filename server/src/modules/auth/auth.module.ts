@@ -16,7 +16,6 @@ import { TokensService } from './tokens.service';
     TokensService,
     PermissionCheckService,
     {
-      // Half-set or malformed AZURE_AD_* (or no way to sign in at all) stops the boot on purpose.
       provide: AZURE_AD_CONFIG,
       useFactory: (): AzureAdConfig => {
         const config = readAzureAdConfig(process.env);
@@ -30,7 +29,6 @@ import { TokensService } from './tokens.service';
       useFactory: (config: AzureAdConfig) => new EntraTokenVerifier(config),
     },
     {
-      // Lockout policy is editable by SUPER_ADMIN on ตั้งค่าระบบ (Settings auth.*).
       provide: AUTH_SETTINGS,
       inject: [SettingsService],
       useFactory: (settings: SettingsService): AuthSettings => ({

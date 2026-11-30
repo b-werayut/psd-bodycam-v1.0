@@ -14,7 +14,6 @@ import {
 } from '../../../test/int-helpers';
 import { AZURE_AD_CONFIG, type AzureAdConfig } from './azure-ad.config';
 
-// int-setup.ts sets fake AZURE_AD_TENANT_ID / AZURE_AD_CLIENT_ID; the JWKS is served locally.
 const TENANT = process.env.AZURE_AD_TENANT_ID as string;
 const CLIENT = process.env.AZURE_AD_CLIENT_ID as string;
 const ISSUER = `https://login.microsoftonline.com/${TENANT}/v2.0`;

@@ -5,11 +5,6 @@ import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
 import { VIEW_PARAM, type TrackingView } from '../trackingView';
 
-/**
- * ตำแหน่งปัจจุบัน ↔ ประวัติเส้นทาง on แผนที่ติดตาม, adapted from Internal-BodyCam's TrackingViewSwitch. The tabs
- * only change `?view=` on `/tracking`, so the sidebar stays on แผนที่ติดตาม (the ประวัติเส้นทาง menu has no tabs).
- * Hidden unless the user can open both views (nothing to switch to).
- */
 export function TrackingViewSwitch({ current }: { current: TrackingView }) {
   const { t } = useLanguage();
   const canSwitch = usePermission(['tracking:view', 'tracking:history']);

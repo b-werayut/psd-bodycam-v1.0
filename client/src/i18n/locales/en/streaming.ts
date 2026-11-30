@@ -14,7 +14,7 @@ export const streaming = {
     'It may have been deleted or disabled. Choose another camera.',
   'liveWall.type.bodycam': 'Bodycam',
   'liveWall.quotaLimited':
-    'Your account can open {limit} screens at once — screens beyond that will not start',
+    'Your account can open {limit} screens at once. Screens beyond that will not start',
   'liveWall.devicesFailed': 'Could not load cameras',
   'liveWall.layout.label': 'Screen layout',
   'liveWall.layout.option': '{n} screens',
@@ -33,10 +33,10 @@ export const streaming = {
   'liveWall.list.onScreen': 'Screen {n}',
   'liveWall.blocked.offline': 'Available when the camera comes back online',
   'liveWall.offlineHint':
-    'Camera offline — the picture starts by itself when it comes back online',
+    'Camera offline. The picture starts by itself when it comes back online',
   'liveWall.blocked.unknown': 'Available when the camera is online',
   'liveWall.unknownHint':
-    'Camera status unknown — the picture starts by itself when it is online',
+    'Camera status unknown. The picture starts by itself when it is online',
   'liveWall.list.hint': 'Click to show on the selected screen, or drag onto a screen',
   'liveWall.talk.title': 'Talk through camera',
   'liveWall.talk.target': 'Screen {n} · {camera}',
@@ -52,7 +52,7 @@ export const streaming = {
   'streaming.connecting': 'Requesting the live stream from the camera platform…',
   'streaming.startFailed': 'Could not start the live stream',
   'streaming.playbackFailed': 'Playback failed',
-  'streaming.unsupported': 'This browser cannot play HLS live video — try Chrome, Edge or Safari',
+  'streaming.unsupported': 'This browser cannot play HLS live video. Try Chrome, Edge or Safari',
   'streaming.videoLabel': 'Live camera view',
   'streaming.idleHint': 'If this screen receives no video for over {seconds} seconds (e.g. the network drops or the computer sleeps), the system closes it',
   'streaming.quota': 'Watching {open} of {limit} screens',
@@ -60,16 +60,16 @@ export const streaming = {
   'streaming.channelPlayback': 'PLAYBACK · CH {channel}',
   'streaming.noSignal': 'No video signal',
   'streaming.noSignalShort': 'No signal',
-  'streaming.quotaFullShort': 'Viewing quota reached — close another screen first',
+  'streaming.quotaFullShort': 'Viewing quota reached. Close another screen first',
   'streaming.noSignalHint': 'CAMERA IS OFFLINE · SOURCES NOT CONNECTED',
   'streaming.auditNotice': 'This viewing is recorded in the audit log',
   'streaming.endedByPolicy':
     'An administrator turned off camera viewing for your role, so this player was closed',
-  'streaming.endedRemotely': 'The system closed this player — open it again if you still need it',
-  'streaming.blocked.retired': 'This device is retired — live view is unavailable',
+  'streaming.endedRemotely': 'The system closed this player. Open it again if you still need it',
+  'streaming.blocked.retired': 'This device is retired, so live view is unavailable',
   'streaming.blocked.disabled': 'An administrator turned off camera viewing for this device',
   'streaming.warn.offline':
-    'This device looks out of contact — you can still open it, but the platform may have no video',
+    'This device looks out of contact. You can still open it, but the platform may have no video',
   'streaming.warn.unknown':
-    'No signal has ever been received from this device — you can still open it, but there may be no video',
+    'No signal has ever been received from this device. You can still open it, but there may be no video',
 } as const;

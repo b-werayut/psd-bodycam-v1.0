@@ -6,9 +6,6 @@ import {
 import { AppException } from '../../common/errors/app-exception';
 import { USER_STATUS } from '../auth/lockout';
 
-// SUPER_ADMIN is our dev/ops super admin, not a customer role (DL55): its accounts are invisible to everyone
-// else, and only SUPER_ADMIN may hand out the SUPER_ADMIN role or the SUPER_ADMIN-reserved permissions (DL51).
-
 export function canSeeUser(actorRole: RoleCode, targetRole: string): boolean {
   return actorRole === 'SUPER_ADMIN' || targetRole !== 'SUPER_ADMIN';
 }
@@ -31,7 +28,6 @@ export function assertGrantablePermissions(roleCode: string, codes: readonly Per
 
 export type UserAction = 'edit' | 'suspend' | 'restore' | 'delete';
 
-/** Buttons the users page may show for a row (computed on the server). */
 export function availableUserActions(
   actor: { id: bigint; roleCode: RoleCode; permissions: readonly PermissionCode[] },
   target: { id: bigint; status: number },

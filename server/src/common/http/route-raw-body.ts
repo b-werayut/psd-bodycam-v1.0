@@ -7,10 +7,6 @@ export type RawBodyRequest = Request & { rawBody?: Buffer; bodyTooLarge?: boolea
 
 const rawParser = express.raw({ type: () => true, limit: BOOKING_INBOUND_MAX_BYTES });
 
-/**
- * Reads the Booking inbound body as raw bytes (limit 256 KB) before the global JSON parser, which then skips it.
- * Nothing is rejected here: an oversize body only sets `bodyTooLarge`, so the route guard can answer 413 and write the call log.
- */
 export function bookingInboundRawBody(req: Request, res: Response, next: NextFunction): void {
   const r = req as RawBodyRequest;
   rawParser(req, res, (err?: unknown) => {

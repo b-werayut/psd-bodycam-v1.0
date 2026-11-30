@@ -12,7 +12,6 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { EntraUserSyncService } from './entra-user-sync.service';
 import { UsersService } from './users.service';
 
-/** ผู้ใช้ระบบ — ADMIN manages every account except SUPER_ADMIN ones, which it cannot even see (DL51, DL55). */
 @Controller('users')
 export class UsersController {
   constructor(
@@ -26,7 +25,6 @@ export class UsersController {
     return this.users.list(actor, query);
   }
 
-  /** ผู้ใช้จาก Entra: compare the directory with Users, write nothing. Declared before ':id'. */
   @Get('entra-directory')
   @RequirePermission('users:manage')
   @Audit('LIST_ENTRA_USERS', 'Users')
@@ -34,7 +32,6 @@ export class UsersController {
     return this.entraSync.sync(actor, { dryRun: true });
   }
 
-  /** Link oids / fill empty fields from Entra (dryRun defaults to true). Never creates accounts. */
   @Post('sync-entra')
   @HttpCode(200)
   @RequirePermission('users:manage')

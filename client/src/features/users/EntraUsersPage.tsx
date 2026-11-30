@@ -68,10 +68,6 @@ const METRICS: ReadonlyArray<{
   { key: 'conflicts', labelKey: 'users.entraSync.counts.conflicts', icon: TriangleAlert, tone: 'warning' },
 ];
 
-/**
- * ผู้ใช้จาก Entra: the Microsoft Entra directory against the accounts here (dry run), with
- * create-from-row (one or many, one role), link-to-existing, and apply Microsoft profile updates.
- */
 export function EntraUsersPage() {
   const { t } = useLanguage();
   const qc = useQueryClient();
@@ -88,8 +84,6 @@ export function EntraUsersPage() {
   const [applied, setApplied] = useState<EntraSyncResult | null>(null);
   const [error, setError] = useState<{ titleKey: TranslationKey; message: string } | null>(null);
 
-  // Under ['users'] so every user create / update / sync invalidation also refreshes this plan.
-  // Each fetch calls Microsoft Graph, so no polling and a minute of freshness.
   const directory = useQuery({
     queryKey: ['users', 'entra-directory', { matchByUsername }],
     queryFn: () =>

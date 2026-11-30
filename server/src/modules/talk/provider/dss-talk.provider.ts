@@ -18,16 +18,10 @@ import {
 } from './talk-provider.interface';
 
 const DSS_SUCCESS_CODE = 1000;
-/** vendor desc goes only into the log / ErrorMessage detail, cut to this length; never into userMessage */
 const DESC_MAX = 200;
 
 type FastApiBody = { code?: number; desc?: string; data?: unknown };
 
-/**
- * DSS_DRIVER=dss — talks to the middleware (psd-bwc-dss-services), which runs the RTSP talk with DSS.
- * Auth = per-request HS256 JWT from DSS_API_KEY (same as the live provider). Error messages and logs
- * never carry URLs or response bodies.
- */
 export class DssTalkProvider implements TalkProvider {
   private readonly logger = new Logger(DssTalkProvider.name);
 
@@ -40,7 +34,6 @@ export class DssTalkProvider implements TalkProvider {
   }
 
   async start(input: TalkStartInput): Promise<TalkStartResult> {
-    // FastAPI ทำ StartTalk + RTSP handshake ในคำขอเดียว — DSS ตอบ DESCRIBE หลัง ~10.4 วินาที (spike) จึงรอได้ 30 วินาที
     const body = await this.post(
       'start',
       { deviceCode: input.vendorDeviceId, maxSeconds: input.maxSeconds },
@@ -67,7 +60,6 @@ export class DssTalkProvider implements TalkProvider {
       headers: { Authorization: await dssAuthorizationHeader(this.config.apiKey as string) },
       handshakeTimeout: this.config.timeoutMs,
     });
-    // ต้องมี listener ของ error ตลอดอายุ socket — error หลังต่อติดที่ไม่มีคนรับทำโปรเซสล้ม
     socket.on('error', (error: Error) =>
       this.logger.warn(`audio WS to FastAPI error: ${error.message}`),
     );
@@ -114,7 +106,6 @@ export class DssTalkProvider implements TalkProvider {
     } catch {
       body = null;
     }
-    // FastAPI ตอบรูปแบบ {code, desc, data} ได้แม้ HTTP ไม่ใช่ 2xx — เชื่อ code ก่อน HTTP status
     if (body !== null && typeof body.code === 'number') return body;
     throw new TalkProviderError(
       TALK_MESSAGE.SYSTEM_ERROR,
@@ -171,7 +162,6 @@ function waitForOpen(socket: WebSocket): Promise<void> {
   });
 }
 
-/** code ของ FastAPI → ข้อความผู้ใช้ตามตาราง "Error handling" ของ spec */
 export function talkStartError(body: FastApiBody): TalkProviderError {
   const desc = body.desc?.trim().slice(0, DESC_MAX) ?? '';
   const detail = `FastAPI rejected start (code=${String(body.code)}${desc ? `: ${desc}` : ''})`;
@@ -187,7 +177,6 @@ export function talkStartError(body: FastApiBody): TalkProviderError {
     case TALK_VENDOR_CODE.CODEC_UNSUPPORTED:
       return new TalkProviderError(TALK_MESSAGE.CODEC_UNSUPPORTED, body.code, detail);
     case TALK_VENDOR_CODE.BUSY:
-      // FastAPI รู้แค่ว่าอุปกรณ์มีสายใน registry ไม่รู้ว่าใคร
       return new TalkProviderError(talkBusyMessage(null), body.code, detail);
     default:
       return new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, body.code ?? null, detail);

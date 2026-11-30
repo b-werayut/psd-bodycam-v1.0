@@ -8,8 +8,6 @@ import {
   runDevSeed,
 } from './dev-seed';
 
-// `npm run db:seed` — dev only. Run `npm run db:migrate` first (roles come from the migration).
-
 async function main(): Promise<void> {
   assertSeedAllowed(process.env);
   const url = process.env.DATABASE_URL;

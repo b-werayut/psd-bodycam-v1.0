@@ -1,21 +1,6 @@
-/**
- * แปลง sample rate แบบ linear interpolation ทีละก้อน (streaming) — จำตำแหน่งและ sample สุดท้าย
- * ข้ามก้อน จึงต่อกันได้เนียนไม่ว่าจะป้อนก้อนละกี่ sample
- *
- * - ขาขึ้น: rate ของ AudioContext (48k / 44.1k) → uplinkSampleRate — มี BiquadFilter lowpass 3.4 kHz
- *   กรองก่อนเข้ามาแล้ว (กัน aliasing) ตัวนี้จึงไม่ต้องกรองเอง
- * - ขาลง: downlinkSampleRate → rate ของ AudioContext
- *
- * ตำแหน่งอ่านเก็บเป็น**จำนวนเต็ม**ในหน่วย 1/toRate ของ sample ขาเข้า — ไม่สะสม error ของทศนิยม
- * จำนวน output จึงตรงอัตราเป๊ะแม้คุยยาวเป็นชั่วโมง
- *
- * output ที่ตกตรงปลายก้อนพอดีจะออกในก้อนถัดไป (ต้องรู้ sample ถัดไปก่อนจึง interpolate ได้)
- * = หน่วงไม่เกิน 1 sample ของขาเข้า
- */
 export class LinearResampler {
   private readonly from: number;
   private readonly to: number;
-  /** ตำแหน่งอ่านถัดไป = offset / to sample นับจากต้นก้อนที่จะป้อน · ติดลบ = ระหว่าง previous กับ sample แรก */
   private offset = 0;
   private previous = 0;
 

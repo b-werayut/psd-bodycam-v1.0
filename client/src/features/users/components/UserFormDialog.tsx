@@ -30,19 +30,19 @@ import {
   USERNAME_MAX,
   NAME_MAX,
   PHONE_MAX,
+  PASSWORD_MAX,
   type UserFormValues,
 } from '../userForm';
 import { usersApi, type UserRow } from '../users.api';
 
-const PASSWORD_MAX = 200;
-
 const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
   ['username', 'user-username'],
+  ['roleCode', 'user-role'],
   ['firstName', 'user-firstname'],
   ['lastName', 'user-lastname'],
-  ['roleCode', 'user-role'],
   ['email', 'user-email'],
   ['phone', 'user-phone'],
+  ['password', 'user-password'],
 ];
 
 export function UserFormDialog({
@@ -51,7 +51,6 @@ export function UserFormDialog({
   onClose,
 }: {
   user?: UserRow;
-  /** Create-form values to start from, e.g. an Entra row (`userFormFromEntra`). */
   prefill?: UserFormValues;
   onClose: () => void;
 }) {
@@ -62,7 +61,6 @@ export function UserFormDialog({
   const [original] = useState<UserFormValues>(() =>
     user ? userFormFrom(user) : (prefill ?? emptyUserForm()),
   );
-  // An account created from Entra signs in with Microsoft only: no password, name/email from Entra.
   const ssoOnly = !user && Boolean(original.azureObjectId);
   const microsoftLinked = Boolean(original.azureObjectId || user?.azureLinked);
   const microsoftProfile = Boolean(original.email.trim() || original.azureObjectId || user?.azureLinked);
@@ -74,7 +72,7 @@ export function UserFormDialog({
 
   const roles = useAssignableRoles();
 
-  const errors = validateUserForm(values);
+  const errors = validateUserForm(values, { requirePassword: mode === 'create' });
   const hasErrors = Object.keys(errors).length > 0;
   const unchanged = mode === 'edit' && Object.keys(toUpdatePayload(values, original)).length === 0;
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) =>
@@ -163,39 +161,6 @@ export function UserFormDialog({
             />
           </FormField>
           <FormField
-            id="user-firstname"
-            label={t('users.form.firstName')}
-            hint={entraHint}
-            error={errorOf('firstName')}
-          >
-            <Input
-              id="user-firstname"
-              placeholder={t('users.form.firstNamePlaceholder')}
-              value={values.firstName}
-              onChange={(e) => set('firstName', e.target.value)}
-              maxLength={NAME_MAX}
-              disabled={microsoftProfile}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-lastname"
-            label={t('users.form.lastName')}
-            optionalText={t('common.optional')}
-            hint={entraHint}
-            error={errorOf('lastName')}
-          >
-            <Input
-              id="user-lastname"
-              placeholder={t('users.form.lastNamePlaceholder')}
-              value={values.lastName}
-              onChange={(e) => set('lastName', e.target.value)}
-              maxLength={NAME_MAX}
-              disabled={microsoftProfile}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
             id="user-role"
             label={t('users.form.role')}
             error={errorOf('roleCode')}
@@ -215,9 +180,42 @@ export function UserFormDialog({
             </Select>
           </FormField>
           <FormField
+            id="user-firstname"
+            label={t('users.form.firstName')}
+            hint={entraHint}
+            error={errorOf('firstName')}
+          >
+            <Input
+              id="user-firstname"
+              placeholder={t('users.form.firstNamePlaceholder')}
+              value={values.firstName}
+              onChange={(e) => set('firstName', e.target.value)}
+              maxLength={NAME_MAX}
+              disabled={microsoftProfile}
+              className="min-h-11"
+            />
+          </FormField>
+          <FormField
+            id="user-lastname"
+            label={t('users.form.lastName')}
+            optionalText={microsoftProfile ? undefined : t('common.optional')}
+            hint={entraHint}
+            error={errorOf('lastName')}
+          >
+            <Input
+              id="user-lastname"
+              placeholder={t('users.form.lastNamePlaceholder')}
+              value={values.lastName}
+              onChange={(e) => set('lastName', e.target.value)}
+              maxLength={NAME_MAX}
+              disabled={microsoftProfile}
+              className="min-h-11"
+            />
+          </FormField>
+          <FormField
             id="user-email"
             label={t('users.form.email')}
-            optionalText={t('common.optional')}
+            optionalText={microsoftProfile ? undefined : t('common.optional')}
             hint={entraHint}
             error={errorOf('email')}
           >
@@ -249,30 +247,30 @@ export function UserFormDialog({
               className="min-h-11"
             />
           </FormField>
-          {ssoOnly ? null : (
-            <FormField
+          <FormField
+            id="user-password"
+            label={t('users.form.password')}
+            optionalText={mode === 'edit' ? t('common.optional') : undefined}
+            hint={
+              <span className="flex items-baseline justify-between gap-3">
+                <span>{t('users.form.passwordHint')}</span>
+                <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
+              </span>
+            }
+            error={errorOf('password')}
+            className="sm:col-span-2"
+          >
+            <PasswordInput
               id="user-password"
-              label={t('users.form.password')}
-              optionalText={t('common.optional')}
-              hint={
-                <span className="flex items-baseline justify-between gap-3">
-                  <span>{t('users.form.passwordHint')}</span>
-                  <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
-                </span>
-              }
-            >
-              <PasswordInput
-                id="user-password"
-                showLabel={t('auth.showPassword')}
-                hideLabel={t('auth.hidePassword')}
-                value={values.password}
-                onChange={(e) => set('password', e.target.value)}
-                maxLength={PASSWORD_MAX}
-                autoComplete="new-password"
-                className="min-h-11"
-              />
-            </FormField>
-          )}
+              showLabel={t('auth.showPassword')}
+              hideLabel={t('auth.hidePassword')}
+              value={values.password}
+              onChange={(e) => set('password', e.target.value)}
+              maxLength={PASSWORD_MAX}
+              autoComplete="new-password"
+              className="min-h-11"
+            />
+          </FormField>
         </div>
 
         {touched && hasErrors ? (

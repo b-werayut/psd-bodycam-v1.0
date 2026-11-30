@@ -17,14 +17,6 @@ const PROGRESS_LABEL: Partial<Record<TalkState, TranslationKey>> = {
 
 type PillState = 'idle' | 'busy' | 'listening';
 
-/**
- * ส่วนคุยผ่านกล้องทางซ้ายของ footer ใน LiveStreamDialog — แสดงผลอย่างเดียว สถานะมาจาก `useTalkSession`
- * `blocker` = เหตุผลที่กดเริ่มไม่ได้ (disable พร้อมเหตุผล ไม่ซ่อนปุ่ม)
- *
- * ปุ่มเป็น voice pill (React Bits) ตัวเดียวตลอดทุกสถานะ เพื่อให้แคปซูลพองออก/หุบกลับต่อเนื่อง:
- * พัก = วงกลมไมค์ · ระหว่างต่อสาย = spinner · คุยอยู่ = แคปซูลแถบคลื่น + เวลา + ปุ่มหยุด (กด = จบสาย)
- * สไตล์อยู่ใน `styles/global.css` (`.voice-pill*`)
- */
 export function TalkControl({
   talk,
   blocker,
@@ -38,9 +30,7 @@ export function TalkControl({
   const listening = talk.state === 'active';
   const pillState: PillState = listening ? 'listening' : progress ? 'busy' : 'idle';
 
-  // "ลองใหม่" เฉพาะต่อสายไม่สำเร็จ · สายที่จบแล้ว (รวมกดวางสายเอง) กลับเป็นปุ่มเริ่มคุยตามเดิม
   const failed = talk.state === 'error';
-  // แสดงข้อความท้ายสาย (ended / error) และข้อความ "ลองใหม่ภายหลัง" ตอนกลับ idle (409 busy)
   const notice =
     talk.notice
       ? 'text' in talk.notice

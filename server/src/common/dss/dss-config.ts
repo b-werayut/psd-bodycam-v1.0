@@ -3,7 +3,6 @@ type Env = Record<string, string | undefined>;
 export type DssDriver = 'dss' | 'mock';
 
 export type DssConfig = {
-  /** `dss` = psd-bwc-dss-services over HTTP · `mock` = the built-in simulator (DL56) */
   driver: DssDriver;
   baseUrl: string | null;
   apiKey: string | null;
@@ -23,7 +22,6 @@ function intEnv(env: Env, key: string, fallback: number, min: number, max: numbe
   return Number(raw);
 }
 
-/** Reads the DSS env at boot; a broken value stops the process with the env name in the message. */
 export function readDssConfig(env: Env): DssConfig {
   const driverRaw = (env.DSS_DRIVER ?? '').trim().toLowerCase() || 'mock';
   if (driverRaw !== 'dss' && driverRaw !== 'mock') {

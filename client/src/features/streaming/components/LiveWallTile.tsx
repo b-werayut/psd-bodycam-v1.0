@@ -10,7 +10,6 @@ import type { LiveSession } from '../streaming.api';
 import { WALL_CAMERA_MIME } from './LiveWallCameraList';
 import { StreamPlayer } from './StreamPlayer';
 
-/** ภาพของกล้องหนึ่งตัว — key ตามรหัสกล้อง เปลี่ยนกล้อง = session ใหม่ และหน้าต้องรู้ว่า session เดิมไม่อยู่แล้ว */
 function LiveWallScreen({
   target,
   muteAll,
@@ -18,13 +17,11 @@ function LiveWallScreen({
   onLiveSessionChange,
 }: {
   target: LiveTarget;
-  /** มีสายคุยอยู่ — เสียงจากลำโพงของทุกจอจะเข้าไมค์แล้วไปออกที่กล้อง */
   muteAll: boolean;
   onLiveChange: (live: boolean) => void;
   onLiveSessionChange: (deviceCode: string, session: LiveSession | null) => void;
 }) {
   const { deviceCode } = target;
-  // ใช้ callback ตัวล่าสุดเสมอ — StreamPlayer แจ้งซ้ำทุกครั้งที่ identity ของ callback เปลี่ยน
   const callbacks = useRef({ onLiveChange, onLiveSessionChange });
   callbacks.current = { onLiveChange, onLiveSessionChange };
   const [onSessionChange] = useState(() => (session: LiveSession | null) => {
@@ -32,7 +29,6 @@ function LiveWallScreen({
     callbacks.current.onLiveSessionChange(deviceCode, session);
   });
 
-  // ปิดภาพ / เปลี่ยนกล้อง: session นี้หมดแล้ว — ไม่แจ้ง = สายคุยยังชี้ไปที่ session ที่ตายแล้ว
   useEffect(
     () => () => {
       callbacks.current.onLiveChange(false);
@@ -57,10 +53,6 @@ function hasCamera(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes(WALL_CAMERA_MIME);
 }
 
-/**
- * จอหนึ่งช่องแบบโปรแกรม monitor — คลิกที่ไหนก็ได้เพื่อเลือกจอ (กรอบสีน้ำเงิน) · รับกล้องที่ลากมาวาง
- * ปุ่ม × = ปิดภาพของจอนี้ (จอยังอยู่ — จำนวนจอเปลี่ยนด้วยรูปแบบการแบ่งจอเท่านั้น)
- */
 export function LiveWallTile({
   slotNo,
   state,
@@ -75,7 +67,6 @@ export function LiveWallTile({
   slotNo: number;
   state: WallSlotState;
   selected: boolean;
-  /** จอนี้มีสายคุยอยู่ */
   talking: boolean;
   muteAll: boolean;
   onSelect: () => void;

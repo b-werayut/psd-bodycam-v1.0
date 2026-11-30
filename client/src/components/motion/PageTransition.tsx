@@ -11,7 +11,5 @@ export function PageTransition({ transitionKey, disabled = false, children }: Pa
     return <>{children}</>;
   }
 
-  // Frequent operational navigation should reveal usable content immediately.
-  // Keep the same wrapper (and full-bleed opt-out) without moving the workspace.
   return <div key={transitionKey} className="h-full">{children}</div>;
 }

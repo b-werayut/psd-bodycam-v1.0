@@ -65,7 +65,7 @@ describe('POST /api/talk/sessions permission', () => {
     const liveToken = await kit.openLive(kit.auth.owner, device.code);
     await kit.grantTalk('TEAM_LEADER');
     try {
-      const leader = await kit.relogin('leader'); // new JWT carries streaming:talk, so the guard passes
+      const leader = await kit.relogin('leader');
       const res = await kit.startTalk(leader, liveToken);
       expect([res.status, res.body.code, res.body.message]).toEqual([403, 'FORBIDDEN', TALK_MESSAGE.DENIED]);
     } finally {

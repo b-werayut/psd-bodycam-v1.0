@@ -59,7 +59,6 @@ describe('MapCanvas container resizing', () => {
     for (const callback of observers) callback([], {} as ResizeObserver);
 
     expect(map!.getSize().x).toBe(600);
-    // Leaflet rounds the pixel origin when the viewport changes.
     expect(map!.project(map!.getCenter()).distanceTo(map!.project(before))).toBeLessThan(1);
     unmount();
     expect(observers.size).toBe(0);

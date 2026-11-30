@@ -1,9 +1,3 @@
-/**
- * undici โยน `TypeError: fetch failed` เหมือนกันหมดไม่ว่าจะพังเพราะ DNS, พอร์ตปิด,
- * firewall บล็อก หรือ cert ไม่ผ่าน — สาเหตุจริงซ่อนอยู่ใน `error.cause.code`
- * ไฟล์นี้ดึงสาเหตุนั้นออกมาต่อกับ URL ที่เรียก ให้ข้อความเดียวบอกได้เลยว่าต้องไปแก้ที่ไหน
- */
-
 const MAX_CAUSE_DEPTH = 5;
 
 const CAUSE_HINTS: Record<string, string> = {
@@ -24,18 +18,15 @@ const CAUSE_HINTS: Record<string, string> = {
   ERR_TLS_CERT_ALTNAME_INVALID: 'The name in the URL does not match the TLS certificate of the host',
 };
 
-/** ตัด query string + user:password ออก เหลือแค่ที่อยู่ที่เอาไปไล่ต่อได้ */
 export function dssEndpointLabel(url: string): string {
   try {
     const parsed = new URL(url);
     return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
   } catch {
-    // ปล่อยค่าดิบให้เห็น เพราะ URL พังมักมาจาก env ที่ติดเครื่องหมายคำพูดหรือช่องว่างมาด้วย
     return `'${url.slice(0, 120)}' (malformed URL)`;
   }
 }
 
-/** เดินตามสาย cause (รวม AggregateError ที่ undici ใช้ตอนลองหลาย IP) หา error code */
 export function fetchCauseCode(error: unknown, depth = 0): string | null {
   if (!error || typeof error !== 'object' || depth > MAX_CAUSE_DEPTH) return null;
 
@@ -53,7 +44,6 @@ export function fetchCauseCode(error: unknown, depth = 0): string | null {
   return fetchCauseCode((error as { cause?: unknown }).cause, depth + 1);
 }
 
-/** ข้อความล่างสุดที่อ่านรู้เรื่อง ใช้ตอนไม่มี error code ให้ยึด */
 export function fetchCauseMessage(error: unknown, depth = 0): string | null {
   if (!error || typeof error !== 'object' || depth > MAX_CAUSE_DEPTH) return null;
 

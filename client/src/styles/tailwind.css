@@ -4,20 +4,8 @@
 
 @layer base {
   :root {
-    /*
-     * Operational Precision — ระบบสีของการออกแบบรอบใหม่ (`new_client/DESIGN.md`)
-     *
-     * นิยาม: หน้าจอปฏิบัติการที่ความ "พรีเมียม" มาจากตัวอักษร ระยะ ลำดับชั้น และ
-     * การสื่อสารสถานะที่แม่นยำ — ไม่ใช่จากสีสันหรือเอฟเฟกต์ · neutral อมฟ้าเป็นตัวหลัก
-     * กรมท่าจากโลโก้ PSD ใช้กับปุ่มหลัก ลิงก์ และโฟกัส โดยไม่ย้อมพื้นผิวข้อมูล
-     * ส่วนเขียว/เหลือง/แดงสงวนไว้เป็น "สถานะ" เท่านั้น ห้ามหยิบไปตกแต่ง
-     *
-     * ⚠️ ทั้ง 2 ธีมเป็นพลเมืองชั้นหนึ่ง โหมดมืดไม่ใช่การกลับสีของโหมดสว่าง
-     * ค่าทุกตัวผ่านการวัด contrast จริง (ดู `operations-theme.test.ts` ที่ล็อกไว้)
-     */
     --font-sans: 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
 
-    /* Operational Precision role tokens — light */
     --canvas: 0.985 0.004 255;
     --surface: 0.995 0.003 255;
     --surface-raised: 0.955 0.012 255;
@@ -27,44 +15,30 @@
     --control-border: 0.64 0.025 255;
     --structural: 0.2 0.03 258;
     --brand-primary: 0.44 0.115 249;
-    /* สีส้มจาก wordmark PSD (#f46313) — ใช้ยืนยันตัวตนแบรนด์ในพื้นที่เล็กเท่านั้น
-       ไม่ใช้แทน primary action หรือสถานะ warning */
     --brand-accent: 0.676 0.194 43;
-    /* CTA หน้าเข้าสู่ระบบใช้กรมท่าอมฟ้ากับพื้นหลัง Prism Glass
-       แยกจาก cobalt ของหน้าปฏิบัติการเพื่อไม่ให้กระทบ primary action หน้าอื่น */
     --auth-action: #16466a;
     --auth-action-hover: #103a5a;
     --auth-action-active: #0d304d;
     --auth-muted-copy: 0.43 0.03 255;
-    /* PSD navy: text and action fills share the logo's blue family.
-       Keep a separate link role so both themes meet text contrast requirements. */
     --brand-link: 0.43 0.115 249;
     --focus-ring: 0.6 0.13 249;
-    /* ⚠️ เข้มกว่า `--color-info` ของ DESIGN.md (0.56) เพราะที่ค่านั้นสีข้อความบน
-       **ป้ายสถานะที่มีพื้นอ่อน 10%** ได้ contrast แค่ 3.98 (วัดจริงในเบราว์เซอร์)
-       — บนพื้นขาวล้วนผ่านหวุดหวิดที่ 4.57 แต่ของจริงไม่เคยอยู่บนขาวล้วน */
     --status-info: 0.5 0.16 246;
     --status-success: 0.5 0.14 148;
     --status-warning: 0.73 0.16 82;
     --status-danger: 0.54 0.2 27;
-    /* "ไม่ทราบสถานะ" มีสีของตัวเอง ไม่ยืมสีเทาของข้อความรอง — ผู้ใช้ต้องแยกออกว่า
-       อุปกรณ์ *ยังไม่เคยรายงาน* ต่างจาก *รายงานว่าออฟไลน์* */
     --status-unknown: 0.58 0.03 255;
 
-    /* Graphite navigation rail keeps the operational workspace visually dominant. */
     --sidebar: 0.21 0.042 249;
     --sidebar-foreground: 0.82 0.02 255;
     --sidebar-group: 0.7 0.025 255;
     --sidebar-icon: 0.68 0.025 255;
     --sidebar-hover: 0.23 0.045 258;
     --sidebar-hover-foreground: 0.96 0.01 255;
-    /* ป้ายหน้าที่เลือกตอน sidebar ย่อ = เทาสว่างกว่า hover ไม่ใช่สีฟ้าแบรนด์ (user instruction 2026-10-21) */
     --sidebar-active: 0.3 0.02 258;
     --sidebar-active-foreground: 0.99 0 0;
     --sidebar-indicator: 0.99 0 0;
     --sidebar-disabled: 0.48 0.025 255;
 
-    /* shadcn roles map to the Operational Precision source of truth */
     --background: var(--canvas);
     --foreground: var(--text-primary);
     --card: var(--surface);
@@ -90,18 +64,10 @@
     --success: var(--status-success);
     --success-foreground: 0.99 0 0;
     --warning: var(--status-warning);
-    /* ⚠️ ในโค้ดนี้ `warning-foreground` ถูกใช้เป็น **สีตัวอักษรโทนเตือนบนพื้นปกติ**
-       (ดู `text-warning-foreground` ทั่วแอป) ไม่ใช่สีตัวอักษรบนพื้นสีเหลือง
-       สีเหลืองดิบได้ contrast บนพื้นขาวแค่ 2.43 จึงต้องมีขั้นเข้มของตัวเอง */
     --warning-foreground: 0.52 0.13 78;
-    /*
-     * สีกราฟ — ฟ้าแบรนด์ / เขียวสำเร็จ / เหลืองเตือน ห่างกันทั้ง hue และความสว่าง
-     * จึงพล็อตร่วมกันได้ (ชุดเดิมมี teal 2 ตัวที่ ΔE ต่ำกว่าเกณฑ์จนใช้ร่วมกันไม่ได้)
-     */
     --chart-1: var(--brand-primary);
     --chart-2: var(--status-success);
     --chart-3: var(--status-warning);
-    /* Foundations: shared geometry and elevation for every surface. */
     --space-unit: 0.25rem;
     --space-inline: calc(var(--space-unit) * 2);
     --space-control: calc(var(--space-unit) * 3);
@@ -120,10 +86,6 @@
     --shadow-high: 0 8px 8px -4px oklch(var(--elevation-ink) / var(--elevation-opacity));
   }
 
-  /*
-   * ตระกูลเดียวรับใช้ทั้งไทยและอังกฤษ — สองตระกูลทำให้ metrics ไม่ตรงกัน
-   * แล้วป้ายที่ผสมสองภาษา (ซึ่งมีเกือบทุกหน้า) เส้นฐานเหลื่อมและตัวถูกตัด
-   */
   html[lang='th'],
   html[lang='en'] {
     --font-sans: 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
@@ -136,7 +98,6 @@
   .dark {
     --elevation-ink: 0.06 0.015 258;
     --elevation-opacity: 0.48;
-    /* Operational Precision role tokens — dark */
     --canvas: 0.13 0.025 258;
     --surface: 0.17 0.028 258;
     --surface-raised: 0.22 0.035 258;
@@ -174,7 +135,6 @@
     --muted: var(--surface-raised);
     --skeleton-highlight: 0.28 0.04 258;
     --accent: 0.25 0.04 249;
-    /* Dark-mode accent copy needs a lighter blue than the primary button fill. */
     --accent-foreground: 0.82 0.09 249;
     --primary-foreground: 0.99 0 0;
     --destructive-foreground: 0.99 0 0;
@@ -355,7 +315,6 @@
       --auth-card-reflection: rgb(183 224 255 / 0.1);
     }
 
-    /* A single reflection brings out the glass as the card settles. */
     .auth-login-card::before {
       content: '';
       position: absolute;
@@ -398,7 +357,6 @@
       animation: auth-card-content-arrive 420ms var(--auth-card-ease) 200ms backwards;
     }
 
-    /* Keep the form steady as soon as someone starts using it. */
     .auth-login-card:focus-within::before,
     .auth-login-card:focus-within .auth-login-content > * {
       animation: none;

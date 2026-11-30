@@ -4,7 +4,6 @@ import { useMap } from 'react-leaflet';
 
 import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
 
-/** Fit the first snapshot and new selections; realtime movement must never reset a user's pan. */
 export function LiveMapViewport({ markers, selectedId, focusRequest = 0, focusSelection = true, bottomPadding = 48, topPadding = 48 }: { markers: readonly ClusterMarker[]; selectedId: string | null; focusRequest?: number; focusSelection?: boolean; bottomPadding?: number; topPadding?: number }) {
   const map = useMap();
   const initialized = useRef(false);

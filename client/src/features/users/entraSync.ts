@@ -7,8 +7,6 @@ import type {
   EntraSyncUpdate,
 } from './users.api';
 
-// Ported from the reference client (features/users/entraSync.ts). This system has no department,
-// company data, so those Graph fields are neither shown nor searched. Phones prefill the user form.
 
 const CONFLICT_KEY: Record<EntraSyncConflictReason, TranslationKey> = {
   boundToAnotherAzureAccount: 'users.entraSync.conflict.boundToAnotherAzureAccount',
@@ -17,7 +15,6 @@ const CONFLICT_KEY: Record<EntraSyncConflictReason, TranslationKey> = {
   emailTakenOnApply: 'users.entraSync.conflict.emailTakenOnApply',
 };
 
-/** A reason this client does not know yet falls back to a generic "check by hand". */
 export function conflictReasonKey(reason: string): TranslationKey {
   return CONFLICT_KEY[reason as EntraSyncConflictReason] ?? 'users.entraSync.conflict.unknown';
 }
@@ -30,7 +27,6 @@ const FIELD_KEY: Record<string, TranslationKey> = {
   Phone: 'users.entraSync.patchField.Phone',
 };
 
-/** Label of a column the sync updates (`patch`) or cannot update (`keptLocal`); null = show the raw name. */
 export function fieldLabelKey(field: string): TranslationKey | null {
   return FIELD_KEY[field] ?? null;
 }
@@ -44,7 +40,6 @@ export type EntraSyncCounts = {
   conflicts: number;
 };
 
-/** Rows with an empty patch differ from Entra but are left alone, so they are not writes. */
 export function plannedWrites(result: EntraSyncResult): EntraSyncUpdate[] {
   return result.updates.filter((u) => Object.keys(u.patch).length > 0);
 }
@@ -94,7 +89,6 @@ export type EntraRowStatus = 'update' | 'keptLocal' | 'linked' | 'missing' | 'co
 export type EntraDirectoryRow = EntraDirectoryUser & {
   status: EntraRowStatus;
   keptLocalFields: string[];
-  /** The local account a "link" button would bind this Entra row to (PATCH azureObjectId). */
   linkTo: { userId: string; username: string } | null;
   conflictReason: EntraSyncConflictReason | null;
 };
@@ -125,7 +119,6 @@ export function rowStatusTone(status: EntraRowStatus): StatusTone {
 
 const key = (value: string): string => value.trim().toLowerCase();
 
-/** Each Entra user with how it matches an account here. Conflict wins over every other status. */
 export function entraDirectoryRows(result: EntraSyncResult): EntraDirectoryRow[] {
   const conflicts = new Map(result.conflicts.map((c) => [key(c.upn), c.reason] as const));
   const missing = new Set(result.missingInSystem.map((m) => key(m.upn)));
@@ -240,7 +233,6 @@ export function directoryColumns(showAllFields: boolean): DirectoryColumn[] {
   return showAllFields ? DIRECTORY_COLUMNS : DIRECTORY_COLUMNS.filter((c) => c.core);
 }
 
-/** Case-insensitive match on every searchable column, shown or not. */
 export function filterDirectoryRows(rows: EntraDirectoryRow[], term: string): EntraDirectoryRow[] {
   const needle = key(term);
   if (!needle) return rows;

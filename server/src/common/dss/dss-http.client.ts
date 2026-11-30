@@ -32,7 +32,6 @@ type DssDeviceListBody = {
   data?: DssDeviceRow[] | { totalCount?: string | number | null; pageData?: DssDeviceRow[] | null } | null;
 };
 
-/** psd-bwc-dss-services over HTTP: `POST /api/v1/location`, `GET /api/v1/devices`. No retry. */
 export class DssHttpClient implements DssClient {
   private readonly logger = new Logger(DssHttpClient.name);
 
@@ -111,7 +110,6 @@ export function parseDssReading(payload: DssLocationBody | undefined, vendorDevi
   return { vendorDeviceId, online: parseDssOnline(payload), location: parseDssLocation(payload) };
 }
 
-/** 1000 ⇒ `data.status` ("1" online) · 5000 ⇒ offline · anything else ⇒ null (never guessed). */
 export function parseDssOnline(payload: DssLocationBody | undefined): boolean | null {
   if (!isObject(payload)) return null;
   if (payload.code === DSS_DEVICE_OFFLINE_CODE) return false;
@@ -119,7 +117,6 @@ export function parseDssOnline(payload: DssLocationBody | undefined): boolean | 
   return data ? parseDssStatus(data.status) : null;
 }
 
-/** gpsX = longitude, gpsY = latitude. (0,0) = no satellite fix yet ⇒ null. DSS sends no speed. */
 export function parseDssLocation(payload: DssLocationBody | undefined): VendorLocation | null {
   const data = locationData(payload);
   if (!data) return null;
@@ -131,7 +128,6 @@ export function parseDssLocation(payload: DssLocationBody | undefined): VendorLo
   return { lat, lng, recordedAt: parseDssUpdateTime(data.updateTime), speedKph: null };
 }
 
-/** Unix seconds (what DSS sends); values above 1e12 are taken as milliseconds. */
 export function parseDssUpdateTime(raw: number | string | null | undefined): Date | null {
   const value = toFiniteNumber(raw);
   if (value === null || value <= 0) return null;
@@ -167,7 +163,6 @@ export function parseDssDeviceList(payload: DssDeviceListBody | undefined): Omit
   return { devices, complete: totalCount === null || totalCount <= rows.length };
 }
 
-/** `deviceTypeName` first; a bare numeric `deviceType` says nothing about the kind. */
 function vendorTypeOf(row: DssDeviceRow): string | null {
   const byName = emptyToNull(row.deviceTypeName);
   if (byName !== null) return byName;

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { DownlinkPlayer } from './downlink';
 import { encodePcm16le } from './pcm';
 
-/** frame ขาลง 40ms ที่ 8 kHz = 320 sample = 640 byte (ขนาด frame ของกล้องจากผล spike) */
 const frame40 = (value: number) => encodePcm16le(new Float32Array(320).fill(value));
 
 function render(player: DownlinkPlayer, size = 128): Float32Array {
@@ -43,7 +42,6 @@ describe('DownlinkPlayer', () => {
     const player = new DownlinkPlayer(8000, 48000);
     player.push(frame40(0.25));
     player.push(frame40(0.25));
-    // 80ms ขาเข้า = 3840 sample ที่ 48k = 30 quantum — ดึงเกินไป 10 quantum ให้ขาดแน่นอน
     for (let i = 0; i < 40; i += 1) render(player);
     expect(silent(render(player))).toBe(true);
 

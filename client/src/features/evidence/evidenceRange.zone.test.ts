@@ -1,4 +1,3 @@
-// The range fields are Bangkok wall time whatever the browser zone.
 (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = 'America/New_York';
 
 import { describe, expect, it } from 'vitest';

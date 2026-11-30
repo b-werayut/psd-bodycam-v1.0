@@ -36,7 +36,6 @@ interface CameraTablePanelProps {
   isPending: boolean;
 }
 
-/** Camera directory and its filters live together below the map. */
 export function CameraTablePanel(props: CameraTablePanelProps) {
   const { t } = useLanguage();
   const searchId = useId();

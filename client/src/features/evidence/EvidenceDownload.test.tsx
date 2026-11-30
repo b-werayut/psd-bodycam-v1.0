@@ -142,7 +142,6 @@ describe('EvidencePage download', () => {
     expect(await within(status).findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
     const download = screen.getByRole('button', { name: /evidence_CAM-1_20261125-100000\.mp4/ });
     expect(download).toHaveTextContent('310 MB');
-    // ready: polling has stopped
     await tick(6000);
     expect(evidenceExportsApi.get).toHaveBeenCalledTimes(2);
     await userEvent.click(download);

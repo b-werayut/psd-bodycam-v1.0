@@ -7,16 +7,10 @@ import {
 
 export type FrameVerdict = 'ok' | 'size' | 'rate';
 
-/** ขนาด frame ขาขึ้นที่ต้องพอดี — PCM16LE mono = 2 byte ต่อ sample (8000 Hz × 40 ms = 640 byte) */
 export function uplinkFrameBytes(sampleRate: number, frameMs: number): number {
   return Math.round((sampleRate * frameMs) / 1000) * 2;
 }
 
-/**
- * ตรวจ frame ขาขึ้นของ 1 สาย: ขนาดต้องพอดี และไม่เกิน 75 frame ในหน้าต่าง 1 วินาที
- * (อัตราปกติที่ frame 40 ms คือ 25 frame/วินาที — เพดานเผื่อ jitter ของ browser)
- * หน้าต่างเริ่มนับใหม่ที่ frame แรกหลังหน้าต่างเดิมครบเวลา
- */
 export class UplinkFrameGuard {
   private windowStartedAt = Number.NEGATIVE_INFINITY;
   private framesInWindow = 0;
@@ -38,7 +32,6 @@ export class UplinkFrameGuard {
   }
 }
 
-/** ขาลงยาวเท่าไรก็ได้ที่เป็นเลขคู่ (PCM16) และไม่เกิน 4096 byte */
 export function isValidDownlinkFrame(byteLength: number): boolean {
   return byteLength > 0 && byteLength % 2 === 0 && byteLength <= TALK_MAX_PAYLOAD_BYTES;
 }

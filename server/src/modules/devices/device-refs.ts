@@ -6,11 +6,6 @@ export type ResolvedDevice = { id: bigint; deviceCode: string; name: string | nu
 
 const norm = (value: string) => value.trim().toLowerCase();
 
-/**
- * Booking's camera refs → our cameras (design §4.5). A ref matches `DeviceCode`, then `VendorDeviceId`,
- * then `SerialNo` of a camera that is not deleted, ignoring case and surrounding spaces. Key = the ref
- * exactly as passed; refs that match nothing are absent from the map.
- */
 export async function resolveDeviceRefs(db: DrizzleExecutor, refs: string[]): Promise<Map<string, ResolvedDevice>> {
   const out = new Map<string, ResolvedDevice>();
   const wanted = [...new Set(refs.map(norm).filter((r) => r !== ''))];

@@ -27,9 +27,7 @@ export type AuditFilters = {
   action?: string;
   resourceType?: string;
   result?: number;
-  /** ISO8601 */
   from?: string;
-  /** ISO8601 */
   to?: string;
 };
 

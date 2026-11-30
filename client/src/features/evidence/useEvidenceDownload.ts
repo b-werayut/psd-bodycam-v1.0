@@ -26,10 +26,6 @@ const errorCode = (e: unknown): string | null =>
     : null;
 const errorStatus = (e: unknown): number | null => (e instanceof AxiosError ? (e.response?.status ?? null) : null);
 
-/**
- * Request an MP4 export, poll its status every 2 s (one request at a time) until it is ready / failed / expired,
- * then download through a short-lived ticket link. Asking again for the same range returns the same server row.
- */
 export function useEvidenceDownload() {
   const { t } = useLanguage();
   const [view, setView] = useState<EvidenceExportView | null>(null);
@@ -37,9 +33,7 @@ export function useEvidenceDownload() {
   const [error, setError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  /** bumped after every poll answer, so the effect schedules the next poll */
   const [tick, setTick] = useState(0);
-  /** a new request / reset / unmount invalidates every answer still in flight */
   const epoch = useRef(0);
 
   const apply = useCallback((next: EvidenceExportView) => {
@@ -68,12 +62,10 @@ export function useEvidenceDownload() {
           }
           const status = errorStatus(e);
           if (status === 401 || status === 403) {
-            // the session or the permission is gone: polling again cannot help, so stop and say why
             setError(backendMessage(e) ?? t('evidence.download.requestFailed'));
             setState('failed');
             return;
           }
-          // a failed poll (network blip) is not the end: try again
           setTick((n) => n + 1);
         });
     }, POLL_MS);
@@ -140,7 +132,6 @@ export function useEvidenceDownload() {
         } else if (code === 'EXPORT_NOT_READY' && state !== 'ready') {
           setState('processing');
         } else {
-          // Ready + EXPORT_NOT_READY: show the server message and stay put (polling would only bounce back to Ready)
           setError(backendMessage(e) ?? t('evidence.download.ticketFailed'));
         }
       })

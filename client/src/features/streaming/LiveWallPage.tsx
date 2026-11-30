@@ -22,7 +22,6 @@ import { LiveWallTile } from './components/LiveWallTile';
 import { gridShapeFor, layoutBlocker, LIVE_WALL_LAYOUTS, nextEmptySlot, paramsWithSlots, slotsFromParams, wallCameraBlocker, wallSlotState, withCameraPlaced, withLayout, withSlot, type WallSlots } from './liveWall';
 import { streamingApi, type LiveSession } from './streaming.api';
 
-/** Adapted from Internal-BodyCam: camera rail, fixed screen slots and HLS players. */
 export function LiveWallPage() {
   const { t } = useLanguage();
   useDocumentTitle(t('liveWall.title'));
@@ -51,7 +50,6 @@ export function LiveWallPage() {
     if (empty !== -1) setSelected(empty);
   };
 
-  // Live sessions per screen; one call per page (one microphone).
   const [liveByCode, setLiveByCode] = useState<Readonly<Record<string, LiveSession>>>({});
   const onLiveSessionChange = useCallback((code: string, session: LiveSession | null) => {
     setLiveByCode((previous) => {
@@ -62,8 +60,6 @@ export function LiveWallPage() {
       return next;
     });
   }, []);
-  // The call locks to the session picked at start; moving the selection must not drop it.
-  // A closed tile hands null to the hook, which hangs up.
   const [callToken, setCallToken] = useState<string | null>(null);
   const selectedCode = slots[selectedIndex] ?? null;
   const callCode = callToken ? (Object.keys(liveByCode).find((code) => liveByCode[code].sessionToken === callToken) ?? null) : null;
@@ -133,7 +129,7 @@ export function LiveWallPage() {
         {limit !== undefined && slots.length > limit ? <Alert className="m-2 w-auto"><AlertDescription>{t('liveWall.quotaLimited', { limit })}</AlertDescription></Alert> : null}
         <LazyMotion features={domMax}>
           <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-gutter:stable]">
-            {/* Three rows keep at least the six-screen tile height; the final row scrolls into view. */}
+            {}
             <div role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
               className={cn('relative grid grid-cols-1 gap-1.5 p-1.5', slots.length > 1 && 'md:grid-cols-2', 'lg:h-full lg:[grid-template-columns:repeat(var(--wall-cols),minmax(0,1fr))] lg:[grid-template-rows:repeat(var(--wall-rows),minmax(0,1fr))]', slots.length === 9 && 'lg:min-h-[150%]')}>
               <AnimatePresence initial={false} mode="popLayout">

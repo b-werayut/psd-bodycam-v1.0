@@ -29,9 +29,8 @@ const pushChanged = (workOrderId: string) =>
 const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 vi.mock('./workOrders.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./workOrders.api')>();
-  return { ...actual, workOrdersApi: { list: vi.fn(), detail: vi.fn(), events: vi.fn() } };
+  return { ...actual, workOrdersApi: { list: vi.fn(), detail: vi.fn(), cameras: vi.fn(async () => []), events: vi.fn() } };
 });
-// counts player unmounts: a list refresh must not tear the live view (and its talk call) down and rebuild it
 const player = vi.hoisted(() => ({ unmounts: 0 }));
 vi.mock('@/features/streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({ device }: { device: { deviceCode: string } }) => {
@@ -244,7 +243,6 @@ describe('WorkOrderDetailPage', () => {
     items.forEach((li) => expect(li).not.toHaveTextContent('Booking'));
   });
 
-  // GET /work-orders/:id writes an audit row (VIEW_WORK_ORDER): refetch it only when this order changed
   it('a workorder:changed for another order does not refetch the detail; one for this order does', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: /WO-0011/ })).toBeInTheDocument();
@@ -252,7 +250,7 @@ describe('WorkOrderDetailPage', () => {
     expect(getDetail).toHaveBeenCalledTimes(1);
 
     pushChanged('12');
-    await pause(1000); // past the 800 ms debounce
+    await pause(1000);
     expect(getDetail).toHaveBeenCalledTimes(1);
     expect(getEvents).toHaveBeenCalledTimes(1);
 

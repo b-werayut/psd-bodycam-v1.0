@@ -147,12 +147,10 @@ describe('LoginPage', () => {
     expect(
       await screen.findByText(/ผู้ดูแลระบบระงับการเข้าระบบของบัญชีนี้/),
     ).toBeInTheDocument();
-    // อ่านแล้วต้องล้างทิ้ง ไม่งั้นค้างไปโผล่ซ้ำหลังล็อกอินสำเร็จ
     expect(useAuthStore.getState().notice).toBeNull();
   });
 
   it('a toast raised on the way out (background logout failed) shows on the login page', async () => {
-    // The one Toaster lives in AppProviders and outlives the signed-in shell.
     renderLogin();
     actionToast.error(th['header.logoutFailedTitle'], th['auth.logoutServerFailed']);
     expect(await screen.findByText(th['header.logoutFailedTitle'])).toBeInTheDocument();
@@ -464,7 +462,7 @@ describe('LoginPage', () => {
     const rejection = new AxiosError('Request failed');
     rejection.response = {
       status: 401,
-      data: { message: 'บัญชี ghost@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ' },
+      data: { message: 'บัญชี ghost@psd.co.th ยังไม่ได้ลงทะเบียนในระบบ ติดต่อผู้ดูแลระบบ' },
     } as never;
 
     vi.mocked(completeAzureSignIn).mockResolvedValue({ idToken: 'id-token' } as never);
@@ -685,8 +683,8 @@ describe('LoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }));
 
     expect(screen.queryByText('กรอกชื่อผู้ใช้และรหัสผ่าน')).not.toBeInTheDocument();
-    expect(screen.getByText('กรุณากรอกชื่อผู้ใช้')).toBeInTheDocument();
-    expect(screen.getByText('กรุณากรอกรหัสผ่าน')).toBeInTheDocument();
+    expect(screen.getByText('กรอกชื่อผู้ใช้')).toBeInTheDocument();
+    expect(screen.getByText('กรอกรหัสผ่าน')).toBeInTheDocument();
     expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveFocus();
     for (const [field, errorId] of [
       [screen.getByLabelText('ชื่อผู้ใช้'), 'username-error'],
@@ -718,7 +716,7 @@ describe('LoginPage', () => {
 
     expect(password).toHaveAttribute('aria-invalid', 'false');
     expect(password).not.toHaveClass('border-destructive/60');
-    expect(screen.queryByText('กรุณากรอกรหัสผ่าน')).not.toBeInTheDocument();
+    expect(screen.queryByText('กรอกรหัสผ่าน')).not.toBeInTheDocument();
   });
 
   it('วาง credential error ภายในฟอร์มรหัสผ่าน', async () => {

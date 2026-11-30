@@ -135,9 +135,6 @@ describe('AppLayout', () => {
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
   });
 
-  // jsdom does not evaluate Tailwind `lg:` classes, so "narrow viewport" is asserted on what the
-  // markup decides: the desktop sidebar carries the base `hidden` class (shown only via `lg:flex`)
-  // and the header menu button (`lg:hidden`) opens the drawer Dialog that hosts the mobile nav.
   it('uses a drawer on narrow viewports', async () => {
     const user = userEvent.setup();
     render(<AppLayoutHarness />);
@@ -236,7 +233,6 @@ describe('AppLayout', () => {
     const menu = screen.getByRole('menu');
     expect(within(menu).getByText('สมชาย ใจดี')).toBeInTheDocument();
     expect(within(menu).getByText('ผู้ปฏิบัติงาน')).toBeInTheDocument();
-    // the identity label holds one line per fact: name and role, nothing else
     const identity = within(menu).getByText('สมชาย ใจดี').parentElement?.parentElement;
     expect(identity?.children).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /การแจ้งเตือน/ })).toBeNull();
@@ -248,7 +244,6 @@ describe('AppLayout', () => {
     render(<AppLayoutHarness />);
     fireEvent.click(await openUserMenu());
 
-    // no waiting for the server: the store is empty and the login page is shown right away
     await waitFor(() => expect(screen.getByText('Login destination')).toBeInTheDocument());
     expect(useAuthStore.getState().accessToken).toBeNull();
     expect(useAuthStore.getState().notice).toBeNull();

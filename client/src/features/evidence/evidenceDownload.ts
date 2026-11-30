@@ -10,14 +10,12 @@ const STATE_BY_STATUS: Record<number, DownloadState> = {
   [EVIDENCE_EXPORT_STATUS.EXPIRED]: 'expired',
 };
 
-/** An unknown status (added by the server later) counts as still waiting, never as done. */
 export function stateOfStatus(status: number): DownloadState {
   return STATE_BY_STATUS[status] ?? 'queued';
 }
 
 export const isPending = (state: DownloadState): boolean => state === 'queued' || state === 'processing';
 
-/** Human file size from the server's `fileSizeBytes` string. */
 export function formatFileSize(bytes: string | null): string | null {
   if (bytes === null) return null;
   const n = Number(bytes);
@@ -27,17 +25,12 @@ export function formatFileSize(bytes: string | null): string | null {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
-/**
- * The link to open for a ticket `url` (a server path such as `/api/...`). When the API base is an absolute URL the path
- * is resolved against that origin; otherwise it is used as is.
- */
 export function resolveDownloadUrl(url: string, apiBase: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   if (/^https?:\/\//i.test(apiBase)) return new URL(url, apiBase).toString();
   return url;
 }
 
-/** Let the browser download the file itself through the ticket link: GB files must not be loaded as a blob. */
 export function triggerBrowserDownload(url: string, fileName: string, doc: Document = document): void {
   const anchor = doc.createElement('a');
   anchor.href = url;

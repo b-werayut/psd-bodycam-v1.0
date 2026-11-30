@@ -1,7 +1,5 @@
 import type { InboundEnvelopeV1, InboundJobV1 } from '../inbound/inbound-body';
 
-/** Builds the envelopes the `booking:simulate` CLI sends, playing the role of Smart Booking (v1 contract). */
-
 export type SimOptions = { jobId?: string; camera: string; team: string; leader: string; count: number };
 
 export const SIM_DEFAULTS: SimOptions = { camera: '1000027', team: 'TEAM-DEMO', leader: 'BK-EMP-0002', count: 200 };
@@ -14,13 +12,11 @@ export type SimRequest = { envelope: InboundEnvelopeV1; corruptSignature?: boole
 const BKK_OFFSET_MS = 7 * 3600_000;
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** ISO-8601 with the +07:00 offset (what Booking sends). */
 function bkk(d: Date): string {
   const s = new Date(d.getTime() + BKK_OFFSET_MS);
   return `${s.getUTCFullYear()}-${pad(s.getUTCMonth() + 1)}-${pad(s.getUTCDate())}T${pad(s.getUTCHours())}:${pad(s.getUTCMinutes())}:${pad(s.getUTCSeconds())}+07:00`;
 }
 
-/** Midnight Asia/Bangkok of the day containing `d`, shifted by `days`, as an instant. */
 function bkkMidnight(d: Date, days = 0): Date {
   const s = new Date(d.getTime() + BKK_OFFSET_MS);
   return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate() + days) - BKK_OFFSET_MS);
@@ -78,8 +74,6 @@ export function buildScenario(name: SimScenario, opts: SimOptions, now: Date): S
   const stamp = now.getTime().toString(36).toUpperCase();
   const freshId = () => opts.jobId ?? `SIM-${stamp}`;
   const start = new Date(now.getTime() + hours(2));
-  // For changes to an existing job the server must see a version higher than any it holds from earlier runs:
-  // the unix time in seconds grows with every separate CLI run.
   const clockVersion = Math.floor(now.getTime() / 1000);
 
   const planned = (id: string, no: string, version = 1, eventId?: string): InboundEnvelopeV1 =>
@@ -131,8 +125,6 @@ export function buildScenario(name: SimScenario, opts: SimOptions, now: Date): S
     }
 
     case 'out-of-order': {
-      // version 3 arrives first; version 2 follows with the same updatedAt, so the version decides: it is
-      // ignored (inbox row `Ignored`) and the job keeps version 3's data
       const id = freshId();
       const mk = (version: number, status: string): InboundEnvelopeV1 =>
         job({

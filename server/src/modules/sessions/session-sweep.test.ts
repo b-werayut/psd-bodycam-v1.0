@@ -1,0 +1,117 @@
+import { Logger } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../../app.module';
+import { TrackingWorkerModule } from '../tracking/tracking-worker.module';
+import { SessionSweepService, sessionSweepOptions, type SweepResult } from './session-sweep.service';
+import { SessionsModule } from './sessions.module';
+
+const idleResult: SweepResult = { devices: 0, opened: 0, closed: 0, split: 0, discarded: 0, failed: 0, elapsedMs: 0 };
+
+describe('sessionSweepOptions', () => {
+  it('on by default', () => {
+    expect(sessionSweepOptions({})).toEqual({ enabled: true });
+  });
+
+  it('SESSION_SWEEP_ENABLED=false / 0 / no turns it off, anything else keeps it on', () => {
+    for (const value of ['false', '0', 'no', ' FALSE ', 'No']) {
+      expect(sessionSweepOptions({ SESSION_SWEEP_ENABLED: value }).enabled).toBe(false);
+    }
+    for (const value of ['true', '1', 'yes', 'off', '']) {
+      expect(sessionSweepOptions({ SESSION_SWEEP_ENABLED: value }).enabled).toBe(true);
+    }
+  });
+});
+
+describe('SessionsModule wiring', () => {
+  it('provides SessionSweepService and is imported by the tracking worker only, never by the api AppModule', () => {
+    expect(Reflect.getMetadata('providers', SessionsModule)).toEqual([SessionSweepService]);
+    expect(Reflect.getMetadata('imports', TrackingWorkerModule)).toContain(SessionsModule);
+    expect(Reflect.getMetadata('imports', AppModule)).not.toContain(SessionsModule);
+  });
+});
+
+describe('SessionSweepService loop', () => {
+  let logged: { error: ReturnType<typeof vi.spyOn>; log: ReturnType<typeof vi.spyOn> };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    logged = {
+      error: vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined),
+      log: vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined),
+    };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const build = () =>
+    new SessionSweepService(undefined as never, undefined as never, undefined as never, undefined as never);
+
+  it('a round slower than the interval never overlaps: the next starts 30 s after the previous ends', async () => {
+    const service = build();
+    let running = 0;
+    let overlapped = false;
+    const starts: number[] = [];
+    const tick = vi.spyOn(service, 'tick').mockImplementation(async () => {
+      if (running > 0) overlapped = true;
+      running++;
+      starts.push(Date.now());
+      await new Promise((resolve) => setTimeout(resolve, 45_000));
+      running--;
+      return idleResult;
+    });
+
+    service.start();
+    await vi.advanceTimersByTimeAsync(45_000 + 30_000 + 45_000 + 30_000 + 1);
+    service.stop();
+
+    expect(tick).toHaveBeenCalledTimes(3);
+    expect(overlapped).toBe(false);
+    expect(starts[1] - starts[0]).toBe(75_000);
+    expect(starts[2] - starts[1]).toBe(75_000);
+  });
+
+  it('a failing round is logged and the loop goes on', async () => {
+    const service = build();
+    const tick = vi.spyOn(service, 'tick').mockRejectedValueOnce(new Error('boom')).mockResolvedValue(null);
+    service.start();
+    await vi.advanceTimersByTimeAsync(30_001);
+    service.stop();
+    expect(tick).toHaveBeenCalledTimes(2);
+    expect(logged.error).toHaveBeenCalledWith('SessionSweep round failed: boom');
+  });
+
+  it('stop() cancels the next round', async () => {
+    const service = build();
+    const tick = vi.spyOn(service, 'tick').mockResolvedValue(null);
+    service.start();
+    await vi.advanceTimersByTimeAsync(1);
+    service.stop();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start on bootstrap when SESSION_SWEEP_ENABLED=false', async () => {
+    vi.stubEnv('SESSION_SWEEP_ENABLED', 'false');
+    const service = build();
+    const tick = vi.spyOn(service, 'tick').mockResolvedValue(null);
+    service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).not.toHaveBeenCalled();
+    expect(logged.log).toHaveBeenCalledWith('SessionSweep is disabled (SESSION_SWEEP_ENABLED=false)');
+    service.onApplicationShutdown();
+  });
+
+  it('starts on bootstrap when enabled and stops on shutdown', async () => {
+    vi.stubEnv('SESSION_SWEEP_ENABLED', 'true');
+    const service = build();
+    const tick = vi.spyOn(service, 'tick').mockResolvedValue(null);
+    service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(30_001);
+    service.onApplicationShutdown();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
+});

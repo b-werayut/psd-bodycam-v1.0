@@ -22,7 +22,6 @@ export class BookingInboxService {
     @Inject(BOOKING_INBOX_QUEUE) private readonly queue: Queue<BookingInboxJob> | null,
   ) {}
 
-  /** Stores the raw body (nothing else) and hands it to the worker through the queue. */
   async receive(envelope: InboundEnvelopeV1, payload: unknown): Promise<ReceiveResult> {
     const externalEventId = externalEventIdOf(envelope);
     const inboxId = await this.db.transaction(async (tx) => {
@@ -55,7 +54,6 @@ export class BookingInboxService {
     return { status: 'accepted', inboxId, externalJobId };
   }
 
-  /** After commit. A failure is only a warning: the worker's retry sweep picks up the Pending row. */
   private async enqueue(inboxId: bigint): Promise<void> {
     if (!this.queue) return;
     let timer: NodeJS.Timeout | undefined;

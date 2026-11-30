@@ -1,7 +1,6 @@
 import type { DeviceDisplayState } from '@/components/status/deviceStateTone';
 import { api } from '@/lib/apiClient';
 
-/** `GET /tracking/positions` row: last fix (from DeviceState) + screen status (DSS, cached — DL45). */
 export type PositionRow = {
   deviceId: string;
   deviceCode: string;
@@ -13,18 +12,15 @@ export type PositionRow = {
   lastFixAt: string | null;
   fixValid: boolean | null;
   platformState: DeviceDisplayState;
-  /** null = DSS could not be asked; the status is the system's last known one */
   platformStatusFetchedAt: string | null;
 };
 
 export type PositionsResponse = {
   data: PositionRow[];
   total: number;
-  /** a fix older than this is drawn dimmed (server: unknown-after + 2 × poll) */
   fixActiveSeconds: number;
 };
 
-/** One point of the `gps:batch` event (valid points only). */
 export type GpsPoint = {
   deviceId: string;
   lat: number;

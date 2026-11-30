@@ -30,13 +30,11 @@ let deviceId: bigint;
 let segmentBytes: Buffer[];
 let realFfmpeg = false;
 
-/** The real binary when it runs (dev machine, CI image); otherwise a fake remux that writes bytes. */
 function probeFfmpeg(): boolean {
   const probe = spawnSync(evidenceExportEnv().ffmpegPath, ['-version'], { stdio: 'ignore', windowsHide: true });
   return probe.status === 0;
 }
 
-/** Two 1 s MPEG-TS segments generated with ffmpeg itself (continuous timestamps), no binary fixtures. */
 function makeSegments(dir: string): Buffer[] {
   const result = spawnSync(
     evidenceExportEnv().ffmpegPath,
@@ -71,7 +69,6 @@ function fakeMediaDeps(): MediaDeps {
   };
 }
 
-/** Stand-in for ffmpeg: writes the bytes it was given. */
 const fakeRemux: typeof remuxToMp4 = async (input) => {
   const parts: Buffer[] = [];
   for (const seg of input.media.segments) parts.push(await input.deps.fetchBytes(seg.url, input.signal));
@@ -188,7 +185,6 @@ describe('EvidenceExportProcessor.process', () => {
 
     const a = await rowOf(first);
     const b = await rowOf(second);
-    // the row keeps the clean download name; the files on disk differ
     expect(a.FileName).toBe(b.FileName);
     expect(a.FilePath).not.toBe(b.FilePath);
     expect(a.FilePath).toContain(`_${first}.mp4`);
@@ -295,7 +291,7 @@ describe('EvidenceExportProcessor.process', () => {
   });
 
   it('runs past EVIDENCE_EXPORT_TIMEOUT_MINUTES -> Failed and leaves no files', async () => {
-    vi.stubEnv('EVIDENCE_EXPORT_TIMEOUT_MINUTES', '0.0005'); // 30 ms
+    vi.stubEnv('EVIDENCE_EXPORT_TIMEOUT_MINUTES', '0.0005');
     const id = await insertExport();
     const processor = makeProcessor();
     processor.mediaDeps = {
@@ -346,7 +342,7 @@ describe('EvidenceExportProcessor.process', () => {
     const name = 'evidence_TEST-EVP-CAM_20261120-100000.mp4';
     writeFileSync(join(dir, name), 'someone-elses-file');
     const blocked = join(dir, `evidence_TEST-EVP-CAM_20261120-100000_${id}.mp4`);
-    mkdirSync(blocked); // the on-disk name is a non-empty directory, so rename fails
+    mkdirSync(blocked);
     writeFileSync(join(blocked, 'blocker'), 'x');
 
     await makeProcessor().process(id);

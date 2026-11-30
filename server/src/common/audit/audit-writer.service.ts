@@ -17,10 +17,6 @@ export type AuditEntry = {
   requestPath?: string | null;
 };
 
-/**
- * Fire-and-forget insert into AuditLogs. A failed write is logged, never thrown: the audit trail must
- * not break the request it describes. Correlation id, IP and user agent come from the request context.
- */
 @Injectable()
 export class AuditWriterService {
   private readonly logger = new Logger(AuditWriterService.name);
@@ -31,7 +27,6 @@ export class AuditWriterService {
     void this.insert(entry);
   }
 
-  /** Same as write() but awaitable (tests and shutdown paths). */
   async insert(entry: AuditEntry): Promise<void> {
     const ctx = getContext();
     try {

@@ -6,10 +6,6 @@ import type { ServerOptions } from 'socket.io';
 import { closeRedis, connectWithDeadline, redisUrl } from '../redis/redis-connect';
 import { REALTIME_REDIS_KEY } from './realtime-bus.types';
 
-/**
- * Socket.IO adapter of the api: with Redis, events emitted by worker processes (Redis emitter) and by
- * other api pods reach every socket. Without Redis it falls back to the in-memory adapter (one api only).
- */
 export class RedisIoAdapter extends IoAdapter {
   private static readonly logger = new Logger(RedisIoAdapter.name);
   private adapterConstructor: ReturnType<typeof createAdapter> | null = null;

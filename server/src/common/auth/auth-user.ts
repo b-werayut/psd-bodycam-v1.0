@@ -7,13 +7,11 @@ export type AuthUserLike = {
   roleCode: string;
 };
 
-/** The caller of a request, taken from the access token by JwtAuthGuard. */
 export type AuthUser = AuthUserLike & {
   roleCode: RoleCode;
   permissions: PermissionCode[];
 };
 
-/** Access token claims. Ids are strings (JSON has no bigint). */
 export type JwtPayload = {
   sub: string;
   username: string;

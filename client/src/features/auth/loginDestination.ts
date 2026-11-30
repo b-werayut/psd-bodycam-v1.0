@@ -9,10 +9,6 @@ export type LoginDestination = {
 
 const HOME = '/';
 
-/**
- * Same-origin paths only. Browsers treat `\` like `/` and drop tab/CR/LF inside URLs, so
- * `/\evil.test` and `/<tab>/evil.test` both become the protocol-relative `//evil.test`.
- */
 export function safeDestination(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith('/')) return HOME;
   const normalized = raw.replace(/[\t\n\r]/g, '');

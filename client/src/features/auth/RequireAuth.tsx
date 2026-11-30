@@ -9,12 +9,6 @@ import { refreshSession } from '@/lib/apiClient';
 import { useAuthStore } from '@/stores/authStore';
 import { isReturningFromAzure } from './loginOptions';
 
-/**
- * - `checking`: the boot refresh is running.
- * - `done`: the token decides the outcome (content, or `/login` when there is none).
- * - `unreachable`: the server could not answer, so we cannot know whether a session exists.
- *   Show retry instead of sending a possibly signed-in user to `/login`.
- */
 type BootState = 'checking' | 'done' | 'unreachable';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -24,7 +18,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const { t } = useLanguage();
 
-  // The Azure redirect response must reach the login page untouched; refreshing here would race it.
   const returningFromAzure = isReturningFromAzure(loc);
 
   const restore = useCallback(() => {
@@ -45,7 +38,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return () => {
       alive.current = false;
     };
-    // Restore the session once on mount only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

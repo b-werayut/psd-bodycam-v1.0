@@ -18,8 +18,6 @@ import { BookingProjectionService } from '../booking-integration/projection/book
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { WorkOrderWriter } from './work-order-writer.service';
 
-// Design §4.8: read API of work orders. Data goes in through the real inbox processor.
-
 const PREFIX = 'T9W-';
 const USER_PREFIX = 't9w_';
 const PASSWORD = 'Test@12345';
@@ -39,7 +37,6 @@ const processor = () =>
   );
 
 let seq = 0;
-/** Pushes one job through the real processor; returns the work order id. */
 const ingest = async (job: Partial<InboundJobV1> & { jobId: string }): Promise<string> => {
   const [row] = await ctx.sql`
     insert into "IntegrationInbox" ("Source", "ExternalEventId", "EventType", "Channel", "Payload", "Status", "Attempts")
@@ -124,7 +121,6 @@ describe('GET /api/work-orders', () => {
       expect((await get('?deviceId=999999999999999999')).body.total).toBe(0);
       expect((await get('?deviceId=not-a-number')).status).toBe(400);
 
-      // A camera code takes precedence over another camera's serial number.
       await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind")
         values ('T9W-SERIAL-A', 'T9W-COLLISION-VENDOR', 1)`;
       const collision = await get('').query({ deviceId: String(camera.Id) });
@@ -167,7 +163,6 @@ describe('GET /api/work-orders', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ page: 1, pageSize: 50, total: 3 });
     const ids = r.body.data.map((x: { id: string }) => x.id);
-    // Planned and Open first (newest first among them), the closed one last
     expect(ids.slice(0, 2).sort()).toEqual([openId, plannedId].sort());
     expect(ids[2]).toBe(closedId);
 
@@ -292,7 +287,6 @@ describe('GET /api/work-orders/:id', () => {
     });
     expect(typeof full.body.booking.lastSyncedAt).toBe('string');
 
-    // a role without booking:read sees only the summary of the list row
     const [{ Id: viewerRole }] = await ctx.sql`select "Id" from "Roles" where "Code" = 'VIEWER'`;
     const [grant] = await ctx.sql`
       select rp."RoleId", rp."PermissionId" from "RolePermissions" rp join "Permissions" p on p."Id" = rp."PermissionId"
@@ -324,6 +318,20 @@ describe('GET /api/work-orders/:id', () => {
     expect(r.status).toBe(404);
     expect(r.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
     expect((await get('/999999999/events')).status).toBe(404);
+    expect((await get('/999999999/cameras')).status).toBe(404);
+  });
+});
+
+describe('GET /api/work-orders/:id/cameras', () => {
+  it('returns only the cameras belonging to an accessible work order', async () => {
+    const id = await ingest({ jobId: 'T9W-CAMERAS', deviceRefs: ['SIM-0001', 'NOT-ASSIGNED'] });
+    const response = await get(`/${id}/cameras`);
+    expect(response.status).toBe(200);
+    expect(Object.keys(response.body)).toEqual(['data']);
+    expect(response.body.data).toMatchObject([
+      { deviceRef: 'SIM-0001', deviceCode: 'SIM-0001', platformState: 'online' },
+      { deviceRef: 'NOT-ASSIGNED', deviceId: null, platformState: 'unknown' },
+    ]);
   });
 });
 
@@ -356,6 +364,7 @@ describe('permissions', () => {
     expect((await get('', nobody)).status).toBe(403);
     expect((await get('/1', nobody)).status).toBe(403);
     expect((await get('/1/events', nobody)).status).toBe(403);
+    expect((await get('/1/cameras', nobody)).status).toBe(403);
     expect((await ctx.http.get('/api/work-orders')).status).toBe(401);
   });
 });

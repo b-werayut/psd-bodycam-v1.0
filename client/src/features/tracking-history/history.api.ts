@@ -12,9 +12,7 @@ export type RouteStop = {
   lat: number;
   lng: number;
   noSignalSeconds: number;
-  /** meters along the route from the previous stop (the first stop: from the start) */
   distanceFromPrevM: number;
-  /** a no-signal stretch on the way counts as a straight line */
   distanceFromPrevApprox: boolean;
 };
 
@@ -25,13 +23,11 @@ export type RouteGap = {
   seconds: number;
   from: LatLng;
   to: LatLng;
-  /** straight-line meters from where the signal dropped to where it came back */
   distanceM: number;
 };
 
 export type RouteTimelineItem = RouteStop | RouteGap;
 
-/** `GET /tracking/devices/:id/history` */
 export type RouteHistory = {
   device: { id: string; code: string; name: string | null };
   from: string;
@@ -45,7 +41,6 @@ export type RouteHistory = {
   truncated: boolean;
   start: (LatLng & { at: string }) | null;
   end: (LatLng & { at: string }) | null;
-  /** meters along the whole route; no-signal stretches count as straight lines */
   totalDistanceM: number;
   totalDistanceApprox: boolean;
   segments: Array<Array<[number, number]>>;
@@ -56,7 +51,6 @@ export type RouteHistory = {
 export type CameraOption = { id: string; deviceCode: string; name: string | null };
 
 export const historyApi = {
-  /** camera picker: every camera, page by page (the list endpoint caps pageSize at 100) */
   devices: async (): Promise<CameraOption[]> => {
     const out: CameraOption[] = [];
     for (let page = 1; ; page++) {

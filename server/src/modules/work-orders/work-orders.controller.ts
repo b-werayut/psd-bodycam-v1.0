@@ -6,7 +6,6 @@ import { RequirePermission } from '../../common/auth/require-permission.decorato
 import { QueryWorkOrdersDto } from './dto/query-work-orders.dto';
 import { WorkOrdersService } from './work-orders.service';
 
-/** ใบงาน — read-only; work orders come only from Booking (DL33). */
 @Controller('work-orders')
 export class WorkOrdersController {
   constructor(private readonly workOrders: WorkOrdersService) {}
@@ -29,5 +28,11 @@ export class WorkOrdersController {
   @RequirePermission('work-orders:read')
   events(@Param('id') id: string) {
     return this.workOrders.events(id);
+  }
+
+  @Get(':id/cameras')
+  @RequirePermission('work-orders:read')
+  async cameras(@Param('id') id: string) {
+    return { data: await this.workOrders.cameras(id) };
   }
 }

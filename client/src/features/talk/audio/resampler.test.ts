@@ -35,7 +35,6 @@ describe('LinearResampler', () => {
     let total = 0;
     for (let i = 0; i < 100; i += 1) total += resampler.process(new Float32Array(128)).length;
 
-    // output ที่ตำแหน่ง k × 44100/8000 < 12799 → k = 0…2321
     expect(total).toBe(2322);
   });
 

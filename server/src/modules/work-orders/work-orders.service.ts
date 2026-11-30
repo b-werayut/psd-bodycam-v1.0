@@ -59,7 +59,6 @@ const recordColumns = {
   lastSyncedAt: BookingJobs.LastSyncedAt,
 } as const;
 
-/** Read side of work orders (the writer is the inbox processor, DL33). Every web role sees all of them. */
 @Injectable()
 export class WorkOrdersService {
   constructor(
@@ -76,7 +75,6 @@ export class WorkOrdersService {
       .leftJoin(Users, eq(Users.Id, WorkOrders.LeaderUserId));
   }
 
-  /** The cameras of every record, resolved and status-checked with one lookup each (DL45). */
   private async camerasFor(records: WorkOrderRecord[]) {
     const refs = [...new Set(records.flatMap((r) => r.deviceRefs ?? []))];
     const resolved = await resolveDeviceRefs(this.db, refs);
@@ -138,7 +136,12 @@ export class WorkOrdersService {
     return toWorkOrderDetail(record, camerasOf(record), fullBooking);
   }
 
-  /** Resolve aliases first so code/vendor/serial collisions follow the same rule as camera display. */
+  async cameras(id: string) {
+    const record = await this.find(id);
+    const camerasOf = await this.camerasFor([record]);
+    return camerasOf(record);
+  }
+
   private async cameraCondition(deviceId: string): Promise<SQL> {
     const [device] = await this.db.select({
       id: Devices.Id, code: Devices.DeviceCode, vendorId: Devices.VendorDeviceId, serial: Devices.SerialNo,

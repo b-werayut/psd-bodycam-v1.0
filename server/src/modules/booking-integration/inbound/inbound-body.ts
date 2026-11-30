@@ -1,5 +1,3 @@
-/** Booking push contract v1 (Part 7 §7.4, design §4.3). Every field is an [Assumption]. */
-
 export type InboundSiteV1 = {
   name?: string;
   address?: string;
@@ -62,7 +60,6 @@ class Checker {
     this.issues.push({ field, issue });
   }
 
-  /** Optional string (null = absent) with a max length; wrong type or too long ⇒ issue. */
   str(obj: Record<string, unknown>, key: string, path: string, max: number): void {
     const v = obj[key];
     if (v === undefined || v === null) return;
@@ -70,7 +67,6 @@ class Checker {
     if (v.length > max) this.fail(`${path}${key}`, `ยาวเกิน ${max} ตัวอักษร`);
   }
 
-  /** Optional free text: cut to length instead of rejecting. */
   text(obj: Record<string, unknown>, key: string, path: string, max: number): void {
     const v = obj[key];
     if (v === undefined || v === null) return;
@@ -95,7 +91,6 @@ export function validateInboundBody(body: unknown): InboundValidation {
   if (!isObject(body)) return { ok: false, details: [{ field: 'body', issue: 'ต้องเป็น JSON object' }] };
   if (!isObject(body.job)) return { ok: false, details: [{ field: 'job', issue: 'ต้องมี job เป็น object' }] };
 
-  // Work on a copy: free text gets cut, everything else (unknown fields included) stays as sent.
   const value = { ...body, job: { ...body.job } } as Record<string, unknown> & { job: Record<string, unknown> };
   const job = value.job;
   const c = new Checker();
@@ -123,7 +118,6 @@ export function validateInboundBody(body: unknown): InboundValidation {
   for (const key of ['teamRef', 'leaderRef']) c.str(job, key, 'job.', 64);
   c.text(job, 'title', 'job.', 300);
   for (const key of ['plannedStartAt', 'plannedEndAt', 'checkInAt', 'checkOutAt']) c.date(job, key, 'job.');
-  // CK_BookingJobs_Window (end >= start): caught here, a worker could never store the job (it would end Dead)
   const { plannedStartAt: start, plannedEndAt: end } = job;
   if (typeof start === 'string' && typeof end === 'string' && isIsoWithOffset(start) && isIsoWithOffset(end)) {
     if (Date.parse(end) < Date.parse(start)) c.fail('job.plannedEndAt', 'ต้องไม่ก่อน plannedStartAt');
@@ -160,7 +154,6 @@ export function validateInboundBody(body: unknown): InboundValidation {
   return { ok: true, value: value as InboundEnvelopeV1 };
 }
 
-/** eventId ?? `${jobId}:${version}` ?? `${jobId}:${updatedAt as ISO UTC with milliseconds}` — expects a validated envelope. */
 export function externalEventIdOf(env: InboundEnvelopeV1): string {
   if (typeof env.eventId === 'string' && env.eventId.length > 0) return env.eventId;
   const { jobId, version, updatedAt } = env.job;

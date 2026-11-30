@@ -47,10 +47,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     const onConnect = () => setConnected(true);
     const onDisconnect = () => setConnected(false);
-    // เน็ตหลุด = socket.io ลองต่อใหม่เองด้วย token ล่าสุด (auth เป็นฟังก์ชัน) -> ไม่ต้อง refresh
-    // (refresh ทุกครั้งที่ต่อไม่ติด = ยิง /auth/refresh รัวตามรอบ reconnect ตอนเน็ตล่ม)
-    // ถูกปฏิเสธ token (`unauthorized`) = socket.io เลิกลองทันที ต้อง refresh แล้วสั่ง connect() เอง
-    // ไม่งั้น socket ที่ต่อใหม่ตอน token หมดอายุ realtime จะเงียบไปจนรีเฟรชหน้า
     const onConnectError = (err: unknown) => {
       const rejected = err instanceof Error && err.message === REALTIME_UNAUTHORIZED;
       if (!rejected) return;
@@ -58,7 +54,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         if (token && !disposed) nextSocket.connect();
       });
     };
-    // ผู้ดูแลระงับ/ปิด/ลบบัญชี -> ออกทันที ไม่ต้องรอ access token หมดอายุ (≤ 15 นาที)
     const onSessionRevoked = (payload: unknown) => {
       if (!shouldSignOutWeb(payload)) return;
       resetQueryCache();
@@ -83,9 +78,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
   }, [hasToken]);
 
-  // A socket refused at the handshake while the refresh also failed (e.g. the server was down) has
-  // given up for good (`active` false). When a new access token arrives some other way — the next API
-  // call refreshed the session — bring it back; a socket that is connected or retrying is left alone.
   const accessToken = useAuthStore((state) => state.accessToken);
   useEffect(() => {
     if (socket && accessToken && !socket.active) socket.connect();

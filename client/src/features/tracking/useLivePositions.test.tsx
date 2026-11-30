@@ -62,7 +62,6 @@ function wrapper() {
 
 describe('useLivePositions', () => {
   beforeEach(() => {
-    // fake from the start: the hook's interval and react-query's poll are created at mount
     vi.useFakeTimers({ shouldAdvanceTime: true });
     realtime.connected = true;
     realtime.listeners.clear();
@@ -121,6 +120,24 @@ describe('useLivePositions', () => {
       await vi.advanceTimersByTimeAsync(10);
     });
     expect(trackingApi.positions).toHaveBeenCalledTimes(3);
+  });
+
+  it('updates connectivity after a tracking status event and preserves a newer GPS fix', async () => {
+    const { result } = renderHook(() => useLivePositions(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.devices[0]?.platformState).toBe('online'));
+
+    act(() => gps('2026-11-23T03:00:30.000Z', 13.9));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    vi.mocked(trackingApi.positions).mockResolvedValue({
+      ...snapshot,
+      data: [{ ...snapshot.data[0], platformState: 'offline' }],
+    });
+    act(() => emit('tracking:camera-status-changed', undefined));
+
+    await waitFor(() => expect(result.current.devices[0]).toMatchObject({ platformState: 'offline', lat: 13.9 }));
+    expect(trackingApi.positions).toHaveBeenCalledTimes(2);
   });
 
   it('a snapshot refetch does not pull a live marker back (review #11)', async () => {

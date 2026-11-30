@@ -3,19 +3,12 @@ import { createClient, type RedisClientType } from 'redis';
 
 
 export type OptionalRedisLog = {
-  /** shown in brackets: `Redis (lock)` */
   label: string;
   connected: string;
-  /** what the service does until Redis answers — appended to the "can't connect" error */
   fallback: string;
   recovered: string;
 };
 
-/**
- * Client for a service that works without Redis and uses it once it answers (lock, rate limit).
- * No REDIS_URL = null. A failed first connect still returns the client: node-redis keeps reconnecting,
- * and callers check `isReady` on every use. Connection errors are logged once, not on every retry.
- */
 export async function openOptionalRedis(
   logger: Logger,
   log: OptionalRedisLog,
@@ -60,31 +53,27 @@ export async function connectWithDeadline(
   return Promise.race([attempt, deadline]);
 }
 
+function destroyQuietly(client: RedisClientType): void {
+  try {
+    (client as unknown as { destroy?: () => void }).destroy?.();
+  } catch {
+    return;
+  }
+}
+
 export async function closeRedis(client: RedisClientType): Promise<void> {
   if (client.isReady) {
     const quitDeadline = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 2_000);
       timer.unref();
     });
-    try {
-      await Promise.race([client.quit().then(() => undefined), quitDeadline]);
-    } catch {
-      // quit failed (connection already broken) — fall through to destroy/disconnect
-    }
+    await Promise.race([client.quit().then(() => undefined), quitDeadline]).catch(() => undefined);
   }
   if (!client.isOpen) return;
 
-  try {
-    (client as unknown as { destroy?: () => void }).destroy?.();
-  } catch {
-    // shutting down: nothing useful to do with this error
-  }
+  destroyQuietly(client);
   if (!client.isOpen) return;
-  try {
-    await client.disconnect();
-  } catch {
-    // shutting down: nothing useful to do with this error
-  }
+  await client.disconnect().catch(() => undefined);
 }
 
 export function redisUrl(env: NodeJS.ProcessEnv = process.env): string | null {

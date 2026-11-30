@@ -10,7 +10,6 @@ import { excerptOf, InboundCallLogService } from './inbound-call-log.service';
 
 export const MAX_INBOUND_BYTES = BOOKING_INBOUND_MAX_BYTES;
 
-/** Route guard: 415 (not JSON) → 413 (over 256 KB) → 401 (auth). Logs every rejection itself. */
 @Injectable()
 export class BookingInboundAuthGuard implements CanActivate {
   private readonly logger = new Logger(BookingInboundAuthGuard.name);
@@ -52,7 +51,6 @@ export class BookingInboundAuthGuard implements CanActivate {
       this.logger.warn(`inbound auth failed: ${auth.reason} (ip ${req.ip})`);
       return reject(401, 'INBOUND_AUTH_FAILED', 'ยืนยันตัวตนไม่ผ่าน', `auth:${auth.reason}`);
     }
-    // Parsed here (not by the global parser) so malformed JSON is call-logged; the signature was checked on the raw bytes.
     try {
       req.body = JSON.parse(rawBody.toString('utf8'));
     } catch {

@@ -12,7 +12,6 @@ import { useWorkOrderDetail } from './useWorkOrderDetail';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
 import { workWindowText } from './workOrderView';
 
-/** Kept for existing direct links; opening an order from the list uses the detail dialog. */
 export function WorkOrderDetailPage() {
   const { t, language } = useLanguage();
   const { id = '' } = useParams();
@@ -42,6 +41,5 @@ export function WorkOrderDetailPage() {
       <WorkOrderDetailContent workOrder={wo} onWatch={onWatch} />
     </div>;
   };
-  // the live dialog sits outside the loading / error branches, so a refetch cannot hang up the call
   return <>{body()}{liveDialog}</>;
 }

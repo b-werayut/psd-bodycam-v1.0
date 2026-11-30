@@ -16,7 +16,7 @@ import {
   windowOfFields,
 } from './historyRange';
 
-const now = new Date('2026-11-23T03:00:00Z'); // 10:00 in Bangkok
+const now = new Date('2026-11-23T03:00:00Z');
 
 describe('Bangkok day windows', () => {
   it('a day is 00:00–24:00 Asia/Bangkok whatever the browser zone', () => {

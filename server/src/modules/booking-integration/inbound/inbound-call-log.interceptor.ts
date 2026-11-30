@@ -5,7 +5,6 @@ import { catchError, mergeMap } from 'rxjs/operators';
 import { getCorrelationId } from '../../../common/context/request-context';
 import { excerptOf, safeErrorSummary,InboundCallLogService } from './inbound-call-log.service';
 
-/** Logs the outcome of the route handler (2xx / 400 / 503). Guard rejections are logged by the guard itself. */
 @Injectable()
 export class InboundCallLogInterceptor implements NestInterceptor {
   constructor(private readonly callLog: InboundCallLogService) {}
@@ -25,7 +24,6 @@ export class InboundCallLogInterceptor implements NestInterceptor {
       });
 
     return next.handle().pipe(
-      // Awaited, so the row exists before the response is sent.
       mergeMap(async (value) => {
         await log(res.statusCode);
         return value;

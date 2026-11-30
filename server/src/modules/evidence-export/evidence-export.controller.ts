@@ -17,22 +17,18 @@ export class EvidenceExportController {
 
   constructor(private readonly exports: EvidenceExportService) {}
 
-  // Fixed routes stay above ':id', otherwise 'policy' / 'download' are taken as an id.
   @Get('policy')
   @RequirePermission('evidence:export')
   policy() {
     return this.exports.policy();
   }
 
-  // @Public: the browser downloads with a plain link, so no Bearer header. The 60 s ticket is the credential
-  // and the service re-checks the owner's account and evidence:download on every open.
   @Get('download')
   @Public()
   @RateLimit('evidence-download')
   async download(@Query('ticket') ticket: string | undefined, @Res() res: Response): Promise<void> {
     if (!ticket) throw new BadRequestException('ลิงก์ดาวน์โหลดไม่ครบ');
     const file = await this.exports.openDownload(ticket);
-    // sendFile answers Range (206) and sets Content-Length; the path is server-derived, so dotfiles in parents are fine.
     await new Promise<void>((resolve) => {
       res.sendFile(
         file.absolutePath,
@@ -47,13 +43,9 @@ export class EvidenceExportController {
           },
         },
         (err: (Error & { status?: number; statusCode?: number; headers?: Record<string, string> }) | undefined) => {
-          // With a callback Express sends nothing on error, so answer here or the request would hang
-          // (416 unsatisfiable Range, 412, file purged between stat and send). Client aborts: headers already sent.
           if (err && !res.headersSent) {
             const status = err.status ?? err.statusCode ?? 404;
             this.logger.warn(`Evidence download failed with status ${status}: ${err.message}`);
-            // `send` emits 'headers' before it rejects (416 / 412), so the success headers are already set: drop them,
-            // keep Content-Range of a 416, and answer in the standard error envelope.
             for (const name of ['Content-Disposition', 'ETag', 'Last-Modified', 'Accept-Ranges', 'Content-Length']) {
               res.removeHeader(name);
             }
@@ -80,14 +72,12 @@ export class EvidenceExportController {
     return this.exports.request(user, dto);
   }
 
-  // Polled every 2 s, so no @Audit.
   @Get(':id')
   @RequirePermission('evidence:export')
   get(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
     return this.exports.get(user, id);
   }
 
-  // The point where data leaves the system is audited here (the download itself has no user).
   @Post(':id/download-ticket')
   @RequirePermission('evidence:download')
   @Audit('DOWNLOAD_EVIDENCE_EXPORT', 'EvidenceExports')

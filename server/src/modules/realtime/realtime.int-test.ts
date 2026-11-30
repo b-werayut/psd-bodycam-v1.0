@@ -62,7 +62,6 @@ beforeAll(async () => {
     onnotice: () => undefined,
   }) as unknown as TestSql;
 
-  // Same wiring as main.api.ts: Redis adapter so a worker emitter reaches these sockets.
   app = await NestFactory.create(AppModule, { logger: false });
   await configureApp(app);
   const adapter = new RedisIoAdapter(app);
@@ -146,6 +145,25 @@ describe('rooms and the worker bus', () => {
     bus?.to(`user:${ids.get(`${PREFIX}viewer`)}`).emit('test:from-worker', { hello: 'api' });
     expect(await received).toEqual({ hello: 'api' });
   });
+
+  it.each([
+    ['work-orders', 'workorder:camera-status-changed'],
+    ['tracking', 'tracking:camera-status-changed'],
+  ])('camera refresh events in %s reach only sockets with access to the room', async (room, event) => {
+    const viewer = connect(await accessTokenOf(`${PREFIX}viewer`));
+    expect(await outcome(viewer)).toBe('connected');
+    const outsider = connect(await accessTokenOf(`${PREFIX}noperm`));
+    expect(await outcome(outsider)).toBe('connected');
+
+    const leaked: unknown[] = [];
+    outsider.on(event, (payload) => leaked.push(payload));
+    const received = next(viewer, event);
+    worker.get(RealtimeEmitterService).bus?.to(room).emit(event);
+
+    expect(await received).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toEqual([]);
+  });
 });
 
 describe('P1 rooms: tracking', () => {
@@ -170,7 +188,7 @@ describe('P1 rooms: tracking', () => {
     await sql`
       insert into "RolePermissions" ("RoleId", "PermissionId")
       select r."Id", p."Id" from "Roles" r, "Permissions" p where r."Code" = 'T10_NOPERM' and p."Code" = 'tracking:view'`;
-    const token = await accessTokenOf(`${PREFIX}noperm`); // token now lists tracking:view
+    const token = await accessTokenOf(`${PREFIX}noperm`);
     await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
 
     const socket = connect(token);

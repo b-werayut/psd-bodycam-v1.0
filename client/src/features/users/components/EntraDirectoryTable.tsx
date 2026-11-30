@@ -26,10 +26,6 @@ import {
 
 const MONO_FIELDS = new Set(['userPrincipalName', 'mail', 'employeeId', 'onPremisesSamAccountName', 'id']);
 
-/**
- * One page of the Entra directory. Only rows with no account yet are selectable (bulk create);
- * each row has at most one action, so there is no overflow menu.
- */
 export function EntraDirectoryTable({
   rows,
   columns,

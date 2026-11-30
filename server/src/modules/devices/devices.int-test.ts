@@ -101,7 +101,6 @@ describe('GET /api/devices', () => {
   });
 
   it('DSS down ⇒ status from DeviceState, platformStatusFetchedAt null', async () => {
-    // no cache window here, so the failure is not remembered for the next tests
     await setCacheSeconds('0');
     vi.spyOn(dss, 'listDevices').mockRejectedValue(new Error('DSS down'));
     await ctx.sql`
@@ -160,9 +159,9 @@ describe('DeviceStatusDisplayService fail-open (Redis)', () => {
     });
     const one = service(null);
     const devices = await sample();
-    await ctx.app.get(SettingsService).getInt('status.display-cache-seconds'); // warm: no DB read in the race
+    await ctx.app.get(SettingsService).getInt('status.display-cache-seconds');
     const pending = Promise.all([one.statuses(devices), one.statuses(devices), one.statuses(devices)]);
-    await new Promise((resolve) => setTimeout(resolve, 200)); // all three are waiting on DSS now
+    await new Promise((resolve) => setTimeout(resolve, 200));
     release();
     const results = await pending;
     expect(spy).toHaveBeenCalledTimes(1);

@@ -5,9 +5,8 @@ export const PLAYBACK_MAX_RANGE_HOURS = 24;
 export const FUTURE_SKEW_MS = 5 * 60_000;
 
 const DAY_MS = 86_400_000;
-const BANGKOK_OFFSET_MS = 7 * 3_600_000; // UTC+7, no DST
+const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 
-/** 00:00 Asia/Bangkok of the day (RECORDING_MAX_DAYS_BACK - 1) days before today's Bangkok date. */
 export function earliestRecordingFrom(now: Date): Date {
   const bangkokDayStart = Math.floor((now.getTime() + BANGKOK_OFFSET_MS) / DAY_MS) * DAY_MS;
   return new Date(bangkokDayStart - (RECORDING_MAX_DAYS_BACK - 1) * DAY_MS - BANGKOK_OFFSET_MS);
@@ -33,7 +32,6 @@ export function assertRecordingRange(from: Date, to: Date, now: Date = new Date(
   }
 }
 
-/** DSS searches "the last N days up to now", so N must reach back to `from`. */
 export function dssDaysBackFor(from: Date, now: Date = new Date()): number {
   const days = Math.ceil((now.getTime() - from.getTime()) / DAY_MS) + 1;
   return Math.max(1, Math.min(RECORDING_MAX_DAYS_BACK, days));

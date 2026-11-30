@@ -14,13 +14,10 @@ import { BookingProjectionService } from '../projection/booking-projection.servi
 
 export type InboxOutcome = 'processed' | 'ignored' | 'failed' | 'dead' | 'skipped';
 
-/** `IntegrationInbox.Status` (Part 4 §4.4). */
 const INBOX = { PENDING: 1, PROCESSED: 2, FAILED: 3, IGNORED: 4, DEAD: 5 } as const;
 
-/** Failed attempts before a row is `Dead` (Part 7 / Part 2 §2.6 for this queue — not the general 5). */
 export const INBOX_MAX_ATTEMPTS = 10;
 
-/** A stored body that contract v1 rejects. The message lists fields and issues only, never values. */
 export class InboxPayloadInvalidError extends Error {
   constructor(message: string) {
     super(message);
@@ -33,11 +30,6 @@ type Committed =
   | { kind: 'ignored' }
   | { kind: 'processed'; bookingJobId: bigint; change: WorkOrderChange | null };
 
-/**
- * Worker role `integration` (design §4.4): one inbox row ⇒ one transaction (projection + team / leader +
- * work order + events), `workorder:changed` only after commit. A row that throws is rolled back as a whole
- * and counted in a new transaction: `Failed`, then `Dead` at the 10th failure.
- */
 @Injectable()
 export class BookingInboxProcessor {
   private readonly logger = new Logger(BookingInboxProcessor.name);
@@ -49,7 +41,6 @@ export class BookingInboxProcessor {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  /** `skipped` = not Pending / Failed any more, or another worker holds the row right now. */
   async process(inboxId: bigint, now: Date = new Date()): Promise<InboxOutcome> {
     let committed: Committed;
     try {
@@ -75,16 +66,12 @@ export class BookingInboxProcessor {
       .for('update', { skipLocked: true });
     if (!row) return { kind: 'skipped' };
 
-    // The api stores the body as received and validated a copy whose free text it cut to the column sizes:
-    // the same validation here yields that same envelope (an uncut title would fail every attempt).
     const checked = validateInboundBody(row.payload);
     if (!checked.ok) {
       throw new InboxPayloadInvalidError(checked.details.map((d) => `${d.field}: ${d.issue}`).join('; '));
     }
     const snapshot = mapV1(checked.value);
 
-    // Lock order: BookingJobs → Teams → TeamMembers (apply) → WorkOrders → WorkOrderCounters (writer).
-    // The writer's create path relies on the BookingJobs row lock apply holds until commit.
     const projected = await this.projection.apply(tx, snapshot);
     if (projected.kind === 'ignored') {
       await this.finish(tx, inboxId, INBOX.IGNORED);
@@ -118,13 +105,7 @@ export class BookingInboxProcessor {
       .where(eq(IntegrationInbox.Id, inboxId));
   }
 
-  /**
-   * After the rollback, in its own statement (= a new transaction). Only a row still Pending / Failed is
-   * counted: if another worker finished it meanwhile, its result stands. A DB that cannot take even this
-   * update rethrows, so the queue job fails and the row stays for the retry sweep.
-   */
   private async recordFailure(inboxId: bigint, err: unknown): Promise<InboxOutcome> {
-    // never the payload: drizzle query errors carry the SQL params in their message (safeErrorSummary)
     const summary = safeErrorSummary(err);
     let counted: { status: number; attempts: number } | undefined;
     try {
@@ -156,10 +137,6 @@ export class BookingInboxProcessor {
     return 'failed';
   }
 
-  /**
-   * The writer's change, or — when only booking fields / cameras changed (writer: null) — the order as it is
-   * now, as `updated`, so the work-order list refreshes them too. Never fails the processed row.
-   */
   private async emitAfterCommit(bookingJobId: bigint, change: WorkOrderChange | null): Promise<void> {
     try {
       const pushed = change ?? (await this.currentAsUpdated(bookingJobId));

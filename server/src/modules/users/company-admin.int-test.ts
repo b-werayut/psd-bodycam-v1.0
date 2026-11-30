@@ -10,7 +10,6 @@ import {
   type TestSql,
 } from '../../test/int-helpers';
 
-// Review Focus 3: ADMIN tries to escalate. Every attempt is refused and nothing changes.
 const PASSWORD = 'Test@12345';
 const PREFIX = 't7c_';
 

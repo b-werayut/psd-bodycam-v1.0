@@ -8,7 +8,6 @@ export function createDssClient(config: DssConfig): DssClient {
   return config.driver === 'dss' ? new DssHttpClient(config) : new DssMockClient(config.mockDevices);
 }
 
-/** One DSS client per process, chosen by `DSS_DRIVER` at boot. */
 @Global()
 @Module({
   providers: [{ provide: DSS_CLIENT, useFactory: () => createDssClient(readDssConfig(process.env)) }],

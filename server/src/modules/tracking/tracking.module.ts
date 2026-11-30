@@ -4,7 +4,6 @@ import { GpsIngestService } from './gps-ingest.service';
 import { TrackingController } from './tracking.controller';
 import { TrackingReadService } from './tracking-read.service';
 
-/** Tracking: read API (api) + GPS ingest (used by the worker's GpsPoll). */
 @Module({
   imports: [DevicesModule],
   controllers: [TrackingController],

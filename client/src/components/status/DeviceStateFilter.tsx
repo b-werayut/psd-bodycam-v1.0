@@ -4,7 +4,6 @@ import type { DeviceDisplayState } from './deviceStateTone';
 
 export type DeviceStateFilterValue = 'all' | DeviceDisplayState;
 
-/** Shared connectivity filter for the map and live camera rail. */
 export function DeviceStateFilter({ value, onValueChange, disabled = false }: {
   value: DeviceStateFilterValue;
   onValueChange: (value: DeviceStateFilterValue) => void;

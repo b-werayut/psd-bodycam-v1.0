@@ -64,7 +64,6 @@ const directory = (over: Partial<EntraSyncResult> = {}): EntraSyncResult => ({
   ...over,
 });
 
-/** The server leaves SUPER_ADMIN out of GET /roles for a non-SUPER_ADMIN caller. */
 const ROLES = [
   { id: '2', code: 'ADMIN', name: 'ผู้ดูแลบริษัท', isSystem: true },
   { id: '3', code: 'OPERATOR', name: 'เจ้าหน้าที่ปฏิบัติการ', isSystem: true },
@@ -296,7 +295,7 @@ describe('EntraUsersPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('creates one account from a row with the Entra values and no password', async () => {
+  it('creates one account from a row with the Entra values and a required password', async () => {
     const user = userEvent.setup();
     vi.mocked(api.post).mockImplementation((_url, payload) =>
       Promise.resolve(createdRow(payload as never)),
@@ -319,12 +318,21 @@ describe('EntraUsersPage', () => {
     expect(within(dialog).getByLabelText(t('users.form.lastName'), { exact: false })).toBeDisabled();
     expect(within(dialog).getByLabelText(/อีเมล/)).toHaveValue('somchai@psd.co.th');
     expect(within(dialog).getByLabelText(/อีเมล/)).toBeDisabled();
-    expect(within(dialog).queryByLabelText(/รหัสผ่าน/)).not.toBeInTheDocument();
+    for (const id of ['user-firstname', 'user-lastname', 'user-email']) {
+      expect(dialog.querySelector(`label[for="${id}"]`)).not.toHaveTextContent(t('common.optional'));
+    }
+    expect(dialog.querySelector('label[for="user-phone"]')).toHaveTextContent(t('common.optional'));
+    expect(dialog.querySelector('label[for="user-password"]')).not.toHaveTextContent(t('common.optional'));
 
     await waitFor(() =>
       expect(within(dialog).getByRole('option', { name: 'ผู้ดูข้อมูล' })).toBeInTheDocument(),
     );
     await user.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'VIEWER');
+    await user.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent(t('users.form.errorPasswordRequired'));
+
+    await user.type(within(dialog).getByLabelText(t('users.form.password')), 'Entra-Pass-12345');
     await user.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
@@ -333,6 +341,7 @@ describe('EntraUsersPage', () => {
       firstName: 'ชื่อ', lastName: 'somchai',
       email: 'somchai@psd.co.th',
       roleCode: 'VIEWER',
+      password: 'Entra-Pass-12345',
       azureObjectId: 'oid-somchai',
     });
   });

@@ -1,7 +1,6 @@
 import { api, API_BASE } from '@/lib/apiClient';
 import { useAuthStore } from '@/stores/authStore';
 
-/** close code ของ `/api/talk/ws` (ชุดเดียวกันทั้งสองทอด — spec หัวข้อ "รูปแบบข้อความบน WebSocket") */
 export const TALK_CLOSE_CODE = {
   NORMAL: 1000,
   NETWORK: 1006,
@@ -15,11 +14,6 @@ export const TALK_CLOSE_CODE = {
   TICKET: 4401,
 } as const;
 
-/**
- * POST start ตอบหลัง server ต่อช่องเสียงกับ DSS เสร็จ (~11 วินาที · แย่สุด ~25 วินาที)
- * — `apiClient` ไม่มี timeout รวม จึงกำหนดราย request · ต้องมากกว่า start timeout ฝั่ง server (30 วินาที)
- * เพื่อให้ client ได้ talkSessionId กลับมาก่อนเสมอ (ไม่งั้นแถวที่ server เปิดไว้จะค้างโดย client ไม่รู้ id)
- */
 export const TALK_START_TIMEOUT_MS = 35_000;
 
 export type TalkStartResponse = {
@@ -49,10 +43,6 @@ export const talkApi = {
       .then((r) => r.data),
   stop: (talkSessionId: string) =>
     api.post<TalkStopResponse>(`/talk/sessions/${talkSessionId}/stop`).then((r) => r.data),
-  /**
-   * ใช้ตอน dialog unmount / `pagehide` — request ของ axios ถูกยกเลิกเมื่อหน้าถูกปิด แต่ `fetch`
-   * แบบ `keepalive` ยังไปถึง server · ทำให้ดีที่สุดเท่านั้น (ไม่ถึงก็มี relay / `TalkIdle` ปิดซ้ำที่ server)
-   */
   stopOnUnload: (talkSessionId: string): void => {
     const token = useAuthStore.getState().accessToken;
     void fetch(`${api.defaults.baseURL ?? '/api'}/talk/sessions/${talkSessionId}/stop`, {
@@ -63,27 +53,22 @@ export const talkApi = {
   },
 };
 
-/**
- * `wsUrl` จาก server เป็น path (`/api/talk/ws?ticket=…`) — ประกอบเป็น URL เต็มของ WebSocket
- * - API อยู่ origin เดียวกัน (ค่าเริ่มต้น `/api`) = host ของหน้าเว็บ · หน้า https ต้องเป็น wss
- * - `VITE_API_BASE` เป็น URL เต็ม (API คนละโดเมน) = origin ของ API แบบเดียวกับ `realtimeTarget()`
- */
+function parseAbsoluteUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
 export function talkWsUrlFor(
   wsUrl: string,
   apiBase: string | undefined = API_BASE,
   page: Pick<Location, 'protocol' | 'host'> = window.location,
 ): string {
   const base = (apiBase ?? '').trim();
-  let origin = `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.host}`;
-  if (base && !base.startsWith('/')) {
-    try {
-      const target = new URL(base);
-      origin = `${target.protocol === 'https:' ? 'wss:' : 'ws:'}//${target.host}`;
-    } catch {
-      // แกะไม่ออก = ใช้ origin ของหน้าเว็บ (แบบเดียวกับ realtimeTarget)
-    }
-  }
-  return origin + wsUrl;
+  const source = (base && !base.startsWith('/') ? parseAbsoluteUrl(base) : null) ?? page;
+  return `${source.protocol === 'https:' ? 'wss:' : 'ws:'}//${source.host}${wsUrl}`;
 }
 
 export function openTalkSocket(wsUrl: string): WebSocket {

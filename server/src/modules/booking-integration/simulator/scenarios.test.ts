@@ -3,7 +3,7 @@ import { externalEventIdOf } from '../inbound/inbound-body';
 import { validateInboundBody } from '../inbound/inbound-body';
 import { buildScenario, SIM_DEFAULTS, type SimOptions } from './scenarios';
 
-const NOW = new Date('2026-11-25T05:00:00Z'); // 12:00 in Asia/Bangkok
+const NOW = new Date('2026-11-25T05:00:00Z');
 const opts: SimOptions = { ...SIM_DEFAULTS };
 
 describe('buildScenario', () => {
@@ -47,7 +47,6 @@ describe('buildScenario', () => {
     const items = buildScenario('out-of-order', opts, NOW);
     expect(items.map((i) => i.envelope.job.version)).toEqual([3, 2]);
     expect(new Set(items.map((i) => i.envelope.job.jobId)).size).toBe(1);
-    // the same updatedAt on both: the server's version guard falls back to the version and ignores version 2
     expect(new Set(items.map((i) => i.envelope.job.updatedAt)).size).toBe(1);
   });
 

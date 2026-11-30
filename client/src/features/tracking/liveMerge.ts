@@ -11,7 +11,6 @@ export type LiveDevice = {
   lastFixAt: string | null;
   platformState: DeviceDisplayState;
   platformStatusFetchedAt: string | null;
-  /** moved by a `gps:batch` since the snapshot */
   live: boolean;
 };
 
@@ -36,11 +35,6 @@ const timeOf = (iso: string | null) => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-/**
- * Applies `gps:batch` points: only a point newer than the camera's last fix moves its marker (an older
- * batch arriving late never pulls it back). Status is not touched — GPS says nothing about it.
- * Returns the same array when nothing moved, so React skips the render.
- */
 export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly GpsPoint[]): LiveDevice[] {
   const newest = new Map<string, GpsPoint>();
   for (const point of points) {
@@ -69,10 +63,6 @@ export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly 
   return changed ? next : (devices as LiveDevice[]);
 }
 
-/**
- * A refetched snapshot replaces the list (cameras added / removed, status), but a marker that a later
- * `gps:batch` already moved keeps its newer position — the snapshot is at most one poll cycle old.
- */
 export function mergeSnapshot(prev: readonly LiveDevice[], snapshot: readonly LiveDevice[]): LiveDevice[] {
   const before = new Map(prev.map((d) => [d.id, d]));
   return snapshot.map((next) => {

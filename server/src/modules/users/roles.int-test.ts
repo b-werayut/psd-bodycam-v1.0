@@ -38,7 +38,6 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  // Put OPERATOR back to its catalog grants.
   await sql`delete from "RolePermissions" where "RoleId" = ${roleId.OPERATOR}`;
   await sql`insert into "RolePermissions" ("RoleId", "PermissionId")
             select ${roleId.OPERATOR}, "Id" from "Permissions" where "Code" in ${sql([...ROLE_PERMISSIONS.OPERATOR])}`;

@@ -15,7 +15,6 @@ export type InboundAuthResult =
 
 const MAX_SKEW_SECONDS = 300;
 
-/** `sha256=<hex>` = HMAC-SHA256(secret, `${timestamp}.${rawBody}`) */
 export function signBody(secret: string, timestamp: string, rawBody: Buffer | string): string {
   const h = createHmac('sha256', secret);
   h.update(`${timestamp}.`);
@@ -29,7 +28,6 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Compares against every secret (no early exit) so timing does not reveal which one matched. */
 function matchesAny(candidate: string, secrets: string[], expected: (secret: string) => string): boolean {
   let hit = false;
   for (const secret of secrets) {

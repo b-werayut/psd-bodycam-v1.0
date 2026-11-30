@@ -1,10 +1,3 @@
-/**
- * AudioWorkletProcessor ขาลง — frame PCM16LE จาก WS (main thread ส่งผ่าน port แบบ transfer)
- * → jitter buffer (สะสม 80ms · เก็บไม่เกิน 300ms · ขาด = เงียบแล้วสะสมใหม่) → แปลงเป็น rate ของ
- * AudioContext → ลำโพง · ตรรกะทั้งหมดอยู่ใน `DownlinkPlayer` (pure) ไฟล์นี้เป็นแค่ตัวเชื่อม
- *
- * รันใน AudioWorkletGlobalScope — `talkAudio.ts` โหลดผ่าน `?worker&url` · ห้าม import ไฟล์นี้จาก main thread
- */
 import { DownlinkPlayer } from './downlink';
 import { TALK_PROCESSOR, type PlaybackProcessorOptions } from './workletProtocol';
 
@@ -36,7 +29,6 @@ class TalkPlaybackProcessor extends AudioWorkletProcessor {
         output[channel].set(output[0]);
       }
     }
-    // true keeps the processor alive for as long as the node stays connected
     return true;
   }
 }

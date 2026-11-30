@@ -2,7 +2,6 @@ import { Transform } from 'class-transformer';
 import { IsEmail, IsNotEmpty, IsOptional, IsString, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-/** '' ⇒ null (clear the field); undefined stays undefined (leave it). */
 const emptyToNull = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || null : value;
 
@@ -27,7 +26,6 @@ export class UpdateUserDto {
   @MaxLength(200)
   lastName?: string;
 
-  /** null clears the email */
   @Transform(emptyToNull)
   @ValidateIf((o: UpdateUserDto) => o.email !== null && o.email !== undefined)
   @IsEmail()
@@ -46,13 +44,11 @@ export class UpdateUserDto {
   @MaxLength(30)
   roleCode?: string;
 
-  /** A new password also ends every session of the user. */
   @IsOptional()
   @IsString()
   @Length(10, 200, { message: 'รหัสผ่านต้องยาว 10–200 ตัวอักษร' })
   password?: string;
 
-  /** null unlinks the Entra account */
   @Transform(emptyToNull)
   @ValidateIf((o: UpdateUserDto) => o.azureObjectId !== null && o.azureObjectId !== undefined)
   @IsString()

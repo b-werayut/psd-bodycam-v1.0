@@ -11,14 +11,12 @@ import type { LiveDevice } from '../liveMerge';
 import { historyViewHref } from '../trackingView';
 import { isStaleFix, positionAge } from '../positionAge';
 
-/** Adapted from Internal-BodyCam's DeviceTrackingCard. */
 export function CameraCard({ device, now, fixActiveSeconds, selected, onSelect, onClose, onWatch }: {
   device: LiveDevice; now: number; fixActiveSeconds: number; selected: boolean; onSelect: () => void; onClose: () => void;
   onWatch?: () => void;
 }) {
   const { t } = useLanguage();
   const canSeeHistory = usePermission('tracking:history');
-  // shown to every viewer with the permission; only an online camera can be opened (reference card)
   const canWatch = usePermission('streaming:view-live') && onWatch !== undefined;
   const age = device.lastFixAt ? positionAge(device.lastFixAt, now) : null;
   const statusAge = device.platformStatusFetchedAt ? positionAge(device.platformStatusFetchedAt, now) : null;

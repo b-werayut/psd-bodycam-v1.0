@@ -95,5 +95,4 @@ function suite(label: string, redisUrl: string) {
 }
 
 suite('Redis up', originalRedis || 'redis://localhost:6379');
-// Nothing listens on this port: counting falls back to memory, limits still apply.
 suite('Redis down', 'redis://127.0.0.1:6390');

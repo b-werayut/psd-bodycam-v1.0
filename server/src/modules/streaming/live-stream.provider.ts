@@ -4,7 +4,6 @@ import { readDssConfig } from '../../common/dss/dss-config';
 
 export type MediaResponse = { body: Buffer; contentType: string; url: string; status: number; contentRange: string | null };
 
-/** DSS owns the shared channel stream. Closing a viewer revokes our ticket, never another viewer's feed. */
 @Injectable()
 export class LiveStreamProvider {
   assertAllowed(raw: string): URL {
@@ -36,7 +35,6 @@ export class LiveStreamProvider {
     return { vendorUrl: payload.data.video_url, vendorSessionId: channelId };
   }
 
-  /** One deadline covers redirects and the entire body. URLs are checked before every hop. */
   async fetchMedia(raw: string, range?: string): Promise<MediaResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);

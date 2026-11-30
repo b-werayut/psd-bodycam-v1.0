@@ -17,7 +17,6 @@ import { TokensService } from './tokens.service';
 
 export type SignedIn = { accessToken: string; refreshToken: string; user: AuthUserView };
 
-/** Optional hook for the audit trail (bound by the audit module). */
 export type AuthAuditEvent = {
   action: 'LOGIN' | 'LOGIN_FAILED' | 'LOGIN_SSO' | 'LOGIN_SSO_DENIED' | 'LOGOUT';
   userId: bigint | null;
@@ -30,7 +29,7 @@ export const AUTH_AUDIT = Symbol('AUTH_AUDIT');
 export type AuthAudit = (event: AuthAuditEvent) => void;
 
 const invalidCredentials = () => new AppException(401, 'INVALID_CREDENTIALS', 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
-const disabled = () => new AppException(401, 'ACCOUNT_DISABLED', 'บัญชีนี้ถูกปิดใช้งาน กรุณาติดต่อผู้ดูแลระบบ');
+const disabled = () => new AppException(401, 'ACCOUNT_DISABLED', 'บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแลระบบ');
 const locked = (minutes: number) =>
   new AppException(401, 'ACCOUNT_LOCKED_TEMPORARY', lockedMessage(minutes), { retryAfterMinutes: minutes });
 
@@ -62,13 +61,11 @@ export class AuthService {
       .limit(1);
 
     if (!user) {
-      // Same work and answer as a wrong password: do not reveal which usernames exist.
       await verifyPassword(await this.dummyHash(), password);
       this.audit({ action: 'LOGIN_FAILED', userId: null, username, result: 2, changes: { reason: 'unknown-user' } });
       throw invalidCredentials();
     }
 
-    // A running lock stops the attempt before the password is checked (no brute force through a lock).
     const gate = checkLoginGate({ status: USER_STATUS.ACTIVE, lockedUntil: user.LockedUntil }, new Date());
     if (!gate.ok && gate.reason === 'temporary') {
       this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'locked' } });
@@ -104,11 +101,6 @@ export class AuthService {
     return signedIn;
   }
 
-  /**
-   * Microsoft Entra SSO. The account must already exist (no auto-provisioning): matched by the linked
-   * oid first, else by email on an account not linked yet — which then gets the oid. A password lockout
-   * does not block SSO (SSO proves identity) and is lifted by it; a suspended account stays out.
-   */
   async loginWithAzure(idToken: string): Promise<SignedIn> {
     const identity = await this.entra.verify(idToken);
     const select = () =>
@@ -137,7 +129,7 @@ export class AuthService {
       throw new AppException(
         401,
         'SSO_ACCOUNT_NOT_FOUND',
-        `บัญชี ${identity.email} ยังไม่ได้ลงทะเบียนในระบบ กรุณาติดต่อผู้ดูแลระบบ`,
+        `บัญชี ${identity.email} ยังไม่ได้ลงทะเบียนในระบบ ติดต่อผู้ดูแลระบบ`,
       );
     }
     if (user.Status !== USER_STATUS.ACTIVE) {
@@ -191,18 +183,17 @@ export class AuthService {
 
   async me(userId: bigint): Promise<AuthUserView> {
     const user = await this.activeUser(userId);
-    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบ');
+    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
     return toAuthUserView(user, await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode));
   }
 
-  /** Changes the caller's password and ends every other session (the current cookie stays valid). */
   async changePassword(userId: bigint, oldPassword: string, newPassword: string, currentRaw?: string): Promise<void> {
     const [user] = await this.db
       .select({ PasswordHash: Users.PasswordHash, Username: Users.Username })
       .from(Users)
       .where(and(eq(Users.Id, userId), eq(Users.IsDeleted, false)))
       .limit(1);
-    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบ');
+    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
     if (user.PasswordHash === null) {
       throw new AppException(400, 'PASSWORD_NOT_SET', 'บัญชีนี้เข้าสู่ระบบด้วยบัญชีองค์กร (Microsoft) จึงไม่มีรหัสผ่านให้เปลี่ยน');
     }
@@ -217,7 +208,6 @@ export class AuthService {
     });
   }
 
-  /** Counts a wrong password under a row lock. Returns the lock length in minutes when this attempt locks. */
   private async registerFailure(userId: bigint): Promise<number | null> {
     const policy = await this.settings.getLockoutPolicy();
     return this.db.transaction(async (tx) => {

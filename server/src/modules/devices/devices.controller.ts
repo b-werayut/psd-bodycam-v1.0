@@ -3,7 +3,6 @@ import { RequirePermission } from '../../common/auth/require-permission.decorato
 import { DevicesService } from './devices.service';
 import { QueryDevicesDto } from './dto/query-devices.dto';
 
-/** กล้อง — read-only list (no device CRUD / sync screen, DL53). */
 @Controller('devices')
 export class DevicesController {
   constructor(private readonly devices: DevicesService) {}

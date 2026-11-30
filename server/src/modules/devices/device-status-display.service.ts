@@ -12,27 +12,17 @@ import { displayStateOf, type DisplayState } from '../device-status/observation'
 
 export type DisplayStatus = {
   platformState: DisplayState;
-  /** when DSS said so; null = DSS could not be asked (status computed from DeviceState) */
   platformStatusFetchedAt: string | null;
 };
 
 type CachedValue = { s: DisplayState; at: string | null };
 
-/** DSS failed moments ago: skip it until the cache window ends instead of waiting on its timeout again. */
 class DssRecentlyFailed extends Error {}
 
-/**
- * Camera status for screens (DL35, DL45): from DSS when a screen opens, not pushed. One DSS device-list
- * call answers every camera; each answer is cached in Redis `device-status:{deviceId}` for
- * `status.display-cache-seconds`. Redis down ⇒ ask DSS (fail-open). DSS down ⇒ compute from
- * `DeviceState` with `platformStatusFetchedAt: null`. Separate from the session engine's DeviceState.
- */
 @Injectable()
 export class DeviceStatusDisplayService {
   private readonly logger = new Logger(DeviceStatusDisplayService.name);
-  /** one DSS list call per process at a time, however many screens open together */
   private inflight: Promise<VendorInventory> | null = null;
-  /** after a failure, DSS is not asked again before this time (ms) */
   private failedUntil = 0;
 
   constructor(
@@ -42,7 +32,6 @@ export class DeviceStatusDisplayService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
-  /** Keyed by the device id as a string. */
   async statuses(devices: readonly { id: bigint; vendorDeviceId: string }[]): Promise<Map<string, DisplayStatus>> {
     const out = new Map<string, DisplayStatus>();
     if (devices.length === 0) return out;
@@ -61,7 +50,6 @@ export class DeviceStatusDisplayService {
       const notListed: { id: bigint }[] = [];
       for (const device of devices) {
         if (!online.has(device.vendorDeviceId) && !inventory.complete) {
-          // a paged list says nothing about cameras on later pages
           notListed.push(device);
           continue;
         }

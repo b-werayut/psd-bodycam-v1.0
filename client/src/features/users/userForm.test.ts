@@ -47,6 +47,22 @@ describe('validateUserForm', () => {
     expect(validateUserForm({ ...valid, email: 'nope' }).email).toBe('users.form.errorEmail');
     expect(validateUserForm({ ...valid, email: 'a@b.co' }).email).toBeUndefined();
   });
+
+  it('requires a password only when asked and always enforces the minimum length', () => {
+    expect(validateUserForm(valid).password).toBeUndefined();
+    expect(validateUserForm(valid, { requirePassword: true }).password).toBe(
+      'users.form.errorPasswordRequired',
+    );
+    expect(validateUserForm({ ...valid, password: 'a'.repeat(9) }).password).toBe(
+      'users.form.errorPasswordShort',
+    );
+    expect(
+      validateUserForm({ ...valid, password: 'a'.repeat(9) }, { requirePassword: true }).password,
+    ).toBe('users.form.errorPasswordShort');
+    expect(
+      validateUserForm({ ...valid, password: 'a'.repeat(10) }, { requirePassword: true }),
+    ).toEqual({});
+  });
 });
 
 describe('toCreatePayload', () => {

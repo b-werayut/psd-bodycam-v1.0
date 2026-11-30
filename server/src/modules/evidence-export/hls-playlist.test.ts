@@ -60,7 +60,6 @@ describe('parsePlaylist — media playlist', () => {
 
   it('**เข้ารหัส (AES-128) = แปลงไม่ได้ พร้อมเหตุผล** — METHOD=NONE ผ่าน', () => {
     const encrypted = media('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:2,\na.ts');
-    // the vendor's METHOD value stays out of the user text and goes to the English detail
     expect(encrypted.unsupported).toBe('playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง');
     expect(encrypted.unsupportedDetail).toContain('METHOD=AES-128');
     expect(media('#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:2,\na.ts').unsupported).toBeNull();

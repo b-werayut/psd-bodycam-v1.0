@@ -23,11 +23,6 @@ export type LockLease = {
   release(): Promise<void>;
 };
 
-/**
- * Cross-process lock for sweeps and scheduled jobs (port of the reference).
- * Differs from the reference: without a ready Redis the job is SKIPPED (null), never run unlocked,
- * because two workers sweeping at once is worse than one missed round (Part 2 §2.6).
- */
 @Injectable()
 export class RedisLockService {
   private readonly logger = new Logger(RedisLockService.name);

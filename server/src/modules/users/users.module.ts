@@ -16,7 +16,6 @@ import { UsersService } from './users.service';
     RolesService,
     EntraUserSyncService,
     {
-      // Open sockets of the user get `session:revoked` and are disconnected (RealtimeModule is global).
       provide: SESSION_REVOCATION_NOTIFIER,
       inject: [RealtimeGateway],
       useFactory: (gateway: RealtimeGateway): SessionRevocationNotifier => ({

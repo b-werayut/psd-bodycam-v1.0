@@ -13,14 +13,12 @@ import { AzureClaimsError, extractAzureIdentity, type AzureIdentity } from './az
 
 const invalid = (message: string) => new AppException(401, 'SSO_TOKEN_INVALID', message);
 
-/** jose error code, else the error name — for logs. */
 export function errorCode(cause: unknown): string {
   const code = (cause as { code?: unknown } | null)?.code;
   if (typeof code === 'string' && code) return code;
   return cause instanceof Error && cause.name ? cause.name : 'UNKNOWN';
 }
 
-/** kid / alg / iss / aud / tid of a token for troubleshooting logs — never personal claims. */
 export function describeToken(idToken: string): string {
   let header: Record<string, unknown>;
   let payload: Record<string, unknown>;
@@ -45,10 +43,6 @@ export function describeToken(idToken: string): string {
   ].join(' ');
 }
 
-/**
- * Verifies the Microsoft id_token the SPA got from MSAL: RS256 signature against the tenant JWKS,
- * issuer, audience = our SSO client id, ±60 s clock skew, then the claims (oid, tid, email, domain).
- */
 export class EntraTokenVerifier {
   private readonly logger = new Logger(EntraTokenVerifier.name);
   private remote?: JWTVerifyGetKey;
@@ -87,7 +81,6 @@ export class EntraTokenVerifier {
     }
   }
 
-  /** Injected keys (tests) or the tenant's remote JWKS, created on first use from the current jwksUri. */
   private keys(): JWTVerifyGetKey {
     if (this.jwks) return this.jwks;
     this.remote ??= createRemoteJWKSet(new URL(this.config.jwksUri), {
@@ -100,7 +93,7 @@ export class EntraTokenVerifier {
 
   private toHttpError(cause: unknown, idToken: string): AppException {
     if (cause instanceof joseErrors.JWTExpired) {
-      return invalid('การยืนยันตัวตนกับ Microsoft หมดอายุแล้ว กรุณาเข้าสู่ระบบใหม่');
+      return invalid('การยืนยันตัวตนกับ Microsoft หมดอายุแล้ว ให้เข้าสู่ระบบใหม่');
     }
     if (cause instanceof joseErrors.JWTClaimValidationFailed) {
       this.logger.warn(`id_token claim check failed: ${cause.claim} - ${cause.message}`);
@@ -119,6 +112,6 @@ export class EntraTokenVerifier {
       return invalid('ตรวจสอบ token จาก Microsoft ไม่ผ่าน');
     }
     this.logger.error(`id_token verification failed (cannot reach ${this.config.jwksUri}?): ${String(cause)}`);
-    return invalid('ตรวจสอบบัญชีกับ Microsoft ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    return invalid('ตรวจสอบบัญชีกับ Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง');
   }
 }

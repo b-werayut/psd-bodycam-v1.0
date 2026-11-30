@@ -3,7 +3,6 @@ import type { EntraDirectoryRow } from './entraSync';
 import { toCreatePayload, userFormFromEntra, type UserFormValues } from './userForm';
 import type { CreateUserPayload } from './users.api';
 
-/** At most one table page of accounts per bulk run; each one is a separate POST /users. */
 export const BULK_MAX = 50;
 
 export type BulkSkipReason = 'notMissing' | 'usernameEmpty' | 'duplicateUsername';
@@ -26,7 +25,6 @@ export type BulkCandidate = {
   skip?: BulkSkipReason;
 };
 
-/** Prefills every row from Entra; skips rows that have an account, no usable username, or a clash. */
 export function planBulkCreate(rows: EntraDirectoryRow[]): BulkCandidate[] {
   const seen = new Set<string>();
   return rows.map((row) => {
@@ -60,10 +58,8 @@ export function bulkCreatable(plan: BulkCandidate[]): BulkCandidate[] {
   return plan.filter((candidate) => !candidate.skip);
 }
 
-/** What the admin picks once for the whole group. */
 export type BulkAssignment = { roleCode: string };
 
-/** SSO-only account: values from Entra, role from the group, never a password. */
 export function bulkPayload(candidate: BulkCandidate, assignment: BulkAssignment): CreateUserPayload {
   return toCreatePayload({ ...candidate.values, password: '', roleCode: assignment.roleCode });
 }
@@ -78,7 +74,6 @@ export type BulkOutcome = {
   upn: string;
   username: string;
   ok: boolean;
-  /** The server's (Thai) message for a failed row. */
   error?: string;
 };
 

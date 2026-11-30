@@ -3,7 +3,6 @@ import { AppException } from '../errors/app-exception';
 
 const MAX_BIGINT = 9223372036854775807n;
 
-/** Route ids are positive bigint; anything else ⇒ 400 (never reaches SQL). */
 @Injectable()
 export class ParseBigIntPipe implements PipeTransform<string, bigint> {
   transform(value: string): bigint {

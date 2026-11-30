@@ -18,16 +18,11 @@ export function minutesOf(seconds: number): number {
   return Math.max(1, Math.round(seconds / 60));
 }
 
-/** `≈ ` in front when a no-signal stretch was counted as a straight line */
 export function distanceText(meters: number, approx: boolean, language: Language): string {
   const text = formatDistance(meters, language);
   return approx ? `≈ ${text}` : text;
 }
 
-/**
- * A timeline row: stops are numbered like their pins; a gap focuses where the signal came back.
- * `withDate` (the window spans more than one Bangkok day) puts the day before each time: `25 พ.ย. 01:10`.
- */
 export function timelineView(item: RouteTimelineItem, language: Language, withDate = false): TimelineView {
   const clock = (iso: string) =>
     withDate ? `${formatDayMonth(iso, language)} ${formatTime(iso, language)}` : formatTime(iso, language);
@@ -38,7 +33,6 @@ export function timelineView(item: RouteTimelineItem, language: Language, withDa
       kind: 'stop',
       labelKey: 'tracking.history.stop',
       params: { index: item.index, from: clock(item.startAt), to: clock(item.endAt), minutes: minutesOf(item.seconds) },
-      // the route started at the first stop: nothing to measure
       distance:
         first && item.distanceFromPrevM === 0
           ? null

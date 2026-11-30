@@ -21,7 +21,6 @@ const PREFIX = 't3s_';
 let ctx: HttpContext;
 let adminId: bigint;
 
-/** A DSS client whose device list the test controls (based on the simulator's 100 cameras). */
 class ScriptedDss implements DssClient {
   inventory: VendorInventory | Error;
   constructor(base: VendorInventory) {
@@ -99,14 +98,12 @@ describe('DeviceSyncService.syncOnce', () => {
     expect(alerts[0].Title).toContain('SIM-0005');
     expect(emits.filter(([room, event]) => room === `user:${adminId}` && event === 'alert:new')).toHaveLength(1);
 
-    // still gone: same VendorMissingSince, no second alert
     emits.length = 0;
     expect(await service.syncOnce()).toMatchObject({ missing: 0 });
     expect((await deviceRow('SIM-0005')).VendorMissingSince).toEqual(gone.VendorMissingSince);
     expect(await ctx.sql`select 1 from "Alerts" where "AlertType" = 13`).toHaveLength(1);
     expect(emits).toEqual([]);
 
-    // back: cleared and the alert resolved
     dss.inventory = full;
     expect(await service.syncOnce()).toMatchObject({ missing: 0, reappeared: 1 });
     expect((await deviceRow('SIM-0005')).VendorMissingSince).toBeNull();
@@ -144,7 +141,6 @@ describe('DeviceSyncService.syncOnce', () => {
     await service.syncOnce();
     dss.inventory = { ...full, devices: full.devices.filter((d) => d.vendorDeviceId !== 'SIM-0005') };
     await service.syncOnce();
-    // simulate a crash after the commit: missing is set, the alert never written
     await ctx.sql`delete from "Alerts"`;
     emits.length = 0;
 
@@ -153,7 +149,6 @@ describe('DeviceSyncService.syncOnce', () => {
     expect(alerts.map((a) => a.Status)).toEqual([1]);
     expect(emits.filter(([, event]) => event === 'alert:new')).toHaveLength(1);
 
-    // an SUPER_ADMIN dismissed it: not raised again while the camera stays missing
     await ctx.sql`update "Alerts" set "Status" = 4 where "AlertType" = 13`;
     await service.syncOnce();
     expect(await ctx.sql`select 1 from "Alerts" where "AlertType" = 13`).toHaveLength(1);
@@ -164,7 +159,6 @@ describe('DeviceSyncService.syncOnce', () => {
     const { service } = build(dss);
     await service.syncOnce();
     const [dev] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = 'SIM-0006'`;
-    // simulate a crash after the commit that cleared VendorMissingSince: the alert stayed open
     await ctx.sql`
       insert into "Alerts" ("AlertType", "Severity", "Status", "DeviceId", "Title", "DedupeKey")
       values (13, 2, 1, ${dev.Id}, 'ค้าง', ${`13:device:${dev.Id}`})`;

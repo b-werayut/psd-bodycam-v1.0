@@ -21,17 +21,10 @@ import { EVIDENCE_EXPORT_STATUS } from './evidence-export-rules';
 import { evidenceStorage } from './evidence-storage';
 
 export const EVIDENCE_CLEANUP_INTERVAL_MS = 60_000;
-/** A `.part` this old belongs to a worker that died mid-copy. */
 export const STALE_PART_MS = 3_600_000;
-/** Grace after the export timeout before a Processing row counts as stuck (its own timeout fires first). */
 export const STUCK_GRACE_MS = 5 * 60_000;
-/** A Queued row older than this with no running job is added to the queue again. */
 export const REQUEUE_AFTER_MS = 2 * 60_000;
 
-/**
- * Worker role `media`: every minute expires Ready exports past `ExpiresAt` (file deleted, row -> Expired),
- * fails Processing rows older than timeout + 5 min, re-adds Queued rows older than 2 min (a no-op while their job exists), and removes `evidence/*.part` left by a crash. Safe to run in several workers: each step is idempotent.
- */
 @Injectable()
 export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger(EvidenceCleanupJob.name);
@@ -56,7 +49,6 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
     await this.stop();
   }
 
-  /** Returns how many exports became Expired. */
   async purgeExpired(now: Date = new Date()): Promise<number> {
     const storage = evidenceStorage();
     const due = await this.db
@@ -71,14 +63,12 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
         try {
           absolute = storage.absolute(row.filePath);
         } catch {
-          // A path outside the root is never deleted; the row still expires.
           this.logger.warn(`Evidence export ${row.id} has a stored path outside the storage root - file left alone`);
         }
         if (absolute) {
           try {
-            await rm(absolute, { force: true }); // force: a missing file is fine
+            await rm(absolute, { force: true });
           } catch (error) {
-            // Keep Ready so the next round retries; never mark Expired while the file may still exist.
             this.logger.warn(
               `Could not delete file of evidence export ${row.id}: ${(error as NodeJS.ErrnoException).code ?? 'error'}`,
             );
@@ -94,7 +84,6 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
       expired += result.length;
     }
 
-    // A worker that died mid-export leaves a Processing row that blocks the same range from being asked again.
     const stuck = await failStuckProcessing(this.db, new Date(now.getTime() - evidenceExportEnv().timeoutMs - STUCK_GRACE_MS));
     if (stuck.length) this.logger.warn(`Failed ${stuck.length} evidence export(s) stuck in Processing`);
 
@@ -103,10 +92,6 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
     return expired;
   }
 
-  /**
-   * A Queued row whose job is gone (Redis was down at `add`, a job lost) would show "queued" forever.
-   * Same job id as the api uses, so `add` does nothing while the job still exists.
-   */
   async requeueStale(now: Date = new Date()): Promise<number> {
     if (!this.queue) return 0;
     let rows: { id: bigint }[];
@@ -142,7 +127,7 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
     try {
       names = await readdir(dir);
     } catch {
-      return; // no evidence directory yet
+      return;
     }
     for (const name of names) {
       if (!name.endsWith('.part')) continue;
@@ -151,7 +136,7 @@ export class EvidenceCleanupJob implements OnApplicationBootstrap, BeforeApplica
         const info = await stat(path);
         if (info.isFile() && now.getTime() - info.mtimeMs > STALE_PART_MS) await rm(path, { force: true });
       } catch {
-        // gone already, or busy: the next round looks again
+        continue;
       }
     }
   }

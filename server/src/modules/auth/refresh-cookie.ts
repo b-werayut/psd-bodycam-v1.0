@@ -12,7 +12,6 @@ export function refreshCookieOptions(env: NodeJS.ProcessEnv): CookieOptions {
   const sameSite: SameSite = (SAME_SITE as readonly string[]).includes(raw) ? (raw as SameSite) : 'lax';
   return {
     httpOnly: true,
-    // Browsers drop SameSite=None cookies that are not Secure.
     secure: sameSite === 'none' ? true : env.COOKIE_SECURE === 'true',
     sameSite,
     path: REFRESH_COOKIE_PATH,
@@ -20,7 +19,6 @@ export function refreshCookieOptions(env: NodeJS.ProcessEnv): CookieOptions {
   };
 }
 
-/** The refresh token from a raw Cookie header (no cookie-parser needed for one cookie). */
 export function readRefreshCookie(header: string | undefined): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(';')) {

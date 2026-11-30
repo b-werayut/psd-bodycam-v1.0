@@ -2,10 +2,11 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import type { CreateUserPayload, UpdateUserPayload, UserRow } from './users.api';
 
 export const USERNAME_MAX = 50;
-/** The server takes usernames of 3–50 characters. */
 const ENTRA_USERNAME_MIN = 3;
 export const NAME_MAX = 200;
 export const PHONE_MAX = 30;
+export const PASSWORD_MIN = 10;
+export const PASSWORD_MAX = 200;
 const EMAIL_MAX = 200;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -17,7 +18,6 @@ export type UserFormValues = {
   phone: string;
   password: string;
   roleCode: string;
-  /** Set only for an account created from an Entra row (SSO-only, no password). */
   azureObjectId?: string;
 };
 
@@ -50,10 +50,6 @@ export type EntraPrefillSource = {
   oid?: string | null;
 };
 
-/**
- * Create-form values from an Entra row: username = the UPN part before @ (what the server's
- * username matching compares), email = the UPN (what the sync matches on). Role is never guessed.
- */
 export function userFormFromEntra(source: EntraPrefillSource): UserFormValues {
   const upn = source.upn.trim();
   const at = upn.indexOf('@');
@@ -84,7 +80,10 @@ export function userFormFromEntra(source: EntraPrefillSource): UserFormValues {
   };
 }
 
-export function validateUserForm(values: UserFormValues): UserFormErrors {
+export function validateUserForm(
+  values: UserFormValues,
+  options: { requirePassword?: boolean } = {},
+): UserFormErrors {
   const errors: UserFormErrors = {};
   const username = values.username.trim();
   if (!username) errors.username = 'users.form.errorUsernameRequired';
@@ -99,6 +98,12 @@ export function validateUserForm(values: UserFormValues): UserFormErrors {
 
   const email = values.email.trim();
   if (email && !EMAIL_RE.test(email)) errors.email = 'users.form.errorEmail';
+
+  if (!values.password) {
+    if (options.requirePassword) errors.password = 'users.form.errorPasswordRequired';
+  } else if (values.password.length < PASSWORD_MIN) {
+    errors.password = 'users.form.errorPasswordShort';
+  }
   return errors;
 }
 

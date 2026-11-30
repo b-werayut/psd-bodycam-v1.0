@@ -10,7 +10,6 @@ function stable(value: unknown): unknown {
   return value;
 }
 
-/** sha256 (hex) of the JSON with object keys sorted at every level — key order never changes the hash. */
 export function payloadHash(job: unknown): string {
   return createHash('sha256').update(JSON.stringify(stable(job)) ?? 'null').digest('hex');
 }

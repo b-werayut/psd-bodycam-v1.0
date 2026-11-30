@@ -84,25 +84,24 @@ const TALK: TalkStartResponse = {
 
 const DEVICE = { deviceCode: 'BC-001', deviceName: 'หน่วยลาดตระเวน 1', onlineStatus: 1 };
 
-function Harness() {
+function Harness({ withLocation = false }: { withLocation?: boolean }) {
   const [open, setOpen] = useState(true);
   return open ? (
-    <LiveStreamDialog device={DEVICE} onClose={() => setOpen(false)} />
+    <LiveStreamDialog device={DEVICE} onClose={() => setOpen(false)} locationPanel={withLocation ? <section /> : undefined} />
   ) : null;
 }
 
-function renderDialog() {
+function renderDialog(withLocation = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <LanguageProvider>
-        <Harness />
+        <Harness withLocation={withLocation} />
       </LanguageProvider>
     </QueryClientProvider>,
   );
 }
 
-/** เปิดสายจนได้ ready */
 async function startCall() {
   const video = await screen.findByLabelText<HTMLVideoElement>('ภาพสดจากกล้อง');
   fireEvent.loadedData(video);
@@ -145,6 +144,28 @@ afterEach(() => {
 });
 
 describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
+  it('keeps the live session metadata visible without the idle-timeout explanation in work orders', async () => {
+    renderDialog(true);
+    expect(await screen.findByText('สด · CH 1')).toBeInTheDocument();
+    expect(screen.queryByText(/ถ้าจอไม่ได้รับภาพนานเกิน/)).not.toBeInTheDocument();
+  });
+
+  it('keeps a work-order stream open until a close button is used', async () => {
+    const user = userEvent.setup();
+    renderDialog(true);
+    await screen.findByLabelText('ภาพสดจากกล้อง');
+
+    fireEvent.pointerDown(document.body, { button: 0 });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(streamingApi.stopLive).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'ปิดหน้าต่าง' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(streamingApi.stopLive).toHaveBeenCalledWith('tok-live');
+  });
+
   it('dialog ภาพสดกว้างได้ถึง 67rem และยังเว้นขอบ viewport บนจอ sm ขึ้นไป', () => {
     renderDialog();
 

@@ -126,10 +126,8 @@ describe('download ticket and file', () => {
     const res = await ctx.http.get(t.body.url).set('Range', 'bytes=1000-2000').timeout(3000);
     expect(res.status).toBe(416);
     expect(res.headers['content-range']).toBe(`bytes */${FILE.length}`);
-    // the error is the standard JSON envelope, without the file headers `send` had already set
     expect(res.headers['content-type']).toContain('application/json');
     expect(res.headers['content-disposition']).toBeUndefined();
-    // Express may add a weak ETag for the JSON body itself; the file's strong one must be gone
     expect(res.headers.etag ?? 'W/').toMatch(/^W\//);
     expect(res.headers['last-modified']).toBeUndefined();
     expect(res.body.code).toBe('RANGE_NOT_SATISFIABLE');

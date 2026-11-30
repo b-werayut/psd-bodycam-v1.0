@@ -9,10 +9,6 @@ import { DeviceStatusDisplayService } from './device-status-display.service';
 import { toDeviceView, type DeviceView } from './devices.mapper';
 import type { QueryDevicesDto } from './dto/query-devices.dto';
 
-/**
- * Camera list (read-only — Devices are written only by DeviceSync, DL53). A few hundred cameras at most,
- * so the computed-status filter and paging run in memory after one status lookup.
- */
 @Injectable()
 export class DevicesService {
   constructor(

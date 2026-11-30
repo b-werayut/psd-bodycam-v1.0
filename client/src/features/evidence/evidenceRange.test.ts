@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { clipToDay, dayRange, formatDuration, fromBangkokLocalInput, recordingDayPosition, selectableDays, validateEvidenceRange } from './evidenceRange';
 
-const NOW = new Date('2026-11-26T08:00:00.000Z'); // 15:00 Bangkok
+const NOW = new Date('2026-11-26T08:00:00.000Z');
 
 describe('recordingDayPosition', () => {
   it('positions recordings against the full Bangkok day, including today', () => {
     expect(recordingDayPosition({
-      startAt: '2026-11-25T23:00:00.000Z', // 06:00 Bangkok
-      endAt: '2026-11-26T02:00:00.000Z', // 09:00 Bangkok
+      startAt: '2026-11-25T23:00:00.000Z',
+      endAt: '2026-11-26T02:00:00.000Z',
     }, '2026-11-26')).toEqual({ left: 25, width: 12.5 });
   });
 

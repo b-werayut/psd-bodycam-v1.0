@@ -8,8 +8,6 @@ import { mapV1, type BookingJobSnapshot } from '../mapper/mapper-v1';
 import { BookingProjectionService } from './booking-projection.service';
 import { moveLeader, upsertTeamByRef } from './booking-teams';
 
-// Design §4.5 (projection + version guard + MappingIssues) and §4.6 (teams + leader, Q55).
-
 const PREFIX = 't6p_';
 const REF_A = 'T6P-EMP-A';
 const REF_B = 'T6P-EMP-B';
@@ -129,7 +127,6 @@ describe('BookingProjectionService.apply', () => {
     });
     expect(row.Raw).toMatchObject({ job: { jobId: 'T6P-1', doNo: 'DO-1' } });
 
-    // the next message returns what the row held before it (the writer compares plan times / cameras)
     const next = await apply(snap({ jobId: 'T6P-1', version: 2, plannedStartAt: '2026-11-25T02:00:00Z', deviceRefs: ['1000028'] }));
     expect(next).toMatchObject({
       kind: 'applied',
@@ -156,7 +153,6 @@ describe('BookingProjectionService.apply', () => {
     const [team] = await teamByRef('T6P-TEAM-A');
     const before = await jobRow('T6P-2');
 
-    // '9' > '10' as text — the guard must compare numbers
     const r = await apply(
       snap({ jobId: 'T6P-2', version: 9, status: 'DONE', doNo: 'DO-OLD', teamRef: 'T6P-TEAM-B', leaderRef: REF_B, checkInAt: hoursAgo(1) }),
     );
@@ -175,11 +171,9 @@ describe('BookingProjectionService.apply', () => {
     expect(await apply(newerVersionOlderTime)).toEqual({ kind: 'ignored' });
     expect(await jobRow('T6P-3')).toMatchObject({ Status: 1, ExternalVersion: '5' });
 
-    // 04:00+07:00 = 21:00Z the day before: older, whatever the clock text says
     const olderWithOffset = snap({ jobId: 'T6P-3', version: 7, updatedAt: '2026-11-25T04:00:00+07:00', status: 'ASSIGNED' });
     expect(await apply(olderWithOffset)).toEqual({ kind: 'ignored' });
 
-    // a lower version but a newer updatedAt is applied
     const later = snap({ jobId: 'T6P-3', version: 4, updatedAt: '2026-11-25T04:00:00Z', status: 'CANCELLED' });
     expect(await apply(later)).toMatchObject({ kind: 'applied' });
     expect(await jobRow('T6P-3')).toMatchObject({
@@ -188,12 +182,10 @@ describe('BookingProjectionService.apply', () => {
       ExternalUpdatedAt: new Date('2026-11-25T04:00:00Z'),
     });
 
-    // the same message again is applied again (idempotent, not "older")
     expect(await apply(later)).toMatchObject({ kind: 'applied' });
   });
 
   it('the same updatedAt falls back to the version: an older version with the same stamp is ignored', async () => {
-    // Booking may stamp per second: two versions of one job can carry the same updatedAt
     const at = '2026-11-25T03:00:00Z';
     const v4 = snap({ jobId: 'T6P-30', version: 4, updatedAt: at, status: 'ASSIGNED', doNo: 'DO-V4' });
     expect(await apply(v4)).toMatchObject({ kind: 'applied' });
@@ -204,17 +196,14 @@ describe('BookingProjectionService.apply', () => {
     expect(await apply(v3)).toEqual({ kind: 'ignored' });
     expect(await jobRow('T6P-30')).toEqual(before);
 
-    // same stamp, same version: the same message reprocessed is applied again (idempotent)
     expect(await apply(v4)).toMatchObject({ kind: 'applied' });
     expect(await jobRow('T6P-30')).toMatchObject({ ExternalVersion: '4', DoNo: 'DO-V4' });
 
-    // same stamp, newer version: applied
     expect(await apply(snap({ jobId: 'T6P-30', version: 5, updatedAt: at, status: 'CANCELLED' }))).toMatchObject({
       kind: 'applied',
     });
     expect(await jobRow('T6P-30')).toMatchObject({ Status: 5, ExternalVersion: '5' });
 
-    // updatedAt missing on one side: the version decides too
     expect(await apply(snap({ jobId: 'T6P-30', version: 4, status: 'NEW' }))).toEqual({ kind: 'ignored' });
     expect(await apply(snap({ jobId: 'T6P-30', version: 6, status: 'NEW' }))).toMatchObject({ kind: 'applied' });
     expect(await jobRow('T6P-30')).toMatchObject({ Status: 1, ExternalVersion: '6', ExternalUpdatedAt: null });
@@ -233,12 +222,10 @@ describe('BookingProjectionService.apply', () => {
     expect(none).toMatchObject({ kind: 'applied', teamId: null });
     expect(await jobRow('T6P-4')).toMatchObject({ TeamId: teams[0].Id, BookingTeamRef: 'T6P-TEAM-C' });
     expect(await jobRow('T6P-5')).toMatchObject({ TeamId: teams[0].Id });
-    // no leaderRef ⇒ no leader row
     expect(await members(teams[0].Id as bigint)).toHaveLength(0);
   });
 
   it('checked-in job with a new leaderRef closes the old leader and opens the new one', async () => {
-    // B is an active member of another team: that membership must close first (UQ_TeamMembers_ActiveUser)
     const [other] = await ctx.sql`
       insert into "Teams" ("Code", "Name", "BookingTeamRef") values ('T6P-TEAM-X', 'X', 'T6P-TEAM-X') returning "Id"`;
     await ctx.sql`
@@ -267,7 +254,6 @@ describe('BookingProjectionService.apply', () => {
     const [oldMembership] = await ctx.sql`select "ValidTo" from "TeamMembers" where "TeamId" = ${other.Id}`;
     expect(oldMembership.ValidTo).toEqual(rows[1].ValidFrom);
 
-    // B already leads the team: nothing moves
     await apply(snap({ jobId: 'T6P-8', version: 2, status: 'ON_SITE', teamRef: 'T6P-TEAM-D', leaderRef: REF_B, checkInAt: hoursAgo(1) }));
     expect(await members(teamId)).toHaveLength(2);
   });
@@ -279,7 +265,7 @@ describe('BookingProjectionService.apply', () => {
     const teamId = r.kind === 'applied' ? r.teamId! : 0n;
 
     const others = [
-      snap({ jobId: 'T6P-10', version: 1, status: 'IN_PROGRESS', teamRef: 'T6P-TEAM-E', leaderRef: REF_B }), // Planned: no check-in
+      snap({ jobId: 'T6P-10', version: 1, status: 'IN_PROGRESS', teamRef: 'T6P-TEAM-E', leaderRef: REF_B }),
       snap({ jobId: 'T6P-11', version: 1, teamRef: 'T6P-TEAM-E', leaderRef: REF_B, checkInAt: hoursAgo(3), checkOutAt: hoursAgo(1) }),
       snap({ jobId: 'T6P-12', version: 1, status: 'COMPLETED', teamRef: 'T6P-TEAM-E', leaderRef: REF_B, checkInAt: hoursAgo(1) }),
       snap({ jobId: 'T6P-13', version: 1, status: 'CANCELLED', teamRef: 'T6P-TEAM-E', leaderRef: REF_B, checkInAt: hoursAgo(1) }),
@@ -309,7 +295,6 @@ describe('BookingProjectionService.apply', () => {
     await apply(snap({ jobId: 'T6P-17', version: 1, status: 'weird', leaderRef: 'T6P-NOBODY', deviceRefs: ['NOPE-2'] }));
     expect(await jobRow('T6P-17')).toMatchObject({ MappingIssues: [2, 3, 5] });
 
-    // recomputed every time: the camera is known now (case and spaces ignored), the issue is gone
     await apply(snap({ jobId: 'T6P-16', version: 2, deviceRefs: [' bwc-0009 ', '1000028'] }));
     expect(await jobRow('T6P-16')).toMatchObject({ MappingIssues: null, DeviceRefs: ['bwc-0009', '1000028'] });
   });
@@ -323,12 +308,9 @@ describe('concurrent messages of one team', () => {
       snap({ jobId: 'T6P-21', version: 1, status: 'IN_PROGRESS', teamRef: 'T6P-TEAM-H', leaderRef: REF_B, checkInAt: hoursAgo(1) }),
     ];
 
-    // Each transaction first holds FOR KEY SHARE on the team — the lock the other one's BookingJobs insert
-    // takes through the TeamId FK — so both reach the leader move while the other still holds it.
     let ready = 0;
     let go!: () => void;
     const gate = new Promise<void>((resolve) => (go = resolve));
-    // allSettled: a failed one must not leave the other transaction running into the next test
     const settled = await Promise.allSettled(
       jobs.map((s) =>
         db.transaction(async (tx) => {
@@ -356,8 +338,6 @@ describe('moveLeader', () => {
     const started = new Promise<void>((resolve) => (began = resolve));
     const gate = new Promise<void>((resolve) => (go = resolve));
 
-    // this transaction's now() is fixed before A's row exists; closing A's row at that now() would break
-    // CK_TeamMembers_Window (ValidTo > ValidFrom)
     const late = db.transaction(async (tx) => {
       await tx.execute(sql`select now()`);
       began();

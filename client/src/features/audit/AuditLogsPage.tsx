@@ -36,7 +36,6 @@ import { AUDIT_RESULT, auditApi } from './audit.api';
 
 const PAGE_SIZE = 50;
 
-/** Picker days are Bangkok calendar days. Empty or unparseable = no bound. */
 function bangkokBound(date: string, edge: 'from' | 'to'): string | undefined {
   if (!date) return undefined;
   try {

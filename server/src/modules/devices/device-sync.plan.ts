@@ -1,8 +1,5 @@
 import type { VendorDevice } from '../../common/dss/dss-client';
 
-// Pure planning of one DeviceSync run (port of the reference device-sync.plan.ts, bodycam-only:
-// no DeviceType, no dashcam, no conflict report — vendor values only fill empty local fields).
-
 const MAX_DEVICE_CODE = 30;
 const MAX_NAME = 200;
 const MAX_SERIAL_NO = 100;
@@ -33,14 +30,11 @@ export type SyncPlan = {
   creates: SyncCreate[];
   updates: { id: bigint; patch: { Name?: string; SerialNo?: string; Model?: string } }[];
   skips: { vendorDeviceId: string; reason: SyncSkipReason; message: string }[];
-  /** live local devices the vendor list does not have (never deleted) */
   missingAtVendor: { id: bigint; deviceCode: string }[];
-  /** live local devices the vendor list has */
   seenIds: bigint[];
   unchanged: number;
 };
 
-/** Bodycam by type name, model or device name (`\s*(?:-\s*)?` = `\s*-?\s*` without backtracking). */
 export function isBodycam(vendorType: string | null, model: string | null, name: string | null): boolean {
   const text = (raw: string | null) => (raw ?? '').toLowerCase().trim();
   const byText = (raw: string | null) => /body\s*(?:-\s*)?cam|\bmpt\b/.test(text(raw));

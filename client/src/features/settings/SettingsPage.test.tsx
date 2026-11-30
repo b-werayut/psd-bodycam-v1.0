@@ -160,7 +160,6 @@ describe('SettingsPage', () => {
     await userEvent.click(toggle('matching.auto-link'));
 
     expect(await within(panel).findByRole('alert')).toHaveTextContent(message);
-    // sonner keeps earlier tests' active toasts in module state, so there may be more than one
     expect((await screen.findAllByText(t('settings.saveFailed'))).length).toBeGreaterThan(0);
     expect(toggle('matching.auto-link')).not.toBeChecked();
     expect(within(panel).getByText(t('settings.disabled'))).toBeInTheDocument();

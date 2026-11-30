@@ -21,7 +21,6 @@ interface SelectedCameraBarProps {
   onHeightChange: (height: number) => void;
 }
 
-/** Floats inside the map; reporting its height keeps the selected pin clear of the overlay. */
 export function SelectedCameraBar({ device, now, fixActiveSeconds, onWatch, onClose, onHeightChange }: SelectedCameraBarProps) {
   const { t } = useLanguage();
   const ref = useRef<HTMLElement>(null);

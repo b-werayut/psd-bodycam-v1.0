@@ -1,8 +1,3 @@
-// Permission catalog — Part 5 §5.7 (DL53: exactly 24 codes).
-// Roles, permissions and role grants reach the DB only through data migrations
-// (drizzle/0003_reference_data.sql); reference-data.int-test.ts keeps the two in sync.
-// TEAM_LEADER is mobile-only; the mobile API arrives in P5.
-
 export const ROLE_CODES = ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER', 'TEAM_LEADER'] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
@@ -48,7 +43,6 @@ export function isPermissionCode(value: string): value is PermissionCode {
   return CODE_SET.has(value);
 }
 
-/** Only SUPER_ADMIN may hold these (DL51, DL53). Granting them to another role ⇒ 400 PERMISSION_RESERVED_FOR_SUPER_ADMIN. */
 export const RESERVED_SUPER_ADMIN_PERMISSIONS: readonly PermissionCode[] = [
   'audit:view',
   'settings:manage',
@@ -76,7 +70,6 @@ const OPERATOR_PERMISSIONS: readonly PermissionCode[] = [
   'alerts:manage',
 ];
 
-/** Default grants per role, in catalog order. */
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   SUPER_ADMIN: PERMISSION_CODES,
   ADMIN: PERMISSION_CODES.filter(

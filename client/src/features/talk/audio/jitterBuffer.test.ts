@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { JitterBuffer, TALK_JITTER } from './jitterBuffer';
 
-/** sampleRate 1000 = 1 sample ต่อ 1ms — prebuffer 80 sample · max 300 sample */
 const make = () => new JitterBuffer({ sampleRate: 1000, prebufferMs: 80, maxMs: 300 });
 
 const sequence = (from: number, length: number) =>

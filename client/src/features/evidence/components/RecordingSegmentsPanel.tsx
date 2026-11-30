@@ -14,11 +14,9 @@ export type SegmentsState =
 
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
 
-/** The ruler and the file list below it select the same draft range. */
 export function RecordingSegmentsPanel({ state, date, activeKey, filtered, onSelect, onRetry }: {
   state: SegmentsState;
   date: string;
-  /** The original file's start/end, before clipping to the selected day. */
   activeKey: string | null;
   filtered: boolean;
   onSelect: (file: RecordingFile) => void;

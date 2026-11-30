@@ -1,7 +1,7 @@
 export const audit = {
   'audit.title': 'Audit log',
   'audit.description':
-    'Records every action that changes data and every permission denial — read-only, cannot be edited or deleted',
+    'Records every action that changes data and every permission denial. The log is read-only',
   'audit.toolbar': 'Audit log filters',
   'audit.search': 'Search audit log',
   'audit.searchPlaceholder': 'somchai / /api/users / users',

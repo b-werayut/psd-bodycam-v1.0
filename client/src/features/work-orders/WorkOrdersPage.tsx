@@ -31,7 +31,7 @@ import { usePermission } from '@/lib/usePermission';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
 import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
 import { workOrdersApi, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
-import { useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
+import { CAMERA_STATUS_FALLBACK_MS, useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
 import { workOrderStatusView, workWindowText } from './workOrderView';
 
@@ -62,27 +62,21 @@ export function WorkOrdersPage() {
   };
   const [params, setParams] = useSearchParams();
   useWorkOrderLiveRefresh();
-  // one live dialog for every row and the detail dialog; it lives here so refetches, tabs and paging cannot unmount it
   const { onWatch, liveDialog } = useWorkOrderLiveWatch();
 
   const status = parseStatus(params.get('status'));
   const q = (params.get('q') ?? '').trim();
   const [search, setSearch] = useState(q);
-  // q changed from outside (menu click to /work-orders, browser Back/Forward): the box follows it, or the
-  // pause below would write the old text back. Our own write already matches what is typed, so typing
-  // is never overwritten.
   const [seenQ, setSeenQ] = useState(q);
   if (q !== seenQ) {
     setSeenQ(q);
     if (search.trim() !== q) setSearch(q);
   }
-  // the page belongs to one filter: a changed status/q (tab, search, browser back/forward) starts at page 1
   const filterKey = `${status ?? ''}|${q}`;
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = (next: number) => setPageState({ key: filterKey, page: next });
 
-  // typed text reaches the URL (and the query) after a pause
   useEffect(() => {
     const handle = window.setTimeout(() => {
       const next = search.trim();
@@ -121,12 +115,12 @@ export function WorkOrdersPage() {
     queryKey: ['work-orders', 'list', filters],
     queryFn: () => workOrdersApi.list(filters),
     placeholderData: keepPreviousData,
+    refetchInterval: CAMERA_STATUS_FALLBACK_MS,
   });
 
   const rows = query.data?.data ?? [];
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  // a refresh can shrink the list below the current page: step back instead of showing an empty page
   const beyondLastPage = Boolean(query.data) && !query.isPlaceholderData && page > pageCount;
   useEffect(() => {
     if (beyondLastPage) setPageState({ key: filterKey, page: pageCount });
@@ -204,7 +198,7 @@ export function WorkOrdersPage() {
       >
         {query.isPending || beyondLastPage ? (
           <AsyncState state="loading" {...asyncCopy} />
-        ) : query.isError ? (
+        ) : query.isLoadingError ? (
           <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
           <AsyncState state={filtered ? 'filtered-empty' : 'empty'} {...asyncCopy} />

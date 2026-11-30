@@ -128,7 +128,6 @@ export function UsersPage() {
     retryLabel: t('common.retry'),
   };
 
-  // Toolbar Add is the view's one primary action; the empty-state copy of it is secondary.
   const addButton = (variant: 'default' | 'outline' = 'default') => (
     <Button
       variant={variant}
@@ -215,7 +214,6 @@ export function UsersPage() {
             </TableHeader>
             <TableBody>
               {rows.map((user) => {
-                // The server computes which buttons this caller gets for this row.
                 const actions = new Set(user.availableActions ?? []);
                 const accessAction = actions.has('restore')
                   ? 'restore'
@@ -356,7 +354,7 @@ export function UsersPage() {
         <TabsContent value="users">{usersList}</TabsContent>
         {canReadRoles ? (
           <TabsContent value="roles">
-            {/* Seeing the matrix needs users:read; changing it needs roles:manage (SUPER_ADMIN). */}
+            {}
             <RolePermissionsPanel readOnly={!canManageRoles} />
           </TabsContent>
         ) : null}

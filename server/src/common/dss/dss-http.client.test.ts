@@ -11,7 +11,6 @@ import {
   parseDssUpdateTime,
 } from './dss-http.client';
 
-// Response shapes copied from the real psd-bwc-dss-services (reference tests).
 const REAL_OK = {
   code: 1000,
   desc: 'Success',
@@ -148,8 +147,6 @@ describe('parseDssDeviceList', () => {
     ]);
   });
 });
-
-// ---- the HTTP client against a local server
 
 type Recorded = { method: string; url: string; headers: IncomingMessage['headers']; body: string };
 const KEY = 'test-dss-api-key-0123456789abcdef';

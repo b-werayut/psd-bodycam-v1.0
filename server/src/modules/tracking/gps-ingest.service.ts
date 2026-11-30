@@ -13,7 +13,6 @@ import { confirmsStaleStartLanding, STALE_START_RULES, type RoutePoint } from '.
 
 export type GpsFix = {
   deviceId: bigint;
-  /** device time; null ⇒ now */
   recordedAt: Date | null;
   lat: number;
   lng: number;
@@ -24,21 +23,14 @@ export type GpsFix = {
 export type IngestResult = {
   received: number;
   stored: number;
-  /** already stored (same DeviceId + RecordedAt), in this batch or before */
   duplicate: number;
-  /** at or before the camera's last fix */
   stale: number;
-  /** more than 2 minutes ahead of now */
   future: number;
-  /** stored with IsValidFix = false (> 200 km/h from the last valid fix) */
   suspect: number;
-  /** earlier suspect points confirmed valid (stale start at connect) */
   revalidated: number;
-  /** cameras whose newest valid fix in this batch is within fixMaxAgeSeconds */
   freshDeviceIds: bigint[];
 };
 
-/** `gps:batch` payload: valid points only. */
 export type GpsBatchPoint = {
   deviceId: string;
   lat: number;
@@ -51,7 +43,6 @@ export type GpsBatchPoint = {
 
 const FUTURE_TOLERANCE_MS = 2 * 60_000;
 const MAX_PLAUSIBLE_SPEED_KPH = 200;
-/** below this a jump is GPS jitter, never suspect */
 const MIN_MOVEMENT_M = 5;
 const INSERT_CHUNK = 1000;
 const RECENT_FIX_LIMIT = STALE_START_RULES.maxPoints + 2;
@@ -60,12 +51,6 @@ type Anchor = { lat: number; lng: number; at: Date };
 type RecentPoint = RoutePoint & { valid: boolean; pending?: { IsValidFix: boolean }; stored?: boolean };
 type Latest = { deviceId: bigint; lat: number; lng: number; at: Date; speedKph: number | null; heading: number | null };
 
-/**
- * GPS pipeline (port of the reference ingestLocations): sort → drop in-batch duplicates, future and stale
- * points → stale-start revalidation → drift filter (kept, flagged) → insert `ON CONFLICT DO NOTHING` →
- * forward-only `DeviceState` snapshot (+ `IsAtDepot`) → `gps:batch` to the `tracking` room after the writes.
- * Never calls anything outside the DB (real-time path, Part 2).
- */
 @Injectable()
 export class GpsIngestService {
   private readonly logger = new Logger(GpsIngestService.name);
@@ -124,8 +109,6 @@ export class GpsIngestService {
         continue;
       }
 
-      // The anchor is the last valid point. If the previous point was flagged only because it followed a
-      // stale start and this point confirms it, it was real: revalidate it and compare against it.
       const point: Anchor = { lat: f.lat, lng: f.lng, at };
       const past = recent.get(f.deviceId);
       const previous = past?.points.at(-1);
@@ -217,7 +200,6 @@ export class GpsIngestService {
     return (meters / seconds) * 3.6 <= MAX_PLAUSIBLE_SPEED_KPH;
   }
 
-  /** The last valid fix of each camera from the DeviceState snapshot. */
   private async lastFixes(deviceIds: bigint[]): Promise<Map<bigint, Anchor>> {
     const rows = await this.db
       .select({ id: DeviceState.DeviceId, at: DeviceState.LastFixAt, lat: DeviceState.LastLat, lng: DeviceState.LastLng })
@@ -230,7 +212,6 @@ export class GpsIngestService {
     return out;
   }
 
-  /** The latest RECENT_FIX_LIMIT points of each camera (old → new), one index range scan per camera. */
   private async recentFixes(deviceIds: bigint[]): Promise<Map<bigint, { points: RecentPoint[]; complete: boolean }>> {
     const out = new Map<bigint, { points: RecentPoint[]; complete: boolean }>();
     for (const id of deviceIds) out.set(id, { points: [], complete: true });
@@ -258,7 +239,6 @@ export class GpsIngestService {
     return out;
   }
 
-  /** Raw rows stay; only the flag changes. */
   private async markValid(points: { deviceId: bigint; at: Date }[]): Promise<void> {
     for (const p of points) {
       await this.db
@@ -268,7 +248,6 @@ export class GpsIngestService {
     }
   }
 
-  /** Forward-only: an older batch never moves the snapshot back. IsAtDepot from active Depots. */
   private async advanceSnapshots(latest: Latest[], now: Date): Promise<void> {
     if (latest.length === 0) return;
     const maxAgeMs = (await this.settings.getInt('depot.fix-max-age-minutes')) * 60_000;

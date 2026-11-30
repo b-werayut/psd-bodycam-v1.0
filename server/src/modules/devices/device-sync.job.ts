@@ -3,7 +3,6 @@ import { DeviceSyncService } from './device-sync.service';
 
 export const DEVICE_SYNC_INTERVAL_MS = 3_600_000;
 
-/** Worker `tracking` role only: DeviceSync at start, then hourly after the previous run ends. */
 @Injectable()
 export class DeviceSyncJob implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(DeviceSyncJob.name);

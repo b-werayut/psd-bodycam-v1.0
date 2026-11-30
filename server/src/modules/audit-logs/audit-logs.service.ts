@@ -5,7 +5,6 @@ import type { DrizzleDB } from '../../db/db.types';
 import { AuditLogs } from '../../db/schema.partitioned';
 import type { QueryAuditLogsDto } from './dto/query-audit-logs.dto';
 
-/** Shape of client `AuditRow` (client/src/features/audit/audit.api.ts). */
 export type AuditRowView = {
   id: string;
   occurredAt: string;

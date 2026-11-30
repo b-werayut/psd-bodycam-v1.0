@@ -18,7 +18,6 @@ function list(raw: string | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** Adds `ip/prefix` (IPv4 or IPv6) to a BlockList; returns false when it is malformed. */
 export function addCidr(blockList: BlockList, cidr: string): boolean {
   const m = /^([^/]+)\/(\d{1,3})$/.exec(cidr);
   if (!m) return false;
@@ -33,7 +32,6 @@ export function addCidr(blockList: BlockList, cidr: string): boolean {
   }
 }
 
-/** Reads the Booking inbound env at boot; a broken value stops the process with the env name in the message. */
 export function readBookingInboundConfig(env: Env): BookingInboundConfig {
   const authRaw = (env.BOOKING_INBOUND_AUTH ?? '').trim().toLowerCase() || 'hmac';
   if (authRaw !== 'hmac' && authRaw !== 'api-key') {

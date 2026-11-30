@@ -49,7 +49,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, nextLanguage);
     } catch {
-      // storage unavailable: keep in-memory state only
+      return undefined;
     }
   }, []);
 

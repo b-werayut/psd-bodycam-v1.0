@@ -59,8 +59,6 @@ export class RecordingProvider {
       return [make(at(8), at(10)), make(at(13), at(13, 45))].filter(overlaps);
     }
     if (!config.baseUrl || !config.apiKey) throw new Error('DSS recording search requires DSS_BASE_URL and DSS_API_KEY');
-    // The middleware sometimes fails the first search after a while (its DSS login warms up); try once more
-    // before telling the user. "No recordings" (1002) is an answer, not a failure, so it is never retried.
     const dss = { baseUrl: config.baseUrl, apiKey: config.apiKey, timeoutMs: config.timeoutMs };
     try {
       return await this.searchOnce(dss, vendorDeviceId, from, to);

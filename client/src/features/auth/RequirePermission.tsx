@@ -25,8 +25,6 @@ export function RequirePermission({
 
   if (allowed) return <>{children}</>;
 
-  // canEnter = (at least one of anyOf) AND (every allOf). A one-item anyOf is simply required,
-  // so it joins the all-of list. "or" is only said where there really is a choice.
   const choice = anyOf.length > 1 ? anyOf : [];
   const mustHave = [...(anyOf.length === 1 ? anyOf : []), ...(allOf ?? [])];
   const choiceText = choice.join(` ${t('common.or')} `);

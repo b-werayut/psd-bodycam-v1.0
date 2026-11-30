@@ -36,29 +36,19 @@ export function StreamPlayer({
   forceMuted = false,
   compact = false,
   fill = false,
+  hideIdleHint = false,
   quietErrors = false,
   errorFeedback = 'inline',
 }: {
   device: LiveTarget;
   playback?: { startAt: string; endAt: string };
   className?: string;
-  /** live session ที่พร้อมใช้งาน (null = ภาพยังไม่พร้อม · server ปิดจอแล้ว · โหมด playback) — สายคุยผูกกับค่านี้ */
   onSessionChange?: (session: LiveSession | null) => void;
-  /** ระหว่างคุยผ่านกล้อง บังคับ mute วิดีโอ — เสียง HLS หน่วงหลายวินาทีจะซ้อนกับเสียงจากช่อง talk */
   forceMuted?: boolean;
-  /** หน้าดูหลายจอ: ซ่อนแถบโควตา/คำเตือน audit/idle ของแต่ละจอ — หน้านั้นแสดงรวมครั้งเดียว */
   compact?: boolean;
-  /**
-   * ภาพเต็มช่องของผู้เรียก แทนสัดส่วน 16:9 ตายตัว (ช่องตารางของหน้าดูหลายจอ) · ข้อผิดพลาดลอยทับภาพ
-   * ไม่ดันภาพให้เตี้ยลง เพราะช่องเล็กมีที่ให้ไม่พอ
-   */
   fill?: boolean;
-  /**
-   * หน้าดูหลายจอ: ขอภาพ/เล่นภาพไม่สำเร็จ = แสดงแค่ไอคอนกล้อง + "ไม่พบสัญญาณ" และปุ่มลองใหม่ (ผู้ใช้สั่ง 2026-10-15)
-   * ไม่แสดงข้อความจาก DSS/middleware ในจอเล็ก · เกินโควตา (429) ยังบอกสั้น ๆ เพราะผู้ใช้แก้เองได้ (ปิดจออื่น)
-   */
+  hideIdleHint?: boolean;
   quietErrors?: boolean;
-  /** Toast feedback keeps standalone playback errors from shifting the video. */
   errorFeedback?: 'inline' | 'toast';
 }) {
   const { t } = useLanguage();
@@ -95,7 +85,6 @@ export function StreamPlayer({
     queryFn: streamingApi.mySessions,
     staleTime: 0,
     gcTime: 0,
-    // จอย่อยในหน้าดูหลายจอไม่แสดงโควตาเอง — หน้านั้นถือ query นี้ไว้ที่เดียว ไม่ต้องยิงซ้ำทุกจอ
     enabled: !compact,
   });
 
@@ -125,7 +114,6 @@ export function StreamPlayer({
     onError: (startError) => {
       setError(backendMessage(startError) ?? t('streaming.startFailed'));
       setQuotaFull(startError instanceof AxiosError && startError.response?.status === 429);
-      // session ที่ล้มเคยนับเป็น "เปิดอยู่" ระหว่างรอ vendor — ไม่รีเฟรช = ตัวเลขโควตาค้างเกินจริง
       void queryClient.invalidateQueries({ queryKey: ['streamSessions'] });
     },
   });
@@ -151,7 +139,6 @@ export function StreamPlayer({
       const token = tokenRef.current;
       tokenRef.current = null;
       if (!token) return;
-      // หน้าที่ยังเปิดอยู่ (ดูหลายจอ) ต้องเห็นโควตาลดลงหลังปิดจอ
       void stopStream(token).then(() =>
         queryClient.invalidateQueries({ queryKey: ['streamSessions'] }),
       );
@@ -188,7 +175,6 @@ export function StreamPlayer({
     });
   }, [session, subscribe, t]);
 
-  // เปิดให้เริ่มคุยเมื่อ HLS วาดเฟรมแรกแล้วเท่านั้น; หลังพร้อมแล้ว playback error ไม่ตัดสายที่กำลังคุย
   const liveSession = !playback && session && mediaReady && !ended ? session : null;
   useEffect(() => {
     onSessionChange?.(liveSession);
@@ -200,7 +186,6 @@ export function StreamPlayer({
 
     let player: HlsType | null = null;
     let cancelled = false;
-    // native ไม่มี event error ของ hls.js — ไม่ฟังตรงนี้ = เล่นไม่ได้แล้วค้างหน้า "กำลังเชื่อมต่อ" ตลอดไป
     const onNativeError = () =>
       setPlaybackError(playbackErrorText(t('streaming.playbackFailed'), video.error?.message));
 
@@ -254,10 +239,8 @@ export function StreamPlayer({
     };
     video.addEventListener('volumechange', keepMuted);
     return () => video.removeEventListener('volumechange', keepMuted);
-    // `hasPlayableSession` อยู่ใน deps เพราะ <video> เพิ่ง mount ตอนค่านี้เป็น true
   }, [forceMuted, hasPlayableSession]);
 
-  /** ลองใหม่จากจอเงียบ — ภาพที่เล่นไม่ได้ต้องปิด session เดิมก่อน ไม่งั้นกินโควตาซ้อน */
   const retryQuietly = () => {
     const token = tokenRef.current;
     tokenRef.current = null;
@@ -284,9 +267,10 @@ export function StreamPlayer({
   }, [errorFeedback, quietErrors, error, playbackError, isPlayback, t]);
 
   return (
-    <div className={cn('flex flex-col', fill && 'relative h-full min-h-0', className)}>
+    <div data-slot="stream-player" className={cn('flex flex-col', fill && 'relative h-full min-h-0', className)}>
       {failed && !quietErrors && errorFeedback === 'inline' ? (
         <div
+          data-slot="stream-feedback"
           className={cn(
             'flex flex-col gap-2',
             fill
@@ -328,6 +312,7 @@ export function StreamPlayer({
       ) : null}
 
       <div
+        data-slot="stream-stage"
         className={cn(
           'stream-stage relative grid w-full place-items-center',
           fill ? 'min-h-0 flex-1' : 'aspect-video',
@@ -412,8 +397,11 @@ export function StreamPlayer({
       </div>
 
       {compact ? null : (
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-2.5 text-caption text-muted-foreground">
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div data-slot="stream-metadata" className={cn(
+          'flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border px-4 py-2.5 text-caption text-muted-foreground',
+          !hideIdleHint && 'border-b',
+        )}>
+          <span data-slot="stream-status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {hasPlayableSession && session ? (
               <span className="flex items-center gap-1.5 font-semibold tracking-[0.06em] text-foreground">
                 <span
@@ -438,14 +426,14 @@ export function StreamPlayer({
                 : '—'}
             </span>
           </span>
-          <span className="flex items-center gap-1.5">
+          <span data-slot="stream-audit" className="flex items-center gap-1.5">
             <ShieldAlert aria-hidden="true" size={15} strokeWidth={1.5} />
             {t('streaming.auditNotice')}
           </span>
         </div>
       )}
 
-      {session && !compact ? (
+      {session && !compact && !hideIdleHint ? (
         <p className="px-4 py-2 text-caption text-muted-foreground">
           {t(playback ? 'evidence.player.idleHint' : 'streaming.idleHint', {
             seconds: session.idleTimeoutSeconds,

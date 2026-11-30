@@ -5,10 +5,6 @@ export type RouteAccess = {
   allOf?: readonly string[];
 };
 
-/**
- * Keyed by path without a leading slash; the empty key is the dashboard.
- * `evidence` is the video playback page (camera + day -> recorded segments -> playback); the camera list needs devices:read.
- */
 export const ROUTE_ACCESS = {
   '': { anyOf: ['dashboard:view'] },
   tracking: { anyOf: ['tracking:view'] },

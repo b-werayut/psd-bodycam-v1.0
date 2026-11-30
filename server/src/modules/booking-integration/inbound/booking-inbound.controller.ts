@@ -16,7 +16,6 @@ export class BookingInboundController {
 
   constructor(private readonly inbox: BookingInboxService) {}
 
-  // The body is taken as `unknown` (no DTO class) so the global ValidationPipe leaves it untouched.
   @Post('jobs')
   @Public()
   @RateLimit('booking-inbound')
@@ -34,7 +33,7 @@ export class BookingInboundController {
       result = await this.inbox.receive(checked.value, body);
     } catch (err) {
       this.logger.error(`Failed to accept job: ${safeErrorSummary(err)}`);
-      throw new AppException(503, 'SERVICE_UNAVAILABLE', 'ระบบยังรับข้อมูลไม่ได้ในขณะนี้ กรุณาส่งใหม่ภายหลัง');
+      throw new AppException(503, 'SERVICE_UNAVAILABLE', 'ระบบยังรับข้อมูลไม่ได้ในขณะนี้ ให้ส่งใหม่ภายหลัง');
     }
 
     if (result.status === 'duplicate') res.status(200);

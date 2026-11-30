@@ -1,0 +1,77 @@
+{
+  "created": "2026-11-30",
+  "method": "built-in image_gen",
+  "reference": "reference.png",
+  "contentReference": {
+    "title": "Bodytest",
+    "deviceId": "1000027",
+    "videoOsd": {
+      "model": "DH-MPT230",
+      "time": "2026-11-30 18:58:46",
+      "longitude": "99.923355",
+      "latitude": "13.845957"
+    },
+    "latestGps": {
+      "time": "30/11/69 18:58:30",
+      "latitude": "13.846015",
+      "longitude": "99.923301"
+    },
+    "status": "สด · CH 1",
+    "viewerCount": "เปิดดูอยู่ 1 จาก 16 จอ",
+    "audit": "การรับชมนี้ถูกบันทึกในบันทึกตรวจสอบ",
+    "headphoneHint": "แนะนำให้ใช้หูฟังเพื่อป้องกันเสียงสะท้อน",
+    "controls": [
+      "X close",
+      "map zoom +",
+      "map zoom -",
+      "copy coordinates",
+      "microphone/talk idle",
+      "ปิดจอ"
+    ]
+  },
+  "order": "Numbers correspond to the order of generated images displayed in the chat.",
+  "nature": "Image concepts only; no application code changes.",
+  "concepts": [
+    {
+      "number": 1,
+      "file": "01-clear-split.png"
+    },
+    {
+      "number": 2,
+      "file": "02-midnight-command.png"
+    },
+    {
+      "number": 3,
+      "file": "03-location-rail.png"
+    },
+    {
+      "number": 4,
+      "file": "04-dual-focus.png"
+    },
+    {
+      "number": 5,
+      "file": "05-floating-locator.png"
+    },
+    {
+      "number": 6,
+      "file": "06-horizontal-location-dock.png"
+    },
+    {
+      "number": 7,
+      "file": "07-map-led-dispatch.png"
+    },
+    {
+      "number": 8,
+      "file": "08-control-spine.png"
+    },
+    {
+      "number": 9,
+      "file": "09-topline-precision.png"
+    },
+    {
+      "number": 10,
+      "file": "10-spatial-overlay.png"
+    }
+  ],
+  "prompts": "prompts.txt"
+}

@@ -1,10 +1,3 @@
-/**
- * AudioWorkletProcessor ขาขึ้น — ไมค์ (ผ่าน lowpass 3.4 kHz มาแล้ว) → แปลง rate ของ AudioContext
- * เป็น uplinkSampleRate → Int16LE → frame ละ frameSamples ส่งกลับ main thread ทาง port (transfer ไม่ copy)
- *
- * รันใน AudioWorkletGlobalScope — `talkAudio.ts` โหลดผ่าน `?worker&url` ซึ่ง Vite bundle import
- * ของไฟล์นี้ (pcm / resampler) รวมเป็นไฟล์เดียวตอน build · ห้าม import ไฟล์นี้จาก main thread
- */
 import { Pcm16Framer } from './pcm';
 import { LinearResampler } from './resampler';
 import { TALK_PROCESSOR, type CaptureProcessorOptions } from './workletProtocol';
@@ -37,7 +30,6 @@ class TalkCaptureProcessor extends AudioWorkletProcessor {
         this.port.postMessage(frame, [frame.bytes]);
       }
     }
-    // node นี้ต่อเข้า destination เพื่อให้ browser เรียก process() แน่นอน — ต้องออกเงียบเสมอ
     for (const output of outputs) {
       for (const samples of output) samples.fill(0);
     }

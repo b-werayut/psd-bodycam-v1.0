@@ -1,4 +1,3 @@
-/** The 24 permission codes the matrix edits (mirrors the server catalog). */
 export const PERMISSION_CATALOG = [
   'dashboard:view',
   'tracking:view',
@@ -28,7 +27,6 @@ export const PERMISSION_CATALOG = [
 
 export type PermissionGroup = { resource: string; codes: string[] };
 
-/** Groups the catalog by the part before `:`, keeping catalog order. */
 export function groupPermissions(
   codes: readonly string[] = PERMISSION_CATALOG,
 ): PermissionGroup[] {

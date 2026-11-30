@@ -247,7 +247,6 @@ describe('start', () => {
 
     const busy = await kit.startTalk(kit.auth.owner, tokenB);
     expect([busy.status, busy.body.code, busy.body.message]).toEqual([409, 'TALK_USER_BUSY', TALK_MESSAGE.USER_BUSY]);
-    // the first call is untouched
     expect((await talkRow(first.body.talkSessionId)).Status).toBe(TALK_STATUS.ACTIVE);
 
     expect((await kit.stopTalk(kit.auth.owner, first.body.talkSessionId)).status).toBe(200);
@@ -324,7 +323,6 @@ describe('stop', () => {
   it('still works after streaming:talk is revoked (LoginOnly)', async () => {
     const { body } = await startFor('owner');
     await kit.revokeTalk('OPERATOR');
-    // a fresh JWT no longer carries streaming:talk, so only @LoginOnly lets this through
     const fresh = await kit.relogin('owner');
     const res = await kit.stopTalk(fresh, body.talkSessionId);
     expect([res.status, res.body.status]).toEqual([200, TALK_STATUS.ENDED]);
@@ -425,7 +423,6 @@ describe('revalidate (relay, no request context)', () => {
   it('call already hung up by REST stop -> 4004 and no second audit from revalidate', async () => {
     const { id, body } = await startFor('owner');
     await kit.stopTalk(kit.auth.owner, body.talkSessionId);
-    // the REST audit is written after the response: wait for it, then check revalidate adds none
     await eventually(async () => ((await stopAudits(id)).length === 1 ? true : null));
     expect(await talk.revalidate(id)).toEqual({ ok: false, closeCode: TALK_CLOSE_CODE.STOPPED });
     expect(await stopAudits(id)).toHaveLength(1);

@@ -196,7 +196,6 @@ function checkDss(env: NodeJS.ProcessEnv): ReadinessCheck[] {
 function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
   let secrets: string[];
   try {
-    // Same parsing as the endpoint itself: "," alone leaves zero usable secrets.
     secrets = readBookingInboundConfig(env).secrets;
   } catch (err) {
     return { id: 'BOOKING_INBOUND_SECRETS', level: 'fail', message: (err as Error).message };
@@ -204,7 +203,6 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
   if (secrets.length === 0) {
     return { id: 'BOOKING_INBOUND_SECRETS', level: 'warn', message: 'the work-order inbound endpoint is disabled (answers 401 to every request)' };
   }
-  // every secret is accepted by the endpoint (current + the old one kept while rotating), so each must be strong
   const placeholder = secrets.findIndex((s) => s.toUpperCase().includes('CHANGE_ME'));
   if (placeholder >= 0) {
     return {

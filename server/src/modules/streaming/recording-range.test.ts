@@ -37,7 +37,6 @@ describe('earliestRecordingFrom', () => {
   });
 
   it('uses the Bangkok date, not the UTC date, around midnight', () => {
-    // 2026-11-26T18:00Z is already 2026-11-27 01:00 in Bangkok
     expect(earliestRecordingFrom(new Date('2026-11-26T18:00:00Z')).toISOString()).toBe('2026-10-28T17:00:00.000Z');
   });
 });

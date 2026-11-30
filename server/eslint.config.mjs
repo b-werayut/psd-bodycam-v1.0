@@ -12,7 +12,6 @@ export default tseslint.config(
     },
   },
   {
-    // Part 2 §2.4 rule 5: the API process must never pull in worker modules.
     files: ['src/app.module.ts'],
     rules: {
       'no-restricted-imports': [

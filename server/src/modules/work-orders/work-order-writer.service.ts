@@ -10,7 +10,6 @@ import {
   type WoStatus,
 } from './work-order-rules';
 
-/** What the `BookingJobs` row held before this message (`BookingProjectionService.apply`); null = a new row. */
 export type BookingJobPrevious = { plannedStartAt: Date | null; plannedEndAt: Date | null; deviceRefs: string[] };
 
 export type WorkOrderUpsertInput = {
@@ -23,7 +22,6 @@ export type WorkOrderUpsertInput = {
   now: Date;
 };
 
-/** What changed, for `workorder:changed` after commit (the caller emits it). */
 export type WorkOrderChange = {
   workOrderId: bigint;
   status: WoStatus;
@@ -33,7 +31,6 @@ export type WorkOrderChange = {
   change: 'created' | 'statusChanged' | 'updated';
 };
 
-/** `WorkOrderEvents.EventType` / `Source` and `WorkOrders.ReviewReasons` values written here. */
 const EVENT = { CREATED: 1, STATUS_CHANGED: 2 } as const;
 const SOURCE_BOOKING = 2;
 const REVIEW_BOOKING_CHANGED_AFTER_CLOSE = 1;
@@ -55,18 +52,12 @@ const sameSet = (a: readonly string[], b: readonly string[]) => {
   return left.size === right.size && [...left].every((v) => right.has(v));
 };
 
-/** This message's plan times or cameras differ from the row before it (camera order alone is no change). */
 const planOrCamerasChanged = (previous: BookingJobPrevious | null, job: WorkOrderUpsertInput['job']) =>
   previous !== null &&
   (!sameTime(previous.plannedStartAt, job.plannedStartAt) ||
     !sameTime(previous.plannedEndAt, job.plannedEndAt) ||
     !sameSet(previous.deviceRefs, job.deviceRefs));
 
-/**
- * The only writer of `WorkOrders` from Booking data (DL33, design §4.7): one work order per `BookingJobs`
- * row, status from check-in / check-out, events in the caller's transaction. Never writes `LastActivityAt`
- * (sessions own it) and never emits — the caller pushes `workorder:changed` after commit.
- */
 @Injectable()
 export class WorkOrderWriter {
   async upsertFromBooking(tx: DrizzleTx, input: WorkOrderUpsertInput): Promise<WorkOrderChange | null> {
@@ -85,8 +76,6 @@ export class WorkOrderWriter {
       })
       .from(WorkOrders)
       .where(eq(WorkOrders.BookingJobId, input.bookingJobId))
-      // NO KEY UPDATE: the key never changes here, and FOR UPDATE would also block the FK inserts that
-      // point at this row (events, alerts, later TrackingSessions)
       .for('no key update');
 
     if (!current) return this.create(tx, input);
@@ -98,8 +87,6 @@ export class WorkOrderWriter {
       input.now,
     );
 
-    // Design §4.7: team / leader against the stored order, plan times / cameras against the row before this
-    // message — only while the order is and stays Closed (a reopen never flags).
     const stillClosed = status === CLOSED && target.status === CLOSED;
     const flag =
       stillClosed &&
@@ -160,7 +147,6 @@ export class WorkOrderWriter {
   private async create(tx: DrizzleTx, input: WorkOrderUpsertInput): Promise<WorkOrderChange> {
     const target = decideWorkOrderStatus(null, input.job, input.now);
     const period = workOrderPeriod(input.now);
-    // the counter row lock serialises numbering within a month until commit (no gaps on rollback)
     const [counter] = await tx
       .insert(WorkOrderCounters)
       .values({ Period: period, LastValue: 1 })

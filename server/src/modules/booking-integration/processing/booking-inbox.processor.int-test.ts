@@ -12,8 +12,6 @@ import { BookingProjectionService } from '../projection/booking-projection.servi
 import { BookingInboxProcessor } from './booking-inbox.processor';
 import { BookingInboxWorker } from './booking-inbox.worker';
 
-// Design §4.4 (inbox processing, Failed / Dead after 10) and §4.7 (workorder:changed after commit).
-
 const PREFIX = 'T7P-';
 const NOW = new Date('2098-07-15T00:00:00Z');
 const CHECK_IN = '2098-07-15T02:00:00Z';
@@ -208,7 +206,6 @@ describe('BookingInboxProcessor.process', () => {
       const v2 = await insertInbox(
         envelope({ jobId, version: 2, status: 'DONE', checkInAt: CHECK_IN, checkOutAt: CHECK_OUT }),
       );
-      // both orders: sometimes the newer version starts first
       const [a, b] = i % 2 === 0 ? [v1, v2] : [v2, v1];
       runs.push(first.process(a, NOW), second.process(b, NOW));
     }
@@ -229,7 +226,6 @@ describe('BookingInboxProcessor.process', () => {
 
   it('a row that throws ten times ⇒ Dead with LastError', async () => {
     const { processor, emits } = makeProcessor();
-    // stored as received: the job has no status (an api that validated it could never store this)
     const id = await insertInbox({ job: { jobId: 'T7P-5', version: 1, title: 'SECRET-TITLE' } });
 
     for (let attempt = 1; attempt <= 9; attempt++) {
@@ -274,7 +270,6 @@ describe('BookingInboxProcessor.process', () => {
     expect(await ctx.sql`select 1 from "Teams" where "Code" = 'T7P-TEAM-6'`).toHaveLength(0);
     expect(emits).toEqual([]);
 
-    // the next attempt (a working writer) goes through
     const { processor: healthy } = makeProcessor();
     expect(await healthy.process(id, NOW)).toBe('processed');
     expect(await inboxRow(id)).toMatchObject({ Status: 2, Attempts: 1 });
@@ -357,7 +352,7 @@ describe('BookingInboxWorker', () => {
 
       await worker.beforeApplicationShutdown();
       expect(worker.isRunning()).toBe(false);
-      await worker.onApplicationShutdown(); // idempotent
+      await worker.onApplicationShutdown();
     } finally {
       release();
       await worker.onApplicationShutdown();

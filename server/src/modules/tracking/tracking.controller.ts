@@ -6,7 +6,6 @@ import { QueryHistoryDto } from './dto/query-history.dto';
 import { parseHistoryRange } from './history-range';
 import { TrackingReadService } from './tracking-read.service';
 
-/** แผนที่ติดตาม / ประวัติเส้นทาง */
 @Controller('tracking')
 export class TrackingController {
   constructor(private readonly tracking: TrackingReadService) {}
@@ -17,7 +16,6 @@ export class TrackingController {
     return this.tracking.positions();
   }
 
-  /** A bodycam route is a person's whereabouts for the day: its own permission, and every view is audited. */
   @Get('devices/:id/history')
   @RequirePermission('tracking:history')
   @Audit('VIEW_GPS_HISTORY', 'Devices')

@@ -12,11 +12,6 @@ export type FakeProcessor = {
 
 type ProcessorCtor = new (options: AudioWorkletNodeOptions) => FakeProcessor;
 
-/**
- * จำลอง AudioWorkletGlobalScope (`AudioWorkletProcessor` · `registerProcessor` · `sampleRate`)
- * พอให้ import ไฟล์ `*.worklet.ts` ใน jsdom ได้ — ต้องเรียกก่อน `await import('./x.worklet')`
- * และเรียก `vi.unstubAllGlobals()` ตอนจบไฟล์
- */
 export function installWorkletScope(contextRate: number) {
   const registered = new Map<string, ProcessorCtor>();
 

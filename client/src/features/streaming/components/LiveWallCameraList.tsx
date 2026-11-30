@@ -21,7 +21,6 @@ export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, 
   onRetry: () => void;
   slots: WallSlots;
   onPick: (code: string) => void;
-  /** Rendered at the end of the rail (the talk panel). */
   children?: ReactNode;
 }) {
   const { t } = useLanguage();

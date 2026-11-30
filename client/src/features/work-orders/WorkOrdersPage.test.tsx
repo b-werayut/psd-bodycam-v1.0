@@ -4,21 +4,23 @@ import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { trackingApi } from '@/features/tracking/tracking.api';
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { WorkOrdersPage } from './WorkOrdersPage';
 import { workOrdersApi, type WorkOrderRow } from './workOrders.api';
 
-const live = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+const live = vi.hoisted(() => ({ listeners: new Map<string, Set<() => void>>() }));
 vi.mock('@/providers/RealtimeProvider', () => ({
   useRealtime: () => ({
     connected: true,
-    subscribe: (_event: string, listener: () => void) => {
-      live.listeners.add(listener);
-      return () => live.listeners.delete(listener);
+    subscribe: (event: string, listener: () => void) => {
+      const listeners = live.listeners.get(event) ?? new Set();
+      listeners.add(listener);
+      live.listeners.set(event, listeners);
+      return () => listeners.delete(listener);
     },
   }),
 }));
-// counts player unmounts: a list refresh must not tear the live view (and its talk call) down and rebuild it
 const player = vi.hoisted(() => ({ unmounts: 0 }));
 vi.mock('@/features/streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({ device }: { device: { deviceCode: string } }) => {
@@ -28,8 +30,10 @@ vi.mock('@/features/streaming/components/StreamPlayer', () => ({
 }));
 vi.mock('./workOrders.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./workOrders.api')>();
-  return { ...actual, workOrdersApi: { list: vi.fn(), detail: vi.fn(), events: vi.fn() } };
+  return { ...actual, workOrdersApi: { list: vi.fn(), detail: vi.fn(), cameras: vi.fn(), events: vi.fn() } };
 });
+vi.mock('@/features/tracking/tracking.api', () => ({ trackingApi: { positions: vi.fn() } }));
+vi.mock('./CameraPositionMap', () => ({ default: () => <div data-testid="camera-map" /> }));
 
 const row = (over: Partial<WorkOrderRow> = {}): WorkOrderRow => ({
   id: '11',
@@ -125,6 +129,7 @@ beforeEach(() => {
   vi.mocked(workOrdersApi.detail).mockResolvedValue({
     ...row(), closeReason: null, reviewReasons: [], note: null, availableActions: [],
   });
+  vi.mocked(workOrdersApi.cameras).mockReset().mockResolvedValue(row().cameras);
   vi.mocked(workOrdersApi.events).mockReset();
   vi.mocked(workOrdersApi.events).mockResolvedValue([]);
   live.listeners.clear();
@@ -208,7 +213,6 @@ describe('WorkOrdersPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'go-menu' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
-    // longer than the 300 ms pause: the old text must not come back into the URL
     await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/work-orders$/);
     expect(screen.getByRole('searchbox')).toHaveValue('');
@@ -345,15 +349,37 @@ describe('WorkOrdersPage', () => {
       pageSize: 20,
       total: 15,
     }));
-    act(() => live.listeners.forEach((l) => l()));
+    act(() => live.listeners.get('workorder:changed')?.forEach((l) => l()));
     expect(await screen.findByText('WO-FIRST', undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(list).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 });
   }, 10000);
 });
 
-// the live dialog (and its talk call) belongs to the page, not to a table row: a refetch must never hang it up
 describe('WorkOrdersPage live dialog', () => {
   beforeEach(() => signIn(['work-orders:read', 'streaming:view-live']));
+
+  it('lets an operator copy the displayed camera position from a map without a visible heading', async () => {
+    signIn(['work-orders:read', 'streaming:view-live', 'tracking:view']);
+    vi.mocked(trackingApi.positions).mockResolvedValue({
+      total: 1,
+      fixActiveSeconds: 150,
+      data: [{
+        deviceId: '1', deviceCode: 'SIM-0001', name: null, lat: 13.845858, lng: 99.922912,
+        speedKph: null, heading: null, lastFixAt: new Date().toISOString(), fixValid: true,
+        platformState: 'online', platformStatusFetchedAt: null,
+      }],
+    });
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'ดูสด SIM-0001' }));
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByTestId('camera-map')).toBeVisible();
+    expect(dialog.queryByText('ตำแหน่งกล้อง', { exact: true })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'คัดลอกพิกัด' }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('13.845858, 99.922912');
+  });
 
   it('places each camera live button beside the detail tool instead of in the camera column', async () => {
     const camera = row().cameras[0];
@@ -390,18 +416,19 @@ describe('WorkOrdersPage live dialog', () => {
     expect(screen.queryByTestId('player')).not.toBeInTheDocument();
   });
 
-  it('updates the live tool when a refresh changes camera connectivity', async () => {
+  it('updates the camera badge and live tool when camera connectivity changes', async () => {
     list.mockResolvedValue({ data: [row({ cameras: [{ ...row().cameras[0], platformState: 'offline' }] })], page: 1, pageSize: 20, total: 1 });
     renderPage();
     expect(await screen.findByRole('button', { name: 'ดูสด SIM-0001' })).toBeDisabled();
 
     list.mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
-    act(() => live.listeners.forEach((listener) => listener()));
+    act(() => live.listeners.get('workorder:camera-status-changed')?.forEach((listener) => listener()));
     await waitFor(() => expect(screen.getByRole('button', { name: 'ดูสด SIM-0001' })).toBeEnabled(), { timeout: 3000 });
+    expect(screen.getByText('ออนไลน์')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'ดูสด SIM-0001' }));
     expect(await screen.findByTestId('player')).toHaveTextContent('SIM-0001');
     expect(workOrdersApi.detail).not.toHaveBeenCalled();
-    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'ปิดจอ' }));
     await waitFor(() => expect(screen.queryByTestId('player')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'ดูสด SIM-0001' })).toHaveFocus();
   });
@@ -413,13 +440,13 @@ describe('WorkOrdersPage live dialog', () => {
     expect(await screen.findByTestId('player')).toHaveTextContent('SIM-0001');
 
     list.mockResolvedValue({ data: [row({ id: '12', workOrderNo: 'WO-0012', cameras: [] })], page: 1, pageSize: 20, total: 1 });
-    act(() => live.listeners.forEach((l) => l()));
+    act(() => live.listeners.get('workorder:changed')?.forEach((l) => l()));
     expect(await screen.findByText('WO-0012', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText('WO-0011')).not.toBeInTheDocument();
     expect(screen.getByTestId('player')).toHaveTextContent('SIM-0001');
     expect(player.unmounts).toBe(0);
 
-    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'ปิดจอ' }));
     await waitFor(() => expect(screen.queryByTestId('player')).not.toBeInTheDocument());
   }, 10000);
 
@@ -430,7 +457,7 @@ describe('WorkOrdersPage live dialog', () => {
     expect(await screen.findByTestId('player')).toBeInTheDocument();
 
     list.mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
-    act(() => live.listeners.forEach((l) => l()));
+    act(() => live.listeners.get('workorder:changed')?.forEach((l) => l()));
     await waitFor(() => expect(screen.queryByRole('table')).not.toBeInTheDocument(), { timeout: 3000 });
     expect(screen.getByTestId('player')).toBeInTheDocument();
     expect(player.unmounts).toBe(0);

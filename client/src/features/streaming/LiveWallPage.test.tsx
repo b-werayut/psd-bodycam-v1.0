@@ -13,7 +13,6 @@ vi.mock('./streaming.api', async (original) => ({
   ...await original<typeof import('./streaming.api')>(),
   streamingApi: { devices: vi.fn(), mySessions: vi.fn() },
 }));
-// Player lifecycle/media are covered separately. Here we verify camera-to-screen interactions.
 vi.mock('./components/StreamPlayer', () => ({
   StreamPlayer: ({ device, onSessionChange }: { device: { deviceCode: string }; onSessionChange?: (session: unknown) => void }) => {
     useEffect(() => {
@@ -22,7 +21,6 @@ vi.mock('./components/StreamPlayer', () => ({
     return <output>Playing {device.deviceCode}</output>;
   },
 }));
-// jsdom has no secure context / AudioWorklet: treat the browser as talk-capable.
 vi.mock('@/features/talk/talkRules', async (original) => ({ ...await original<typeof import('@/features/talk/talkRules')>(), browserSupportsTalk: () => true }));
 const talk = vi.hoisted(() => ({ stateByToken: new Map<string, string>(), lastToken: null as string | null, starts: 0 }));
 vi.mock('@/features/talk/useTalkSession', async (original) => ({

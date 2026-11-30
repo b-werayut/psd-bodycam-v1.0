@@ -1,26 +1,22 @@
 import { bangkokDateOf, dayWindowOf, shiftDay } from '@/features/tracking-history/historyRange';
 import type { TranslationKey } from '@/i18n/locales/th';
 
-/** Selectable days = today back to 29 days before it (Bangkok); the server enforces the same floor. */
 export const RECORDING_MAX_DAYS_BACK = 30;
 export const PLAYBACK_MAX_RANGE_HOURS = 24;
 const FUTURE_SKEW_MS = 5 * 60_000;
 
 export type EvidenceRange = { from: string; to: string };
 
-/** 30 Bangkok `YYYY-MM-DD` dates, today first. */
 export function selectableDays(now: Date = new Date()): string[] {
   const today = bangkokDateOf(now);
   return Array.from({ length: RECORDING_MAX_DAYS_BACK }, (_, i) => shiftDay(today, -i));
 }
 
-/** 00:00 → 24:00 Bangkok of the day as UTC ISO; today ends at `now`. */
 export function dayRange(dateYmd: string, now: Date = new Date()): { from: string; to: string } {
   const window = dayWindowOf(dateYmd);
   return Date.parse(window.to) > now.getTime() ? { from: window.from, to: now.toISOString() } : window;
 }
 
-/** A file that crosses midnight is shown (and played) only for the part inside the picked day. */
 export function clipToDay(
   file: { startAt: string; endAt: string },
   day: { from: string; to: string },
@@ -33,7 +29,6 @@ export function clipToDay(
   };
 }
 
-/** Percentages on a full 00:00–24:00 Bangkok ruler, independent of today's search cutoff. */
 export function recordingDayPosition(
   file: { startAt: string; endAt: string },
   dateYmd: string,
@@ -61,7 +56,6 @@ export function validateEvidenceRange(range: EvidenceRange, now: Date = new Date
 const pad = (n: number) => String(n).padStart(2, '0');
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 
-/** Bangkok wall time with seconds, `YYYY-MM-DDTHH:mm:ss` — the value of `<input type="datetime-local" step="1">`. */
 export function bangkokLocalInput(at: Date | string): string {
   const date = typeof at === 'string' ? new Date(at) : at;
   const t = new Date(date.getTime() + BANGKOK_OFFSET_MS);
@@ -71,7 +65,6 @@ export function bangkokLocalInput(at: Date | string): string {
   );
 }
 
-/** Bangkok wall time (`YYYY-MM-DDTHH:mm[:ss[.SSS]]`, milliseconds dropped) -> UTC ISO; '' when empty or malformed. */
 export function fromBangkokLocalInput(value: string): string {
   const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?(?:\.\d{1,3})?$/.exec(value);
   if (!m) return '';

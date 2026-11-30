@@ -33,10 +33,6 @@ import {
   userRef,
 } from './columns';
 
-// Canonical names: docs/blueprint/04-database-design.md section 4.4.
-// AuditLogs and GpsLocations are partitioned and live in schema.partitioned.ts (outside drizzle-kit's
-// schema path). Exclusion constraints (EX_*) need btree_gist and are custom SQL in drizzle/0006.
-
 export const Roles = pgTable('Roles', {
   Id: pkId(),
   Code: varchar('Code', { length: 30 }).notNull().unique('UQ_Roles_Code'),
@@ -51,17 +47,13 @@ export const Users = pgTable(
   'Users',
   {
     Id: pkId(),
-    // Stored lowercase by the application; uniqueness is case-insensitive on live rows.
     Username: varchar('Username', { length: 50 }).notNull(),
-    // null = SSO-only account (argon2 hash otherwise)
     PasswordHash: varchar('PasswordHash', { length: 255 }),
     Email: varchar('Email', { length: 200 }),
     Phone: varchar('Phone', { length: 30 }),
-    // [Assumption] External leader reference provided by Booking.
     BookingEmployeeRef: varchar('BookingEmployeeRef', { length: 64 }),
     FirstName: varchar('FirstName', { length: 200 }).notNull(),
     LastName: varchar('LastName', { length: 200 }).notNull(),
-    // null = never linked (not "denied")
     AzureObjectId: varchar('AzureObjectId', { length: 64 }),
     RoleId: ref('RoleId', () => Roles.Id).notNull(),
     Status: smallint('Status').notNull().default(1),
@@ -88,7 +80,6 @@ export const Permissions = pgTable(
   'Permissions',
   {
     Id: pkId(),
-    // format `resource:action`
     Code: varchar('Code', { length: 100 }).notNull().unique('UQ_Permissions_Code'),
     Resource: varchar('Resource', { length: 50 }).notNull(),
     Action: varchar('Action', { length: 30 }).notNull(),
@@ -111,15 +102,12 @@ export const RolePermissions = pgTable(
   ],
 );
 
-// Mobile device registry. No PIN / biometric. `InstallationId` is the app-generated id
-// (the reference called it `DeviceId`, which collides with the camera `Devices` table).
 export const UserDevices = pgTable(
   'UserDevices',
   {
     Id: pkId(),
     UserId: ref('UserId', () => Users.Id).notNull(),
     InstallationId: varchar('InstallationId', { length: 100 }).notNull(),
-    // 1 Android, 2 iOS, 3 Web
     Platform: smallint('Platform').notNull(),
     DeviceName: varchar('DeviceName', { length: 100 }),
     PushEnabled: boolean('PushEnabled').notNull().default(true),
@@ -142,7 +130,6 @@ export const RefreshTokens = pgTable(
     ExpiresAt: tstz('ExpiresAt').notNull(),
     RevokedAt: tstz('RevokedAt'),
     ReplacedByTokenId: ref('ReplacedByTokenId', (): AnyPgColumn => RefreshTokens.Id),
-    // when this token was rotated; a replaced token seen again within the grace window = race, not reuse
     ReplacedAt: tstz('ReplacedAt'),
     UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
     CreatedAt: createdAt(),
@@ -159,7 +146,6 @@ export const PushTokens = pgTable(
     Id: pkId(),
     UserId: ref('UserId', () => Users.Id).notNull(),
     UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
-    // global unique: a new login on the same handset transfers ownership
     Token: varchar('Token', { length: 512 }).notNull().unique('UQ_PushTokens_Token'),
     Platform: smallint('Platform'),
     IsRevoked: boolean('IsRevoked').notNull().default(false),
@@ -173,7 +159,6 @@ export const PushTokens = pgTable(
   ],
 );
 
-// Bounds live in code (setting-spec.ts); defaults ship via data migration.
 export const Settings = pgTable('Settings', {
   Id: pkId(),
   SettingKey: varchar('SettingKey', { length: 100 }).notNull().unique('UQ_Settings_Key'),
@@ -186,15 +171,12 @@ export const Settings = pgTable('Settings', {
   UpdatedBy: userRef('UpdatedBy'),
 });
 
-// ---- P1: Teams (Part 4 §4.4 B). Created from Booking data only (DL53), no team screen.
-
 export const Teams = pgTable(
   'Teams',
   {
     Id: pkId(),
     Code: varchar('Code', { length: 64 }).notNull(),
     Name: varchar('Name', { length: 200 }).notNull(),
-    // [Assumption] team / vehicle / shift ref in Booking
     BookingTeamRef: varchar('BookingTeamRef', { length: 64 }),
     IsActive: boolean('IsActive').notNull().default(true),
     CreatedAt: createdAt(),
@@ -210,7 +192,6 @@ export const Teams = pgTable(
   ],
 );
 
-/** History, never deleted: a row is closed with ValidTo. Role 1 Leader · 2 Member. */
 export const TeamMembers = pgTable(
   'TeamMembers',
   {
@@ -220,7 +201,6 @@ export const TeamMembers = pgTable(
     Role: smallint('Role').notNull(),
     ValidFrom: tstz('ValidFrom').notNull(),
     ValidTo: tstz('ValidTo'),
-    // null = system (inbox processor)
     AssignedBy: userRef('AssignedBy'),
     Note: varchar('Note', { length: 500 }),
     CreatedAt: createdAt(),
@@ -233,15 +213,11 @@ export const TeamMembers = pgTable(
   ],
 );
 
-// ---- P1: Devices (Part 4 §4.4 C). Written only by the worker job DeviceSync (DL53).
-
-/** Kind 1 Primary · 2 Spare. Status 1 Active · 2 Inactive · 3 Maintenance · 4 Retired. */
 export const Devices = pgTable(
   'Devices',
   {
     Id: pkId(),
     DeviceCode: varchar('DeviceCode', { length: 30 }).notNull(),
-    // = DSS deviceCode; unique forever (soft-deleted rows included)
     VendorDeviceId: varchar('VendorDeviceId', { length: 64 }).notNull(),
     Name: varchar('Name', { length: 200 }),
     Model: varchar('Model', { length: 100 }),
@@ -265,11 +241,6 @@ export const Devices = pgTable(
   ],
 );
 
-/**
- * Hot row, 1:1 with Devices: DeviceSync inserts it with the device, observations only UPDATE it.
- * PlatformState 1 Online · 2 Offline · null = never seen (UNKNOWN is computed, never stored).
- * Sources: 2 DssLocation · 5 Manual (1, 3, 4 reserved — never reuse).
- */
 export const DeviceState = pgTable(
   'DeviceState',
   {
@@ -288,14 +259,14 @@ export const DeviceState = pgTable(
     LastHeading: smallint('LastHeading'),
     LastFixValid: boolean('LastFixValid'),
     LastBatteryPercent: smallint('LastBatteryPercent'),
-    // null = no fix
     IsAtDepot: boolean('IsAtDepot'),
+    ObservationGapFrom: tstz('ObservationGapFrom'),
+    ObservationGapUntil: tstz('ObservationGapUntil'),
     UpdatedAt: updatedAt(),
   },
   (t) => [index('IX_DeviceState_PlatformState').on(t.PlatformState)],
 );
 
-/** Append-only, one row per state transition. */
 export const DeviceStatusHistory = pgTable(
   'DeviceStatusHistory',
   {
@@ -310,7 +281,6 @@ export const DeviceStatusHistory = pgTable(
   (t) => [index('IX_DeviceStatusHistory_Device').on(t.DeviceId, t.ObservedAt.desc())],
 );
 
-/** Charging bases (Q15). No screen in the first phase (DL53): empty in production, dev seed has mocks. */
 export const Depots = pgTable(
   'Depots',
   {
@@ -332,13 +302,6 @@ export const Depots = pgTable(
   ],
 );
 
-// ---- P1: Alerts (Part 4 §4.4 H). Notifications come with the alert phase (P2).
-
-/**
- * AlertType: Part 5 §5.6. Severity 1 Info · 2 Warning · 3 Critical. Status 1 New · 2 Acknowledged ·
- * 3 Resolved · 4 Dismissed. WorkOrderId / TrackingSessionId / BookingJobId get their FKs in the
- * phase that creates those tables.
- */
 export const Alerts = pgTable(
   'Alerts',
   {
@@ -367,9 +330,6 @@ export const Alerts = pgTable(
   ],
 );
 
-// ---- P3a: Booking inbound + work orders (Part 4 §4.4 E, F). Enums: Part 4 §4.3.
-
-/** Status 1 Pending · 2 Processed · 3 Failed · 4 Ignored · 5 Dead. Channel 1 Push · 2 Reconcile · 3 CsvImport · 4 Refresh. */
 export const IntegrationInbox = pgTable(
   'IntegrationInbox',
   {
@@ -410,7 +370,6 @@ export const IntegrationSyncState = pgTable(
   (t) => [primaryKey({ name: 'PK_IntegrationSyncState', columns: [t.Source, t.Resource] })],
 );
 
-/** Direction 1 Outbound · 2 Inbound. Outcome 1 Success · 2 HttpError · 3 Timeout · 4 NetworkError · 5 CircuitOpen · 6 InvalidResponse. */
 export const IntegrationCallLogs = pgTable(
   'IntegrationCallLogs',
   {
@@ -435,11 +394,6 @@ export const IntegrationCallLogs = pgTable(
   ],
 );
 
-/**
- * Local projection of the jobs Booking POSTs (DL46). Status 1 Planned · 2 Confirmed · 3 InProgress ·
- * 4 Completed · 5 Cancelled · 9 Unknown. MappingIssues 2 UnknownLeaderRef · 3 UnmappedStatus ·
- * 4 MissingWindow · 5 UnknownDeviceRef (1, 6 reserved — never reuse).
- */
 export const BookingJobs = pgTable(
   'BookingJobs',
   {
@@ -493,12 +447,6 @@ export const BookingJobs = pgTable(
   ],
 );
 
-/**
- * 1:1 with BookingJobs, written only by the inbox processor (DL33). Status 1 Open · 2 Closed ·
- * 3 Cancelled · 6 Planned (4, 5 reserved). CloseReason 1 BookingCheckout · 3 SafetyTimeout (2 reserved).
- * ReviewReasons: 1 BookingChangedAfterClose · 2 CancelledWithEvidence · 3 NoCheckout · 4 AutoSwitched ·
- * 5 SourceMissing · 6 SafetyTimeout (7 reserved).
- */
 export const WorkOrders = pgTable(
   'WorkOrders',
   {
@@ -525,12 +473,10 @@ export const WorkOrders = pgTable(
     unique('UQ_WO_BookingJob').on(t.BookingJobId),
     index('IX_WO_Status_Opened').on(t.Status, t.OpenedAt.desc()),
     index('IX_WO_Team_Opened').on(t.TeamId, t.OpenedAt.desc()),
-    // Closed (2) and Cancelled (3) always carry ClosedAt; Planned / Open never do.
     check('CK_WO_Closed', sql`(${t.Status} in (2, 3)) = (${t.ClosedAt} is not null)`),
   ],
 );
 
-/** EventType 1 Created · 2 StatusChanged · 6 SessionAttached · 7 SessionDetached · 9 NoteUpdated · 10 ReviewFlagged. Source 1 System · 2 Booking · 3 Operator · 4 Admin. */
 export const WorkOrderEvents = pgTable(
   'WorkOrderEvents',
   {
@@ -541,7 +487,6 @@ export const WorkOrderEvents = pgTable(
     ToStatus: smallint('ToStatus'),
     Source: smallint('Source').notNull(),
     ActorUserId: userRef('ActorUserId'),
-    // FK to TrackingSessions arrives with that table (P3b)
     TrackingSessionId: fk('TrackingSessionId'),
     BookingJobId: ref('BookingJobId', () => BookingJobs.Id),
     Reason: varchar('Reason', { length: 500 }),
@@ -551,13 +496,11 @@ export const WorkOrderEvents = pgTable(
   (t) => [index('IX_WOEvents_WO_Time').on(t.WorkOrderId, t.OccurredAt)],
 );
 
-/** Atomic work-order number counter per Asia/Bangkok month (`YYYYMM`). */
 export const WorkOrderCounters = pgTable('WorkOrderCounters', {
   Period: char('Period', { length: 6 }).primaryKey(),
   LastValue: integer('LastValue').notNull(),
 });
 
-// Live and playback share the canonical session ledger; only live is exposed by this module today.
 export const StreamingSessions = pgTable('StreamingSessions', {
   Id: pkId(),
   DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
@@ -584,7 +527,6 @@ export const StreamingSessions = pgTable('StreamingSessions', {
   index('IX_Stream_Status').on(t.Status),
 ]);
 
-// Two-way talk (operator speaks through the camera). 1 open call (REQUESTED/ACTIVE = status 1,2) per device and per user.
 export const TalkSessions = pgTable(
   'TalkSessions',
   {
@@ -593,7 +535,6 @@ export const TalkSessions = pgTable(
     UserId: ref('UserId', () => Users.Id).notNull(),
     StreamingSessionId: ref('StreamingSessionId', () => StreamingSessions.Id).notNull(),
     VendorTalkId: varchar('VendorTalkId', { length: 64 }),
-    // audio format returned by the middleware at start; the relay sizes uplink frames from it
     UplinkSampleRate: integer('UplinkSampleRate'),
     FrameMs: smallint('FrameMs'),
     TicketHash: varchar('TicketHash', { length: 64 }),
@@ -611,25 +552,21 @@ export const TalkSessions = pgTable(
   (t) => [
     index('IX_Talk_Device').on(t.DeviceId, t.RequestedAt),
     index('IX_Talk_User').on(t.UserId, t.RequestedAt),
-    // the open statuses must match TALK_OPEN_STATUSES in code
     uniqueIndex('UX_Talk_Device_Open').on(t.DeviceId).where(sql`${t.Status} in (1, 2)`),
     uniqueIndex('UX_Talk_User_Open').on(t.UserId).where(sql`${t.Status} in (1, 2)`),
     uniqueIndex('UX_Talk_Ticket').on(t.TicketHash),
   ],
 );
 
-// MP4 files the worker converts from DSS playback. Kept temporarily (ExpiresAt), the file is then deleted and the row stays as a trace.
 export const EvidenceExports = pgTable(
   'EvidenceExports',
   {
     Id: pkId(),
     DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
     Channel: smallint('Channel').notNull().default(1),
-    // context for file name / audit only; stays null (no work-order link in this phase)
     WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id),
     StartAt: tstz('StartAt').notNull(),
     EndAt: tstz('EndAt').notNull(),
-    // 1 Queued, 2 Processing, 3 Ready, 4 Failed, 5 Expired
     Status: smallint('Status').notNull().default(1),
     Progress: smallint('Progress').notNull().default(0),
     MediaSeconds: integer('MediaSeconds'),
@@ -650,5 +587,39 @@ export const EvidenceExports = pgTable(
     index('IX_EvidenceExport_Range').on(t.DeviceId, t.Channel, t.StartAt, t.EndAt),
     index('IX_EvidenceExport_Status').on(t.Status, t.ExpiresAt),
     index('IX_EvidenceExport_User').on(t.RequestedBy, t.RequestedAt),
+  ],
+);
+
+export const TrackingSessions = pgTable(
+  'TrackingSessions',
+  {
+    Id: pkId(),
+    DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
+    TeamId: ref('TeamId', () => Teams.Id),
+    WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id),
+    StartedAt: tstz('StartedAt').notNull(),
+    EndedAt: tstz('EndedAt'),
+    StartInferred: smallint('StartInferred').notNull().default(1),
+    EndReason: smallint('EndReason'),
+    MatchState: smallint('MatchState').notNull().default(2),
+    Classification: smallint('Classification'),
+    ClassifiedAt: tstz('ClassifiedAt'),
+    PrevSessionId: ref('PrevSessionId', (): AnyPgColumn => TrackingSessions.Id),
+    RecordedSeconds: integer('RecordedSeconds'),
+    RecordingIndexedAt: tstz('RecordingIndexedAt'),
+    CreatedAt: createdAt(),
+    UpdatedAt: updatedAt(),
+  },
+  (t) => [
+    check('CK_TS_Window', sql`${t.EndedAt} is null or ${t.EndedAt} > ${t.StartedAt}`),
+    check(
+      'CK_TS_Attached',
+      sql`(${t.MatchState} = 1 and ${t.WorkOrderId} is not null) or (${t.MatchState} <> 1 and ${t.WorkOrderId} is null)`,
+    ),
+    uniqueIndex('UQ_TS_OpenPerDevice').on(t.DeviceId).where(sql`${t.EndedAt} is null`),
+    index('IX_TS_WorkOrder').on(t.WorkOrderId),
+    index('IX_TS_Device').on(t.DeviceId, t.StartedAt.desc()),
+    index('IX_TS_Team').on(t.TeamId, t.StartedAt.desc()),
+    index('IX_TS_Unresolved').on(t.StartedAt).where(sql`${t.MatchState} in (2, 3)`),
   ],
 );

@@ -18,7 +18,6 @@ export class CreateUserDto {
   @MaxLength(200)
   firstName!: string;
 
-  /** Empty for a person without a surname. */
   @Transform(trimmed)
   @IsString()
   @MaxLength(200)
@@ -41,7 +40,6 @@ export class CreateUserDto {
   @MaxLength(30)
   phone?: string;
 
-  /** Omit for an SSO-only account. */
   @IsOptional()
   @IsString()
   @Length(10, 200, { message: 'รหัสผ่านต้องยาว 10–200 ตัวอักษร' })

@@ -16,7 +16,6 @@ describe('safeDestination', () => {
     expect(safeDestination('\\\\evil.test')).toBe('/');
     expect(safeDestination('/\t/evil.test')).toBe('/');
     expect(safeDestination('/\n/evil.test')).toBe('/');
-    // a backslash or `//` later in the path/query is not a host switch
     expect(safeDestination('/users\\x')).toBe('/users\\x');
     expect(safeDestination('/users?next=//x')).toBe('/users?next=//x');
   });

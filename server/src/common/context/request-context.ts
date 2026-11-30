@@ -22,7 +22,6 @@ export const getCorrelationId = (): string | undefined => requestContext.getStor
 
 const VALID_CORRELATION_ID = /^[A-Za-z0-9-]{8,64}$/;
 
-/** Single derivation of the correlation id: reuse req.id, else a valid header, else a new uuid. */
 export function resolveCorrelationId(req: {
   headers: Record<string, string | string[] | undefined>;
   id?: unknown;

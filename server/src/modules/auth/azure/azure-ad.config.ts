@@ -68,10 +68,8 @@ export function publicAzureAdConfig(config: AzureAdConfig) {
   };
 }
 
-/** Nest token of the AzureAdConfig object (mutable on purpose: tests point jwksUri at a local JWKS). */
 export const AZURE_AD_CONFIG = Symbol('AZURE_AD_CONFIG');
 
-/** Boot rule: with SSO off and AUTH_PASSWORD_LOGIN_ENABLED=false nobody could sign in. */
 export function assertSomeLoginMethod(config: Pick<AzureAdConfig, 'enabled'>, env: NodeJS.ProcessEnv): void {
   const passwordOn = (env.AUTH_PASSWORD_LOGIN_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
   if (!config.enabled && !passwordOn) {

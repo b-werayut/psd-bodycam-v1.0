@@ -15,7 +15,6 @@ import {
 } from './entra-user-sync.plan';
 import { fetchEntraUsers, GraphConfigError, GRAPH_SELECT_FIELDS, readGraphConfig } from './graph-users.client';
 
-/** camelCase response for the ผู้ใช้จาก Entra page; ids are strings. */
 export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
   updates: (Omit<PlannedUpdate, 'userId'> & { userId: string })[];
   dryRun: boolean;
@@ -33,11 +32,6 @@ export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
 
 const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
 
-/**
- * Compares the Microsoft Entra directory with Users and (when dryRun=false) links oids and updates
- * profile fields from Microsoft. Never creates or disables accounts. Non-SUPER_ADMIN callers never see SUPER_ADMIN accounts (DL55):
- * those rows and the directory entries that match them are removed before planning.
- */
 @Injectable()
 export class EntraUserSyncService {
   private readonly logger = new Logger(EntraUserSyncService.name);
@@ -114,7 +108,6 @@ export class EntraUserSyncService {
     };
   }
 
-  /** Writes each planned patch; a row whose email is taken meanwhile becomes a conflict, the rest go on. */
   private async apply(actor: AuthUser, plan: EntraSyncPlan): Promise<number> {
     let applied = 0;
     for (const update of plan.updates) {

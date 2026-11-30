@@ -36,7 +36,6 @@ function run(label: string, command: string, args: string[], url: string): void 
 async function main(): Promise<void> {
   await ensureDatabase();
   const { url } = resolveTestDbTarget();
-  // No seed: integration tests seed their own rows.
   run('drizzle-kit migrate', 'npx', ['drizzle-kit', 'migrate'], url);
   console.log('test database ready - run `npm run test:int`');
 }

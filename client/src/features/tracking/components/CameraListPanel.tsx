@@ -14,7 +14,6 @@ import { TrackingViewSwitch } from './TrackingViewSwitch';
 
 export type StateFilter = DeviceStateFilterValue;
 
-/** The reference tracking rail, adapted to the Bodycam data contract. */
 export function CameraListPanel({
   devices, allDevices, search, onSearch, state, onState, selectedId, onSelect, onClearSelection, onWatch,
   now, fixActiveSeconds, isPending = false,

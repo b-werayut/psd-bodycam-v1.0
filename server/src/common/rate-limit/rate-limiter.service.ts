@@ -11,16 +11,11 @@ if count == 1 then
 end
 return { count, redis.call('ttl', KEYS[1]) }`;
 
-/**
- * Fixed-window counter. Redis ready ⇒ one quota shared by every instance.
- * No Redis ⇒ counts in memory (per instance). Redis error mid-count ⇒ let the request through.
- */
 @Injectable()
 export class RateLimiterService {
   private readonly logger = new Logger(RateLimiterService.name);
   private readonly local: WindowState = new Map();
   private warnedLocal = false;
-  // Same Redis serves dev and the test DB: scope keys by database (lock:bwc → rl:bwc).
   private readonly prefix = `rl:${lockPrefix().replace(/^lock:?/, '') || 'default'}`;
 
   constructor(@Inject(REDIS_CLIENT) private readonly client: RedisClientType | null) {}

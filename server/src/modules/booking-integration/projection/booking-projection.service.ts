@@ -15,21 +15,13 @@ export type ProjectionResult =
       bookingJobId: bigint;
       teamId: bigint | null;
       leaderUserId: bigint | null;
-      /** The row before this message (for `WorkOrderWriter`'s after-close check); null = a new row. */
       previous: BookingJobPrevious | null;
     };
 
-/** `BookingJobs.MappingIssues` this projection computes (1, 4 and 6 are not produced here). */
 const ISSUE = { UNKNOWN_LEADER_REF: 2, UNMAPPED_STATUS: 3, UNKNOWN_DEVICE_REF: 5 } as const;
 
 const SOURCE_SYSTEM = 'BOOKING';
 
-/**
- * Version guard of the upsert (design §4.5, Part 7 §7.5.2): `updatedAt` on both sides and different ⇒ the newer
- * one wins; the same `updatedAt` (Booking may stamp per second) or `updatedAt` missing on either side ⇒ numeric
- * `version` on both sides decides (the column is text: '10' > '9' only as numbers); nothing comparable ⇒ the
- * latest message wins. Same version ⇒ applied again (same message reprocessed).
- */
 const NOT_OLDER = sql`case
   when excluded."ExternalUpdatedAt" is not null and "BookingJobs"."ExternalUpdatedAt" is not null
     and excluded."ExternalUpdatedAt" <> "BookingJobs"."ExternalUpdatedAt"
@@ -39,16 +31,9 @@ const NOT_OLDER = sql`case
   else true
 end`;
 
-/**
- * Projects one Booking job into `BookingJobs` (+ its team and team leader) inside the caller's transaction.
- * An older message touches nothing — no row, no team, no leader. The work order is the caller's next step
- * (`WorkOrderWriter.upsertFromBooking`, same transaction).
- */
 @Injectable()
 export class BookingProjectionService {
   async apply(tx: DrizzleTx, s: BookingJobSnapshot): Promise<ProjectionResult> {
-    // The row as it is before this message — the same row the upsert below locks anyway (NO KEY UPDATE: the
-    // key never changes, and WorkOrders / events / alerts reference it through FKs).
     const [existing] = await tx
       .select({
         plannedStartAt: BookingJobs.PlannedStartAt,
@@ -62,7 +47,6 @@ export class BookingProjectionService {
       ? { plannedStartAt: existing.plannedStartAt, plannedEndAt: existing.plannedEndAt, deviceRefs: existing.deviceRefs ?? [] }
       : null;
 
-    // read-only lookups first: the guard below decides whether anything is written at all
     const leaderUserId = s.leaderRef === null ? null : await this.userIdByBookingRef(tx, s.leaderRef);
     const devices = await resolveDeviceRefs(tx, s.deviceRefs);
     const knownTeamId = s.teamRef === null ? null : await findTeamIdByRef(tx, s.teamRef);
@@ -117,8 +101,6 @@ export class BookingProjectionService {
       await tx.update(BookingJobs).set({ TeamId: teamId }).where(eq(BookingJobs.Id, row.id));
     }
 
-    // Q55: the team leader follows the job only while it is worked on (checked in, not closed / cancelled);
-    // the job's own LeaderUserId always follows leaderRef (above)
     const workedOn = isCheckedIn(s) && s.status !== 4 && s.status !== 5;
     if (workedOn && teamId !== null && leaderUserId !== null) await moveLeader(tx, teamId, leaderUserId);
 
