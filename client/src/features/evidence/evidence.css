@@ -23,8 +23,19 @@
   scrollbar-color: oklch(var(--border)) transparent;
 }
 
+.evidence-timeline-scroll {
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(var(--border)) transparent;
+}
+
+.evidence-action-footer {
+  container-type: inline-size;
+}
+
 @container (min-width: 320px) {
-  .evidence-search-camera-date {
+  .evidence-search-camera-date,
+  .evidence-action-buttons {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }

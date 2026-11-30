@@ -20,6 +20,7 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { BookingIntegrationModule } from './modules/booking-integration/booking-integration.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
@@ -44,6 +45,7 @@ import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
     DssModule,
     AlertsModule,
     DevicesModule,
+    DashboardModule,
     TrackingModule,
     AuthModule,
     SettingsAdminModule,

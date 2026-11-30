@@ -1,13 +1,16 @@
-# Evidence segment filtering
+# Evidence daily recordings
 
-Approved workflow from the November 30 conversation: choose a camera, choose a date and time range within the last 30 Bangkok calendar dates, choose an overlapping work order, then play a segment directly.
+Current workflow approved December 1, 2026: choose a camera and one Bangkok calendar date, select a recording segment, then press Watch to start playback. This replaces the earlier date/time-range and work-order-filter design.
 
-- Keep the range calendar and time fields. Applying a range resets the work-order choice, segment selection, player, and download feedback.
-- Before a work order is chosen, show "เลือกใบงาน หรือดูทุกช่วงในเวลาที่เลือก" and do not fetch recordings.
-- Query the intersection of the work period and the datepicker range for a selected work order.
-- "ดูทุกช่วงในเวลาที่เลือก" clears the work-order filter and queries the complete datepicker range. This remains available when there are no matching work orders or the user cannot read work orders.
-- Clip displayed segments to the active range. Split intervals longer than 24 hours into contiguous playable segments, preserving coverage and avoiding duplicate rows.
-- Clicking a list row or timeline segment starts playback immediately. Replay and MP4 export use the selected segment's exact bounds.
-- A scope, camera, or range change stops playback and clears download feedback. Preserve the scrollable list, aligned desktop panels, and responsive layout.
+- The calendar selects one day immediately. Allow today and the previous 29 Bangkok dates; disable older and future days. Remove date-filter start/end time inputs and the Apply action; time fields appear only in the export dialog.
+- Load all recording metadata for the selected camera/day automatically. Search past days from midnight to the following midnight; cap today's query at the search snapshot time. No work-order selection or separate all-segments action.
+- Clip recordings to the selected day and deduplicate them. Keep the global playback ceiling of 36 hours. Daily segments naturally fit within one day.
+- Annotate each segment with every work order using that camera whose actual `workWindow` overlaps it. Show the work-order number and the intersecting portion of the segment; boundary-only contact is not an overlap. Include partial overlaps, open periods, and periods crossing midnight.
+- These are time-overlap labels, not persisted recording-to-work-order links. Show "นอกช่วงใบงาน" only after work-order data loads successfully. Permission, loading, and failure states must not imply there are no overlapping work orders. Recording search and playback remain available while work-order labels are unavailable; retrying labels must not restart playback.
+- A list row or timeline interval only selects a segment. Selecting rapidly sends no playback requests. Watch starts the selected segment and remains disabled for that already-open interval. Opening another segment requires another explicit Watch action; selecting a new one leaves the current video intact. Show the opened interval separately from the selected interval. Player error/expired states provide retry/replay controls, including toast feedback mode.
+- Download MP4 opens a dialog before any export request. Its start/end datetime fields use Bangkok time, default to the selected segment, and must remain inside its bounds. A long segment may be trimmed to a subrange within the server export policy. Block incomplete/invalid/reversed/outside bounds and intervals exceeding maxMinutes; do not confirm until the policy loads successfully, and offer policy retry on failure.
+- Only confirming the dialog submits the chosen subrange. Opening/cancelling leaves existing export work intact. Failed/expired exports reopen the dialog with the last confirmed trim. Changing segment clears prior export feedback. Keyboard focus returns to the MP4 button on cancel, or the action footer while confirmation disables that button.
+- Changing camera or day stops playback and clears download feedback. Keep the scrollable list, aligned desktop panels, keyboard operation, and mobile layout.
+- New links use `?deviceId&date`. Existing range links resolve to their first Bangkok calendar day when still within retention.
 
-Recording search may span multiple days; playback requests remain limited to 24 hours. DSS search still uses its existing daysBack contract and filters overlapping results. This change does not claim the vendor itself enforces the playback cap.
+The metadata API still accepts multi-day search windows; this page now requests one day. The playback API ceiling remains 36 hours and the separate MP4 export policy remains unchanged. Browser playback verification uses a local HLS fixture, not a real DSS camera.

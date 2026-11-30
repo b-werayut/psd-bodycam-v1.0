@@ -13,6 +13,12 @@
       "runtimeArgs": ["--prefix", "server", "run", "start:worker:dev"]
     },
     {
+      "name": "api-tsnode",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd server && npx ts-node src/main.api.ts"],
+      "port": 3000
+    },
+    {
       "name": "worker-tsnode",
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "cd server && npx ts-node src/main.worker.ts"]

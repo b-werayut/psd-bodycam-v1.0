@@ -19,3 +19,13 @@ export function workOrderRangeWithin(
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
   return { startAt: new Date(from).toISOString(), endAt: new Date(to).toISOString() };
 }
+
+export function segmentWorkOrders(
+  segment: { startAt: string; endAt: string },
+  orders: readonly Pick<WorkOrderRow, 'id' | 'workOrderNo' | 'title' | 'workWindow'>[],
+) {
+  return orders.flatMap((order) => {
+    const overlap = workOrderRangeWithin(order, { from: segment.startAt, to: segment.endAt });
+    return overlap ? [{ id: order.id, workOrderNo: order.workOrderNo, title: order.title, ...overlap }] : [];
+  });
+}

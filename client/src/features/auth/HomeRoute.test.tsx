@@ -1,32 +1,49 @@
 import { cleanup, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { HomeRoute } from './HomeRoute';
+
+vi.mock('@/features/dashboard/DashboardPage', () => ({
+  DashboardPage: () => <div data-testid="dashboard-page" />,
+}));
 
 afterEach(() => {
   cleanup();
   signOut();
 });
 
-describe('home workspaces', () => {
-  it('offers real destinations to the administrator without disabled future modules', () => {
-    signIn([], { roleCode: 'SUPER_ADMIN' });
-    renderWithProviders(<MemoryRouter><HomeRoute /></MemoryRouter>);
+const renderHome = () =>
+  renderWithProviders(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/work-orders" element={<div data-testid="work-orders-page" />} />
+      </Routes>
+    </MemoryRouter>,
+  );
 
-    expect(screen.getByRole('link', { name: /ใบงาน/ })).toHaveAttribute('href', '/work-orders');
-    expect(screen.getByRole('link', { name: /ตั้งค่าระบบ/ })).toHaveAttribute('href', '/settings');
-    expect(screen.queryByRole('link', { name: /แจ้งเตือน/ })).not.toBeInTheDocument();
+describe('home route', () => {
+  it('shows the dashboard to a user with dashboard:view', () => {
+    signIn(['dashboard:view', 'work-orders:read']);
+    renderHome();
+
+    expect(screen.getByTestId('dashboard-page')).toBeInTheDocument();
   });
 
-  it('only offers workspaces the signed-in viewer can enter', () => {
-    signIn(['dashboard:view', 'work-orders:read']);
-    renderWithProviders(<MemoryRouter><HomeRoute /></MemoryRouter>);
+  it('shows the dashboard to the administrator', () => {
+    signIn([], { roleCode: 'SUPER_ADMIN' });
+    renderHome();
 
-    expect(screen.getByRole('link', { name: /ใบงาน/ })).toHaveAttribute('href', '/work-orders');
-    expect(screen.queryByRole('link', { name: /ผู้ใช้ระบบ/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /ตั้งค่าระบบ/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /ภาพสดหลายจอ/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-page')).toBeInTheDocument();
+  });
+
+  it('redirects a user without dashboard:view to the first menu they can open', () => {
+    signIn(['work-orders:read']);
+    renderHome();
+
+    expect(screen.queryByTestId('dashboard-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('work-orders-page')).toBeInTheDocument();
   });
 });

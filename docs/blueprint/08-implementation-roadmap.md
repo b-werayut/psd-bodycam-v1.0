@@ -99,6 +99,8 @@ flowchart LR
 
 **สถานะ (2026-11-30 · DL89)**: ทำแล้ว — **P2 ส่วนฝั่งกล้อง (แบบ A)**: ตาราง `TrackingSessions` + คอลัมน์ `DeviceState.ObservationGapFrom` / `Until` + settings 4 ตัว (migration `0016_p2_tracking_sessions`) · `decide()` (pure) กฎข้อ 1, 2, 3, 4, 4a, 5, 5a, 7, 9, 12 · `SessionSweep` ทุก 30 วินาทีใน worker `tracking` · push `session:opened` / `session:closed` (`teamId` / `workOrderId` เป็น null) · สคริปต์ตรวจ `npm run sessions:verify` (กฎ V1–V7) · วิธีทดสอบกับกล้องจริงอยู่ใน `docs/runbooks/local-dev.md` · **ยังไม่ทำ (รอ spec Booking / P3b)**: matching + กฎข้อ 6, 8, 10, 11 · pass ระดับ WO (`NeedsReview` / `SafetyTimeout`) · `RecordingSegments` + recording index · alerts `CAMERA_ACTIVE_NO_TEAM` / `RECORDING_OUTSIDE_WORK` + หน้า แจ้งเตือน · คอลัมน์กล้องจาก session ในหน้า ใบงาน
 
+**สถานะแดชบอร์ด (2026-12-01 · DL90)**: ทำแล้ว — `GET /dashboard/overview` (`dashboard:view` · ไม่ audit) + หน้า `/` (สถานะกล้อง · กล้องที่กำลังใช้งาน · ใบงานวันนี้ · การใช้งาน 7 วัน + กล้องใช้มากสุด · รีเฟรช 60 วินาที + `session:*` / `workorder:changed`) · **รอ P3b (alert กล้อง + หน้า แจ้งเตือน)**: session รอจับคู่ · match rate · สถานะรับข้อมูลใบงาน · แผง alert · **P6 (retention)**: `TrackingSessions` ต้องมี retention และ index สำหรับการสแกน `EndedAt` ของแดชบอร์ด (แคช server 5 วินาทีกันโหลดซ้ำแล้ว)
+
 **Acceptance criteria**
 - unit test ของ `decide()` ครอบทุกแถวใน decision table + scenario: battery swap < / ≥ merge gap, สลับกล้องสำรอง, Booking check-out ขณะกล้องเปิด (**ไม่เกิด loop**), กล้องชาร์จที่ฐาน, max segment, status flap, unknown ยาว, worker restart กลางคัน
 - รัน 2 worker พร้อมกัน 1,000 รอบ ⇒ ไม่มี session ซ้อน (constraint ไม่ถูกละเมิด, ไม่มี error ค้าง)

@@ -1,9 +1,10 @@
 import { bangkokDateOf, dayWindowOf, shiftDay } from '@/features/tracking-history/historyRange';
-import type { TranslationKey } from '@/i18n/locales/th';
 import type { RecordingFile } from '../streaming/streaming.api';
 
 export const RECORDING_MAX_DAYS_BACK = 30;
 export const PLAYBACK_MAX_RANGE_HOURS = 36;
+
+export type RecordingDateRange = { fromDay: string; toDay: string };
 
 export type EvidenceRange = { from: string; to: string };
 
@@ -47,28 +48,29 @@ export function recordingRangePosition(
   return { left: ((start - origin) / duration) * 100, width: ((end - start) / duration) * 100 };
 }
 
-export function validateRecordingSearchRange(range: EvidenceRange, now: Date): TranslationKey | null {
-  if (!range.from || !range.to) return 'evidence.errorRangeRequired';
-  const from = Date.parse(range.from);
-  const to = Date.parse(range.to);
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return 'evidence.errorRangeInvalid';
-  if (to <= from) return 'evidence.errorRangeOrder';
-  const oldest = shiftDay(bangkokDateOf(now), -(RECORDING_MAX_DAYS_BACK - 1));
-  if (from < Date.parse(dayWindowOf(oldest).from)) return 'evidence.errorSearchTooOld';
-  if (to > now.getTime()) return 'evidence.errorRangeFuture';
-  return null;
-}
-
-export function recordingSearchRangeFromParams(params: URLSearchParams, now: Date): EvidenceRange {
-  const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' };
-  if (validateRecordingSearchRange(range, now) === null) {
-    return { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() };
+export function recordingDatesFromParams(params: URLSearchParams, now: Date): RecordingDateRange {
+  const today = bangkokDateOf(now);
+  const fallback = { fromDay: today, toDay: today };
+  let fromDay = params.get('fromDate') ?? '', toDay = params.get('toDate') ?? '';
+  if (!params.has('fromDate') && !params.has('toDate')) {
+    const date = params.get('date');
+    if (date) fromDay = toDay = date;
+    else {
+      const from = Date.parse(params.get('from') ?? '');
+      const to = Date.parse(params.get('to') ?? '');
+      if (!Number.isFinite(from)) return fallback;
+      if (Number.isFinite(to) && to <= from) return fallback;
+      fromDay = bangkokDateOf(new Date(from));
+      toDay = Number.isFinite(to) ? bangkokDateOf(new Date(to - 1)) : fromDay;
+    }
   }
   const days = selectableDays(now);
-  const date = params.get('date') ?? '';
-  return dayRange(days.includes(date) ? date : bangkokDateOf(now), now);
+  return fromDay <= toDay && days.includes(fromDay) && days.includes(toDay) ? { fromDay, toDay } : fallback;
 }
 
+export function recordingDateRange(dates: RecordingDateRange, now: Date): EvidenceRange {
+  return { from: dayRange(dates.fromDay, now).from, to: dayRange(dates.toDay, now).to };
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;
@@ -80,13 +82,6 @@ export function bangkokLocalInput(at: Date | string): string {
     `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}` +
     `T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:${pad(t.getUTCSeconds())}`
   );
-}
-
-export function fromBangkokLocalInput(value: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?(?:\.\d{1,3})?$/.exec(value);
-  if (!m) return '';
-  const at = new Date(`${m[1]}${m[2] ?? ':00'}+07:00`);
-  return Number.isNaN(at.getTime()) ? '' : at.toISOString();
 }
 
 export function formatDuration(seconds: number | null): string {

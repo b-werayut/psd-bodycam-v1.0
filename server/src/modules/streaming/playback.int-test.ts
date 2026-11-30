@@ -100,9 +100,18 @@ describe('POST /api/streams/playback', () => {
     expect(list.body.data[0].sessionType).toBe(1);
   });
 
-  it('400 INVALID_RANGE for over 24 h, older than 30 days, and the future; 400 for a bad body', async () => {
+  it('plays a 36-hour segment with the exact requested bounds', async () => {
+    const endAt = new Date(Date.now() - 60_000).toISOString();
+    const startAt = new Date(Date.parse(endAt) - 36 * 3_600_000).toISOString();
+    const res = await play({ startAt, endAt });
+    expect(res.status).toBe(200);
+    expect(recordings.requestPlayback).toHaveBeenCalledWith('vendor-test-play', new Date(startAt), new Date(endAt));
+    expect(new Date((await rows())[0].PlaybackEndAt).toISOString()).toBe(endAt);
+  });
+
+  it('400 INVALID_RANGE for over 36 h, older than 30 days, and the future; 400 for a bad body', async () => {
     const end = new Date(Date.now() - 60_000);
-    const over = await play({ startAt: new Date(end.getTime() - 25 * 3_600_000).toISOString(), endAt: end.toISOString() });
+    const over = await play({ startAt: new Date(end.getTime() - 37 * 3_600_000).toISOString(), endAt: end.toISOString() });
     expect(over.status).toBe(400);
     expect(over.body.code).toBe('INVALID_RANGE');
     const old = new Date(earliestRecordingFrom(new Date()).getTime() - 1000);

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,6 +23,10 @@ vi.mock('@/features/auth/auth.api', () => ({
     login: vi.fn(),
     loginWithAzure: vi.fn(),
   },
+}));
+
+vi.mock('@/features/dashboard/DashboardPage', () => ({
+  DashboardPage: () => <h1>{translate('th', 'dashboard.title')}</h1>,
 }));
 
 vi.mock('@/features/settings/SettingsPage', () => ({
@@ -86,11 +90,10 @@ describe('router', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Body Worn Camera');
   });
 
-  it('shows the welcome header on home with dashboard:view', async () => {
+  it('shows the dashboard on home with dashboard:view', async () => {
     signIn(['dashboard:view']);
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: t('app.home.title') })).toBeInTheDocument();
-    expect(within(screen.getByRole('main')).getByText('สมชาย ใจดี')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: t('dashboard.title') })).toBeInTheDocument();
   });
 
   it('home falls back to the first visible routed item without dashboard:view', async () => {

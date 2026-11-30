@@ -11,6 +11,7 @@ import { streaming } from './streaming';
 import { talk } from './talk';
 import { evidence } from './evidence';
 import { users } from './users';
+import { dashboard } from './dashboard';
 import type { TranslationKey } from '../th';
 
 export const en = {
@@ -27,4 +28,5 @@ export const en = {
   ...streaming,
   ...talk,
   ...evidence,
+  ...dashboard,
 } as const satisfies Record<TranslationKey, string>;

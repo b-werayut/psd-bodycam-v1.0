@@ -427,15 +427,31 @@ describe('StreamPlayer — ถ้อยคำของโหมดย้อน�
   });
 
   it('toast feedback reports playback failure without inserting an alert above the video', async () => {
-    vi.mocked(streamingApi.startPlayback).mockRejectedValue(rejected(404, 'ไม่พบไฟล์บันทึกในช่วงเวลานี้'));
+    vi.mocked(streamingApi.startPlayback).mockRejectedValueOnce(rejected(404, 'ไม่พบไฟล์บันทึกในช่วงเวลานี้'))
+      .mockResolvedValueOnce({ ...SESSION, sessionToken: 'tok-pb-retry' });
     const { unmount } = render(<StreamPlayer device={DEVICE} playback={PLAYBACK} errorFeedback="toast" />, { wrapper });
     await waitFor(() => expect(feedback.error).toHaveBeenCalledWith(
       'เปิดวิดีโอย้อนหลังไม่สำเร็จ', 'ไม่พบไฟล์บันทึกในช่วงเวลานี้',
     ));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('ไม่พบไฟล์บันทึกในช่วงเวลานี้').closest('.stream-stage')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+    await screen.findByLabelText('วิดีโอย้อนหลังจากกล้อง Bodytest');
+    expect(streamingApi.startPlayback).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(streamingApi.startPlayback).mock.calls[1]).toEqual(vi.mocked(streamingApi.startPlayback).mock.calls[0]);
     unmount();
     expect(feedback.dismiss).toHaveBeenCalledWith('stream-error-toast');
+  });
+
+  it('can replay an expired playback session while errors use toast feedback', async () => {
+    render(<StreamPlayer device={DEVICE} playback={PLAYBACK} errorFeedback="toast" />, { wrapper });
+    await screen.findByLabelText('วิดีโอย้อนหลังจากกล้อง Bodytest');
+    act(() => realtime.listeners.get('stream:status')?.({
+      sessionToken: 'tok-pb', deviceId: SESSION.device.id, status: STREAM_STATUS.ENDED, endReason: STREAM_END_REASON.EXPIRED,
+    }));
+    fireEvent.click(await screen.findByRole('button', { name: 'เล่นอีกครั้ง' }));
+    await waitFor(() => expect(streamingApi.startPlayback).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(streamingApi.startPlayback).mock.calls[1]).toEqual(vi.mocked(streamingApi.startPlayback).mock.calls[0]);
   });
 
   it('server ปิดจอย้อนหลังแล้ว: เวทีบอก "เล่นจบแล้ว" ไม่ใช่กล้องออฟไลน์', async () => {

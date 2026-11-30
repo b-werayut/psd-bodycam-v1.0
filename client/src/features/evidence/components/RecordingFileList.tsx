@@ -1,20 +1,23 @@
-import { FileVideo, Play, TriangleAlert, VideoOff } from 'lucide-react';
+import { Check, FileVideo, TriangleAlert, VideoOff } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
 import { useLanguage } from '@/i18n/useLanguage';
+import { formatDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import type { RecordingFile } from '../../streaming/streaming.api';
+import type { WorkOrderRow } from '../../work-orders/workOrders.api';
 import { formatDuration } from '../evidenceRange';
+import { segmentWorkOrders } from '../evidenceWorkOrders';
 import { recordingClock } from '../recordingPresentation';
+import { RecordingInterval } from './RecordingInterval';
 import type { SegmentsState } from './RecordingSegmentsPanel';
 
-export function RecordingFileList({ state, activeKey, filtered, showDate, onSelect, onRetry }: {
+export function RecordingFileList({ state, activeKey, workOrders, onSelect, onRetry }: {
   state: SegmentsState;
   activeKey: string | null;
-  filtered: boolean;
-  showDate: boolean;
+  workOrders: readonly WorkOrderRow[] | null;
   onSelect: (file: RecordingFile) => void;
   onRetry: () => void;
 }) {
@@ -31,8 +34,6 @@ export function RecordingFileList({ state, activeKey, filtered, showDate, onSele
       </header>
       {state.kind === 'idle' ? (
         <p className="py-2 text-caption text-muted-foreground">{t('evidence.segments.idle')}</p>
-      ) : state.kind === 'choose-scope' ? (
-        <p className="py-2 text-control text-muted-foreground">{t('evidence.segments.chooseScope')}</p>
       ) : state.kind === 'loading' ? (
         <p role="status" className="py-2 text-caption text-muted-foreground">{t('evidence.searching')}</p>
       ) : state.kind === 'error' ? (
@@ -48,27 +49,45 @@ export function RecordingFileList({ state, activeKey, filtered, showDate, onSele
         <Empty className="gap-2 p-2 md:p-2">
           <EmptyHeader>
             <EmptyMedia><VideoOff aria-hidden="true" className="size-5 text-muted-foreground" /></EmptyMedia>
-            <EmptyDescription>{t(filtered ? 'evidence.segments.noMatches' : 'evidence.segments.empty')}</EmptyDescription>
+            <EmptyDescription>{t('evidence.segments.empty')}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <ul aria-label={t('evidence.segments.title')} tabIndex={0} className="evidence-file-list flex min-h-0 flex-col gap-2 overflow-y-auto rounded-md p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {files.map((file) => {
+          {files.map((file, index) => {
             const key = `${file.startAt}|${file.endAt}`;
+            const orders = workOrders ? segmentWorkOrders(file, workOrders) : null;
             return (
               <li key={key} className="min-w-0 shrink-0">
                 <button type="button" aria-pressed={activeKey === key} onClick={() => onSelect(file)}
-                  aria-label={t('evidence.segment.play', { range: recordingClock(file, language, { includeDate: showDate }) })}
-                  className={cn('flex min-h-16 w-full items-center gap-3 rounded-md border border-border px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none', activeKey === key && 'border-primary bg-accent text-primary')}>
-                  <FileVideo aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-control font-medium tabular-nums">{recordingClock(file, language, { includeDate: showDate })}</span>
-                    <span className="flex flex-wrap gap-x-2 text-caption text-muted-foreground">
-                      <span>{t('evidence.segments.duration', { duration: formatDuration(file.durationSeconds) })}</span>
-                      {!filtered || file.workOrder ? <span className="break-all">{file.workOrder?.workOrderNo ?? t('evidence.unlinked')}</span> : null}
+                  aria-label={t('evidence.segment.select', { range: recordingClock(file, language, { includeDate: true }) })}
+                  aria-describedby={orders ? `evidence-segment-jobs-${index}` : undefined}
+                  className={cn('flex w-full min-w-0 flex-col gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none', activeKey === key && 'border-primary bg-accent')}>
+                  <span className="flex w-full min-w-0 items-start justify-between gap-2">
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <RecordingInterval range={file} />
+                      <span className="text-caption tabular-nums text-muted-foreground">
+                        {t('evidence.segments.duration', { duration: formatDuration(file.durationSeconds) })}
+                      </span>
                     </span>
+                    {activeKey === key
+                      ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                      : <FileVideo aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                   </span>
-                  <Play aria-hidden="true" className="ml-auto size-4 shrink-0" />
+                  {orders ? (
+                    <span id={`evidence-segment-jobs-${index}`} className="flex w-full min-w-0 flex-col gap-3 border-t border-border/70 pt-3">
+                      {orders.length ? orders.map((order) => (
+                        <span key={order.id} className="flex min-w-0 flex-col gap-1">
+                          <span className="text-control font-medium [overflow-wrap:anywhere]">{order.title.trim() || t('evidence.workOrder.untitled')}</span>
+                          <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
+                            <span className="font-medium [overflow-wrap:anywhere]">{order.workOrderNo}</span>
+                            <span title={`${formatDateTime(order.startAt, language, { seconds: true })} – ${formatDateTime(order.endAt, language, { seconds: true })}`}
+                              className="tabular-nums">{recordingClock(order, language)}</span>
+                          </span>
+                        </span>
+                      )) : <span className="text-caption text-muted-foreground">{t('evidence.workOrder.outside')}</span>}
+                    </span>
+                  ) : null}
                 </button>
               </li>
             );

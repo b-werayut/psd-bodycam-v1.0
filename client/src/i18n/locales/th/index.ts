@@ -11,6 +11,7 @@ import { streaming } from './streaming';
 import { talk } from './talk';
 import { evidence } from './evidence';
 import { users } from './users';
+import { dashboard } from './dashboard';
 
 export const th = {
   ...common,
@@ -26,6 +27,7 @@ export const th = {
   ...streaming,
   ...talk,
   ...evidence,
+  ...dashboard,
 } as const;
 
 export type TranslationKey = keyof typeof th;

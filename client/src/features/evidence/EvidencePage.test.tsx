@@ -81,294 +81,269 @@ const renderAt = (search = '') =>
     </MemoryRouter>,
   );
 
-const fileButtons = () => within(screen.getByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' })).getAllByRole('button');
-const selectedRange = () => screen.getByRole('region', { name: 'ช่วงวิดีโอที่เลือก' });
+const fileButtons = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('button');
+const watch = () => userEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
+const readyList = () => screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
 const chooseDay = async (day: string) => {
-  await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันและเวลา' }));
+  await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
   const label = new Intl.DateTimeFormat('th-TH-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     .format(new Date(`${day}T12:00:00`));
   const name = new RegExp(`^${label}`);
-  const calendar = screen.getByRole('dialog', { name: 'ช่วงวันและเวลา' });
+  const calendar = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
   if (!within(calendar).queryByRole('button', { name })) {
     await userEvent.click(within(calendar).getByRole('button', { name: 'ไปเดือนก่อนหน้า' }));
   }
   await userEvent.click(within(calendar).getByRole('button', { name }));
-  await userEvent.click(within(calendar).getByRole('button', { name }));
-  fireEvent.change(within(calendar).getByLabelText('เวลาเริ่มต้น'), { target: { value: '00:00:00' } });
-  fireEvent.change(within(calendar).getByLabelText('เวลาสิ้นสุด'), { target: { value: '23:59:59' } });
-  await userEvent.click(within(calendar).getByRole('button', { name: 'ใช้ช่วงเวลานี้' }));
+  await userEvent.click(within(calendar).getByRole('button', { name: 'ใช้ช่วงวันที่' }));
 };
 
-
-const showAll = async () => {
-  const button = screen.getByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' });
-  await waitFor(() => expect(button).toBeEnabled());
-  await userEvent.click(button);
-};
-const chooseWorkOrder = async (id: string) => {
-  const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
-  await waitFor(() => expect(picker).toBeEnabled());
-  await userEvent.click(picker);
-  await userEvent.click(await screen.findByRole('option', { name: new RegExp(`WO-${id}`) }));
-};
-const readyList = () => screen.findByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' });
-const rangeSearch = (from: string, to: string) => `?deviceId=1&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-
-describe('EvidencePage', () => {
+describe('EvidencePage daily segments', () => {
   beforeEach(() => {
     signIn(['playback:view', 'devices:read', 'work-orders:read']);
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 100, total: 0 });
-    vi.mocked(streamingApi.devices).mockResolvedValue([
-      device('1', 'CAM-1'), device('2', 'CAM-2', { status: 4 }),
-    ]);
+    vi.mocked(streamingApi.devices).mockResolvedValue([device('1', 'CAM-1'), device('2', 'CAM-2', { status: 4 })]);
     vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:30'), at('00:45'))], from: '', to: '' });
   });
-  afterEach(() => {
-    signOut();
-    vi.clearAllMocks();
+  afterEach(() => { signOut(); vi.clearAllMocks(); });
+
+  it('automatically loads the selected full day without a work-order filter', async () => {
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) });
+    expect(screen.queryByRole('combobox', { name: 'ใบงานของกล้อง' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' })).toBeNull();
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'วิดีโอในช่วงวันที่เลือก' })).getByText('24:00')).toBeInTheDocument();
   });
 
-  it('waits for a work order or the explicit all-segments action before searching recordings', async () => {
-    renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toBeEnabled());
-    expect(streamingApi.recordings).not.toHaveBeenCalled();
-    expect(screen.getByText('เลือกใบงาน หรือดูทุกช่วงในเวลาที่เลือก')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' })).toBeNull();
-    await showAll();
+  it('loads the inclusive multi-day date range and keeps playback gated by Watch', async () => {
+    const previous = shiftDay(NOW_DAY, -1);
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [
+      file(at('00:30', previous), at('00:45', previous)), file(at('00:30'), at('00:45')),
+    ], from: '', to: '' });
+    renderAt(`?deviceId=1&fromDate=${previous}&toDate=${NOW_DAY}`);
     await readyList();
-    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
-    await userEvent.click(fileButtons()[0]!);
+    expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00', previous), to: at('00:00', TODAY) });
+    expect(fileButtons()).toHaveLength(2);
+    expect(fileButtons()[0]).toHaveTextContent('00:30:00 – 00:45:00');
+    expect(fileButtons()[1]).toHaveTextContent('00:30:00 – 00:45:00');
+    await userEvent.click(fileButtons()[1]!);
+    expect(screen.queryByTestId('player')).toBeNull();
+    await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
   });
 
-  it('requires a camera before loading work orders or all segments', async () => {
+  it('requires a camera before loading recordings or work orders', async () => {
     renderAt();
-    expect(screen.getByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' })).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toBeDisabled();
+    expect(await screen.findByText('เลือกกล้องและช่วงวันที่เพื่อดูรายการวิดีโอ')).toBeInTheDocument();
     expect(workOrdersApi.list).not.toHaveBeenCalled();
     expect(streamingApi.recordings).not.toHaveBeenCalled();
   });
 
-  it('filters work orders by the camera and multi-day picker window, then searches only their intersection', async () => {
-    const previous = shiftDay(NOW_DAY, -1);
-    const from = at('09:10', previous);
-    const to = at('10:20');
-    vi.mocked(workOrdersApi.list).mockResolvedValue({
-      data: [
-        workOrder('INSIDE', at('08:00', previous), at('09:20', previous)),
-        workOrder('OUTSIDE', at('11:00'), at('11:30')),
-        workOrder('OTHER', at('09:15', previous), at('09:20', previous), '2'),
-      ], page: 1, pageSize: 100, total: 3,
-    });
-    vi.mocked(streamingApi.recordings).mockResolvedValue({
-      data: [file(at('09:00', previous), at('09:30', previous)), file(at('10:10'), at('10:30'))], from, to,
-    });
-    renderAt(rangeSearch(from, to));
-    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
-    await waitFor(() => expect(picker).toBeEnabled());
-    await userEvent.click(picker);
-    expect(screen.queryByRole('option', { name: /WO-OUTSIDE/ })).toBeNull();
-    expect(screen.queryByRole('option', { name: /WO-OTHER/ })).toBeNull();
-    await userEvent.click(screen.getByRole('option', { name: /WO-INSIDE/ }));
-    await readyList();
-    expect(streamingApi.recordings).toHaveBeenCalledWith({ deviceId: '1', from, to: at('09:20', previous) });
-    expect(fileButtons()).toHaveLength(1);
-    expect(fileButtons()[0]).toHaveTextContent('09:10');
-    expect(fileButtons()[0]).toHaveTextContent('09:20');
-    await userEvent.click(fileButtons()[0]!);
-    const player = await screen.findByTestId('player');
-    expect(player).toHaveAttribute('data-start', from);
-    expect(player).toHaveAttribute('data-end', at('09:20', previous));
-    expect(selectedRange()).toHaveTextContent('10:00');
-  });
-
-  it('shows all picker segments including unlinked files and clears the work-order choice and playback', async () => {
-    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('015', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
+  it('labels multiple work-order overlaps and their times without trimming playback', async () => {
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('PART', at('00:35'), at('00:40')),
+      workOrder('OPEN', at('00:40'), null),
+      workOrder('BOUNDARY', at('00:00'), at('00:30')),
+      workOrder('OTHER', at('00:30'), at('00:45'), '2'),
+    ], page: 1, pageSize: 100, total: 4 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await chooseWorkOrder('015');
     await readyList();
+    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('WO-PART'));
+    expect(fileButtons()[0]).toHaveTextContent('00:35:00 – 00:40:00');
+    expect(fileButtons()[0]).toHaveTextContent('ตรวจพื้นที่');
+    expect(fileButtons()[0]).toHaveTextContent('WO-OPEN');
+    expect(fileButtons()[0]).toHaveTextContent('00:40:00 – 00:45:00');
+    expect(fileButtons()[0]).not.toHaveTextContent('WO-BOUNDARY');
+    expect(fileButtons()[0]).not.toHaveTextContent('WO-OTHER');
     await userEvent.click(fileButtons()[0]!);
-    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:35'));
-    await showAll();
-    await readyList();
-    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByTestId('player')).toBeNull();
-    expect(within(await readyList()).getByText('ไม่ผูกใบงาน')).toBeInTheDocument();
-    expect(streamingApi.recordings).toHaveBeenLastCalledWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) });
-    await userEvent.click(fileButtons()[0]!);
-    const current = await screen.findByTestId('player');
-    await showAll();
-    expect(screen.getByTestId('player')).toBe(current);
-    expect(streamingApi.recordings).toHaveBeenCalledTimes(2);
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:45'));
+    expect(screen.getByRole('region', { name: 'ช่วงวิดีโอที่เลือก' })).toHaveTextContent('2 ใบงาน');
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
-  it('can show all segments when no work orders match', async () => {
+  it('marks outside work periods only after work orders are available', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll();
-    expect(await readyList()).toBeInTheDocument();
-    expect(workOrdersApi.list).toHaveBeenCalledWith({ deviceId: '1', page: 1, pageSize: 100 });
+    await readyList();
+    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('นอกช่วงใบงาน'));
   });
 
-  it('can show all segments without permission to read work orders', async () => {
+  it('keeps recordings available without work-order permission and does not claim outside work periods', async () => {
     signIn(['playback:view', 'devices:read']);
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll();
     await readyList();
-    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toBeDisabled();
     expect(workOrdersApi.list).not.toHaveBeenCalled();
+    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    expect(screen.getByText('ไม่มีสิทธิ์ดูข้อมูลใบงาน')).toBeInTheDocument();
   });
 
-  it('plays each selected segment immediately and remounts when another segment is clicked', async () => {
+  it('does not claim outside work periods while work orders are pending', async () => {
+    vi.mocked(workOrdersApi.list).mockReturnValue(new Promise(() => {}));
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    expect(screen.getByText('กำลังโหลดช่วงใบงาน…')).toBeInTheDocument();
+  });
+
+  it('selects segments without opening playback and only switches after the watch action', async () => {
     vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:30'), at('00:45')), file(at('01:00'), at('01:10'))], from: '', to: '' });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll(); await readyList();
-    await userEvent.click(fileButtons()[0]!);
+    await readyList();
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+    for (const row of [fileButtons()[0]!, fileButtons()[1]!, fileButtons()[0]!]) await userEvent.click(row);
+    expect(screen.queryByTestId('player')).toBeNull();
+    await watch();
     const first = await screen.findByTestId('player');
-    expect(first).toHaveAttribute('data-end', at('00:45'));
+    expect(first).toHaveAttribute('data-start', at('00:30'));
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
     await userEvent.click(fileButtons()[1]!);
-    const next = screen.getByTestId('player');
-    expect(next).not.toBe(first);
-    expect(next).toHaveAttribute('data-start', at('01:00'));
-    expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('player')).toBe(first);
     expect(fileButtons()[1]).toHaveAttribute('aria-pressed', 'true');
+    await watch();
+    expect(screen.getByTestId('player')).not.toBe(first);
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('01:00'));
     expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
-  it('replays the same segment when its row is clicked again', async () => {
+  it('selects a timeline interval by keyboard without opening playback until confirmed', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll(); await readyList();
-    await userEvent.click(fileButtons()[0]!);
-    const first = await screen.findByTestId('player');
-    await userEvent.click(fileButtons()[0]!);
-    expect(screen.getByTestId('player')).not.toBe(first);
-    expect(first).not.toBeInTheDocument();
-  });
-
-  it('plays a timeline segment with the keyboard and highlights its list row', async () => {
-    renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll(); await readyList();
-    const timeline = screen.getByRole('group', { name: 'ช่วงไฟล์บนแถบเวลา' });
-    const interval = within(timeline).getByRole('button', { name: /00:30/ });
+    await readyList();
+    const interval = within(screen.getByRole('group', { name: 'ช่วงไฟล์บนแถบเวลา' })).getByRole('button', { name: /00:30/ });
     interval.focus(); await userEvent.keyboard('{Enter}');
-    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
+    expect(screen.queryByTestId('player')).toBeNull();
     expect(interval).toHaveAttribute('aria-pressed', 'true');
     expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'true');
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
   });
 
-  it('keeps a 36-hour picker segment playable with its exact start and end', async () => {
+  it('clips midnight-crossing files and work periods to the chosen day', async () => {
     const previous = shiftDay(NOW_DAY, -1);
-    const from = at('06:00', previous), to = at('18:00');
-    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:00', previous), at('23:00'))], from, to });
-    renderAt(rangeSearch(from, to));
-    await showAll(); await readyList();
-    expect(fileButtons()).toHaveLength(1);
-    expect(fileButtons()[0]).toHaveTextContent('36:00:00');
-    await userEvent.click(fileButtons()[0]!);
-    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', from);
-    expect(screen.getByTestId('player')).toHaveAttribute('data-end', to);
-  });
-
-  it('clips recordings crossing midnight to the picker window', async () => {
-    const previous = shiftDay(NOW_DAY, -1);
-    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('23:30', previous), at('00:20'))], from: '', to: '' });
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('23:30', previous), at('00:45'))], from: '', to: '' });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('NIGHT', at('23:45', previous), at('00:10'))], page: 1, pageSize: 100, total: 1 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll(); await readyList();
-    expect(fileButtons()[0]).toHaveTextContent('00:00–00:20');
+    await readyList();
+    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('00:00:00 – 00:10:00'));
     await userEvent.click(fileButtons()[0]!);
+    await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:00'));
-    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:20'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:45'));
   });
 
-  it('shows the real work-order number supplied with a recording in all mode', async () => {
-    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:30'), at('00:45'), { workOrder: { id: '9', workOrderNo: 'WO-LINKED' } })], from: '', to: '' });
-    renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll();
-    expect(within(await readyList()).getByText('WO-LINKED')).toBeInTheDocument();
-  });
-
-  it('clears playback and waits for a new scope when the picker range changes', async () => {
-    renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await showAll(); await readyList();
-    await userEvent.click(fileButtons()[0]!);
-    const first = await screen.findByTestId('player');
+  it('resets playback and loads the new day immediately on selection', async () => {
     const previous = shiftDay(NOW_DAY, -1);
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await userEvent.click(fileButtons()[0]!);
+    await watch();
+    await screen.findByTestId('player');
     await chooseDay(previous);
-    expect(first).not.toBeInTheDocument();
-    expect(screen.getByText('เลือกใบงาน หรือดูทุกช่วงในเวลาที่เลือก')).toBeInTheDocument();
-    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('location')).toHaveTextContent(`from=${encodeURIComponent(at('00:00', previous))}`);
-    await showAll();
     await waitFor(() => expect(streamingApi.recordings).toHaveBeenCalledTimes(2));
-    expect(streamingApi.recordings).toHaveBeenLastCalledWith({ deviceId: '1', from: at('00:00', previous), to: new Date(`${previous}T23:59:59+07:00`).toISOString() });
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(streamingApi.recordings).toHaveBeenLastCalledWith({ deviceId: '1', from: at('00:00', previous), to: at('00:00') });
+    expect(screen.getByTestId('location')).toHaveTextContent(`fromDate=${previous}`);
+    expect(screen.getByTestId('location')).not.toHaveTextContent('from=');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('clears playback and the work-order filter when the camera changes, including retired cameras', async () => {
-    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('015', at('00:30'), at('00:45'))], page: 1, pageSize: 100, total: 1 });
+  it('resets playback and reloads segments and work orders when changing cameras', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
-    await chooseWorkOrder('015'); await readyList();
+    await readyList();
     await userEvent.click(fileButtons()[0]!);
+    await watch();
     const first = await screen.findByTestId('player');
     await userEvent.click(screen.getByRole('combobox', { name: 'กล้อง' }));
     await userEvent.click(screen.getByRole('option', { name: /CAM-2/ }));
-    await waitFor(() => expect(workOrdersApi.list).toHaveBeenCalledWith({ deviceId: '2', page: 1, pageSize: 100 }));
+    await waitFor(() => expect(streamingApi.recordings).toHaveBeenCalledTimes(2));
+    expect(workOrdersApi.list).toHaveBeenCalledWith({ deviceId: '2', page: 1, pageSize: 100 });
     expect(first).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveValue('');
-    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('location')).toHaveTextContent('deviceId=2');
   });
 
-  it('shows an empty state when no recordings overlap the selected range', async () => {
+  it('shows an empty day', async () => {
     vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [], from: '', to: '' });
-    renderAt(`?deviceId=1&date=${NOW_DAY}`); await showAll();
-    expect(await screen.findByText('ไม่พบวิดีโอของกล้องนี้ในช่วงเวลาที่เลือก')).toBeInTheDocument();
-    expect(screen.queryByTestId('player')).toBeNull();
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    expect(await screen.findByText('ไม่พบวิดีโอของกล้องนี้ในช่วงวันที่เลือก')).toBeInTheDocument();
   });
 
-  it('retries a failed recording search for the same active range', async () => {
+  it('retries a failed daily recording search', async () => {
     vi.mocked(streamingApi.recordings).mockRejectedValueOnce(apiError(502, { code: 'RECORDING_SEARCH_FAILED', message: 'ค้นไม่สำเร็จ' }))
       .mockResolvedValueOnce({ data: [file(at('00:30'), at('00:45'))], from: '', to: '' });
-    renderAt(`?deviceId=1&date=${NOW_DAY}`); await showAll();
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await userEvent.click(await screen.findByRole('button', { name: 'ลองอีกครั้ง' }));
     await readyList();
     expect(streamingApi.recordings).toHaveBeenCalledTimes(2);
   });
 
-  it('can show recordings when work-order loading fails and retries jobs independently', async () => {
+  it('keeps playback during work-order failure and retries labels independently', async () => {
     vi.mocked(workOrdersApi.list).mockRejectedValueOnce(new Error('unavailable'))
-      .mockResolvedValueOnce({ data: [], page: 1, pageSize: 100, total: 0 });
+      .mockResolvedValueOnce({ data: [workOrder('RETRY', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     const retry = await screen.findByRole('button', { name: 'ลองโหลดใบงานอีกครั้ง' });
-    await showAll(); await readyList();
+    await readyList();
+    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    await userEvent.click(fileButtons()[0]!);
+    await watch();
+    const player = await screen.findByTestId('player');
     await userEvent.click(retry);
-    await waitFor(() => expect(workOrdersApi.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('WO-RETRY'));
+    expect(screen.getByTestId('player')).toBe(player);
     expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
-  it('disables dates outside the 30-day Bangkok window and shows the Buddhist calendar year', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-11-26T12:00:00+07:00'));
+  it('takes a fresh current-day snapshot when the camera is selected after leaving the page open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {
+      vi.setSystemTime(new Date('2026-11-26T09:00:00+07:00'));
+      vi.mocked(streamingApi.recordings).mockResolvedValue({
+        data: [file(at('10:00', '2026-11-26'), at('10:10', '2026-11-26'))], from: '', to: '',
+      });
       renderAt();
-      await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันและเวลา' }));
-      const calendar = screen.getByRole('dialog', { name: 'ช่วงวันและเวลา' });
-      expect(calendar).toHaveTextContent('พฤศจิกายน 2569');
-      expect(within(calendar).getByRole('button', { name: /ที่ 26 พฤศจิกายน 2026/ })).toBeEnabled();
-      expect(within(calendar).getByRole('button', { name: /ที่ 27 พฤศจิกายน 2026/ })).toBeDisabled();
-      await userEvent.click(within(calendar).getByRole('button', { name: 'ไปเดือนก่อนหน้า' }));
-      expect(within(calendar).getByRole('button', { name: /ที่ 28 ตุลาคม 2026/ })).toBeEnabled();
-      expect(within(calendar).getByRole('button', { name: /ที่ 27 ตุลาคม 2026/ })).toBeDisabled();
+      const camera = screen.getByRole('combobox', { name: 'กล้อง' });
+      await waitFor(() => expect(camera).toBeEnabled());
+      act(() => { vi.advanceTimersByTime(3 * 3_600_000); });
+      fireEvent.click(camera);
+      fireEvent.click(await screen.findByRole('option', { name: /CAM-1/ }));
+      await readyList();
+      expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({
+        deviceId: '1', from: at('00:00', '2026-11-26'), to: at('12:00', '2026-11-26'),
+      });
     } finally { vi.useRealTimers(); }
   });
 
-  it('moves the default picker window past midnight without a reload', () => {
+  it('loads the completed day at Bangkok midnight when its date remains explicitly selected', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-26T23:30:00+07:00'));
+      vi.mocked(streamingApi.recordings).mockResolvedValue({
+        data: [file(at('23:20', '2026-11-26'), at('23:50', '2026-11-26'))], from: '', to: '',
+      });
+      renderAt('?deviceId=1&date=2026-11-26');
+      await readyList();
+      fireEvent.click(fileButtons()[0]!);
+      fireEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
+      expect(await screen.findByTestId('player')).toHaveAttribute('data-end', at('23:30', '2026-11-26'));
+      act(() => { vi.advanceTimersByTime(31 * 60_000); });
+      await waitFor(() => expect(streamingApi.recordings).toHaveBeenCalledTimes(2));
+      await readyList();
+      expect(streamingApi.recordings).toHaveBeenLastCalledWith({
+        deviceId: '1', from: at('00:00', '2026-11-26'), to: at('00:00', '2026-11-27'),
+      });
+      expect(screen.queryByTestId('player')).toBeNull();
+      expect(fileButtons()[0]).toHaveTextContent('23:50');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('moves the default day at Bangkok midnight without reloading', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {
       vi.setSystemTime(new Date('2026-11-26T16:59:40.000Z')); renderAt();
-      const picker = screen.getByRole('button', { name: 'ช่วงวันและเวลา' });
-      expect(picker).toHaveTextContent('26 พ.ย. 00:00');
+      const picker = screen.getByRole('button', { name: 'ช่วงวันที่' });
+      expect(picker).toHaveTextContent('26 พ.ย. 2569');
       act(() => { vi.advanceTimersByTime(60_000); });
-      expect(picker).toHaveTextContent('27 พ.ย. 00:00');
+      expect(picker).toHaveTextContent('27 พ.ย. 2569');
     } finally { vi.useRealTimers(); }
   });
 });

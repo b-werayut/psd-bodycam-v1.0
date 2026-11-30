@@ -23,11 +23,12 @@ export function formatDateTime(
   }).format(date);
 }
 
-export function formatTime(value: string | Date, locale: Language): string {
+export function formatTime(value: string | Date, locale: Language, options: { seconds?: boolean } = {}): string {
   return new Intl.DateTimeFormat(LOCALE_TAG[locale], {
     timeZone: DISPLAY_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
+    second: options.seconds ? '2-digit' : undefined,
     hour12: false,
   }).format(toDate(value));
 }

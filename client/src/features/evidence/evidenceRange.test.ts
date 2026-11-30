@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as ranges from './evidenceRange';
 
-import { dayRange, formatDuration, fromBangkokLocalInput, recordingRangePosition, recordingSearchRangeFromParams, selectableDays, validateRecordingSearchRange } from './evidenceRange';
+import { dayRange, formatDuration, recordingRangePosition, recordingDatesFromParams, selectableDays } from './evidenceRange';
 
 const NOW = new Date('2026-11-26T08:00:00.000Z');
 const fullDay = { from: '2026-11-25T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' };
@@ -28,25 +28,15 @@ describe('playable recording segments', () => {
 });
 
 describe('recording search windows', () => {
-  it('accepts the oldest selectable midnight through now, including multiple days', () => {
-    expect(validateRecordingSearchRange({ from: '2026-10-27T17:00:00.000Z', to: NOW.toISOString() }, NOW)).toBeNull();
-    expect(validateRecordingSearchRange({ from: '2026-10-27T16:59:59.999Z', to: NOW.toISOString() }, NOW)).toBe('evidence.errorSearchTooOld');
-  });
-
-  it('rejects reversed, incomplete, invalid, and future search windows', () => {
-    expect(validateRecordingSearchRange({ from: '', to: '' }, NOW)).toBe('evidence.errorRangeRequired');
-    expect(validateRecordingSearchRange({ from: 'bad', to: NOW.toISOString() }, NOW)).toBe('evidence.errorRangeInvalid');
-    expect(validateRecordingSearchRange({ from: NOW.toISOString(), to: NOW.toISOString() }, NOW)).toBe('evidence.errorRangeOrder');
-    expect(validateRecordingSearchRange({ from: '2026-11-25T10:00:00Z', to: '2026-11-26T08:00:01Z' }, NOW)).toBe('evidence.errorRangeFuture');
-  });
-
-  it('restores explicit ISO ranges and existing day links while rejecting expired URL ranges', () => {
-    expect(recordingSearchRangeFromParams(new URLSearchParams({ from: '2026-11-24T08:00:00+07:00', to: '2026-11-26T12:00:00+07:00' }), NOW))
-      .toEqual({ from: '2026-11-24T01:00:00.000Z', to: '2026-11-26T05:00:00.000Z' });
-    expect(recordingSearchRangeFromParams(new URLSearchParams('date=2026-11-25'), NOW))
-      .toEqual({ from: '2026-11-24T17:00:00.000Z', to: '2026-11-25T17:00:00.000Z' });
-    expect(recordingSearchRangeFromParams(new URLSearchParams({ from: '2026-10-01T00:00:00Z', to: NOW.toISOString() }), NOW))
-      .toEqual({ from: '2026-11-25T17:00:00.000Z', to: NOW.toISOString() });
+  it('restores date ranges and legacy day/instant links within the 30-day retention window', () => {
+    expect(recordingDatesFromParams(new URLSearchParams('date=2026-11-25'), NOW)).toEqual({ fromDay: '2026-11-25', toDay: '2026-11-25' });
+    expect(recordingDatesFromParams(new URLSearchParams('fromDate=2026-10-28&toDate=2026-11-26'), NOW)).toEqual({ fromDay: '2026-10-28', toDay: '2026-11-26' });
+    expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-23T17:00:00Z', to: '2026-11-25T17:00:00Z' }), NOW)).toEqual({ fromDay: '2026-11-24', toDay: '2026-11-25' });
+    for (const search of ['fromDate=2026-10-27&toDate=2026-11-26', 'fromDate=2026-11-26&toDate=2026-11-27', 'fromDate=2026-11-25&toDate=2026-11-24', 'fromDate=invalid&toDate=2026-11-26', 'fromDate=2026-11-25', 'date=invalid', 'from=invalid']) {
+      expect(recordingDatesFromParams(new URLSearchParams(search), NOW)).toEqual({ fromDay: '2026-11-26', toDay: '2026-11-26' });
+    }
+    expect(ranges.recordingDateRange({ fromDay: '2026-10-28', toDay: '2026-11-26' }, NOW))
+      .toEqual({ from: '2026-10-27T17:00:00.000Z', to: NOW.toISOString() });
   });
 
   it('positions a recording against a multi-day time window', () => {
@@ -118,10 +108,4 @@ describe('helpers', () => {
     expect(formatDuration(null)).toBe('—');
   });
 
-  it('reads datetime-local values with or without seconds / milliseconds', () => {
-    expect(fromBangkokLocalInput('2026-11-26T07:00')).toBe('2026-11-26T00:00:00.000Z');
-    expect(fromBangkokLocalInput('2026-11-26T07:00:30')).toBe('2026-11-26T00:00:30.000Z');
-    expect(fromBangkokLocalInput('2026-11-26T07:00:30.000')).toBe('2026-11-26T00:00:30.000Z');
-    expect(fromBangkokLocalInput('nope')).toBe('');
-  });
 });

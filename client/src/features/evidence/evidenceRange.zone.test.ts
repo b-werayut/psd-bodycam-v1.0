@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { bangkokLocalInput, fromBangkokLocalInput, validateRecordingSearchRange } from './evidenceRange';
+import { bangkokLocalInput, dayRange, recordingDatesFromParams } from './evidenceRange';
 
 describe('Bangkok range field under a non-Bangkok zone', () => {
   it('runs in another zone', () => {
@@ -14,21 +14,11 @@ describe('Bangkok range field under a non-Bangkok zone', () => {
     expect(bangkokLocalInput(new Date('2026-11-26T17:40:07Z'))).toBe('2026-11-27T00:40:07');
   });
 
-  it('round-trips to the same ISO', () => {
-    const iso = '2026-11-26T17:40:07.000Z';
-    expect(fromBangkokLocalInput(bangkokLocalInput(iso))).toBe(iso);
-  });
-
-  it('accepts a value without seconds and rejects junk', () => {
-    expect(fromBangkokLocalInput('2026-11-27T00:40')).toBe('2026-11-26T17:40:00.000Z');
-    expect(fromBangkokLocalInput('')).toBe('');
-    expect(fromBangkokLocalInput('nope')).toBe('');
-  });
-
-  it('validates the search window independently of the host timezone', () => {
-    const now = new Date('2026-11-26T08:00:00Z');
-    expect(validateRecordingSearchRange({ from: '2026-11-26T03:00:00Z', to: '2026-11-26T02:00:00Z' }, now)).toBe('evidence.errorRangeOrder');
-    expect(validateRecordingSearchRange({ from: '2026-11-25T03:00:00Z', to: '2026-11-26T03:00:00Z' }, now)).toBeNull();
-    expect(validateRecordingSearchRange({ from: '2026-11-26T15:00:00Z', to: '2026-11-26T16:00:00Z' }, now)).toBe('evidence.errorRangeFuture');
+  it('resolves the chosen Bangkok calendar day independently of the host zone', () => {
+    const now = new Date('2026-11-26T17:40:00Z');
+    expect(recordingDatesFromParams(new URLSearchParams(), now)).toEqual({ fromDay: '2026-11-27', toDay: '2026-11-27' });
+    expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-25T18:00:00Z' }), now)).toEqual({ fromDay: '2026-11-26', toDay: '2026-11-26' });
+    expect(dayRange('2026-11-26', now)).toEqual({ from: '2026-11-25T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' });
+    expect(dayRange('2026-11-27', now).to).toBe(now.toISOString());
   });
 });
