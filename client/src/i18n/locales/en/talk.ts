@@ -1,5 +1,6 @@
 export const talk = {
   'talk.start': 'Start conversation',
+  'talk.startToCamera': 'Start talking to camera',
   'talk.headsetHint': 'Use a headset to prevent echo',
   'talk.requestingMic': 'Requesting microphone access…',
   'talk.connecting': 'Connecting audio…',

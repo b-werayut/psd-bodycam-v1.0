@@ -3,7 +3,13 @@ import postgres from 'postgres';
 import { SETTING_DEFAULTS, type SettingKey } from '../src/common/settings/setting-spec';
 import { displayStateOf } from '../src/modules/device-status/observation';
 import { isActiveDevice } from '../src/modules/sessions/session-snapshot';
-import { formatInstant, formatTimeline, historyUpperBound, verifySessions, type VerifyInput } from '../src/modules/sessions/verify-sessions';
+import {
+  formatInstant,
+  formatTimeline,
+  historyUpperBound,
+  verifySessionsInRange,
+  type VerifyInput,
+} from '../src/modules/sessions/verify-sessions';
 
 const TIME_ZONE = 'Asia/Bangkok';
 const SWEEP_SLACK_SECONDS = 60;
@@ -119,7 +125,6 @@ async function loadInput(
            "ObservationGapFrom" as "gapFrom", "ObservationGapUntil" as "gapUntil"
     from "DeviceState" where "DeviceId" = ${device.id}`;
   const state = states[0];
-  const live = range.to.getTime() >= now.getTime();
   const effective = state ? displayStateOf({ platformState: state.platformState, lastObservedAt: state.lastObservedAt }, now, settings.unknownAfterSeconds) : 'unknown';
   const gap = state?.gapFrom && state.gapUntil ? { from: state.gapFrom, until: state.gapUntil } : null;
   return {
@@ -131,9 +136,7 @@ async function loadInput(
     history: history.map((row) => ({ toState: row.toState, observedAt: row.observedAt })),
     sessions: sessions.map((row) => ({ ...row, id: BigInt(row.id) })),
     gap,
-    current: live
-      ? { effective, stateSince: state?.stateSince ?? null, lastObservedAt: state?.lastObservedAt ?? null }
-      : { effective: 'online', stateSince: null, lastObservedAt: null },
+    current: { effective, stateSince: state?.stateSince ?? null, lastObservedAt: state?.lastObservedAt ?? null },
   };
 }
 
@@ -162,7 +165,7 @@ async function main(): Promise<number> {
     for (const row of settings.changed) {
       console.log(`WARN setting ${row.key} changed at ${formatInstant(row.updatedAt, TIME_ZONE)} inside the range; the check uses current values`);
     }
-    if (to.getTime() < now!.getTime()) console.log('NOTE range ends before now: V7 is not evaluated');
+    if (to.getTime() < now!.getTime()) console.log('NOTE range ends before now: V7 is not evaluated; V6 measures open sessions to now with the current camera state');
     await warnAboutStoredGap(sql, from, to);
 
     let violationCount = 0;
@@ -175,7 +178,7 @@ async function main(): Promise<number> {
       }
       console.log('');
       for (const line of formatTimeline(input, TIME_ZONE)) console.log(line);
-      const violations = verifySessions(input);
+      const violations = verifySessionsInRange(input, to);
       if (violations.length === 0) console.log('PASS');
       for (const v of violations) console.log(`FAIL ${v.rule} session=${v.sessionId ?? '-'} ${v.detail}`);
       violationCount += violations.length;

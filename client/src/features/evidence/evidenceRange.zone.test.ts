@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { bangkokLocalInput, fromBangkokLocalInput, validateEvidenceRange } from './evidenceRange';
+import { bangkokLocalInput, fromBangkokLocalInput, validateRecordingSearchRange } from './evidenceRange';
 
 describe('Bangkok range field under a non-Bangkok zone', () => {
   it('runs in another zone', () => {
@@ -25,10 +25,10 @@ describe('Bangkok range field under a non-Bangkok zone', () => {
     expect(fromBangkokLocalInput('nope')).toBe('');
   });
 
-  it('validates field values as Bangkok time', () => {
+  it('validates the search window independently of the host timezone', () => {
     const now = new Date('2026-11-26T08:00:00Z');
-    expect(validateEvidenceRange({ from: '2026-11-26T10:00:00', to: '2026-11-26T09:00:00' }, now)).toBe('evidence.errorRangeOrder');
-    expect(validateEvidenceRange({ from: '2026-11-25T10:00:00', to: '2026-11-26T10:00:00' }, now)).toBeNull();
-    expect(validateEvidenceRange({ from: '2026-11-26T22:00:00', to: '2026-11-26T23:00:00' }, now)).toBe('evidence.errorRangeFuture');
+    expect(validateRecordingSearchRange({ from: '2026-11-26T03:00:00Z', to: '2026-11-26T02:00:00Z' }, now)).toBe('evidence.errorRangeOrder');
+    expect(validateRecordingSearchRange({ from: '2026-11-25T03:00:00Z', to: '2026-11-26T03:00:00Z' }, now)).toBeNull();
+    expect(validateRecordingSearchRange({ from: '2026-11-26T15:00:00Z', to: '2026-11-26T16:00:00Z' }, now)).toBe('evidence.errorRangeFuture');
   });
 });

@@ -84,6 +84,25 @@ const insertHistory = (deviceId: bigint, toState: number, observedAgo: number) =
   values (${deviceId}, ${toState}, ${ago(observedAgo)}, 2)
   returning "ObservedAt"`;
 
+const shiftDeviceBack = async (deviceId: bigint, seconds: number) => {
+  await ctx.sql`
+    update "DeviceState" set
+      "StateSince" = "StateSince" - make_interval(secs => ${seconds}::float8),
+      "LastObservedAt" = "LastObservedAt" - make_interval(secs => ${seconds}::float8),
+      "LastOnlineObservedAt" = "LastOnlineObservedAt" - make_interval(secs => ${seconds}::float8),
+      "ObservationGapFrom" = "ObservationGapFrom" - make_interval(secs => ${seconds}::float8),
+      "ObservationGapUntil" = "ObservationGapUntil" - make_interval(secs => ${seconds}::float8)
+    where "DeviceId" = ${deviceId}`;
+  const segments = await ctx.sql`select "Id" from "TrackingSessions" where "DeviceId" = ${deviceId} order by "StartedAt"`;
+  for (const segment of segments) {
+    await ctx.sql`
+      update "TrackingSessions" set
+        "StartedAt" = "StartedAt" - make_interval(secs => ${seconds}::float8),
+        "EndedAt" = "EndedAt" - make_interval(secs => ${seconds}::float8)
+      where "Id" = ${segment.Id}`;
+  }
+};
+
 const stateOf = async (deviceId: bigint) =>
   (await ctx.sql`select * from "DeviceState" where "DeviceId" = ${deviceId}`)[0];
 
@@ -323,6 +342,77 @@ describe('SessionSweepService against the database', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ EndedAt: lastSeen.get(cam), EndReason: 2 });
     }
+  });
+
+  it('I2: a cap successor that starts inside an outage ≥ unknown max is discarded the same way whether GpsPoll or the sweep runs first', async () => {
+    const pollFirst = await addDevice('SW-I2-POLL');
+    const sweepFirst = await addDevice('SW-I2-SWEEP');
+    const chains = new Map<bigint, { predecessor: Record<string, unknown>; successor: Record<string, unknown> }>();
+    for (const cam of [pollFirst, sweepFirst]) {
+      const [predecessor] = await ctx.sql`
+        insert into "TrackingSessions" ("DeviceId", "StartedAt", "EndedAt", "StartInferred", "MatchState", "EndReason")
+        values (${cam}, ${ago(12 * HOUR + 39 * MINUTE)}, ${ago(39 * MINUTE)}, 1, 2, 5)
+        returning *`;
+      const [successor] = await ctx.sql`
+        insert into "TrackingSessions" ("DeviceId", "StartedAt", "StartInferred", "MatchState", "PrevSessionId")
+        values (${cam}, ${predecessor.EndedAt}, 2, 2, ${predecessor.Id})
+        returning *`;
+      await setState(cam, { platformState: 1, stateSinceAgo: 13 * HOUR, lastObservedAgo: 40 * MINUTE, lastOnlineAgo: 40 * MINUTE });
+      chains.set(cam, { predecessor, successor });
+    }
+    const db = appDb();
+    const poll = new DeviceStatusService(db, new SettingsService(db));
+    const { service, emits } = build();
+
+    await poll.applyObservations([{ deviceId: pollFirst, state: 1 }]);
+    expect(await service.sweepDevice(pollFirst)).toEqual({ ...NO_CHANGE, discarded: 1 });
+
+    expect(await service.sweepDevice(sweepFirst)).toEqual({ ...NO_CHANGE, discarded: 1 });
+    await poll.applyObservations([{ deviceId: sweepFirst, state: 1 }]);
+
+    expect(await service.sweepDevice(pollFirst)).toEqual(NO_CHANGE);
+    expect(await service.sweepDevice(sweepFirst)).toEqual(NO_CHANGE);
+
+    for (const cam of [pollFirst, sweepFirst]) {
+      const { predecessor, successor } = chains.get(cam)!;
+      expect(await sessionsOf(cam)).toEqual([predecessor]);
+      expect(emits).toContainEqual(closed(successor.Id as bigint, cam, successor.StartedAt as Date, 2));
+    }
+    expect(emits).toHaveLength(2);
+  });
+
+  it('I1: after a StatusUnknown close, a short outage that replaces the long gap moves the reopen to its end (gaps written by DeviceStatusService)', async () => {
+    const cam = await addDevice('SW-I1');
+    await insertOpenSession(cam, 120 * MINUTE);
+    await setState(cam, { platformState: 1, stateSinceAgo: 120 * MINUTE, lastObservedAgo: 45 * MINUTE, lastOnlineAgo: 45 * MINUTE });
+    const db = appDb();
+    const poll = new DeviceStatusService(db, new SettingsService(db));
+    const { service } = build();
+
+    await poll.applyObservations([{ deviceId: cam, state: 1 }]);
+    expect(await service.sweepDevice(cam)).toEqual({ ...NO_CHANGE, closed: 1 });
+
+    await shiftDeviceBack(cam, 7 * MINUTE);
+    await poll.applyObservations([{ deviceId: cam, state: 1 }]);
+    const [unknownClose] = await sessionsOf(cam);
+    const afterShortOutage = await stateOf(cam);
+    expect(unknownClose).toMatchObject({ EndReason: 2 });
+    expect(afterShortOutage.ObservationGapFrom.getTime()).toBeGreaterThan(unknownClose.EndedAt.getTime());
+    expect(afterShortOutage.ObservationGapUntil.getTime() - afterShortOutage.ObservationGapFrom.getTime()).toBeLessThan(
+      30 * MINUTE * 1000,
+    );
+
+    expect(await service.sweepDevice(cam)).toEqual(NO_CHANGE);
+
+    await shiftDeviceBack(cam, 16 * MINUTE);
+    await ctx.sql`update "DeviceState" set "LastObservedAt" = now(), "LastOnlineObservedAt" = now() where "DeviceId" = ${cam}`;
+    expect(await service.sweepDevice(cam)).toEqual({ ...NO_CHANGE, opened: 1 });
+
+    const state = await stateOf(cam);
+    const rows = await sessionsOf(cam);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ StartedAt: state.ObservationGapUntil, EndedAt: null, StartInferred: 1 });
+    expect(rows[1].StartedAt.getTime()).toBeGreaterThan(rows[0].EndedAt.getTime() + 30 * MINUTE * 1000);
   });
 
   it('discard: a close time at or before the open segment start deletes that segment and emits session:closed with endedAt = its StartedAt', async () => {

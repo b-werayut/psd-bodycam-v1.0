@@ -8,6 +8,7 @@ export const CATEGORY_LABEL_KEY: Record<string, TranslationKey> = {
   status: 'settings.category.status',
   depot: 'settings.category.depot',
   streaming: 'settings.category.streaming',
+  session: 'settings.category.session',
 };
 
 export function validateSettingInput(item: SettingItem, raw: string): TranslationKey | null {

@@ -9,7 +9,7 @@ export async function loadCameraWorkOrders(deviceId: string): Promise<WorkOrderR
   }
 }
 
-export function workOrderDayRange(
+export function workOrderRangeWithin(
   order: Pick<WorkOrderRow, 'workWindow'>,
   day: { from: string; to: string },
 ): { startAt: string; endAt: string } | null {

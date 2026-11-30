@@ -29,4 +29,5 @@ export const settings = {
   'settings.category.status': 'Camera status',
   'settings.category.depot': 'Cameras at base',
   'settings.category.streaming': 'Live video',
+  'settings.category.session': 'Camera usage sessions',
 } as const;

@@ -44,10 +44,11 @@ export const SETTING_BOUNDS: Record<SettingKey, SettingBound> = {
   'session.max-segment-hours': { min: 1, max: 24 },
 };
 
-export type SettingPairRule = { atLeast: SettingKey; factor: number; of: SettingKey };
+export type SettingPairRule = { atLeast: SettingKey; atLeastScale?: number; factor: number; of: SettingKey };
 
 export const SETTING_PAIR_RULES: readonly SettingPairRule[] = [
   { atLeast: 'status.unknown-after-seconds', factor: 2, of: 'gps.poll-interval-seconds' },
+  { atLeast: 'session.unknown-max-minutes', atLeastScale: 60, factor: 1, of: 'status.unknown-after-seconds' },
 ];
 
 export function pairedKeysOf(key: string): SettingKey[] {
@@ -61,15 +62,17 @@ export function checkSettingPairs(
     const low = values[rule.atLeast];
     const base = values[rule.of];
     if (low === undefined || base === undefined) continue;
-    const min = rule.factor * base;
-    if (low < min) {
-      return {
-        ok: false,
-        message: `${rule.atLeast} (${low}) ต้องไม่น้อยกว่า ${rule.factor} เท่าของ ${rule.of} (${base}) คือ ${min}`,
-      };
-    }
+    const scale = rule.atLeastScale ?? 1;
+    if (low * scale < rule.factor * base) return { ok: false, message: pairMessage(rule, low, base) };
   }
   return { ok: true };
+}
+
+function pairMessage(rule: SettingPairRule, low: number, base: number): string {
+  const scale = rule.atLeastScale ?? 1;
+  const min = Math.ceil((rule.factor * base) / scale);
+  if (scale === 1) return `${rule.atLeast} (${low}) ต้องไม่น้อยกว่า ${rule.factor} เท่าของ ${rule.of} (${base}) คือ ${min}`;
+  return `${rule.atLeast} (${low}) ต้องไม่น้อยกว่า ${min} เมื่อ ${rule.of} เป็น ${base}`;
 }
 
 export function settingBound(key: string): SettingBound | undefined {

@@ -1,26 +1,78 @@
 import { describe, expect, it } from 'vitest';
+import * as ranges from './evidenceRange';
 
-import { clipToDay, dayRange, formatDuration, fromBangkokLocalInput, recordingDayPosition, selectableDays, validateEvidenceRange } from './evidenceRange';
+import { dayRange, formatDuration, fromBangkokLocalInput, recordingRangePosition, recordingSearchRangeFromParams, selectableDays, validateRecordingSearchRange } from './evidenceRange';
 
 const NOW = new Date('2026-11-26T08:00:00.000Z');
+const fullDay = { from: '2026-11-25T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' };
 
-describe('recordingDayPosition', () => {
+describe('playable recording segments', () => {
+  it('clips a long recording and preserves coverage with contiguous segments of at most 36 hours', () => {
+    const source = { startAt: '2026-11-23T00:00:00.000Z', endAt: '2026-11-27T00:00:00.000Z', durationSeconds: 345600, workOrder: null };
+    expect(ranges.playableRecordingSegments([source, source], {
+      from: '2026-11-24T06:00:00.000Z', to: '2026-11-26T06:00:00.000Z',
+    })).toEqual([
+      { startAt: '2026-11-24T06:00:00.000Z', endAt: '2026-11-25T18:00:00.000Z', durationSeconds: 129600, workOrder: null },
+      { startAt: '2026-11-25T18:00:00.000Z', endAt: '2026-11-26T06:00:00.000Z', durationSeconds: 43200, workOrder: null },
+    ]);
+  });
+
+  it('drops intervals outside the filter and retains work-order metadata on clipped segments', () => {
+    const workOrder = { id: '1', workOrderNo: 'WO-1' };
+    expect(ranges.playableRecordingSegments([
+      { startAt: '2026-11-26T01:00:00.000Z', endAt: '2026-11-26T01:30:00.000Z', durationSeconds: 1800, workOrder },
+      { startAt: '2026-11-26T00:00:00.000Z', endAt: '2026-11-26T01:10:00.000Z', durationSeconds: 4200, workOrder: null },
+    ], { from: '2026-11-26T01:10:00.000Z', to: '2026-11-26T01:20:00.000Z' }))
+      .toEqual([{ startAt: '2026-11-26T01:10:00.000Z', endAt: '2026-11-26T01:20:00.000Z', durationSeconds: 600, workOrder }]);
+  });
+});
+
+describe('recording search windows', () => {
+  it('accepts the oldest selectable midnight through now, including multiple days', () => {
+    expect(validateRecordingSearchRange({ from: '2026-10-27T17:00:00.000Z', to: NOW.toISOString() }, NOW)).toBeNull();
+    expect(validateRecordingSearchRange({ from: '2026-10-27T16:59:59.999Z', to: NOW.toISOString() }, NOW)).toBe('evidence.errorSearchTooOld');
+  });
+
+  it('rejects reversed, incomplete, invalid, and future search windows', () => {
+    expect(validateRecordingSearchRange({ from: '', to: '' }, NOW)).toBe('evidence.errorRangeRequired');
+    expect(validateRecordingSearchRange({ from: 'bad', to: NOW.toISOString() }, NOW)).toBe('evidence.errorRangeInvalid');
+    expect(validateRecordingSearchRange({ from: NOW.toISOString(), to: NOW.toISOString() }, NOW)).toBe('evidence.errorRangeOrder');
+    expect(validateRecordingSearchRange({ from: '2026-11-25T10:00:00Z', to: '2026-11-26T08:00:01Z' }, NOW)).toBe('evidence.errorRangeFuture');
+  });
+
+  it('restores explicit ISO ranges and existing day links while rejecting expired URL ranges', () => {
+    expect(recordingSearchRangeFromParams(new URLSearchParams({ from: '2026-11-24T08:00:00+07:00', to: '2026-11-26T12:00:00+07:00' }), NOW))
+      .toEqual({ from: '2026-11-24T01:00:00.000Z', to: '2026-11-26T05:00:00.000Z' });
+    expect(recordingSearchRangeFromParams(new URLSearchParams('date=2026-11-25'), NOW))
+      .toEqual({ from: '2026-11-24T17:00:00.000Z', to: '2026-11-25T17:00:00.000Z' });
+    expect(recordingSearchRangeFromParams(new URLSearchParams({ from: '2026-10-01T00:00:00Z', to: NOW.toISOString() }), NOW))
+      .toEqual({ from: '2026-11-25T17:00:00.000Z', to: NOW.toISOString() });
+  });
+
+  it('positions a recording against a multi-day time window', () => {
+    expect(recordingRangePosition({ startAt: '2026-11-24T12:00:00Z', endAt: '2026-11-25T00:00:00Z' },
+      { from: '2026-11-24T00:00:00Z', to: '2026-11-26T00:00:00Z' }))
+      .toEqual({ left: 25, width: 25 });
+  });
+});
+
+describe('recordingRangePosition', () => {
   it('positions recordings against the full Bangkok day, including today', () => {
-    expect(recordingDayPosition({
+    expect(recordingRangePosition({
       startAt: '2026-11-25T23:00:00.000Z',
       endAt: '2026-11-26T02:00:00.000Z',
-    }, '2026-11-26')).toEqual({ left: 25, width: 12.5 });
+    }, fullDay)).toEqual({ left: 25, width: 12.5 });
   });
 
   it('clips a recording crossing the beginning or end of the selected day', () => {
-    const before = recordingDayPosition({
+    const before = recordingRangePosition({
       startAt: '2026-11-25T16:30:00.000Z', endAt: '2026-11-25T17:20:00.000Z',
-    }, '2026-11-26');
+    }, fullDay);
     expect(before?.left).toBe(0);
     expect(before?.width).toBeCloseTo(1.388889);
-    const after = recordingDayPosition({
+    const after = recordingRangePosition({
       startAt: '2026-11-26T16:50:00.000Z', endAt: '2026-11-26T18:00:00.000Z',
-    }, '2026-11-26');
+    }, fullDay);
     expect(after?.left).toBeCloseTo(99.305556);
     expect(after?.width).toBeCloseTo(0.694444);
   });
@@ -30,7 +82,7 @@ describe('recordingDayPosition', () => {
       { startAt: 'invalid', endAt: '2026-11-26T02:00:00.000Z' },
       { startAt: '2026-11-26T02:00:00.000Z', endAt: '2026-11-26T01:00:00.000Z' },
       { startAt: '2026-11-25T16:00:00.000Z', endAt: '2026-11-25T17:00:00.000Z' },
-    ]) expect(recordingDayPosition(recording, '2026-11-26')).toBeNull();
+    ]) expect(recordingRangePosition(recording, fullDay)).toBeNull();
   });
 });
 
@@ -57,33 +109,7 @@ describe('dayRange', () => {
   });
 });
 
-describe('clipToDay', () => {
-  const day = { from: '2026-11-25T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' };
-  it('clips a file that started yesterday to 00:00 of the day', () => {
-    expect(clipToDay({ startAt: '2026-11-25T16:30:00.000Z', endAt: '2026-11-25T17:40:00.000Z' }, day)).toEqual({
-      startAt: '2026-11-25T17:00:00.000Z',
-      endAt: '2026-11-25T17:40:00.000Z',
-    });
-  });
-  it('clips the end to the day end', () => {
-    expect(clipToDay({ startAt: '2026-11-26T16:00:00.000Z', endAt: '2026-11-26T18:00:00.000Z' }, day).endAt).toBe(day.to);
-  });
-  it('leaves a file inside the day unchanged', () => {
-    const file = { startAt: '2026-11-26T01:00:00.000Z', endAt: '2026-11-26T02:00:00.000Z' };
-    expect(clipToDay(file, day)).toEqual(file);
-  });
-});
 
-describe('validateEvidenceRange', () => {
-  it('flags empty, reversed and too long', () => {
-    expect(validateEvidenceRange({ from: '', to: '' }, NOW)).toBe('evidence.errorRangeRequired');
-    expect(validateEvidenceRange({ from: '2026-11-26T10:00:00', to: '2026-11-26T09:00:00' }, NOW)).toBe('evidence.errorRangeOrder');
-    expect(validateEvidenceRange({ from: '2026-11-24T10:00:00', to: '2026-11-25T10:00:01' }, NOW)).toBe('evidence.errorRangeTooLong');
-  });
-  it('accepts exactly 24 h', () => {
-    expect(validateEvidenceRange({ from: '2026-11-24T10:00:00', to: '2026-11-25T10:00:00' }, NOW)).toBeNull();
-  });
-});
 
 describe('helpers', () => {
   it('formats durations', () => {

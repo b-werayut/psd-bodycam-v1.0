@@ -40,4 +40,8 @@ describe('CATEGORY_LABEL_KEY', () => {
   it('labels auth', () => {
     expect(CATEGORY_LABEL_KEY.auth).toBe('settings.category.auth');
   });
+
+  it('labels the camera usage session group', () => {
+    expect(CATEGORY_LABEL_KEY.session).toBe('settings.category.session');
+  });
 });

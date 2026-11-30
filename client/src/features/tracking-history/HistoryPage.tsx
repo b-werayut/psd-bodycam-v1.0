@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
-import { loadCameraWorkOrders, workOrderDayRange as workOrderRange } from '@/features/evidence/evidenceWorkOrders';
+import { loadCameraWorkOrders, workOrderRangeWithin as workOrderRange } from '@/features/evidence/evidenceWorkOrders';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';

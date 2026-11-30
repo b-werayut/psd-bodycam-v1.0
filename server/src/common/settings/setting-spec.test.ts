@@ -5,6 +5,7 @@ import {
   SETTING_VALUE_TYPE,
   checkSettingPairs,
   checkSettingValue,
+  pairedKeysOf,
 } from './setting-spec';
 
 const INT = SETTING_VALUE_TYPE.INT;
@@ -100,5 +101,19 @@ describe('setting spec', () => {
     expect(bad.ok ? '' : bad.message).toContain('status.unknown-after-seconds');
     expect(bad.ok ? '' : bad.message).toContain('122');
     expect(checkSettingPairs({ 'gps.poll-interval-seconds': 300 })).toEqual({ ok: true });
+  });
+
+  it('M5 pair rule: session.unknown-max-minutes × 60 must be at least status.unknown-after-seconds', () => {
+    expect(checkSettingPairs({ 'session.unknown-max-minutes': 5, 'status.unknown-after-seconds': 300 })).toEqual({ ok: true });
+    expect(checkSettingPairs({ 'session.unknown-max-minutes': 30, 'status.unknown-after-seconds': 120 })).toEqual({ ok: true });
+    const bad = checkSettingPairs({ 'session.unknown-max-minutes': 5, 'status.unknown-after-seconds': 301 });
+    expect(bad).toMatchObject({ ok: false });
+    expect(bad.ok ? '' : bad.message).toContain('session.unknown-max-minutes');
+    expect(bad.ok ? '' : bad.message).toContain('status.unknown-after-seconds');
+    expect(bad.ok ? '' : bad.message).toContain('6');
+    expect(pairedKeysOf('session.unknown-max-minutes')).toEqual(['status.unknown-after-seconds']);
+    expect(pairedKeysOf('status.unknown-after-seconds')).toEqual(
+      expect.arrayContaining(['gps.poll-interval-seconds', 'session.unknown-max-minutes']),
+    );
   });
 });

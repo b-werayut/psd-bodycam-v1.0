@@ -5,7 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { and, asc, eq, gt, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
@@ -250,10 +250,12 @@ async function openSegmentOf(tx: DrizzleTx, deviceId: bigint): Promise<OpenSegme
 
 async function lastEndedAtOf(tx: DrizzleTx, deviceId: bigint): Promise<Date | null> {
   const [row] = await tx
-    .select({ lastEndedAt: max(TrackingSessions.EndedAt) })
+    .select({ endedAt: TrackingSessions.EndedAt })
     .from(TrackingSessions)
-    .where(eq(TrackingSessions.DeviceId, deviceId));
-  return row?.lastEndedAt ?? null;
+    .where(and(eq(TrackingSessions.DeviceId, deviceId), isNotNull(TrackingSessions.EndedAt)))
+    .orderBy(desc(TrackingSessions.StartedAt))
+    .limit(1);
+  return row?.endedAt ?? null;
 }
 
 function historySince(tx: DrizzleTx, deviceId: bigint, since: Date): Promise<{ toState: number; observedAt: Date }[]> {

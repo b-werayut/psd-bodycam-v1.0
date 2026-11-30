@@ -100,10 +100,10 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
         )}>
           {locationPanel ? (
             <div className="work-order-live-dialog__talk">
-              {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : null}
+              {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} showLabel /> : null}
             </div>
           ) : canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : <span />}
-          <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className="shrink-0">
+          <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className={cn('shrink-0', locationPanel && 'min-w-24')}>
             {t('streaming.close')}
           </Button>
         </DialogFooter>

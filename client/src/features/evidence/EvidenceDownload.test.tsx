@@ -40,18 +40,24 @@ const READY = view(3, {
   fileSizeBytes: String(310 * 1024 ** 2),
 });
 
-const renderPage = () =>
-  renderWithProviders(
+const renderPage = async () => {
+  const view = renderWithProviders(
     <MemoryRouter initialEntries={[`/evidence?deviceId=1&date=${DAY}`]}>
       <Routes>
         <Route path="/evidence" element={<EvidencePage />} />
       </Routes>
     </MemoryRouter>,
   );
+  const showAll = screen.getByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' });
+  await waitFor(() => expect(showAll).toBeEnabled());
+  await userEvent.click(showAll);
+  await screen.findByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' });
+  return view;
+};
 
 const setRange = (from: string, to: string) => {
-  fireEvent.change(document.getElementById('evidence-from')!, { target: { value: `${DAY}T${from}` } });
-  fireEvent.change(document.getElementById('evidence-to')!, { target: { value: `${DAY}T${to}` } });
+  const list = screen.getByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' });
+  fireEvent.click(within(list).getByRole('button', { name: new RegExp(`${from.slice(0, 5)}–${to.slice(0, 5)}`) }));
 };
 const exportButton = () => screen.queryByRole('button', { name: 'ดาวน์โหลด MP4' });
 const tick = (ms = 2000) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -68,7 +74,14 @@ describe('EvidencePage download', () => {
     vi.mocked(streamingApi.devices).mockResolvedValue([
       { id: '1', deviceCode: 'CAM-1', name: 'CAM-1', platformState: 'online', status: 1, streamingEnabled: true },
     ] as WallDevice[]);
-    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [], from: '', to: '' });
+    vi.mocked(streamingApi.recordings).mockResolvedValue({
+      data: ['10:30:00', '10:45:00', '12:00:00', '12:01:00'].map((end) => ({
+        startAt: new Date(`${DAY}T10:00:00+07:00`).toISOString(),
+        endAt: new Date(`${DAY}T${end}+07:00`).toISOString(),
+        durationSeconds: (Date.parse(`${DAY}T${end}+07:00`) - Date.parse(`${DAY}T10:00:00+07:00`)) / 1000,
+        workOrder: null,
+      })), from: '', to: '',
+    });
     vi.mocked(evidenceExportsApi.policy).mockResolvedValue({ maxMinutes: 120 });
   });
   afterEach(() => {
@@ -80,15 +93,15 @@ describe('EvidencePage download', () => {
 
   it('hides the button without evidence:export', async () => {
     signIn(['playback:view', 'devices:read']);
-    renderPage();
-    await screen.findByText('ไม่พบวิดีโอของกล้องนี้ในวันที่เลือก');
+    await renderPage();
+    await screen.findByRole('list', { name: 'ไฟล์วิดีโอที่บันทึกไว้' });
     expect(exportButton()).toBeNull();
     expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
     expect(evidenceExportsApi.policy).not.toHaveBeenCalled();
   });
 
   it('hides download status before an export is requested', async () => {
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
     expect(screen.queryByText('ยังไม่มีรายการดาวน์โหลด')).toBeNull();
@@ -98,7 +111,7 @@ describe('EvidencePage download', () => {
   it('shows pending download feedback with the range actions after clicking download', async () => {
     let resolveRequest!: (value: EvidenceExportView) => void;
     vi.mocked(evidenceExportsApi.request).mockReturnValue(new Promise((resolve) => { resolveRequest = resolve; }));
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -112,7 +125,7 @@ describe('EvidencePage download', () => {
   });
 
   it('disables the button and states the cap when the range is longer than the policy', async () => {
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '12:01:00');
     expect(exportButton()).toBeDisabled();
@@ -129,7 +142,7 @@ describe('EvidencePage download', () => {
       url: '/api/evidence-exports/download?ticket=abc',
       fileName: 'evidence_CAM-1_20261125-100000.mp4',
     });
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -154,7 +167,7 @@ describe('EvidencePage download', () => {
 
   it('shows a row that is already ready at once, without polling', async () => {
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(READY);
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -166,7 +179,7 @@ describe('EvidencePage download', () => {
   it('shows the ready state without a download button and a hint when evidence:download is missing', async () => {
     signIn(['playback:view', 'devices:read', 'evidence:export']);
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(READY);
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -179,7 +192,7 @@ describe('EvidencePage download', () => {
     vi.mocked(evidenceExportsApi.request)
       .mockResolvedValueOnce(view(4, { errorMessage: 'แปลงไฟล์ไม่สำเร็จ' }))
       .mockResolvedValueOnce(view(1));
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -193,7 +206,7 @@ describe('EvidencePage download', () => {
     vi.mocked(evidenceExportsApi.request).mockRejectedValue(
       apiError(400, { code: 'INVALID_RANGE', message: 'ช่วงเวลาเกินกำหนด' }),
     );
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -205,7 +218,7 @@ describe('EvidencePage download', () => {
     vi.mocked(evidenceExportsApi.ticket).mockRejectedValue(
       apiError(404, { code: 'EXPORT_EXPIRED', message: 'ไฟล์หมดอายุแล้ว' }),
     );
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -221,7 +234,7 @@ describe('EvidencePage download', () => {
     vi.mocked(evidenceExportsApi.ticket).mockRejectedValue(
       apiError(404, { code: 'EXPORT_NOT_READY', message: 'ไฟล์ยังไม่พร้อมดาวน์โหลด' }),
     );
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -235,7 +248,7 @@ describe('EvidencePage download', () => {
   it('a 403 while polling stops the polling and shows the server message', async () => {
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(view(1));
     vi.mocked(evidenceExportsApi.get).mockRejectedValue(apiError(403, { code: 'FORBIDDEN', message: 'ไม่มีสิทธิ์' }));
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -249,7 +262,7 @@ describe('EvidencePage download', () => {
   it('treats a 404 while polling as expired', async () => {
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(view(1));
     vi.mocked(evidenceExportsApi.get).mockRejectedValue(apiError(404, { code: 'EXPORT_NOT_FOUND', message: 'x' }));
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
@@ -261,7 +274,7 @@ describe('EvidencePage download', () => {
   it('clears the status when the range changes, and stops polling', async () => {
     vi.mocked(evidenceExportsApi.request).mockResolvedValue(view(1));
     vi.mocked(evidenceExportsApi.get).mockResolvedValue(view(1));
-    renderPage();
+    await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);

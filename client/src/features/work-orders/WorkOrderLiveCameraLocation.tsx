@@ -66,7 +66,7 @@ function CameraLocation({ deviceId }: { deviceId: string }) {
       <div className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-3">
         <div className="min-w-0 flex-1 space-y-1.5 text-caption">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="flex items-center gap-2 font-semibold">
+            <span className="flex items-center gap-2 text-sm font-semibold">
               <span aria-hidden="true" className={cn('size-2 rounded-full', stale ? 'bg-muted-foreground' : 'bg-success')} />
               {t(stale ? 'workOrders.liveMap.lastKnown' : 'workOrders.liveMap.recent')}
             </span>

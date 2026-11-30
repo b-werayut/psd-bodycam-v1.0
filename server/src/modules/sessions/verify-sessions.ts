@@ -66,6 +66,12 @@ export function verifySessions(input: VerifyInput): Violation[] {
   ];
 }
 
+export function verifySessionsInRange(input: VerifyInput, rangeTo: Date): Violation[] {
+  const violations = verifySessions(input);
+  if (rangeTo.getTime() >= input.now.getTime()) return violations;
+  return violations.filter((violation) => violation.rule !== 'V7');
+}
+
 export function formatInstant(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone,
@@ -140,19 +146,44 @@ function isNear(a: Date, b: Date, toleranceMs: number): boolean {
   return Math.abs(a.getTime() - b.getTime()) <= toleranceMs;
 }
 
-function followsUnknownClose(session: SessionRow, sessions: SessionRow[], history: History): boolean {
+function resumesAfterOverwrittenGap(input: VerifyInput, session: SessionRow, sessions: SessionRow[], history: History): boolean {
+  const { gap } = input;
+  if (gap !== null && gap.from.getTime() < session.startedAt.getTime()) return false;
+  const previous = precedingSession(session, sessions);
+  if (previous === null) return gap !== null && unseenForUnknownMaxBefore(input, session, history);
+  return reopensAfterUnknownClose(input, session, previous, history);
+}
+
+function unseenForUnknownMaxBefore(input: VerifyInput, session: SessionRow, history: History): boolean {
   const startedAt = session.startedAt.getTime();
-  return sessions.some((previous) => {
-    if (previous.id === session.id || previous.endReason !== END_REASON.STATUS_UNKNOWN || previous.endedAt === null) return false;
-    const closedAt = previous.endedAt.getTime();
-    if (closedAt > startedAt + BOUNDARY_TOLERANCE_MS) return false;
-    return !history.some(
-      (row) =>
-        row.toState === ONLINE &&
-        row.observedAt.getTime() > closedAt + BOUNDARY_TOLERANCE_MS &&
-        row.observedAt.getTime() < startedAt - BOUNDARY_TOLERANCE_MS,
-    );
-  });
+  const unseenFrom = startedAt - input.settings.unknownMaxMinutes * MINUTE_MS + BOUNDARY_TOLERANCE_MS;
+  return !history.some(
+    (row) => row.observedAt.getTime() > unseenFrom && row.observedAt.getTime() < startedAt - BOUNDARY_TOLERANCE_MS,
+  );
+}
+
+function precedingSession(session: SessionRow, sessions: SessionRow[]): SessionRow | null {
+  const index = sessions.indexOf(session);
+  return index > 0 ? sessions[index - 1]! : null;
+}
+
+function reopensAfterUnknownClose(input: VerifyInput, session: SessionRow, previous: SessionRow, history: History): boolean {
+  if (previous.endReason !== END_REASON.STATUS_UNKNOWN || previous.endedAt === null) return false;
+  const closedAt = previous.endedAt.getTime();
+  const startedAt = session.startedAt.getTime();
+  const earliestReopen = closedAt + input.settings.unknownMaxMinutes * MINUTE_MS - BOUNDARY_TOLERANCE_MS;
+  if (startedAt < earliestReopen) return false;
+  return !history.some(
+    (row) =>
+      row.toState === ONLINE &&
+      row.observedAt.getTime() > closedAt + BOUNDARY_TOLERANCE_MS &&
+      row.observedAt.getTime() < startedAt - BOUNDARY_TOLERANCE_MS,
+  );
+}
+
+function endedOtherThanStatusUnknownAt(session: SessionRow, at: Date): boolean {
+  if (session.endedAt === null || session.endReason === END_REASON.STATUS_UNKNOWN) return false;
+  return isNear(session.endedAt, at, BOUNDARY_TOLERANCE_MS);
 }
 
 function checkNoOverlap(sessions: SessionRow[]): Violation[] {
@@ -182,9 +213,9 @@ function checkObservedStarts(input: VerifyInput, sessions: SessionRow[], history
     if (s.startInferred !== START_INFERRED.OBSERVED) continue;
     if (firstKnown !== null && s.startedAt.getTime() < firstKnown.getTime()) continue;
     const onTransition = onlineTimes.some((t) => isNear(t, s.startedAt, BOUNDARY_TOLERANCE_MS));
-    const afterPrevious = sessions.some((p) => p.id !== s.id && p.endedAt !== null && isNear(p.endedAt, s.startedAt, BOUNDARY_TOLERANCE_MS));
+    const afterPrevious = sessions.some((p) => p.id !== s.id && endedOtherThanStatusUnknownAt(p, s.startedAt));
     const afterGap = input.gap !== null && isNear(input.gap.until, s.startedAt, BOUNDARY_TOLERANCE_MS);
-    if (!onTransition && !afterPrevious && !afterGap && !followsUnknownClose(s, sessions, history)) {
+    if (!onTransition && !afterPrevious && !afterGap && !resumesAfterOverwrittenGap(input, s, sessions, history)) {
       violations.push({
         rule: 'V2',
         sessionId: s.id,
@@ -235,7 +266,7 @@ function checkOnlineStretchesCovered(input: VerifyInput, sessions: SessionRow[],
         (s) =>
           s.startedAt.getTime() >= stretch.from.getTime() &&
           s.startedAt.getTime() <= stretch.until.getTime() &&
-          followsUnknownClose(s, sessions, history),
+          resumesAfterOverwrittenGap(input, s, sessions, history),
       );
     if (!coveredFromStart && !resumedAfterGap) {
       violations.push({

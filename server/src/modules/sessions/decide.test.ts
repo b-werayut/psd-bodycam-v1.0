@@ -267,6 +267,42 @@ describe('rule 2 — no open session, online past debounce', () => {
     expect(decide(input({ device: onlineDevice({ stateSince: null }) }), SETTINGS)).toEqual([]);
     expect(decide(input({ device: onlineDevice({ stateSince: null, gap: shortGap }) }), SETTINGS)).toEqual([]);
   });
+
+  it('I1: a short outage that replaced the long gap after a StatusUnknown close moves the reopen to its end, never back to the close', () => {
+    const closedAt = ago(51 * MINUTE);
+    const shortGap = { from: ago(6 * MINUTE), until: ago(MINUTE) };
+    const device = onlineDevice({ stateSince: ago(111 * MINUTE), gap: shortGap });
+
+    expect(decide(input({ device, lastEndedAt: closedAt }), SETTINGS)).toEqual([]);
+    expect(decide(input({ now: later(14 * MINUTE - 1), device, lastEndedAt: closedAt }), SETTINGS)).toEqual([]);
+    expect(decide(input({ now: later(14 * MINUTE), device, lastEndedAt: closedAt }), SETTINGS)).toEqual([
+      opened(shortGap.until),
+    ]);
+  });
+
+  it('I1: after a cap successor was discarded, a short outage after the split moves the reopen to its end', () => {
+    const splitAt = ago(41 * MINUTE);
+    const shortGap = { from: ago(8 * MINUTE), until: ago(3 * MINUTE) };
+    const device = onlineDevice({ stateSince: ago(13 * HOUR), gap: shortGap });
+
+    expect(decide(input({ device, lastEndedAt: splitAt }), SETTINGS)).toEqual([]);
+    expect(decide(input({ now: later(12 * MINUTE), device, lastEndedAt: splitAt }), SETTINGS)).toEqual([
+      opened(shortGap.until),
+    ]);
+  });
+
+  it('a short gap that ended at or before lastEndedAt leaves the reopen at lastEndedAt', () => {
+    const lastEndedAt = ago(30 * MINUTE);
+    const device = onlineDevice({ stateSince: ago(3 * HOUR), gap: { from: ago(40 * MINUTE), until: lastEndedAt } });
+    expect(decide(input({ device, lastEndedAt }), SETTINGS)).toEqual([opened(lastEndedAt)]);
+  });
+
+  it('a short gap does not move onlineFrom when the camera came online after lastEndedAt', () => {
+    const stateSince = ago(2 * HOUR);
+    const device = onlineDevice({ stateSince, gap: { from: ago(20 * MINUTE), until: ago(15 * MINUTE) } });
+    expect(decide(input({ device, lastEndedAt: ago(3 * HOUR) }), SETTINGS)).toEqual([opened(stateSince)]);
+    expect(decide(input({ device, lastEndedAt: stateSince }), SETTINGS)).toEqual([opened(stateSince)]);
+  });
 });
 
 describe('rule 3 — no open session, camera not online', () => {
@@ -403,11 +439,53 @@ describe('rule 5a — observation gap after StartedAt', () => {
     expect(result).toEqual([closed(gap.from, END_REASON.STATUS_UNKNOWN)]);
   });
 
-  it('ignores a gap that starts at or before StartedAt', () => {
+  it('I2: discards the open segment when a long gap began at or before StartedAt and ended after it', () => {
+    const gap = { from: ago(3 * HOUR), until: ago(HOUR) };
+    const device = onlineDevice({ stateSince: ago(4 * HOUR), gap });
+    expect(decide(input({ device, open: session(gap.from) }), SETTINGS)).toEqual([discarded(END_REASON.STATUS_UNKNOWN)]);
+    expect(decide(input({ device, open: session(ago(2 * HOUR)) }), SETTINGS)).toEqual([
+      discarded(END_REASON.STATUS_UNKNOWN),
+    ]);
+  });
+
+  it('ignores a long gap that ended at or before StartedAt', () => {
     const gap = { from: ago(3 * HOUR), until: ago(HOUR) };
     const device = onlineDevice({ stateSince: ago(4 * HOUR), gap });
     expect(decide(input({ device, open: session(gap.until) }), SETTINGS)).toEqual([]);
-    expect(decide(input({ device, open: session(gap.from) }), SETTINGS)).toEqual([]);
+    expect(decide(input({ device, open: session(ago(30 * MINUTE)) }), SETTINGS)).toEqual([]);
+  });
+
+  it('I2: GpsPoll first and sweep first agree for a cap successor that starts inside an outage ≥ unknown max', () => {
+    const lastSeen = ago(40 * MINUTE);
+    const splitAt = ago(39 * MINUTE);
+    const open = session(splitAt);
+    const pollFirst = decide(
+      input({
+        device: onlineDevice({ stateSince: ago(13 * HOUR), gap: { from: lastSeen, until: ago(SECOND) } }),
+        open,
+        lastEndedAt: splitAt,
+      }),
+      SETTINGS,
+    );
+    const sweepFirst = decide(
+      input({ device: unknownDevice(lastSeen, { stateSince: ago(13 * HOUR) }), open, lastEndedAt: splitAt }),
+      SETTINGS,
+    );
+    expect(pollFirst).toEqual([discarded(END_REASON.STATUS_UNKNOWN)]);
+    expect(sweepFirst).toEqual(pollFirst);
+  });
+
+  it('I2: GpsPoll first and sweep first agree for a session opened at its only observation, then an outage ≥ unknown max', () => {
+    const devSettings = { ...SETTINGS, debounceMinutes: 1, mergeGapMinutes: 1, unknownMaxMinutes: 5 };
+    const seenOnce = ago(8 * MINUTE);
+    const open = session(seenOnce);
+    const pollFirst = decide(
+      input({ device: onlineDevice({ stateSince: seenOnce, gap: { from: seenOnce, until: ago(SECOND) } }), open }),
+      devSettings,
+    );
+    const sweepFirst = decide(input({ device: unknownDevice(seenOnce, { stateSince: seenOnce }), open }), devSettings);
+    expect(pollFirst).toEqual([discarded(END_REASON.STATUS_UNKNOWN)]);
+    expect(sweepFirst).toEqual(pollFirst);
   });
 });
 

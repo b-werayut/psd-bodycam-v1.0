@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { END_REASON, START_INFERRED } from './session-enums';
-import { formatTimeline, historyUpperBound, verifySessions, type VerifyInput } from './verify-sessions';
+import { formatTimeline, historyUpperBound, verifySessions, verifySessionsInRange, type VerifyInput } from './verify-sessions';
 
 const ONLINE = 1;
 const OFFLINE = 2;
@@ -503,6 +503,157 @@ describe('verifySessions', () => {
       );
       expect(result).toEqual([]);
     });
+  });
+
+  describe('I3 reopen after a StatusUnknown close', () => {
+    const afterUnknownClose = (reopenMin: number, gap: VerifyInput['gap']): VerifyInput =>
+      input({
+        now: at(200),
+        history: [online(0)],
+        sessions: [session(1, 0, 60, { endReason: END_REASON.STATUS_UNKNOWN }), session(2, reopenMin, null)],
+        gap,
+        current: { effective: 'online', stateSince: at(0), lastObservedAt: at(199) },
+      });
+    const longGap = { from: at(60), until: at(100) };
+
+    it('accepts a reopen at gap.until', () => {
+      expect(verifySessions(afterUnknownClose(100, longGap))).toEqual([]);
+    });
+
+    it('reports a reopen 35 min after gap.until', () => {
+      const result = verifySessions(afterUnknownClose(135, longGap));
+      expect(result.map((v) => [v.rule, v.sessionId])).toEqual([['V2', 2n]]);
+    });
+
+    it('reports a reopen inside the gap', () => {
+      const result = verifySessions(afterUnknownClose(80, longGap));
+      expect(result.map((v) => [v.rule, v.sessionId])).toEqual([['V2', 2n]]);
+    });
+
+    it('reports the I1 reopen backdated to the close time once a short gap replaced the long one', () => {
+      const result = verifySessions(afterUnknownClose(60, { from: at(105), until: at(110) }));
+      expect(result.map((v) => [v.rule, v.sessionId])).toEqual([['V2', 2n]]);
+    });
+
+    it('accepts the corrected reopen at the end of the short gap', () => {
+      expect(verifySessions(afterUnknownClose(110, { from: at(105), until: at(110) }))).toEqual([]);
+    });
+
+    it('accepts a reopen at least unknown max after the close when the stored gap is newer than the start', () => {
+      expect(verifySessions(afterUnknownClose(100, { from: at(150), until: at(155) }))).toEqual([]);
+    });
+
+    it('reports a reopen sooner than unknown max after the close when the stored gap is newer than the start', () => {
+      const result = verifySessions(afterUnknownClose(85, { from: at(150), until: at(155) }));
+      expect(result.map((v) => [v.rule, v.sessionId])).toEqual([['V2', 2n]]);
+    });
+
+    it('binds the leniency to the immediately preceding session', () => {
+      const result = verifySessions(
+        input({
+          now: at(200),
+          history: [online(0)],
+          sessions: [
+            session(1, 0, 60, { endReason: END_REASON.STATUS_UNKNOWN }),
+            session(2, 100, 120, { endReason: END_REASON.MAX_SEGMENT }),
+            split(3, 120, 130, { endReason: END_REASON.AT_BASE_CHANGED }),
+            session(4, 170, null),
+          ],
+          gap: { from: at(180), until: at(185) },
+          current: { effective: 'online', stateSince: at(0), lastObservedAt: at(199) },
+        }),
+      );
+      expect(result.map((v) => [v.rule, v.sessionId])).toEqual([['V2', 4n]]);
+    });
+
+    it('V4 reports a stretch whose only reopen lies 35 min after the stored gap end', () => {
+      const result = verifySessions(
+        input({
+          history: [offline(0), online(30), offline(200)],
+          sessions: [split(1, 50, 70, { endReason: END_REASON.STATUS_UNKNOWN }), session(2, 135, 200)],
+          gap: { from: at(70), until: at(110) },
+        }),
+      );
+      expect(rulesOf(result)).toEqual(['V2', 'V4']);
+    });
+
+    it('V4 accepts the same stretch when the reopen is at the stored gap end', () => {
+      const result = verifySessions(
+        input({
+          history: [offline(0), online(30), offline(200)],
+          sessions: [split(1, 50, 70, { endReason: END_REASON.STATUS_UNKNOWN }), session(2, 110, 200)],
+          gap: { from: at(70), until: at(110) },
+        }),
+      );
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('M7 first session after an overwritten gap', () => {
+    const firstSession = (gap: VerifyInput['gap']): VerifyInput =>
+      input({
+        now: at(200),
+        history: [online(0)],
+        sessions: [session(1, 45, null)],
+        gap,
+        current: { effective: 'online', stateSince: at(0), lastObservedAt: at(199) },
+      });
+
+    it('accepts a start with no preceding session when the stored gap is newer than the start', () => {
+      expect(verifySessions(firstSession({ from: at(150), until: at(155) }))).toEqual([]);
+      expect(verifySessions(firstSession({ from: at(45), until: at(50) }))).toEqual([]);
+    });
+
+    it('reports the same start when no gap is stored or the stored gap is older than the start', () => {
+      expect(rulesOf(verifySessions(firstSession(null)))).toEqual(['V2']);
+      expect(rulesOf(verifySessions(firstSession({ from: at(10), until: at(15) })))).toEqual(['V2']);
+    });
+
+    it('reports the same start when a status change lies within unknown max before it', () => {
+      const result = verifySessions({ ...firstSession({ from: at(150), until: at(155) }), history: [offline(0), online(20)] });
+      expect(rulesOf(result)).toEqual(['V2']);
+    });
+
+    it('V4 accepts a stretch whose first session starts after an overwritten gap', () => {
+      const result = verifySessions(
+        input({
+          history: [offline(0), online(30), offline(200)],
+          sessions: [session(1, 90, 200)],
+          gap: { from: at(150), until: at(155) },
+        }),
+      );
+      expect(result).toEqual([]);
+    });
+  });
+});
+
+describe('verifySessionsInRange', () => {
+  const openPastCapWhileOffline = input({
+    now: at(hours(12) + 14),
+    history: [online(0), offline(hours(12))],
+    sessions: [session(1, 0, null)],
+    current: { effective: 'offline', stateSince: at(hours(12)), lastObservedAt: at(hours(12) + 13) },
+  });
+
+  it('M3: a range that ended in the past keeps the open-session allowance of the real current state', () => {
+    expect(verifySessionsInRange(openPastCapWhileOffline, at(60))).toEqual([]);
+  });
+
+  it('M3: a range that ended in the past still reports an open session past its allowance', () => {
+    const lingering = { ...openPastCapWhileOffline, now: at(hours(12) + 20) };
+    expect(rulesOf(verifySessionsInRange(lingering, at(60)))).toEqual(['V6']);
+  });
+
+  it('does not evaluate V7 when the range ends before now, and does when it reaches now', () => {
+    const lingering = input({
+      now: at(130),
+      history: [online(0), offline(100)],
+      sessions: [session(1, 0, null)],
+      current: { effective: 'offline', stateSince: at(100), lastObservedAt: at(129) },
+    });
+    expect(verifySessionsInRange(lingering, at(60))).toEqual([]);
+    expect(rulesOf(verifySessionsInRange(lingering, at(130)))).toEqual(['V7']);
+    expect(rulesOf(verifySessionsInRange(lingering, at(140)))).toEqual(['V7']);
   });
 });
 

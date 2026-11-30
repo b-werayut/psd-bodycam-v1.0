@@ -1,4 +1,4 @@
-.evidence-player .stream-stage {
+.evidence-player > .stream-stage {
   aspect-ratio: 16 / 9;
   flex: none;
 }
@@ -7,27 +7,54 @@
   padding: 16px;
 }
 
+.evidence-inspector > :not(.evidence-file-panel) {
+  flex-shrink: 0;
+}
+
 .evidence-search {
   container-type: inline-size;
 }
 
-.evidence-inspector .evidence-search {
-  padding-top: 20px;
+.evidence-file-list {
+  max-height: 20rem;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(var(--border)) transparent;
 }
 
-@container (min-width: 400px) {
+@container (min-width: 320px) {
   .evidence-search-camera-date {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .evidence-workspace {
     align-items: stretch;
   }
 
   .evidence-player {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 40rem;
+  }
+
+  .evidence-player > .stream-stage {
+    height: 100%;
+  }
+
+  .evidence-player > [data-slot='stream-player'] {
+    position: absolute;
+    inset: 0;
+  }
+
+  .evidence-player [data-slot='stream-stage'] {
+    aspect-ratio: auto;
+    flex: 1 1 0%;
     min-height: 0;
+    height: auto;
   }
 
   .evidence-inspector {
@@ -35,27 +62,19 @@
     min-height: 0;
   }
 
-  .evidence-inspector-scroll {
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scrollbar-gutter: stable;
+  .evidence-file-panel {
+    flex: 1 1 0%;
+  }
+
+  .evidence-file-list {
+    flex: 1 1 0%;
+    max-height: none;
   }
 
   .evidence-action-footer {
-    max-height: 70%;
+    max-height: 40%;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-  }
-
-  .evidence-primary-actions {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: oklch(var(--card));
-  }
-
-  .evidence-inspector > * {
-    flex-shrink: 0;
   }
 
   .evidence-inspector-section {
@@ -63,7 +82,6 @@
   }
 
   .evidence-recordings {
-    flex-shrink: 0;
     gap: 8px;
     padding: 12px;
   }
@@ -71,11 +89,6 @@
   .evidence-timeline-description,
   .evidence-timeline-selection {
     display: none;
-  }
-
-  .evidence-recordings > header,
-  .evidence-recordings > div {
-    flex-shrink: 0;
   }
 
 }

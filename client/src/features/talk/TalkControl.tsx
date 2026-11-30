@@ -20,9 +20,11 @@ type PillState = 'idle' | 'busy' | 'listening';
 export function TalkControl({
   talk,
   blocker,
+  showLabel = false,
 }: {
   talk: TalkSession;
   blocker: TranslationKey | null;
+  showLabel?: boolean;
 }) {
   const { t } = useLanguage();
   const hintId = useId();
@@ -38,15 +40,15 @@ export function TalkControl({
         : t(talk.notice.key, talk.notice.params)
       : null;
 
-  const pillLabel = t(listening ? 'talk.hangUp' : failed ? 'talk.retry' : 'talk.start');
+  const pillLabel = t(listening ? 'talk.hangUp' : failed ? 'talk.retry' : showLabel ? 'talk.startToCamera' : 'talk.start');
   const muteLabel = t(talk.muted ? 'talk.unmute' : 'talk.mute');
 
   return (
     <div className="flex min-h-11 min-w-0 items-center gap-3">
-      <div className="voice-pill-slot" data-state={pillState}>
+      <div className={cn('voice-pill-slot', showLabel && 'voice-pill-slot--labeled')} data-state={pillState}>
         <button
           type="button"
-          className="voice-pill"
+          className={cn('voice-pill', showLabel && 'voice-pill--labeled')}
           data-state={pillState}
           data-muted={listening && talk.muted ? '' : undefined}
           disabled={pillState === 'busy' || (pillState === 'idle' && blocker !== null)}
@@ -56,6 +58,7 @@ export function TalkControl({
           onClick={listening ? talk.hangUp : talk.start}
         >
           <span className="voice-pill__capsule" aria-hidden="true" />
+          {showLabel ? <span className="voice-pill__label" aria-hidden="true">{pillLabel}</span> : null}
           <TalkWaveform active={listening} muted={talk.muted} readLevel={talk.readLevel} />
           <span className="voice-pill__time" aria-hidden="true">
             {formatPillClock(talk.elapsedSeconds)}

@@ -12,7 +12,7 @@ import { Devices, Roles, StreamingSessions as Sessions, Users } from '../../db/s
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
 import { RecordingProvider } from './recording-provider';
-import { assertRecordingRange } from './recording-range';
+import { assertRecordingRange, assertRecordingSearchRange } from './recording-range';
 import { looksLikePlaylist, rewritePlaylist } from './hls-rewrite';
 import { openUrl, sealUrl, streamUrlKey } from './url-seal';
 
@@ -61,7 +61,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   async searchRecordings(user: AuthUser, query: { deviceId: string; from: string; to: string }) {
     const from = new Date(query.from);
     const to = new Date(query.to);
-    assertRecordingRange(from, to);
+    assertRecordingSearchRange(from, to);
     if (!await this.hasPermission(user.id, 'playback:view')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูวิดีโอย้อนหลัง');
     const [device] = await this.db.select({ vendorDeviceId: Devices.VendorDeviceId }).from(Devices)
       .where(and(eq(Devices.Id, BigInt(query.deviceId)), eq(Devices.IsDeleted, false)));

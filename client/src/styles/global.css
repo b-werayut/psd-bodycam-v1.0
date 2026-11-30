@@ -618,6 +618,60 @@ body {
   transform: scale(1);
 }
 
+.voice-pill-slot.voice-pill-slot--labeled {
+  padding-left: 0;
+}
+
+.voice-pill--labeled {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  width: auto;
+  padding-inline: 0.875rem;
+  color: oklch(var(--foreground));
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.voice-pill--labeled .voice-pill__capsule {
+  inset: 0;
+  clip-path: none;
+}
+
+.voice-pill__label {
+  position: relative;
+  order: 1;
+}
+
+.voice-pill--labeled .voice-pill__glyph {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.voice-pill--labeled .voice-pill__time,
+.voice-pill--labeled .voice-pill__wave {
+  position: static;
+  display: none;
+}
+
+.voice-pill--labeled .voice-pill__time {
+  order: 2;
+  width: auto;
+}
+
+.voice-pill--labeled .voice-pill__wave {
+  order: 3;
+  width: 36px;
+  height: 24px;
+}
+
+.voice-pill--labeled[data-state='listening'] .voice-pill__time,
+.voice-pill--labeled[data-state='listening'] .voice-pill__wave {
+  display: block;
+}
+
 .voice-pill-aux {
   position: relative;
   display: inline-grid;

@@ -1,5 +1,6 @@
 export const talk = {
   'talk.start': 'เริ่มการสนทนา',
+  'talk.startToCamera': 'เริ่มพูดไปที่กล้อง',
   'talk.headsetHint': 'แนะนำให้ใช้หูฟังเพื่อป้องกันเสียงสะท้อน',
   'talk.requestingMic': 'กำลังขอสิทธิ์ใช้ไมโครโฟน…',
   'talk.connecting': 'กำลังเชื่อมต่อเสียง…',

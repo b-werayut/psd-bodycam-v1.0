@@ -58,7 +58,15 @@ function decideWithoutSession(input: DecideInput, settings: SessionSettings): Se
 function onlineFromOf(input: DecideInput, settings: SessionSettings): Date | null {
   const { stateSince, gap } = input.device;
   const seenAgainAt = gap !== null && isLongGap(gap, settings) ? gap.until : null;
-  return latestOf([stateSince, seenAgainAt, input.lastEndedAt]);
+  return latestOf([stateSince, seenAgainAt, seenAgainAfterOnlineClose(input), input.lastEndedAt]);
+}
+
+function seenAgainAfterOnlineClose(input: DecideInput): Date | null {
+  const { stateSince, gap } = input.device;
+  const { lastEndedAt } = input;
+  if (gap === null || lastEndedAt === null || stateSince === null) return null;
+  if (!isAfter(lastEndedAt, stateSince) || !isAfter(gap.until, lastEndedAt)) return null;
+  return gap.until;
 }
 
 function decideWithSession(input: DecideInput, open: OpenSession, settings: SessionSettings): SessionAction[] {
@@ -96,7 +104,7 @@ function recordedOfflineClose(input: DecideInput, open: OpenSession, settings: S
 
 function observationGapClose(input: DecideInput, open: OpenSession, settings: SessionSettings): CloseCandidate | null {
   const { gap } = input.device;
-  if (gap === null || !isAfter(gap.from, open.startedAt) || !isLongGap(gap, settings)) return null;
+  if (gap === null || !isAfter(gap.until, open.startedAt) || !isLongGap(gap, settings)) return null;
   return { at: gap.from, endReason: END_REASON.STATUS_UNKNOWN };
 }
 

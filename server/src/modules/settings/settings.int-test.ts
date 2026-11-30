@@ -42,6 +42,7 @@ afterAll(async () => {
   await setSetting('auth.lockout-minutes', '15');
   await setSetting('gps.poll-interval-seconds', '15');
   await setSetting('status.unknown-after-seconds', '120');
+  await setSetting('session.unknown-max-minutes', '30');
   await sql`update "Settings" set "UpdatedBy" = null where "UpdatedBy" in (select "Id" from "Users" where "Username" in ${sql(USERNAMES)})`;
   await sql`delete from "RefreshTokens" where "UserId" in (select "Id" from "Users" where "Username" in ${sql(USERNAMES)})`;
   await sql`delete from "Users" where "Username" in ${sql(USERNAMES)}`;
@@ -122,6 +123,31 @@ describe('PATCH /api/settings/:key', () => {
     const tooLow = await http.patch('/api/settings/gps.poll-interval-seconds').set('Authorization', token).send({ value: '16' });
     expect(tooLow.status).toBe(400);
     await setSetting('status.unknown-after-seconds', '120');
+  });
+
+  it('pair rule: session.unknown-max-minutes × 60 below status.unknown-after-seconds ⇒ 400 from either side; values unchanged', async () => {
+    const token = await tokenOf('t6s_admin');
+    const patch = (key: string, value: string) =>
+      http.patch(`/api/settings/${key}`).set('Authorization', token).send({ value });
+    const valueOf = async (key: string) =>
+      (await sql`select "SettingValue" from "Settings" where "SettingKey" = ${key}`)[0].SettingValue;
+
+    expect((await patch('status.unknown-after-seconds', '600')).status).toBe(200);
+    const shorter = await patch('session.unknown-max-minutes', '9');
+    expect(shorter.status).toBe(400);
+    expect(shorter.body.code).toBe('SETTING_OUT_OF_RANGE');
+    expect(shorter.body.message).toContain('status.unknown-after-seconds');
+    expect(await valueOf('session.unknown-max-minutes')).toBe('30');
+    expect((await patch('session.unknown-max-minutes', '10')).status).toBe(200);
+
+    const longer = await patch('status.unknown-after-seconds', '601');
+    expect(longer.status).toBe(400);
+    expect(longer.body.code).toBe('SETTING_OUT_OF_RANGE');
+    expect(longer.body.message).toContain('session.unknown-max-minutes');
+    expect(await valueOf('status.unknown-after-seconds')).toBe('600');
+
+    await setSetting('status.unknown-after-seconds', '120');
+    await setSetting('session.unknown-max-minutes', '30');
   });
 
   it('unknown key ⇒ 404', async () => {

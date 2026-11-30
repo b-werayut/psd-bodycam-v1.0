@@ -78,6 +78,8 @@ Enum ที่ใช้รอบนี้ (append-only ห้ามเปลี�
 
 ค่าใหม่มีผลในรอบ sweep ถัดไป (อ่าน settings ทุกรอบ)
 
+กฎคู่ (fix wave M5): `session.unknown-max-minutes` × 60 ≥ `status.unknown-after-seconds` · PATCH ฝั่งใดที่ทำให้ผิด ⇒ 400 `SETTING_OUT_OF_RANGE` (`SETTING_PAIR_RULES`)
+
 ### 4.3 สถานะที่ `decide()` ใช้ (คำนวณจาก `DeviceState` + `now` ของ DB)
 
 - **effective state**
@@ -121,10 +123,10 @@ Action = Open { startedAt, startInferred, matchState, classification }
 |---|---|---|
 | 1 | มี open session · กล้องไม่ active | Close `EndedAt = now` · `DeviceDeactivated` |
 | 1b | ไม่มี open session · กล้องไม่ active | ไม่ทำอะไร |
-| 2 | ไม่มี open session · effective = ONLINE · `now − onlineFrom ≥ debounce` โดย `onlineFrom = max(StateSince, gap.until ถ้า gap ยาว ≥ unknown max, lastEndedAt)` | Open `StartedAt = onlineFrom` · `Observed` · `atBase` ⇒ `Classified` + `IdleOrCharging` + `ClassifiedAt = now` · ไม่งั้น `AwaitingMatch` |
+| 2 | ไม่มี open session · effective = ONLINE · `now − onlineFrom ≥ debounce` โดย `onlineFrom = max(StateSince, gap.until ถ้า gap ยาว ≥ unknown max, lastEndedAt)` และถ้า `lastEndedAt > StateSince` (กล้อง ONLINE ต่อเนื่องข้ามเวลาปิดล่าสุด) กับ `gap.until > lastEndedAt` ให้นับ `gap.until` ด้วยไม่ว่า gap ยาวเท่าไร (fix wave I1) | Open `StartedAt = onlineFrom` · `Observed` · `atBase` ⇒ `Classified` + `IdleOrCharging` + `ClassifiedAt = now` · ไม่งั้น `AwaitingMatch` |
 | 3 | ไม่มี open session · อื่น ๆ | ไม่ทำอะไร |
 | 4a | มี open session · มี `offlineSpans` ที่เริ่มหลัง `StartedAt` และยาว ≥ merge gap (จบแล้ว หรือยังไม่จบแต่ `now − from ≥ merge gap`) | Close ที่ `from` ของช่วงแรกที่เข้าเงื่อนไข · `DeviceOffline` |
-| 5a | มี open session · `gap` เริ่มหลัง `StartedAt` และ `until − from ≥ unknown max` | Close ที่ `gap.from` · `StatusUnknown` |
+| 5a | มี open session · `gap.until` อยู่หลัง `StartedAt` และ `until − from ≥ unknown max` (fix wave I2: gap เริ่มก่อน / ตรง `StartedAt` ก็ได้) | Close ที่ `gap.from` · `StatusUnknown` · `gap.from` ≤ `StartedAt` ของ segment สุดท้าย ⇒ ลบ segment นั้น (กฎขอบเวลา) |
 | 4 | มี open session · effective = OFFLINE · `now − StateSince ≥ merge gap` | Close `EndedAt = StateSince` · `DeviceOffline` |
 | 5 | มี open session · effective = UNKNOWN · `now − LastObservedAt ≥ unknown max` | Close `EndedAt = LastOnlineObservedAt` · `StatusUnknown` |
 | 7 | มี open session · effective = ONLINE · `now − StartedAt ≥ max segment` | Split ที่ `StartedAt + max segment` · `MaxSegment` · successor สถานะเดิม · `SplitBoundary` |
@@ -179,7 +181,7 @@ npm run sessions:verify -- --device 1000027 [--from 2026-11-30T09:00:00Z] [--to 
 - พิมพ์ timeline ภาษาอังกฤษเรียงตามเวลา (Asia/Bangkok) โดยวางช่วงสถานะของกล้องคู่กับ session
 - ตรวจกฎแล้วพิมพ์ `PASS` / `FAIL <rule> <detail>` · มีข้อผิด ⇒ exit code 1
   - **V1** session ของกล้องเดียวกันไม่ซ้อนกัน และมี open session ไม่เกิน 1 ตัว
-  - **V2** session ที่ `StartInferred = Observed` เริ่มที่เวลาเปลี่ยนเป็น ONLINE จริงตาม history, ที่ `EndedAt` ของ session ก่อนหน้า หรือที่ `ObservationGapUntil` (กลับมาเห็นกล้องหลังช่วงขาดข้อมูล)
+  - **V2** session ที่ `StartInferred = Observed` เริ่มที่เวลาเปลี่ยนเป็น ONLINE จริงตาม history, ที่ `EndedAt` ของ session ก่อนหน้า (ยกเว้นตัวที่จบ `StatusUnknown`) หรือที่ `ObservationGapUntil` (กลับมาเห็นกล้องหลังช่วงขาดข้อมูล) · ถ้า gap ที่เก็บใหม่กว่าจุดเริ่ม (gap ที่อธิบายจุดเริ่มถูกเขียนทับ — fix wave I3): ผ่านเมื่อ session ก่อนหน้าทันทีจบ `StatusUnknown`, จุดเริ่ม ≥ เวลาปิดนั้น + unknown max และไม่มีแถว ONLINE คั่น · ไม่มี session ก่อนหน้า ⇒ ผ่านเมื่อไม่มีแถวสถานะภายใน unknown max ก่อนจุดเริ่ม (V4 ใช้เงื่อนไขเดียวกัน)
   - **V3** session ที่จบด้วย `DeviceOffline` จบตรงเวลาเปลี่ยนเป็น OFFLINE ตาม history
   - **V4** ช่วง ONLINE ที่ยาว ≥ debounce และจบไปแล้ว ต้องมี session ครอบตั้งแต่ต้นช่วง (ยกเว้นกล้องไม่ active)
   - **V5** ช่วง OFFLINE ที่ยาว ≥ merge gap ต้องไม่มี session ครอบ
@@ -187,6 +189,7 @@ npm run sessions:verify -- --device 1000027 [--from 2026-11-30T09:00:00Z] [--to 
   - **V7** session ที่ยังเปิดอยู่ กล้องต้องยังออนไลน์ หรือออฟไลน์ / unknown ยังไม่ครบเวลาตัด (เผื่อ 1 รอบ sweep)
 - ถ้าช่วงเวลาที่ตรวจคร่อมการเปลี่ยน setting ⇒ พิมพ์คำเตือนว่าผลตรวจใช้ค่าปัจจุบัน
 - `--all` ตรวจทุกกล้อง ใช้ในการทดสอบกับ dev DB
+- ข้อจำกัดที่รู้แล้ว (หลัง fix wave · ฟ้องเกิน ไม่ปล่อยผ่าน): เก็บเฉพาะ gap ล่าสุด ⇒ session ที่เปิดที่ปลาย gap ยาวที่ถูกเขียนทับภายหลัง และ session ก่อนหน้าไม่ได้จบ `StatusUnknown` (successor ของ cap / ฐานถูกลบ, หรือปิด `DeviceOffline` แล้วกล้องหลุดเกิน unknown max ระหว่าง debounce) ⇒ V2 ทั้งที่ถูก · ทางแก้ในอนาคต: ใช้กฎ "ไม่มี status row ภายใน unknown max ก่อนจุดเริ่ม" (แบบ M7) เมื่อ session ก่อนหน้าไม่ได้จบ `StatusUnknown`
 
 ## 5. การทดสอบ — พิสูจน์ว่าใช้งานได้จริง
 
@@ -240,7 +243,10 @@ npm run sessions:verify -- --device 1000027 [--from 2026-11-30T09:00:00Z] [--to 
 ## 7. ความเสี่ยง
 
 - **ความถี่ GpsPoll กับ unknown**: ถ้า DSS ตอบช้าหรือหลุดเป็นพัก ๆ กล้องจะเป็น UNKNOWN บ่อย แต่ตัดเฉพาะเมื่อครบ 30 นาที ⇒ hold ไว้ ไม่กระทบ
-- **เก็บ gap ล่าสุดตัวเดียว**: ถ้า sweep หยุดนานจนเกิด gap ≥ 2 ช่วงก่อน sweep กลับมา จะเห็นเฉพาะช่วงล่าสุด ช่วงก่อนหน้าจะถูกนับเป็นการใช้งาน — เกิดได้เฉพาะเมื่อ sweep หยุดแต่ GpsPoll ยังเดิน ซึ่งทั้งคู่อยู่ใน worker `tracking` เดียวกันและหยุดด้วยกัน
+- **เก็บ gap ล่าสุดตัวเดียว**: gap ใหม่เขียนทับ gap เดิมทุกครั้งที่ observation มาช้ากว่า `status.unknown-after-seconds` ซึ่งเกิดได้ระหว่างที่ sweep ยังเดินปกติ ไม่ใช่เฉพาะตอน sweep หยุด
+  - ช่วง debounce หลังปิด `StatusUnknown` (หรือหลัง successor ของ cap ถูกลบ): outage สั้นที่ตามมาจะเขียนทับ gap ยาวที่ทำให้ปิด · แก้แล้ว (fix wave I1): ถ้า `lastEndedAt > StateSince` ให้ session ใหม่เริ่มที่ปลาย gap ล่าสุดที่จบหลัง `lastEndedAt` ⇒ ไม่ย้อนไปครอบช่วงที่มองไม่เห็นกล้อง แต่เริ่มช้ากว่าความจริงได้: outage สั้นแต่ละครั้งเลื่อนจุดเริ่มไปที่ปลาย outage นั้นและนับ debounce ใหม่ ถ้า outage สั้นมาถี่กว่า debounce จะเลื่อนไปเรื่อย ๆ โดยไม่มีเพดาน (นับการใช้งานขาดได้ แต่ไม่นับช่วงที่มองไม่เห็นกล้อง)
+  - sweep หยุดนานจนเกิด gap ยาว ≥ 2 ช่วงขณะ session เปิด จะเห็นเฉพาะช่วงล่าสุด ช่วงก่อนหน้าจะถูกนับเป็นการใช้งาน — sweep กับ GpsPoll อยู่ใน worker `tracking` เดียวกันและมักหยุดด้วยกัน
+  - สคริปต์ตรวจเห็น gap เดียวเช่นกัน: เมื่อ gap ที่อธิบายจุดเริ่มถูกเขียนทับ V2 / V4 ใช้เงื่อนไขผ่อนผัน (§4.7) จึงจับการเปิดช้าหลัง gap ที่ถูกเขียนทับไม่ได้ทุกกรณี
 - **ข้อ 1 ยังไม่มีทางเกิดจริง**: ยังไม่มีโค้ดใดตั้ง `Devices.Status` / `IsDeleted` (ไม่มีหน้าจัดการกล้อง — DL53) ทดสอบได้ทาง integration test เท่านั้น
 - **กล้องเดียวใน DSS จริง**: ทดสอบกับกล้องจริงได้แค่ 1000027 ส่วนกรณีหลายกล้องพึ่ง integration test
 - **ฐาน**: กฎ `atBase` ไม่ได้ทดสอบกับของจริงเพราะ production ไม่มี `Depots` · dev seed มี mock

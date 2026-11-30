@@ -91,18 +91,29 @@ describe('GET /api/streams/recordings', () => {
     expect((await search({ ...q, deviceId })).status).toBe(200);
   });
 
-  it('400 INVALID_RANGE for too old, over 24 h, and malformed input', async () => {
+  it('400 INVALID_RANGE for too old, future, and malformed input', async () => {
     const earliest = earliestRecordingFrom(new Date());
     const old = new Date(earliest.getTime() - 1000);
     const tooOld = await search({ deviceId, from: old.toISOString(), to: new Date(old.getTime() + 3_600_000).toISOString() });
     expect(tooOld.status).toBe(400);
     expect(tooOld.body.code).toBe('INVALID_RANGE');
     const from = new Date(Date.now() - 30 * 3_600_000);
-    const tooLong = await search({ deviceId, from: from.toISOString(), to: new Date(from.getTime() + 25 * 3_600_000).toISOString() });
-    expect(tooLong.status).toBe(400);
-    expect(tooLong.body.code).toBe('INVALID_RANGE');
+    const future = await search({ deviceId, from: from.toISOString(), to: new Date(Date.now() + 3_600_000).toISOString() });
+    expect(future.status).toBe(400);
+    expect(future.body.code).toBe('INVALID_RANGE');
     expect((await search({ deviceId: 'abc', from: from.toISOString(), to: new Date().toISOString() })).status).toBe(400);
     expect((await search({ deviceId, from: 'nope', to: new Date().toISOString() })).status).toBe(400);
+  });
+
+  it('searches multiple days and returns files from every day within the requested times', async () => {
+    const firstDay = bangkokDayStart(new Date(Date.now() - 3 * DAY_MS));
+    const from = new Date(firstDay.getTime() + 9 * 3_600_000);
+    const to = new Date(firstDay.getTime() + 2 * DAY_MS + 9 * 3_600_000);
+    const res = await search({ deviceId, from: from.toISOString(), to: to.toISOString() });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(5);
+    expect(res.body.data[0].startAt).toBe(new Date(firstDay.getTime() + 8 * 3_600_000).toISOString());
+    expect(res.body.data[4].startAt).toBe(new Date(firstDay.getTime() + 2 * DAY_MS + 8 * 3_600_000).toISOString());
   });
 
   it('502 RECORDING_SEARCH_FAILED without provider text when the provider throws', async () => {

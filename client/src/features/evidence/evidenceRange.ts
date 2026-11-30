@@ -1,11 +1,28 @@
 import { bangkokDateOf, dayWindowOf, shiftDay } from '@/features/tracking-history/historyRange';
 import type { TranslationKey } from '@/i18n/locales/th';
+import type { RecordingFile } from '../streaming/streaming.api';
 
 export const RECORDING_MAX_DAYS_BACK = 30;
-export const PLAYBACK_MAX_RANGE_HOURS = 24;
-const FUTURE_SKEW_MS = 5 * 60_000;
+export const PLAYBACK_MAX_RANGE_HOURS = 36;
 
 export type EvidenceRange = { from: string; to: string };
+
+export function playableRecordingSegments(files: readonly RecordingFile[], range: EvidenceRange): RecordingFile[] {
+  const segments = new Map<string, RecordingFile>();
+  const maxDuration = PLAYBACK_MAX_RANGE_HOURS * 3_600_000;
+  for (const file of files) {
+    const from = Math.max(Date.parse(file.startAt), Date.parse(range.from));
+    const to = Math.min(Date.parse(file.endAt), Date.parse(range.to));
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) continue;
+    for (let start = from; start < to; start += maxDuration) {
+      const end = Math.min(start + maxDuration, to);
+      const startAt = new Date(start).toISOString();
+      const endAt = new Date(end).toISOString();
+      segments.set(`${startAt}|${endAt}`, { ...file, startAt, endAt, durationSeconds: (end - start) / 1000 });
+    }
+  }
+  return [...segments.values()].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+}
 
 export function selectableDays(now: Date = new Date()): string[] {
   const today = bangkokDateOf(now);
@@ -17,41 +34,41 @@ export function dayRange(dateYmd: string, now: Date = new Date()): { from: strin
   return Date.parse(window.to) > now.getTime() ? { from: window.from, to: now.toISOString() } : window;
 }
 
-export function clipToDay(
-  file: { startAt: string; endAt: string },
-  day: { from: string; to: string },
-): { startAt: string; endAt: string } {
-  const start = Math.max(Date.parse(file.startAt), Date.parse(day.from));
-  const end = Math.min(Date.parse(file.endAt), Date.parse(day.to));
-  return {
-    startAt: start === Date.parse(file.startAt) ? file.startAt : new Date(start).toISOString(),
-    endAt: end === Date.parse(file.endAt) ? file.endAt : new Date(end).toISOString(),
-  };
-}
 
-export function recordingDayPosition(
+export function recordingRangePosition(
   file: { startAt: string; endAt: string },
-  dateYmd: string,
+  range: EvidenceRange,
 ): { left: number; width: number } | null {
-  const day = dayWindowOf(dateYmd);
-  const origin = Date.parse(day.from);
-  const duration = Date.parse(day.to) - origin;
+  const origin = Date.parse(range.from);
+  const duration = Date.parse(range.to) - origin;
   const start = Math.max(origin, Date.parse(file.startAt));
-  const end = Math.min(Date.parse(day.to), Date.parse(file.endAt));
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const end = Math.min(Date.parse(range.to), Date.parse(file.endAt));
+  if (!Number.isFinite(start) || !Number.isFinite(end) || duration <= 0 || end <= start) return null;
   return { left: ((start - origin) / duration) * 100, width: ((end - start) / duration) * 100 };
 }
 
-export function validateEvidenceRange(range: EvidenceRange, now: Date = new Date()): TranslationKey | null {
+export function validateRecordingSearchRange(range: EvidenceRange, now: Date): TranslationKey | null {
   if (!range.from || !range.to) return 'evidence.errorRangeRequired';
-  const from = new Date(fromBangkokLocalInput(range.from) || NaN);
-  const to = new Date(fromBangkokLocalInput(range.to) || NaN);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 'evidence.errorRangeInvalid';
-  if (to.getTime() <= from.getTime()) return 'evidence.errorRangeOrder';
-  if (to.getTime() - from.getTime() > PLAYBACK_MAX_RANGE_HOURS * 3_600_000) return 'evidence.errorRangeTooLong';
-  if (from.getTime() > now.getTime() + FUTURE_SKEW_MS) return 'evidence.errorRangeFuture';
+  const from = Date.parse(range.from);
+  const to = Date.parse(range.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 'evidence.errorRangeInvalid';
+  if (to <= from) return 'evidence.errorRangeOrder';
+  const oldest = shiftDay(bangkokDateOf(now), -(RECORDING_MAX_DAYS_BACK - 1));
+  if (from < Date.parse(dayWindowOf(oldest).from)) return 'evidence.errorSearchTooOld';
+  if (to > now.getTime()) return 'evidence.errorRangeFuture';
   return null;
 }
+
+export function recordingSearchRangeFromParams(params: URLSearchParams, now: Date): EvidenceRange {
+  const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' };
+  if (validateRecordingSearchRange(range, now) === null) {
+    return { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString() };
+  }
+  const days = selectableDays(now);
+  const date = params.get('date') ?? '';
+  return dayRange(days.includes(date) ? date : bangkokDateOf(now), now);
+}
+
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;

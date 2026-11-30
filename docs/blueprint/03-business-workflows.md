@@ -116,7 +116,7 @@ sequenceDiagram
     SW->>SW: decide(snapshot, now, settings)
     alt Online ครบ 15 นาที และไม่มี open session
       SW->>DB: INSERT TrackingSessions ON CONFLICT DO NOTHING
-      Note right of SW: StartedAt = max(StateSince, EndedAt ของ session ก่อนหน้า)
+      Note right of SW: StartedAt = onlineFrom ตาม §3.4.3 ข้อ 2 (StateSince, ปลาย gap, EndedAt ของ session ก่อนหน้า)
       alt fix ล่าสุดอยู่ในรัศมีฐาน
         SW->>DB: MatchState = Classified, Classification = IdleOrCharging
       else ใช้งานนอกฐาน
@@ -302,7 +302,7 @@ sequenceDiagram
 | # | เงื่อนไข | การกระทำ |
 |---|---|---|
 | 1 | อุปกรณ์ Retired / Inactive | ปิด open session (ถ้ามี) · ไม่เปิดใหม่ |
-| 2 | ไม่มี open session · effective = ONLINE · `now − StateSince ≥ debounce (15)` | เปิด session `StartedAt = max(StateSince, lastSession.EndedAt)` · อยู่ในรัศมีฐาน ⇒ Classified IdleOrCharging · ไม่งั้น match (§3.3 — HIGH ⇒ attach · อื่น ๆ ⇒ `AwaitingMatch` / `NoTeam`) |
+| 2 | ไม่มี open session · effective = ONLINE · `now − onlineFrom ≥ debounce (15)` | เปิด session `StartedAt = onlineFrom` = `max(StateSince, ObservationGapUntil ถ้า gap ยาว ≥ unknown max, lastSession.EndedAt)` · **กฎ anchor (DL89)**: ถ้า `lastSession.EndedAt > StateSince` (กล้อง ONLINE ต่อเนื่องข้ามเวลาปิดล่าสุด เช่น ปิดแบบ `StatusUnknown` หรือ successor ถูก discard) และ `ObservationGapUntil > lastSession.EndedAt` ⇒ นับ `ObservationGapUntil` ด้วย **ไม่ว่า gap จะยาวเท่าไร** — กัน session ใหม่ย้อนไปครอบช่วงที่มองไม่เห็นกล้อง เมื่อ gap ยาวที่ทำให้ปิดถูก gap สั้นที่ตามมาเขียนทับ (แลกกับการเริ่มช้ากว่าความจริง: gap สั้นแต่ละครั้งเลื่อนจุดเริ่มไปที่ปลาย gap นั้นและนับ debounce ใหม่ ถ้า gap สั้นมาถี่กว่า debounce จะเลื่อนไปเรื่อย ๆ โดยไม่มีเพดาน · นับการใช้งานขาดได้ แต่ไม่นับช่วงที่มองไม่เห็นกล้อง) · อยู่ในรัศมีฐาน ⇒ Classified IdleOrCharging · ไม่งั้น match (§3.3 — HIGH ⇒ attach · อื่น ๆ ⇒ `AwaitingMatch` / `NoTeam`) |
 | 3 | ไม่มี open session · อื่น ๆ | ไม่ทำอะไร |
 | 4 | มี open session · effective = OFFLINE · `now − StateSince ≥ merge gap` | ปิด `EndedAt = StateSince` |
 | 5 | มี open session · effective = UNKNOWN · `now − LastObservedAt ≥ unknown max` | ปิด `EndedAt = LastOnlineObservedAt` |
@@ -319,8 +319,8 @@ sequenceDiagram
 | # | เงื่อนไข | การกระทำ |
 |---|---|---|
 | 4a | มี open session · `DeviceStatusHistory` มีช่วง OFFLINE ที่เริ่มหลัง `StartedAt` และยาว ≥ merge gap (นับถึงช่วงจบ หรือ now ถ้ายังไม่จบ) | ปิด `EndedAt` = เวลาเริ่มช่วง OFFLINE แรกที่เข้าเงื่อนไข · `DeviceOffline` — ใช้ข้อเท็จจริงที่บันทึกไว้ ผลจึงถูกต้องแม้ sweep หยุดไปนาน |
-| 5a | มี open session · `ObservationGapFrom` อยู่หลัง `StartedAt` และช่วง gap ยาว ≥ unknown max | ปิด `EndedAt` = `ObservationGapFrom` · `StatusUnknown` · session ใหม่เปิดได้หลังเห็นกล้องอีกครั้ง (`ObservationGapUntil`) + debounce |
-| 1 (ขยาย) | อุปกรณ์ไม่ active = ถูกลบ / retire / `Status = 4` Inactive (**Maintenance `Status = 3` นับว่ายัง active**) | ปิด `EndedAt` = DB `now()` · `EndReason` 10 `DeviceDeactivated` |
+| 5a | มี open session · `ObservationGapUntil` อยู่หลัง `StartedAt` และช่วง gap ยาว ≥ unknown max (gap เริ่มก่อน / ตรง / หลัง `StartedAt` ก็ได้) | ปิด `EndedAt` = `ObservationGapFrom` · `StatusUnknown` · ถ้า `ObservationGapFrom` ≤ `StartedAt` ของ segment สุดท้าย (segment เริ่มในช่วงที่มองไม่เห็นกล้อง เช่น successor ของ cap) ⇒ discard segment นั้น — ผลจึงเหมือนกันไม่ว่า GpsPoll หรือ sweep รันก่อน · session ใหม่เปิดได้หลังเห็นกล้องอีกครั้ง (`ObservationGapUntil`) + debounce |
+| 1 (ขยาย) | อุปกรณ์ไม่ active = ถูกลบ (`IsDeleted`) / `Status = 2` Inactive / `Status = 4` Retired (**Maintenance `Status = 3` นับว่ายัง active**) | ปิด `EndedAt` = DB `now()` · `EndReason` 10 `DeviceDeactivated` |
 
 กติกาของการปิด (ข้อ 1, 4, 4a, 5, 5a):
 - เวลาปิดที่เป็นไปได้หลายข้อแข่งกัน **เวลาที่เร็วที่สุดชนะ** · เสมอกันให้ลำดับ 1, 4a, 5a, 4, 5
@@ -328,7 +328,7 @@ sequenceDiagram
 - **ข้อ 7 และ 9 ทำเฉพาะตอนกล้อง ONLINE** (กล้อง offline / unknown ไม่ split)
 - ข้อ 9 เมื่อกล้องอยู่ฐานแต่ไม่มี fix สด (`atBase` = null) ให้คงประเภทเดิม ไม่ split — กล้องที่ชาร์จในอาคารจึงไม่ถูกตัดเป็นท่อน
 - ถ้าเวลาปิด ≤ `StartedAt` ของ segment สุดท้าย (segment ว่างเปล่า) ⇒ **ลบ segment นั้นทิ้ง (discard)** แล้ว push `session:closed` ด้วย `endedAt` = `StartedAt` ของมัน
-- session ถัดไปเปิดได้เมื่อ online ต่อเนื่อง ≥ debounce นับจาก `max(StateSince, ปลาย gap ที่ยาว, EndedAt ล่าสุด)`
+- session ถัดไปเปิดได้เมื่อ online ต่อเนื่อง ≥ debounce นับจาก `max(StateSince, ปลาย gap ที่ยาว, EndedAt ล่าสุด)` และถ้า `EndedAt` ล่าสุด > `StateSince` ให้นับปลาย gap ที่จบหลัง `EndedAt` นั้นด้วยไม่ว่า gap ยาวเท่าไร (กฎ anchor ในข้อ 2)
 
 pass ระดับ WO ใน sweep เดียวกัน:
 
@@ -549,12 +549,12 @@ User flow (DL47):
 |---|---|---|---|
 | `auth.max-failed-logins` | **3** (DL65) | 3–20 | ล็อกบัญชีชั่วคราวเมื่อใส่รหัสผ่านผิดติดกันครบจำนวน (login ด้วยชื่อผู้ใช้ + รหัสผ่าน) |
 | `auth.lockout-minutes` | 15 | 1–1440 | ระยะเวลาล็อก · ล็อกหมดแล้วนับรหัสผิดใหม่จาก 0 |
-| `status.unknown-after-seconds` | 120 | 30–3600 และ ≥ 2 × `gps.poll-interval-seconds` (PATCH ที่ทำให้ผิดเงื่อนไขนี้ ⇒ 400 `SETTING_OUT_OF_RANGE`) | คำนวณ UNKNOWN · `fixActiveSeconds` (§3.0) |
+| `status.unknown-after-seconds` | 120 | 30–3600 และ ≥ 2 × `gps.poll-interval-seconds` และ ≤ `session.unknown-max-minutes` × 60 (PATCH ที่ทำให้ผิดเงื่อนไขใดก็ตาม ⇒ 400 `SETTING_OUT_OF_RANGE`) | คำนวณ UNKNOWN · `fixActiveSeconds` (§3.0) |
 | `status.display-cache-seconds` | 10 | 0–60 (0 = ไม่ cache) | อายุ cache Redis ของสถานะกล้องที่ `api` ดึงจาก DSS ให้หน้าจอ (DL45, DL69) · ไม่กระทบ session engine |
 | `gps.poll-interval-seconds` | 15 | 5–300 | GpsPoll — นับจากรอบก่อนจบ (DL70) · `fixActiveSeconds` (§3.0) |
 | `camera.activation-debounce-minutes` | **15** **[Confirmed — Q3]** | 1–60 | เปิด session · **มีใน code แล้ว** (migration `0016`, Category `session` — DL89) |
 | `session.merge-gap-minutes` | 15 | 0–240 | ตัด session เมื่อ offline (ไม่ใช่การปิดใบงาน) · **มีใน code แล้ว** |
-| `session.unknown-max-minutes` | 30 | 5–240 | ปิด session เมื่อ unknown · **มีใน code แล้ว** |
+| `session.unknown-max-minutes` | 30 | 5–240 และ × 60 ≥ `status.unknown-after-seconds` (ไม่งั้นทุก gap ที่บันทึกได้จะนับเป็น gap ยาว และ session ถูกปิดทันทีที่กล้องเป็น UNKNOWN — PATCH ฝั่งใดที่ทำให้ผิด ⇒ 400 `SETTING_OUT_OF_RANGE`) | ปิด session เมื่อ unknown · **มีใน code แล้ว** |
 | `session.max-segment-hours` | 12 | 1–24 (**ผูกกับ playback 24 ชม.**) | split · **มีใน code แล้ว** |
 | `depot.fix-max-age-minutes` | 30 | 5–240 | ตรวจอยู่ฐาน (ไม่มีผลจนกว่า `Depots` มีข้อมูล — DL53) |
 | `tracking.stop-min-minutes` | 5 | 1–120 | ประวัติเส้นทาง: จอดนิ่งนานอย่างน้อยเท่านี้จึงแสดงเป็นจุดจอด |

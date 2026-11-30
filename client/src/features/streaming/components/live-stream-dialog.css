@@ -7,9 +7,21 @@
   padding: 0.625rem 3rem 0.625rem 0.625rem;
 }
 
+.work-order-live-dialog [data-slot='device-identity-primary'] {
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+}
+
+.work-order-live-dialog [data-slot='device-identity-secondary'] {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
 .work-order-live-dialog__media {
   display: grid;
   grid-template-areas: 'status' 'video' 'location' 'audit';
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 0.625rem;
   padding: 0.625rem 0.75rem 0;
 }
@@ -24,7 +36,7 @@
   min-width: 0;
   gap: 0.75rem;
   color: oklch(var(--muted-foreground));
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .work-order-live-dialog [data-slot='stream-status'] > span {
@@ -62,7 +74,7 @@
   padding: 0.5rem 0.75rem;
   border-top: 1px solid oklch(var(--border));
   color: oklch(var(--muted-foreground));
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
@@ -84,6 +96,34 @@
 
 .work-order-live-dialog__talk .voice-pill-slot {
   --vp-size: 44px;
+}
+
+.work-order-live-dialog__talk .voice-pill-slot + div {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.dark .work-order-live-dialog .map-base-tiles {
+  filter: grayscale(1) invert(1) contrast(0.75) sepia(1) saturate(2) hue-rotate(165deg) brightness(1.1);
+}
+
+@media (max-width: 639px) {
+  .work-order-live-dialog__footer {
+    flex-wrap: wrap;
+  }
+
+  .work-order-live-dialog__talk {
+    flex-basis: 100%;
+  }
+
+  .work-order-live-dialog__talk > div {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .work-order-live-dialog__footer > button {
+    margin-left: auto;
+  }
 }
 
 @media (min-width: 640px) {

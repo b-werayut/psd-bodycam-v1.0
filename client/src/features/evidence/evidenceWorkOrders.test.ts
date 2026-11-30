@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workOrdersApi, type WorkOrderRow } from '../work-orders/workOrders.api';
-import { loadCameraWorkOrders, workOrderDayRange } from './evidenceWorkOrders';
+import { loadCameraWorkOrders, workOrderRangeWithin } from './evidenceWorkOrders';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -20,12 +20,12 @@ describe('evidence work orders', () => {
 
   it('clips midnight-crossing and open-ended actual work periods to the chosen day', () => {
     const day = { from: '2026-11-24T17:00:00.000Z', to: '2026-11-25T17:00:00.000Z' };
-    expect(workOrderDayRange({ workWindow: { from: '2026-11-24T16:00:00Z', to: '2026-11-24T18:00:00Z' } }, day))
+    expect(workOrderRangeWithin({ workWindow: { from: '2026-11-24T16:00:00Z', to: '2026-11-24T18:00:00Z' } }, day))
       .toEqual({ startAt: day.from, endAt: '2026-11-24T18:00:00.000Z' });
-    expect(workOrderDayRange({ workWindow: { from: '2026-11-25T10:00:00Z', to: null } }, day))
+    expect(workOrderRangeWithin({ workWindow: { from: '2026-11-25T10:00:00Z', to: null } }, day))
       .toEqual({ startAt: '2026-11-25T10:00:00.000Z', endAt: day.to });
-    expect(workOrderDayRange({ workWindow: null }, day)).toBeNull();
-    expect(workOrderDayRange({ workWindow: { from: day.to, to: null } }, day)).toBeNull();
-    expect(workOrderDayRange({ workWindow: { from: 'invalid', to: null } }, day)).toBeNull();
+    expect(workOrderRangeWithin({ workWindow: null }, day)).toBeNull();
+    expect(workOrderRangeWithin({ workWindow: { from: day.to, to: null } }, day)).toBeNull();
+    expect(workOrderRangeWithin({ workWindow: { from: 'invalid', to: null } }, day)).toBeNull();
   });
 });

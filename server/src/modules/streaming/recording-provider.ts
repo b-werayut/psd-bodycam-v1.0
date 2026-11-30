@@ -50,13 +50,17 @@ export class RecordingProvider {
     const overlaps = (file: RecordingFile) => file.endAt.getTime() > from.getTime() && file.startAt.getTime() < to.getTime();
     if (config.driver !== 'dss') {
       const dayStart = Math.floor((from.getTime() + BANGKOK_OFFSET_MS) / DAY_MS) * DAY_MS - BANGKOK_OFFSET_MS;
-      const at = (hours: number, minutes = 0) => new Date(dayStart + hours * 3_600_000 + minutes * 60_000);
       const make = (startAt: Date, endAt: Date): RecordingFile => ({
         startAt,
         endAt,
         durationSeconds: (endAt.getTime() - startAt.getTime()) / 1000,
       });
-      return [make(at(8), at(10)), make(at(13), at(13, 45))].filter(overlaps);
+      const files: RecordingFile[] = [];
+      for (let day = dayStart; day < to.getTime(); day += DAY_MS) {
+        const at = (hours: number, minutes = 0) => new Date(day + hours * 3_600_000 + minutes * 60_000);
+        files.push(make(at(8), at(10)), make(at(13), at(13, 45)));
+      }
+      return files.filter(overlaps);
     }
     if (!config.baseUrl || !config.apiKey) throw new Error('DSS recording search requires DSS_BASE_URL and DSS_API_KEY');
     const dss = { baseUrl: config.baseUrl, apiKey: config.apiKey, timeoutMs: config.timeoutMs };
