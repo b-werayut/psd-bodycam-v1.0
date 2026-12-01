@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTalkAudio } from '@/features/talk/audio/talkAudio';
 import { talkApi, type TalkStartResponse } from '@/features/talk/talk.api';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
-import { signIn } from '@/test/renderPage';
+import { apiError, signIn } from '@/test/renderPage';
 import { deferred } from '@/test/deferred';
 import {
   fakeTalkAudio,
@@ -17,6 +17,9 @@ import {
 } from '@/test/talkFakes';
 import { STREAM_END_REASON, STREAM_STATUS, streamingApi, type LiveSession } from '../streaming.api';
 import { LiveStreamDialog } from './LiveStreamDialog';
+
+const feedback = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('@/components/ui/action-toast', () => ({ actionToast: { error: feedback.error } }));
 
 const realtime = vi.hoisted(() => {
   const listeners = new Map<string, (payload: unknown) => void>();
@@ -105,7 +108,7 @@ function renderDialog(withLocation = false) {
 async function startCall() {
   const video = await screen.findByLabelText<HTMLVideoElement>('ภาพสดจากกล้อง');
   fireEvent.loadedData(video);
-  const button = await screen.findByRole('button', { name: 'เริ่มการสนทนา' });
+  const button = await screen.findByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
   await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
@@ -115,6 +118,7 @@ async function startCall() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  feedback.error.mockReturnValue('live-dialog-error');
   realtime.listeners.clear();
   FakeWebSocket.instances = [];
   vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -144,8 +148,23 @@ afterEach(() => {
 });
 
 describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
-  it('keeps the live session metadata visible without the idle-timeout explanation in work orders', async () => {
-    renderDialog(true);
+  it('uses a toast for live errors and keeps retry available without an inline alert', async () => {
+    vi.mocked(streamingApi.startLive).mockRejectedValueOnce(
+      apiError(502, { code: 'LIVE_START_FAILED', message: 'ติดต่อกล้องไม่ได้' }),
+    );
+    renderDialog();
+
+    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith(
+      'ขอภาพสดไม่สำเร็จ', 'ติดต่อกล้องไม่ได้',
+    ));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+    expect(await screen.findByLabelText('ภาพสดจากกล้อง')).toBeInTheDocument();
+    expect(streamingApi.startLive).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the tracking live session metadata visible without the idle-timeout explanation', async () => {
+    renderDialog();
     expect(await screen.findByText('สด · CH 1')).toBeInTheDocument();
     expect(screen.queryByText(/ถ้าจอไม่ได้รับภาพนานเกิน/)).not.toBeInTheDocument();
   });
@@ -182,12 +201,12 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     expect(screen.getByRole('dialog')).not.toHaveClass('overflow-hidden');
   });
 
-  it('**ปุ่มคุยอยู่ซ้ายของ footer (ปิดจออยู่ขวา)** · รอเฟรมแรกของภาพสดก่อน แล้วจึงกดได้', async () => {
+  it('ปุ่มคุยแสดงข้อความและปุ่มปิดจอยังอยู่ · รอเฟรมแรกของภาพสดก่อน แล้วจึงกดได้', async () => {
     const live = deferred<LiveSession>();
     vi.mocked(streamingApi.startLive).mockReturnValue(live.promise);
     renderDialog();
 
-    const talkButton = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const talkButton = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(talkButton).toBeDisabled();
     expect(talkButton).toHaveAccessibleDescription('รอภาพสดเชื่อมต่อก่อน');
 
@@ -212,7 +231,7 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     renderDialog();
     await screen.findByLabelText('ภาพสดจากกล้อง');
 
-    expect(screen.queryByRole('button', { name: 'เริ่มการสนทนา' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeNull();
     expect(screen.getByRole('button', { name: 'ปิดจอ' })).toBeInTheDocument();
   });
 
@@ -221,7 +240,7 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     renderDialog();
     await screen.findByLabelText('ภาพสดจากกล้อง');
 
-    expect(screen.getByRole('button', { name: 'เริ่มการสนทนา' })).toHaveAccessibleDescription(
+    expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toHaveAccessibleDescription(
       'เบราว์เซอร์นี้ใช้ไมโครโฟนไม่ได้',
     );
   });
@@ -237,7 +256,7 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'จบการสนทนา' }));
     await screen.findByText('จบการสนทนาแล้ว');
-    expect(screen.getByRole('button', { name: 'เริ่มการสนทนา' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'ลองใหม่' })).toBeNull();
 
     video.muted = false;
@@ -245,7 +264,7 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     expect(video.muted).toBe(false);
   });
 
-  it('**server ปิดภาพสด (stream:status ENDED) ระหว่างคุย → วางสายทันที** และปุ่มเริ่มการสนทนารอภาพสด', async () => {
+  it('**server ปิดภาพสด (stream:status ENDED) ระหว่างคุย → วางสายทันที** และปุ่มเริ่มพูดไปที่กล้องรอภาพสด', async () => {
     renderDialog();
     await startCall();
 
@@ -261,7 +280,7 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     await screen.findByText('สายถูกตัดเนื่องจากสิทธิ์หรือสถานะอุปกรณ์เปลี่ยน');
     expect(talkApi.stop).toHaveBeenCalledWith('77');
     expect(FakeWebSocket.latest().close).toHaveBeenCalledWith(1000);
-    const talkButton = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const talkButton = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(talkButton).toBeDisabled();
     expect(talkButton).toHaveAccessibleDescription(/รอภาพสดเชื่อมต่อก่อน/);
   });

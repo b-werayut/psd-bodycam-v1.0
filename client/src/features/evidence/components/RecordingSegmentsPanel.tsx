@@ -14,10 +14,11 @@ export type SegmentsState =
 
 const TICKS = Array.from({ length: 9 }, (_, index) => index);
 
-export function RecordingSegmentsPanel({ state, range, activeKey, onSelect }: {
+export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange, onSelect }: {
   state: SegmentsState;
   range: EvidenceRange;
   activeKey: string | null;
+  selectedRange: RecordingFile | null;
   onSelect: (file: RecordingFile) => void;
 }) {
   const { t, language } = useLanguage();
@@ -25,20 +26,22 @@ export function RecordingSegmentsPanel({ state, range, activeKey, onSelect }: {
   const includeDate = bangkokDateOf(new Date(range.from)) !== bangkokDateOf(new Date(Date.parse(range.to) - 1));
   const fromMs = Date.parse(range.from), toMs = Date.parse(range.to);
   const durationMs = toMs - fromMs;
+  const scrollable = durationMs > 86_400_000;
+  const preciseTicks = durationMs < 2 * 3_600_000;
   const stepMs = 3 * 3_600_000;
   const ticks = includeDate
     ? Array.from({ length: Math.ceil(durationMs / stepMs) + 1 }, (_, index) => Math.min(fromMs + index * stepMs, toMs))
       .filter((at, index, all) => index === 0 || index === all.length - 1 || toMs - at >= stepMs / 2)
     : TICKS.map((index) => fromMs + durationMs * index / 8);
   const clock = (file: RecordingFile) => recordingClock(file, language, { includeDate });
-  const selected = files.find((file) => `${file.startAt}|${file.endAt}` === activeKey);
+  const selected = selectedRange;
   const position = selected ? recordingRangePosition(selected, range) : null;
   const tickLabel = (index: number) => {
     const at = new Date(ticks[index]!);
     if (!includeDate && index === 8 && bangkokDateOf(at) !== bangkokDateOf(new Date(range.from))) return '24:00';
     return includeDate
-      ? <><span className="block">{formatDayMonth(at, language)}</span><span className="block">{formatTime(at, language)}</span></>
-      : formatTime(at, language);
+      ? <><span className="block">{formatDayMonth(at, language)}</span><span className="block">{formatTime(at, language, { seconds: preciseTicks })}</span></>
+      : formatTime(at, language, { seconds: preciseTicks });
   };
 
   return (
@@ -46,7 +49,7 @@ export function RecordingSegmentsPanel({ state, range, activeKey, onSelect }: {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-title font-semibold">{t('evidence.timeline.title')}</h2>
-          <p className={cn('mt-1 text-caption text-muted-foreground', !includeDate && 'evidence-timeline-description')}>{t(includeDate ? 'evidence.timeline.scrollHint' : 'evidence.timeline.description')}</p>
+          <p className={cn('mt-1 text-caption text-muted-foreground', !scrollable && 'evidence-timeline-description')}>{t(scrollable ? 'evidence.timeline.scrollHint' : 'evidence.timeline.description')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-caption text-muted-foreground">
           <span className="flex items-center gap-2">
@@ -64,8 +67,8 @@ export function RecordingSegmentsPanel({ state, range, activeKey, onSelect }: {
             </span>
           ) : null}
         </div>
-        <div className="evidence-timeline-scroll overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={includeDate ? 0 : undefined} aria-label={includeDate ? t('evidence.timeline.scrollHint') : undefined}>
-          <div style={includeDate ? { minWidth: `${Math.ceil(durationMs / 86_400_000) * 720}px` } : undefined}>
+        <div className="evidence-timeline-scroll overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={scrollable ? 0 : undefined} role={scrollable ? 'region' : undefined} aria-label={scrollable ? t('evidence.timeline.scrollHint') : undefined}>
+          <div style={scrollable ? { minWidth: `${Math.ceil(durationMs / 86_400_000) * 720}px` } : undefined}>
             <div className={cn('relative', includeDate ? 'h-12' : 'h-8')} aria-hidden="true">
               {ticks.map((at, index) => (
                 <div key={index} className="absolute inset-y-0" style={{ left: `${durationMs > 0 ? (at - fromMs) / durationMs * 100 : 0}%` }}>
@@ -84,15 +87,17 @@ export function RecordingSegmentsPanel({ state, range, activeKey, onSelect }: {
                 const key = `${file.startAt}|${file.endAt}`;
                 const bar = recordingRangePosition(file, range);
                 if (!bar) return null;
+                const selectedFullSegment = activeKey === key && selectedRange !== null && selectedRange.startAt === file.startAt && selectedRange.endAt === file.endAt;
                 return (
                   <button key={key} type="button" aria-label={t('evidence.timeline.open', { range: clock(file) })}
-                    aria-pressed={activeKey === key} title={`${clock(file)} · ${formatDuration(file.durationSeconds)}`}
+                    aria-pressed={selectedFullSegment} title={`${clock(file)} · ${formatDuration(file.durationSeconds)}`}
                     onClick={() => onSelect(file)} style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
                     className="group absolute inset-y-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                    <span aria-hidden="true" className={cn('absolute inset-x-0 top-2 h-3 rounded-sm bg-primary/45 transition-colors group-hover:bg-primary motion-reduce:transition-none', activeKey === key && 'bg-primary')} />
+                    <span aria-hidden="true" className={cn('absolute inset-x-0 top-2 h-3 rounded-sm bg-primary/45 transition-colors group-hover:bg-primary motion-reduce:transition-none', selectedFullSegment && 'bg-primary')} />
                   </button>
                 );
               })}
+              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 rounded-sm bg-primary" style={{ left: `${position.left}%`, width: `${position.width}%` }} /> : null}
             </div>
           </div>
         </div>

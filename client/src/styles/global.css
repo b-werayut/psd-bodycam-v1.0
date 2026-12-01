@@ -724,6 +724,10 @@ body {
   container-type: inline-size;
 }
 
+.live-wall-tile video {
+  object-fit: fill;
+}
+
 @container (max-width: 210px) {
   .live-wall-tile .stream-stage__hint {
     display: none;

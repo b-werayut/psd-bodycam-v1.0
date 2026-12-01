@@ -9,7 +9,8 @@ const now = new Date('2026-11-26T12:00:00+07:00');
 describe('RecordingDatePicker', () => {
   it('applies an inclusive date range without exposing filter time inputs', async () => {
     const onChange = vi.fn();
-    renderWithProviders(<RecordingDatePicker value={{ fromDay: '2026-11-25', toDay: '2026-11-25' }} now={now} onChange={onChange} />);
+    renderWithProviders(<RecordingDatePicker value={{ fromDay: '2026-11-23', toDay: '2026-11-25' }} now={now} onChange={onChange} />);
+    expect(within(screen.getByRole('button', { name: 'ช่วงวันที่' })).getByText('23 พ.ย. 2569 – 25 พ.ย. 2569')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
     const dialog = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
     expect(dialog.querySelector('input')).toBeNull();

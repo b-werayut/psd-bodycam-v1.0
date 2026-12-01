@@ -9,6 +9,7 @@ import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPag
 import { streamingApi, type RecordingFile, type WallDevice } from '../streaming/streaming.api';
 import { workOrdersApi, type WorkOrderRow } from '../work-orders/workOrders.api';
 import { EvidencePage } from './EvidencePage';
+import { evidenceExportsApi } from './evidenceExports.api';
 
 vi.mock('../streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({
@@ -81,9 +82,16 @@ const renderAt = (search = '') =>
     </MemoryRouter>,
   );
 
-const fileButtons = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('button');
+const fileButtons = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('button', { name: /^เลือกวิดีโอ/ });
+const fileRows = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('listitem');
 const watch = () => userEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
 const readyList = () => screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
+const chooseWorkOrder = async (no: string) => {
+  const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+  await waitFor(() => expect(picker).toBeEnabled());
+  await userEvent.click(picker);
+  await userEvent.click(screen.getByRole('option', { name: new RegExp(no) }));
+};
 const chooseDay = async (day: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
   const label = new Intl.DateTimeFormat('th-TH-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -104,13 +112,13 @@ describe('EvidencePage daily segments', () => {
     vi.mocked(streamingApi.devices).mockResolvedValue([device('1', 'CAM-1'), device('2', 'CAM-2', { status: 4 })]);
     vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:30'), at('00:45'))], from: '', to: '' });
   });
-  afterEach(() => { signOut(); vi.clearAllMocks(); });
+  afterEach(() => { signOut(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
   it('automatically loads the selected full day without a work-order filter', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
     expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) });
-    expect(screen.queryByRole('combobox', { name: 'ใบงานของกล้อง' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'ดูทุกช่วงในเวลาที่เลือก' })).toBeNull();
     expect(screen.queryByTestId('player')).toBeNull();
     expect(within(screen.getByRole('region', { name: 'วิดีโอในช่วงวันที่เลือก' })).getByText('24:00')).toBeInTheDocument();
@@ -125,8 +133,8 @@ describe('EvidencePage daily segments', () => {
     await readyList();
     expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00', previous), to: at('00:00', TODAY) });
     expect(fileButtons()).toHaveLength(2);
-    expect(fileButtons()[0]).toHaveTextContent('00:30:00 – 00:45:00');
-    expect(fileButtons()[1]).toHaveTextContent('00:30:00 – 00:45:00');
+    expect(fileRows()[0]).toHaveTextContent('00:30:00 – 00:45:00');
+    expect(fileRows()[1]).toHaveTextContent('00:30:00 – 00:45:00');
     await userEvent.click(fileButtons()[1]!);
     expect(screen.queryByTestId('player')).toBeNull();
     await watch();
@@ -149,25 +157,223 @@ describe('EvidencePage daily segments', () => {
     ], page: 1, pageSize: 100, total: 4 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
-    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('WO-PART'));
-    expect(fileButtons()[0]).toHaveTextContent('00:35:00 – 00:40:00');
-    expect(fileButtons()[0]).toHaveTextContent('ตรวจพื้นที่');
-    expect(fileButtons()[0]).toHaveTextContent('WO-OPEN');
-    expect(fileButtons()[0]).toHaveTextContent('00:40:00 – 00:45:00');
-    expect(fileButtons()[0]).not.toHaveTextContent('WO-BOUNDARY');
-    expect(fileButtons()[0]).not.toHaveTextContent('WO-OTHER');
+    await waitFor(() => expect(fileRows()[0]).toHaveTextContent('WO-PART'));
+    expect(fileRows()[0]).toHaveTextContent('00:35:00 – 00:40:00');
+    expect(fileRows()[0]).toHaveTextContent('ตรวจพื้นที่');
+    expect(fileRows()[0]).toHaveTextContent('WO-OPEN');
+    expect(fileRows()[0]).toHaveTextContent('00:40:00 – 00:45:00');
+    expect(fileRows()[0]).not.toHaveTextContent('WO-BOUNDARY');
+    expect(fileRows()[0]).not.toHaveTextContent('WO-OTHER');
     await userEvent.click(fileButtons()[0]!);
     await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
     expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:45'));
-    expect(screen.getByRole('region', { name: 'ช่วงวิดีโอที่เลือก' })).toHaveTextContent('2 ใบงาน');
+    expect(screen.queryByRole('region', { name: 'ช่วงวิดีโอที่เลือก' })).toBeNull();
     expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects and plays only the chosen work period inside a long segment', async () => {
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('09:00'), at('18:00'))], from: '', to: '' });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('MORNING', at('08:30'), at('10:00'), '1', 'งานเช้า'),
+      workOrder('AFTERNOON', at('13:00'), at('14:00'), '1', 'งานบ่าย'),
+      workOrder('EVENING', at('17:00'), at('19:00'), '1', 'งานเย็น'),
+    ], page: 1, pageSize: 100, total: 3 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await chooseWorkOrder('WO-MORNING');
+    expect(within(fileRows()[0]!).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /เลือกช่วงใบงาน/ })).toBeNull();
+    expect(fileRows()[0]).toHaveTextContent('09:00:00 – 18:00:00');
+    expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.getByRole('region', { name: 'วิดีโอในช่วงวันที่เลือก' })).toHaveTextContent('09:00:00 – 10:00:00');
+    await watch();
+    const first = await screen.findByTestId('player');
+    expect(first).toHaveAttribute('data-start', at('09:00'));
+    expect(first).toHaveAttribute('data-end', at('10:00'));
+    await chooseWorkOrder('WO-AFTERNOON');
+    expect(screen.getByTestId('player')).toBe(first);
+    await watch();
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('13:00'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('14:00'));
+    await chooseWorkOrder('WO-EVENING');
+    await watch();
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('17:00'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('18:00'));
+    await userEvent.click(fileButtons()[0]!);
+    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveValue('');
+    await watch();
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('09:00'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('18:00'));
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects work-order playback by title while keeping every recording and its full bounds visible', async () => {
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:30'), at('00:45')), file(at('01:00'), at('01:15'))], from: '', to: '' });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('TARGET', at('00:35'), at('00:40'), '1', 'ปฏิบัติงานสำคัญ'),
+      workOrder('OTHER', at('01:00'), at('02:00'), '1', 'ตรวจพื้นที่ทั่วไป'),
+      workOrder('OLD', at('01:00', shiftDay(NOW_DAY, -1)), at('02:00', shiftDay(NOW_DAY, -1))),
+    ], page: 1, pageSize: 100, total: 3 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await userEvent.click(picker);
+    expect(screen.queryByRole('option', { name: /WO-OLD/ })).toBeNull();
+    await userEvent.type(picker, 'สำคัญ');
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('option', { name: /WO-OTHER/ })).toBeNull();
+    await userEvent.click(screen.getByRole('option', { name: /WO-TARGET/ }));
+    await readyList();
+    expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) });
+    expect(fileButtons()).toHaveLength(2);
+    expect(fileRows()[0]).toHaveTextContent('00:30:00 – 00:45:00');
+    expect(fileRows()[0]).toHaveTextContent('00:35:00 – 00:40:00');
+    expect(fileRows()[1]).toHaveTextContent('01:00:00 – 01:15:00');
+    expect(screen.queryByTestId('player')).toBeNull();
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:35'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:40'));
+    await userEvent.click(screen.getByRole('button', { name: 'ล้างใบงาน' }));
+    await readyList();
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('00:35'));
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+    expect(fileRows()[0]).toHaveTextContent('00:30:00 – 00:45:00');
+    expect(picker).toHaveValue('');
+  });
+
+  it('watches one work-order interval spanning several source files without filtering the list', async () => {
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [
+      file(at('08:00'), at('08:30')), file(at('09:00'), at('10:00')), file(at('10:00'), at('11:00')),
+    ], from: '', to: '' });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('SPAN', at('09:30'), at('10:30'))], page: 1, pageSize: 100, total: 1 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await chooseWorkOrder('WO-SPAN');
+    expect(fileButtons()).toHaveLength(3);
+    expect(fileRows()[0]).toHaveTextContent('นอกช่วงใบงาน');
+    expect(fileRows()[1]).toHaveTextContent('09:30:00 – 10:00:00');
+    expect(fileRows()[2]).toHaveTextContent('10:00:00 – 10:30:00');
+    expect(screen.queryByTestId('player')).toBeNull();
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('09:30'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('10:30'));
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps all files available when the chosen work period has no recordings', async () => {
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('MISSING', at('12:00'), at('13:00'))], page: 1, pageSize: 100, total: 1 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await chooseWorkOrder('WO-MISSING');
+    expect(screen.getByText('ไม่พบวิดีโอในช่วงเวลาของใบงานนี้')).toBeInTheDocument();
+    expect(fileButtons()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+    await userEvent.click(fileButtons()[0]!);
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
+  });
+
+  it('allows a 36-hour work period and keeps longer work orders within the playback limit', async () => {
+    const previous = shiftDay(NOW_DAY, -1);
+    vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('00:00', previous), at('00:00', TODAY))], from: '', to: '' });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('EXACT', at('00:00', previous), at('12:00')),
+      workOrder('LONG', at('00:00', previous), at('00:00', TODAY)),
+    ], page: 1, pageSize: 100, total: 2 });
+    renderAt(`?deviceId=1&fromDate=${previous}&toDate=${NOW_DAY}`);
+    await readyList();
+    await chooseWorkOrder('WO-EXACT');
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:00', previous));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('12:00'));
+    await chooseWorkOrder('WO-LONG');
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+    expect(screen.getByText('ช่วงใบงานยาวเกิน 36 ชั่วโมง เลือกวิดีโอจากรายการเพื่อดูทีละช่วง')).toBeInTheDocument();
+    expect(fileButtons()).toHaveLength(2);
+    await userEvent.click(fileButtons()[1]!);
+    await watch();
+    expect(screen.getByTestId('player')).toHaveAttribute('data-start', at('12:00'));
+    expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:00', TODAY));
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the loaded date snapshot without a new metadata query when an open work order is chosen later', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-26T09:00:00+07:00'));
+      vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file(at('08:30', '2026-11-26'), at('08:40', '2026-11-26'))], from: '', to: '' });
+      vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('OPEN', at('08:00', '2026-11-26'), null)], page: 1, pageSize: 100, total: 1 });
+      renderAt('?deviceId=1&date=2026-11-26');
+      await readyList();
+      const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+      await waitFor(() => expect(picker).toBeEnabled());
+      act(() => { vi.advanceTimersByTime(2 * 3_600_000); });
+      fireEvent.click(picker);
+      fireEvent.click(await screen.findByRole('option', { name: /WO-OPEN/ }));
+      expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00', '2026-11-26'), to: at('09:00', '2026-11-26') });
+      fireEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
+      expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('08:30', '2026-11-26'));
+      expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('08:40', '2026-11-26'));
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('bounds trimmed downloads to the work period selected inside a segment', async () => {
+    signIn(['playback:view', 'devices:read', 'work-orders:read', 'evidence:export', 'evidence:download']);
+    vi.spyOn(evidenceExportsApi, 'policy').mockResolvedValue({ maxMinutes: 120 });
+    const request = vi.spyOn(evidenceExportsApi, 'request').mockResolvedValue({
+      id: 'export-1', status: 1, progress: 0, fileName: null, fileSizeBytes: null,
+      startAt: at('00:36'), endAt: at('00:37'), expiresAt: null, errorMessage: null,
+    });
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('TARGET', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await chooseWorkOrder('WO-TARGET');
+    await userEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด MP4' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('00:35:00 – 00:40:00');
+    const from = screen.getByLabelText('เริ่มต้น'), to = screen.getByLabelText('สิ้นสุด');
+    expect(from).toHaveAttribute('min', `${NOW_DAY}T00:35:00`);
+    expect(to).toHaveAttribute('max', `${NOW_DAY}T00:40:00`);
+    fireEvent.change(from, { target: { value: `${NOW_DAY}T00:34:59` } });
+    expect(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' })).toBeDisabled();
+    fireEvent.change(from, { target: { value: `${NOW_DAY}T00:36:00` } });
+    fireEvent.change(to, { target: { value: `${NOW_DAY}T00:37:00` } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' }));
+    expect(request).toHaveBeenCalledExactlyOnceWith({ deviceCode: 'CAM-1', startAt: at('00:36'), endAt: at('00:37') });
+    expect(screen.queryByTestId('player')).toBeNull();
+    await screen.findByText('รอคิว');
+    await userEvent.click(fileButtons()[0]!);
+    expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด MP4' }));
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveAttribute('min', `${NOW_DAY}T00:30:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', `${NOW_DAY}T00:45:00`);
+  });
+
+  it('clears the work-order filter when the date range changes', async () => {
+    const previous = shiftDay(NOW_DAY, -1);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('TARGET', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await userEvent.click(picker);
+    await userEvent.click(screen.getByRole('option', { name: /WO-TARGET/ }));
+    await readyList();
+    await chooseDay(previous);
+    await waitFor(() => expect(streamingApi.recordings).toHaveBeenLastCalledWith({ deviceId: '1', from: at('00:00', previous), to: at('00:00') }));
+    expect(picker).toHaveValue('');
+    await chooseDay(NOW_DAY);
+    await waitFor(() => expect(streamingApi.recordings).toHaveBeenLastCalledWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) }));
+    expect(picker).toHaveValue('');
   });
 
   it('marks outside work periods only after work orders are available', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
-    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('นอกช่วงใบงาน'));
+    await waitFor(() => expect(fileRows()[0]).toHaveTextContent('นอกช่วงใบงาน'));
   });
 
   it('keeps recordings available without work-order permission and does not claim outside work periods', async () => {
@@ -175,7 +381,7 @@ describe('EvidencePage daily segments', () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
     expect(workOrdersApi.list).not.toHaveBeenCalled();
-    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    expect(fileRows()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
     expect(screen.getByText('ไม่มีสิทธิ์ดูข้อมูลใบงาน')).toBeInTheDocument();
   });
 
@@ -183,7 +389,7 @@ describe('EvidencePage daily segments', () => {
     vi.mocked(workOrdersApi.list).mockReturnValue(new Promise(() => {}));
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
-    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    expect(fileRows()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
     expect(screen.getByText('กำลังโหลดช่วงใบงาน…')).toBeInTheDocument();
   });
 
@@ -225,7 +431,7 @@ describe('EvidencePage daily segments', () => {
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('NIGHT', at('23:45', previous), at('00:10'))], page: 1, pageSize: 100, total: 1 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
-    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('00:00:00 – 00:10:00'));
+    await waitFor(() => expect(fileRows()[0]).toHaveTextContent('00:00:00 – 00:10:00'));
     await userEvent.click(fileButtons()[0]!);
     await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:00'));
@@ -283,12 +489,12 @@ describe('EvidencePage daily segments', () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     const retry = await screen.findByRole('button', { name: 'ลองโหลดใบงานอีกครั้ง' });
     await readyList();
-    expect(fileButtons()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
+    expect(fileRows()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
     await userEvent.click(fileButtons()[0]!);
     await watch();
     const player = await screen.findByTestId('player');
     await userEvent.click(retry);
-    await waitFor(() => expect(fileButtons()[0]).toHaveTextContent('WO-RETRY'));
+    await waitFor(() => expect(fileRows()[0]).toHaveTextContent('WO-RETRY'));
     expect(screen.getByTestId('player')).toBe(player);
     expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
@@ -332,7 +538,7 @@ describe('EvidencePage daily segments', () => {
         deviceId: '1', from: at('00:00', '2026-11-26'), to: at('00:00', '2026-11-27'),
       });
       expect(screen.queryByTestId('player')).toBeNull();
-      expect(fileButtons()[0]).toHaveTextContent('23:50');
+      expect(fileRows()[0]).toHaveTextContent('23:50');
     } finally { vi.useRealTimers(); }
   });
 

@@ -20,11 +20,10 @@ import { streamingApi, type RecordingFile } from '../streaming/streaming.api';
 import { EvidenceExportDialog } from './components/EvidenceExportDialog';
 import { EvidenceDownloadStatus } from './components/EvidenceDownloadStatus';
 import { RecordingDatePicker } from './components/RecordingDatePicker';
-import { RecordingInterval } from './components/RecordingInterval';
 import { RecordingFileList } from './components/RecordingFileList';
 import { RecordingSegmentsPanel, type SegmentsState } from './components/RecordingSegmentsPanel';
 import {
-  formatDuration,
+  PLAYBACK_MAX_RANGE_HOURS,
   playableRecordingSegments,
   recordingDateRange,
   recordingDatesFromParams,
@@ -32,10 +31,14 @@ import {
   type EvidenceRange,
 } from './evidenceRange';
 import { recordingClock } from './recordingPresentation';
-import { loadCameraWorkOrders, segmentWorkOrders, workOrderRangeWithin } from './evidenceWorkOrders';
+import { loadCameraWorkOrders, workOrderRangeWithin } from './evidenceWorkOrders';
 import { evidenceExportsApi } from './evidenceExports.api';
 import { useEvidenceDownload } from './useEvidenceDownload';
 import './evidence.css';
+
+type SegmentChoice =
+  | { kind: 'segment'; sourceKey: string }
+  | { kind: 'work-order'; workOrderId: string };
 
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -53,7 +56,8 @@ export function EvidencePage() {
   const today = bangkokDateOf(now);
   const dates = recordingDatesFromParams(params, now);
   const deviceId = params.get('deviceId')?.trim() ?? '';
-  // Freeze the snapshot between camera/day changes and Bangkok midnight.
+  const cameraDateContext = `${deviceId}|${dates.fromDay}|${dates.toDay}|${today}`;
+  // Work-order selection changes playback bounds, not the loaded recording list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchRange = useMemo(() => recordingDateRange(dates, now), [deviceId, dates.fromDay, dates.toDay, today]);
 
@@ -70,9 +74,13 @@ export function EvidencePage() {
     retry: false,
   });
 
-  const context = `${deviceId}|${searchRange.from}|${searchRange.to}`;
+  const availableWorkOrders = canReadWorkOrders && cameraWorkOrders.data !== undefined
+    ? cameraWorkOrders.data.filter((order) =>
+      order.cameras.some((camera) => camera.deviceId === deviceId) && workOrderRangeWithin(order, searchRange) !== null)
+    : null;
+  const context = `${cameraDateContext}|${searchRange.from}|${searchRange.to}`;
   const [seen, setSeen] = useState(context);
-  const [selectedSegment, setSelectedSegment] = useState<RecordingFile | null>(null);
+  const [segmentChoice, setSegmentChoice] = useState<SegmentChoice | null>(null);
   const [playingSegment, setPlayingSegment] = useState<RecordingFile | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportRange, setExportRange] = useState<EvidenceRange | null>(null);
@@ -80,16 +88,15 @@ export function EvidencePage() {
   const actionFooterRef = useRef<HTMLDivElement>(null);
   if (seen !== context) {
     setSeen(context);
-    setSelectedSegment(null);
+    setSegmentChoice(null);
     setPlayingSegment(null);
     setExportOpen(false);
     setExportRange(null);
   }
+  const selectedWorkOrder = segmentChoice?.kind === 'work-order'
+    ? availableWorkOrders?.find((order) => order.id === segmentChoice.workOrderId) ?? null : null;
+  const workOrderRange = selectedWorkOrder ? workOrderRangeWithin(selectedWorkOrder, searchRange) : null;
 
-  const availableWorkOrders = canReadWorkOrders && cameraWorkOrders.isSuccess
-    ? cameraWorkOrders.data.filter((order) =>
-      order.cameras.some((camera) => camera.deviceId === deviceId) && workOrderRangeWithin(order, searchRange) !== null)
-    : null;
   const recordings = useQuery({
     queryKey: ['evidence', 'recordings', deviceId, searchRange.from, searchRange.to],
     queryFn: () => streamingApi.recordings({ deviceId, ...searchRange }),
@@ -119,15 +126,26 @@ export function EvidencePage() {
         : recordings.data
           ? { kind: 'ready', files: playableRecordingSegments(recordings.data.data, searchRange) }
           : { kind: 'idle' };
-  const selection = segments.kind === 'ready' && selectedSegment
-    ? segments.files.find((file) => file.startAt === selectedSegment.startAt && file.endAt === selectedSegment.endAt) ?? null
-    : null;
-  const selectedWorkOrders = selection && availableWorkOrders ? segmentWorkOrders(selection, availableWorkOrders) : null;
-  const activeKey = selection ? `${selection.startAt}|${selection.endAt}` : null;
-  const selectFile = (file: RecordingFile) => setSelectedSegment(file);
+  const sourceSegment = segments.kind === 'ready' && segmentChoice?.kind === 'segment'
+    ? segments.files.find((file) => `${file.startAt}|${file.endAt}` === segmentChoice.sourceKey) ?? null : null;
+  const workOrderFiles = segments.kind === 'ready' && workOrderRange
+    ? playableRecordingSegments(segments.files, { from: workOrderRange.startAt, to: workOrderRange.endAt }) : [];
+  const recordedWorkPeriod = workOrderFiles.reduce<{ from: number; to: number } | null>((bounds, file) => ({
+    from: Math.min(bounds?.from ?? Infinity, Date.parse(file.startAt)),
+    to: Math.max(bounds?.to ?? -Infinity, Date.parse(file.endAt)),
+  }), null);
+  const selection: RecordingFile | null = selectedWorkOrder && recordedWorkPeriod ? {
+    startAt: new Date(recordedWorkPeriod.from).toISOString(), endAt: new Date(recordedWorkPeriod.to).toISOString(),
+    durationSeconds: (recordedWorkPeriod.to - recordedWorkPeriod.from) / 1000,
+    workOrder: { id: selectedWorkOrder.id, workOrderNo: selectedWorkOrder.workOrderNo },
+  } : sourceSegment;
+  const activeKey = sourceSegment ? `${sourceSegment.startAt}|${sourceSegment.endAt}` : null;
+  const selectionKey = selection ? `${selection.startAt}|${selection.endAt}|${selectedWorkOrder?.id ?? 'full'}` : null;
+  const selectFile = (file: RecordingFile) => setSegmentChoice({ kind: 'segment', sourceKey: `${file.startAt}|${file.endAt}` });
+  const playbackTooLong = !!selection && selection.durationSeconds > PLAYBACK_MAX_RANGE_HOURS * 3600;
   const alreadyOpened = !!selection && playingSegment?.startAt === selection.startAt && playingSegment.endAt === selection.endAt;
   const playSelection = () => {
-    if (!selection || alreadyOpened) return;
+    if (!selection || alreadyOpened || playbackTooLong) return;
     setPlayingSegment(selection);
   };
 
@@ -147,7 +165,7 @@ export function EvidencePage() {
     resetDownload();
     setExportOpen(false);
     setExportRange(null);
-  }, [context, activeKey, resetDownload]);
+  }, [context, selectionKey, resetDownload]);
   const requestExport = (range: EvidenceRange) => {
     if (!device || !selection || !canExport || !exportPolicy.data) return;
     setExportRange(range);
@@ -187,7 +205,7 @@ export function EvidencePage() {
                   {t(selection ? 'evidence.player.readyTitle' : 'evidence.player.empty')}
                 </EmptyTitle>
                 <EmptyDescription className="stream-stage__hint text-caption">
-                  {t(!device ? 'evidence.player.chooseCamera' : noRecordings ? 'evidence.player.emptyHint' : selection ? 'evidence.player.selectionReady' : 'evidence.player.chooseFile')}
+                  {t(!device ? 'evidence.player.chooseCamera' : noRecordings ? 'evidence.player.emptyHint' : selection ? selectedWorkOrder ? 'evidence.player.workOrderSelectionReady' : 'evidence.player.selectionReady' : 'evidence.player.chooseFile')}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -209,7 +227,23 @@ export function EvidencePage() {
                   <RecordingDatePicker value={dates} now={now} onChange={(dates) => go({ dates })} />
                 </Field>
               </div>
+              <Field className="min-w-0">
+                <FieldLabel htmlFor="evidence-work-order">{t('evidence.workOrder.label')}</FieldLabel>
+                <SearchSelect id="evidence-work-order" value={selectedWorkOrder?.id ?? ''}
+                  onChange={(id) => setSegmentChoice(id ? { kind: 'work-order', workOrderId: id } : null)}
+                  options={(availableWorkOrders ?? []).map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
+                  wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : !canReadWorkOrders ? 'evidence.workOrder.noPermission' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
+                  emptyText={t('evidence.workOrder.noMatches')} clearLabel={t('evidence.workOrder.clearFilter')}
+                  disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
+                  aria-describedby="evidence-work-order-filter-hint" />
+              </Field>
             </FieldGroup>
+            <p id="evidence-work-order-filter-hint" className="mt-2 text-caption text-muted-foreground">
+              {workOrderRange
+                ? t('evidence.workOrder.filteredRange', { range: recordingClock(workOrderRange, language, { includeDate: true }) })
+                : t('evidence.workOrder.allRecordings')}
+            </p>
+            {selectedWorkOrder && segments.kind === 'ready' && !selection ? <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.segments.emptyWorkOrder')}</p> : null}
             {device && !canReadWorkOrders ? (
               <p className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.noPermission')}</p>
             ) : device && canReadWorkOrders && cameraWorkOrders.isPending ? (
@@ -231,30 +265,14 @@ export function EvidencePage() {
             ) : null}
           </div>
           <Separator />
-          <section aria-labelledby="evidence-selection-title" className="evidence-inspector-section">
-            <h2 id="evidence-selection-title" className="text-control font-semibold">{t('evidence.selection.title')}</h2>
-            <dl aria-live="polite" className="mt-2 flex flex-col gap-1 text-control">
-              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                <dt className="text-muted-foreground">{t('evidence.selection.range')}</dt>
-                <dd className="min-w-0 text-right">{selection ? <RecordingInterval range={selection} /> : '—'}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">{t('evidence.selection.duration')}</dt>
-                <dd className="font-medium tabular-nums">{selection ? formatDuration((Date.parse(selection.endAt) - Date.parse(selection.startAt)) / 1000) : '—'}</dd>
-              </div>
-              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                <dt className="text-muted-foreground">{t('evidence.selection.workOrder')}</dt>
-                <dd className="min-w-0 break-all font-medium">{selectedWorkOrders ? selectedWorkOrders.length ? t('evidence.workOrder.matches', { n: selectedWorkOrders.length }) : t('evidence.workOrder.outside') : '—'}</dd>
-              </div>
-            </dl>
-          </section>
-          <Separator />
           <RecordingFileList state={segments} activeKey={activeKey} workOrders={availableWorkOrders}
             onSelect={selectFile} onRetry={retryRecordings} />
           <div ref={actionFooterRef} tabIndex={-1} className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {selection && selectedWorkOrder ? <p aria-live="polite" className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.workOrder.selectedSegmentRange', { no: selectedWorkOrder.workOrderNo, range: recordingClock(selection, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
+            {playbackTooLong ? <p role="status" className="mb-2 text-caption text-destructive">{t('evidence.workOrder.playbackTooLong')}</p> : null}
             {playingSegment ? <p className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.player.openedRange', { range: recordingClock(playingSegment, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             <div className="evidence-action-buttons grid gap-2">
-              <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playSelection} disabled={!selection || alreadyOpened}>
+              <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playSelection} disabled={!selection || alreadyOpened || playbackTooLong}>
                 <Play data-icon="inline-start" aria-hidden="true" />{t('evidence.play')}
               </Button>
               <Can permission="evidence:export">
@@ -281,7 +299,7 @@ export function EvidencePage() {
         </aside>
       </div>
 
-      <RecordingSegmentsPanel state={segments} range={searchRange} activeKey={activeKey} onSelect={selectFile} />
+      <RecordingSegmentsPanel state={segments} range={searchRange} activeKey={activeKey} selectedRange={selection} onSelect={selectFile} />
     </div>
   );
 }

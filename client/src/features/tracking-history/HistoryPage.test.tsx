@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -102,7 +102,7 @@ const chooseCamera = async (user: ReturnType<typeof userEvent.setup>, code: stri
   await user.click(camera);
   await user.click(await screen.findByRole('option', { name: new RegExp(code) }));
 };
-const workOrder = (id: string, from: string, to: string, deviceId = '1'): WorkOrderRow => ({
+const workOrder = (id: string, from: string, to: string | null, deviceId = '1'): WorkOrderRow => ({
   id, workOrderNo: `WO-${id}`, title: `ตรวจอาคาร ${id}`, status: 3, needsReview: false,
   team: null, leader: null,
   booking: { id, externalJobNo: null, doNo: null, shNo: null, plannedStartAt: null, plannedEndAt: null, siteName: null, detail: false },
@@ -205,7 +205,7 @@ describe('HistoryPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(`${q(yesterday)}&view=history`);
   });
 
-  it('loads work orders only after both times are chosen, with the picker after the time range', async () => {
+  it('can choose a work period immediately after the camera, then confirms the exact route interval', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
@@ -216,21 +216,45 @@ describe('HistoryPage', () => {
     const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
     expect(picker).toBeDisabled();
     await chooseCamera(user, 'SIM-0001');
-    expect(picker).toBeDisabled();
-    expect(picker).toHaveAttribute('placeholder', 'เลือกช่วงเวลาก่อนค้นหาใบงาน');
-    expect(workOrdersApi.list).not.toHaveBeenCalled();
-    setField('เริ่มต้น', `${d1}T08:00`);
-    expect(picker).toBeDisabled();
-    expect(workOrdersApi.list).not.toHaveBeenCalled();
-    setField('สิ้นสุด', `${d1}T09:00`);
     await waitFor(() => expect(picker).toBeEnabled());
-    await user.click(screen.getByLabelText('สิ้นสุด'));
-    await user.tab();
-    expect(picker).toHaveFocus();
+    await user.click(picker);
     expect(screen.getByRole('option', { name: /WO-MATCH/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /WO-OUTSIDE/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /WO-OUTSIDE/ })).toBeInTheDocument();
+    await user.type(picker, 'ตรวจอาคาร MATCH');
+    await user.click(screen.getByRole('option', { name: /WO-MATCH/ }));
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d1}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T09:30`);
+    expect(screen.getByLabelText('เริ่มต้น')).toBeVisible();
+    expect(screen.getByLabelText('สิ้นสุด')).toBeVisible();
     expect(workOrdersApi.list).toHaveBeenCalledTimes(1);
     expect(historyApi.history).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
+    await waitFor(() => expect(historyApi.history).toHaveBeenCalledExactlyOnceWith('1', bangkokInstant(d1, '08:30'), bangkokInstant(d1, '09:30')));
+  });
+
+  it('keeps the original search dates when switching work orders and restores them when cleared', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('MORNING', bangkokInstant(d1, '08:30')!, bangkokInstant(d1, '09:30')!),
+      workOrder('AFTERNOON', bangkokInstant(d1, '13:00')!, bangkokInstant(d1, '14:00')!),
+    ], page: 1, pageSize: 100, total: 2 });
+    renderAt(q(yesterday));
+    await screen.findByTestId('route');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-MORNING/ }));
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-AFTERNOON/ }));
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d1}T13:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T14:00`);
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'ล้างใบงาน' }));
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d1}T00:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${todayYmd}T00:00`);
+    expect(screen.queryByText('ช่วงใบงานที่เลือก')).toBeNull();
+    expect(workOrdersApi.list).toHaveBeenCalledTimes(1);
   });
 
   it('clips a work order to the draft datepicker range across midnight, loading only on confirmation', async () => {
@@ -280,7 +304,7 @@ describe('HistoryPage', () => {
     expect(picker).toHaveValue('');
     await user.click(picker);
     expect(screen.queryByRole('option', { name: /WO-001/ })).not.toBeInTheDocument();
-    expect(screen.getByText('ไม่พบใบงานที่ตรงกับคำค้นหาในช่วงเวลาที่เลือก')).toBeInTheDocument();
+    expect(screen.getByText('ไม่พบใบงานที่ตรงกับคำค้นหา')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     setField('เริ่มต้น', `${d1}T08:00`);
     await user.click(picker);
@@ -311,17 +335,61 @@ describe('HistoryPage', () => {
     expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
-  it('disables work-order selection until the datepicker range is valid', async () => {
+  it('lets a work-order choice fill missing or invalid custom times', async () => {
+    const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('FIX', bangkokInstant(d1, '08:00')!, bangkokInstant(d1, '09:00')!)], page: 1, pageSize: 100, total: 1 });
     renderAt(q(yesterday));
     const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
     await waitFor(() => expect(picker).toBeEnabled());
     setField('เริ่มต้น', '');
-    expect(picker).toBeDisabled();
-    setField('เริ่มต้น', `${todayYmd}T01:00`);
-    expect(picker).toBeDisabled();
-    setField('เริ่มต้น', `${d1}T00:00`);
     expect(picker).toBeEnabled();
+    setField('เริ่มต้น', `${todayYmd}T01:00`);
+    expect(picker).toBeEnabled();
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-FIX/ }));
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d1}T08:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T09:00`);
+    expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeEnabled();
+  });
+
+  it('ends an open work period at the selection time and preserves seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(`${d1}T10:15:32+07:00`));
+      const user = userEvent.setup();
+      signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+      vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('OPEN', bangkokInstant(d1, '10:10:12')!, null)], page: 1, pageSize: 100, total: 1 });
+      renderAt('?deviceId=1');
+      const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+      await waitFor(() => expect(picker).toBeEnabled());
+      await user.click(picker);
+      await user.click(screen.getByRole('option', { name: /WO-OPEN/ }));
+      expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d1}T10:10:12.000`);
+      expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T10:15:32.000`);
+      expect(screen.getByLabelText('เริ่มต้น')).toBeVisible();
+      expect(screen.getByLabelText('สิ้นสุด')).toBeVisible();
+      expect(historyApi.history).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
+      await waitFor(() => expect(historyApi.history).toHaveBeenCalledExactlyOnceWith('1', bangkokInstant(d1, '10:10:12'), bangkokInstant(d1, '10:15:32')));
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps the 36-hour route limit when a work period is longer', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d2, '00:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
+    renderAt('?deviceId=1');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
+    expect(screen.getByText('ช่วงเวลาต้องไม่เกิน 36 ชั่วโมง')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
+    expect(historyApi.history).not.toHaveBeenCalled();
+    setField('เริ่มต้น', `${d1}T00:00`);
+    expect(picker).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeEnabled();
   });
 
   it('does not request work orders without permission', async () => {
@@ -351,6 +419,23 @@ describe('HistoryPage', () => {
     expect(screen.getByText(/^ระยะทางรวม 12\.4\sกม\.$/)).toBeInTheDocument();
     expect(screen.queryByText('ช่วงไม่มีสัญญาณนับเป็นระยะเส้นตรง')).not.toBeInTheDocument();
     expect(historyApi.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps both date/time fields visible without a disclosure before and after showing the edited route', async () => {
+    const user = userEvent.setup();
+    renderAt(q(yesterday));
+    await screen.findByTestId('route');
+    expect(screen.queryByRole('button', { name: 'ปรับช่วงเวลา' })).toBeNull();
+    expect(screen.getByLabelText('เริ่มต้น')).toBeVisible();
+    expect(screen.getByLabelText('สิ้นสุด')).toBeVisible();
+    setField('เริ่มต้น', `${d1}T08:00`);
+    expect(screen.getByText('ช่วงเวลาที่กรอกยังไม่ได้โหลด กด ดูเส้นทาง')).toBeVisible();
+    expect(screen.getByText(`ช่วงที่แสดง ${formatDayMonth(yesterday.from, 'th')} 00:00 – ${formatDayMonth(yesterday.to, 'th')} 00:00`)).toBeVisible();
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
+    await waitFor(() => expect(historyApi.history).toHaveBeenLastCalledWith('1', bangkokInstant(d1, '08:00'), yesterday.to));
+    expect(screen.getByLabelText('เริ่มต้น')).toBeVisible();
+    expect(screen.getByLabelText('สิ้นสุด')).toBeVisible();
   });
 
   it('opens the mobile route panel and closes it when focusing a timeline stop', async () => {
@@ -450,6 +535,73 @@ describe('HistoryPage', () => {
     await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
     await waitFor(() => expect(historyApi.history).toHaveBeenCalledTimes(2));
     expect(historyApi.history).toHaveBeenLastCalledWith('1', today.from, today.to);
+  });
+
+  it('clears the camera, selected work period, times and rendered route while preserving the map history view', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('CLEAR', bangkokInstant(d1, '08:00')!, bangkokInstant(d1, '09:00')!)], page: 1, pageSize: 100, total: 1 });
+    renderAt(`${q(yesterday)}&view=history`);
+    await screen.findByTestId('route');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-CLEAR/ }));
+    expect(screen.getByLabelText('เริ่มต้น')).toBeVisible();
+    expect(screen.getByText(/ระยะทางรวม/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'ล้างข้อมูล' }));
+    expect(screen.getByRole('combobox', { name: 'กล้อง' })).toHaveValue('');
+    expect(picker).toHaveValue('');
+    expect(picker).toBeDisabled();
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue('');
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue('');
+    expect(screen.queryByTestId('route')).toBeNull();
+    expect(screen.queryByText('ช่วงใบงานที่เลือก')).toBeNull();
+    expect(screen.queryByText(/ระยะทางรวม/)).toBeNull();
+    expect(screen.getByTestId('location')).toHaveTextContent('?view=history');
+    expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'ล้างข้อมูล' })).toBeDisabled();
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears an incomplete draft before any history has been loaded', async () => {
+    const user = userEvent.setup();
+    renderAt('?deviceId=1');
+    setField('เริ่มต้น', `${d1}T08:00`);
+    await user.click(screen.getByRole('button', { name: 'ล้างข้อมูล' }));
+    expect(screen.getByTestId('location')).toBeEmptyDOMElement();
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(historyApi.history).not.toHaveBeenCalled();
+    await chooseCamera(user, 'SIM-0001');
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue('');
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue('');
+    expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
+  it('does not restore cleared route data when an earlier request finishes', async () => {
+    const user = userEvent.setup();
+    let finish: (value: RouteHistory) => void = () => {};
+    const pendingRoute = new Promise<RouteHistory>((resolve) => { finish = resolve; });
+    vi.mocked(historyApi.history).mockReturnValueOnce(pendingRoute);
+    renderAt(q(yesterday));
+    await waitFor(() => expect(historyApi.history).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'ล้างข้อมูล' }));
+    await act(async () => { finish(route()); await pendingRoute; });
+    expect(screen.queryByTestId('route')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'กล้อง' })).toHaveValue('');
+    expect(screen.getByTestId('location')).toBeEmptyDOMElement();
+  });
+
+  it('clears an earlier history error without retrying the request', async () => {
+    const user = userEvent.setup();
+    vi.mocked(historyApi.history).mockRejectedValueOnce(apiError(500, { code: 'SERVER_ERROR', message: 'โหลดเส้นทางไม่สำเร็จ' }));
+    renderAt(q(yesterday));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'ล้างข้อมูล' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('เลือกกล้องเพื่อดูเส้นทาง')).toBeInTheDocument();
   });
 
   it('changing camera loads the edited range when it is valid', async () => {

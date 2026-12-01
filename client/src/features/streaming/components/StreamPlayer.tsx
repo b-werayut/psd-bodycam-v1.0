@@ -381,10 +381,10 @@ export function StreamPlayer({
                     {t('streaming.noSignalHint')}
                   </p>
                 )}
-                {playback && errorFeedback === 'toast' && failed ? (
+                {errorFeedback === 'toast' && failed ? (
                   <button type="button" onClick={retryQuietly} disabled={start.isPending}
                     className="stream-stage__action mt-3 min-h-11 rounded-md px-3 text-control font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                    {t(ended ? 'evidence.player.replayButton' : 'streaming.retry')}
+                    {t(playback && ended ? 'evidence.player.replayButton' : 'streaming.retry')}
                   </button>
                 ) : null}
               </>

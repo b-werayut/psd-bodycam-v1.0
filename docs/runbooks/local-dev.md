@@ -172,7 +172,7 @@ cd client; npm run dev
 
 ## 9. กล้อง: simulator หรือ DSS จริงผ่าน VPN (P1)
 
-worker role `tracking` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) รัน 4 งาน: DeviceSync (ตอนเริ่ม + ทุกชั่วโมง) → ตาราง `Devices`, GpsPoll (ทุก `gps.poll-interval-seconds` = 15 วินาที) → สถานะ + พิกัด, PartitionMaintenance (ตอนเริ่ม + ทุกวัน) → partition เดือนถัดไปของ `GpsLocations` / `AuditLogs`, SessionSweep (ทุก 30 วินาที — DL89) → `TrackingSessions` (ดู §9.2) · งานทั้งหมดใช้ lock ใน Redis — Redis ไม่ขึ้นงานจะถูกข้าม
+worker role `tracking` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) รันงานเหล่านี้: DeviceSync (ตอนเริ่ม + ทุกชั่วโมง) → ตาราง `Devices`, GpsPoll (ทุก `gps.poll-interval-seconds` = 15 วินาที) → สถานะ + พิกัด, PartitionMaintenance (ตอนเริ่ม + ทุกวัน) → partition เดือนถัดไปของ `GpsLocations` / `AuditLogs`, CameraStatusRefresh (ทุก 15 วินาที) → แจ้งหน้าใบงาน / แผนที่ให้โหลดสถานะกล้องใหม่เมื่อสถานะเปลี่ยน (`workorder:camera-status-changed` / `tracking:camera-status-changed`), SessionSweep (ทุก 30 วินาที — DL89) → `TrackingSessions` (ดู §9.2), Retention (ทุกวัน 03:30 — DL92) → ลบข้อมูลเก่า (ดู §9.3) · งานทั้งหมดใช้ lock ใน Redis — Redis ไม่ขึ้นงานจะถูกข้าม
 
 **Simulator (ค่าเริ่มต้น — ไม่ต้องต่อ VPN)**: `DSS_DRIVER=mock` ใน `server/.env` ⇒ กล้องจำลอง `SIM-0001`…`SIM-0100` (`DSS_MOCK_DEVICES`) เดินเป็นวงรอบจุดของตัวเองทั่วกรุงเทพ · ทุกตัวที่ 10 ออฟไลน์ · ทุกตัวที่ 7 (ที่ไม่ใช่ตัวที่ 10) ออนไลน์แต่ไม่มีพิกัด (เหมือนอยู่ในอาคาร)
 
@@ -250,6 +250,34 @@ npm run sessions:verify -- --all
 7. รัน `npm run sessions:verify -- --device 1000027 --from <เวลาเริ่มทดสอบ> --to <เวลาตอนนี้>` ⇒ timeline ตรงกับที่ทำ และผล `PASS`
 8. **คืนค่า setting ทั้ง 3 ตัว** กลับเป็น 15 / 15 / 30
 
+## 9.3 Retention (ลบข้อมูลเก่า · DL92)
+
+worker `tracking` มี job `Retention` ลบข้อมูลที่เกินอายุเก็บรักษาทุกวัน 03:30 (Asia/Bangkok) · **ไม่รันตอน worker start** · Redis ไม่ขึ้น job จะข้ามรอบ
+
+> **เครื่อง dev**: worker บนเครื่อง (`npm run start:worker:dev`) รัน job นี้กับ DB ใน `DATABASE_URL` (ปกติคือ `bwc`) ตอน 03:30 เหมือน production ถ้า worker ยังเปิดค้างอยู่ — แนะนำให้ใส่ `RETENTION_ENABLED=false` ใน `server/.env` ของเครื่อง dev เพื่อไม่ให้ลบข้อมูลทดสอบกล้องจริงใน `bwc`
+
+ดูล่วงหน้าว่าจะลบอะไร (อ่านอย่างเดียว ไม่ลบ ใช้กับ DB dev ได้):
+
+```bash
+cd server
+npm run retention:report
+```
+
+พิมพ์ขอบเวลาและจำนวนแถวต่อตาราง (บน DB dev ปกติได้ 0 เพราะข้อมูลยังไม่เก่า) · ใบงานแสดง `cascaded rows` (`BookingJobs` / `WorkOrderEvents` / `TrackingSessions` ที่ลบตามไปด้วย) · partition ที่จะ drop แสดง `partition rows (estimate)` เป็นค่าประมาณจาก `pg_class.reltuples` (0 ถ้ายังไม่เคย analyze) · exit 0 สำเร็จ, 1 มีตารางที่ error, 2 argument ผิด
+
+- `npm run retention:report -- --apply` **ลบจริงหนึ่งรอบ** และพิมพ์ชื่อ DB เป้าหมายก่อน · **ห้ามใช้บน DB dev ที่มีข้อมูลทดสอบกล้องจริง** ใช้กับ DB ทดสอบ (`bwc_test`) เท่านั้น — CLI อ่าน `DATABASE_URL` จาก `server/.env` (ปกติคือ `bwc`) จึงต้องชี้ไป DB ทดสอบเองทุกครั้ง (ค่าใน environment ชนะค่าใน `.env`) แล้วลบตัวแปรออกหลังใช้ ไม่ให้คำสั่งถัดไปใน shell เดียวกันไปใช้ DB ทดสอบ:
+
+  ```powershell
+  cd server
+  $env:DATABASE_URL='postgres://bwc:<รหัสผ่าน>@localhost:5432/bwc_test'; npm run retention:report -- --apply
+  Remove-Item Env:DATABASE_URL
+  ```
+
+  ตรวจบรรทัด `Applying retention to database bwc_test` ก่อนเชื่อผล
+- `--apply` ไม่ถือ lock ของ job · **อย่ารันช่วง 03:30** (ซ้อนกับ job)
+- backup แบบ `pg_dump` ที่คร่อมช่วง 03:30 ถือ lock ทุกตารางไว้ตลอดการ dump ⇒ DETACH partition ล็อกไม่ได้ภายใน 3 วินาที (`lock_timeout`) จึงรายงาน error แล้ว partition เก่ารอรอบวันถัดไป (การลบแถวของตารางอื่นไม่ติด) · backup แบบ snapshot (ระดับ disk / managed service) ไม่กระทบ
+- ถ้า `localhost` ชี้ `::1` แล้วมีโปรเซสอื่นถือพอร์ต 6379 อยู่ ให้ตั้ง `REDIS_URL=redis://127.0.0.1:6379` แล้วรีสตาร์ท api + worker (ดูข้อ 11)
+
 ## 10. ทดสอบ
 
 ```powershell
@@ -267,6 +295,7 @@ cd server; npm run ci
 | integration test บอกว่าชื่อ database ต้องลงท้าย `_test` | `DATABASE_URL_TEST` ชี้ DB ผิด — ต้องเป็น `bwc_test` |
 | login ไม่ได้ ขึ้นว่าบัญชีถูกล็อก | รอ 15 นาที · หรือ `admin` กด คืนสิทธิ์ ที่หน้า ผู้ใช้ระบบ · หรือ `npm run db:seed` (บัญชีทดสอบ) |
 | `/api/health/redis` ตอบ 503 | Redis ไม่ขึ้น (ข้อ 2) — ระบบยัง login ได้ |
+| ดาวน์โหลด MP4 ค้างที่ "รอคิว" (หรือใบงานจาก Booking ไม่ถูกประมวลผล) ทั้งที่ worker รันอยู่ | `REDIS_URL` ใช้ `localhost` ซึ่งบน Windows ชี้ `::1` → `wslrelay.exe` ที่รีเซ็ต connection ทำให้ worker ของ BullMQ หยุดดึงงานเงียบ ๆ (Redis จริงอยู่ใน Docker) — ใช้ `REDIS_URL=redis://127.0.0.1:6379` แล้วรีสตาร์ท api + worker |
 | หน้าเว็บไม่เด้งออกทันทีเมื่อถูกระงับ | socket ต่อไม่ติด — ตรวจว่า api รันอยู่และ Vite proxy `/socket.io` ไปถึง port 3000 |
 | อยากล้าง DB เริ่มใหม่ | ช่วง dev ข้อมูลทิ้งได้ (DL50): `DROP DATABASE bwc` / `bwc_test` → `CREATE DATABASE bwc OWNER bwc` → ทำข้อ 5 ใหม่ |
 | หน้าเว็บยังเป็นโค้ดเก่าหลังแก้ไฟล์ (เช่นเรียกฟังก์ชันใหม่แล้ว `is not a function`) | file watcher ของ Vite บน Windows พลาดการแก้ไขบางครั้ง — หยุดแล้วรัน `npm run dev` ใหม่ใน `client/` แล้ว refresh หน้า |

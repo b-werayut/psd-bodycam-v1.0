@@ -126,7 +126,7 @@ describe('LiveWallPage — talk through the camera', () => {
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
     expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeInTheDocument();
-    const button = within(talkPanel()).getByRole('button', { name: 'เริ่มการสนทนา' });
+    const button = within(talkPanel()).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(talk.starts).toBe(1);

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Current goal (December 1 revision):** Implement camera → one calendar day → select a daily segment → Watch. Show overlapping work-order numbers/times per segment; MP4 opens a dialog for a confirmed subrange within that segment. The range/scope tasks below record the earlier implementation and are superseded by this revision.
+**Current goal (December 1 revision):** Camera → inclusive date range within the last 30 Bangkok dates → choose a work order or a full recording → Watch. The recorded-file list always shows all date-range segments, with informational work-order titles/numbers and overlaps. MP4 confirms a bounded subrange.
 
-**Current architecture:** Camera and Bangkok date own the search window. Load daily recordings independently from work orders; intersect each segment with all matching camera work periods for labels. Selection and opened playback are separate. Watch owns full-segment playback; a validated, confirmed subrange owns export bounds. Remove pending/all/work-order scopes and date-filter time inputs; preserve the 36-hour playback policy.
+**Current architecture:** Applied camera/dates own metadata queries and list bounds. A full-segment/work-order choice owns playback/export bounds independently. Work-order playback intersects the work period, applied dates and available recording bounds across files, with a 36-hour Watch limit. Retain explicit Watch/trim-confirmation actions and clear the choice on camera/date changes.
 
 **Tech stack:** React 18, TypeScript, TanStack Query, the existing shadcn/Radix calendar, Vitest, NestJS, Playwright.
 
@@ -18,7 +18,7 @@
 
 ## Review focus
 
-Camera/day selection must load recordings immediately. Work-order annotations use half-open interval intersection and cannot trim playback or imply no overlap while labels are unavailable. Context changes clear playback/download state; label retries do not. Older/future dates remain disabled.
+Camera/day selection must load recordings immediately. Work-order annotations use half-open interval intersection; cards remain informational while the top picker selects a work period for playback. Work-order choices never filter the recording list or imply no overlap while labels are unavailable. Camera/date changes clear playback/download state; work-order choices and label retries preserve opened playback. Older/future dates remain disabled.
 
 ## Task 1: Scope and segment behavior
 
@@ -85,3 +85,47 @@ Before recovery/focus corrections, 112 client files / 1002 tests passed. Chrome 
 Review reproduced startup failure with Watch disabled and zero retry controls; new retry/replay tests failed before the stage-action correction. Chrome also failed the cancel-focus assertion before explicit focus restoration. These are required recovery paths, not changes to playback/search/export API contracts.
 
 Final verification after recovery/focus fixes: 112 client files / 1003 tests passed. Typecheck (via production build), lint and build passed. Fresh scoped review passed 72 tests across 4 files with no remaining findings. Chrome reran the complete Watch/trim workflow at seven widths and verified cancel focus restoration, startup-failure retry for the same interval, and expired-session replay with decoded HLS media. The deliberate 502 was the only browser console error. The realtime fixture initially sent a root-namespace event; switching the fixture to the app's actual `/realtime` namespace made the expired/replay assertion pass without application changes. Final report: `%TEMP%/bodycam-segment-qa/watch-trim-qa.json`.
+
+## December 1 revision: multiple dates, segment presentation and work-order search
+
+Ruling: the latest user requests supersede single-day selection and annotation-only work orders. Allow an inclusive date range, then optionally filter/search/play by actual work-order time. Keep playback gated by Watch and downloads gated by the trim dialog.
+
+- [x] Add range calendar draft/apply/cancel, retention-boundary and legacy/new URL tests; retain Bangkok midnight/snapshot regressions.
+- [x] Use a shared date/seconds interval presentation for cards, selection and export bounds. Show full work-order titles and numbers; keep the selected summary concise with a count.
+- [x] Add optional work-order title/number search with date/camera filtering and exact work-period intersection for metadata, segments, Watch and export.
+- [x] Test filtered playback, clearing/date reset, return to original dates, late selection of an open work order, and trimmed export within the filtered interval.
+- [x] Correct dense timeline pointer overlap with scroll scale/dated ticks and remove forced minimum target width. Keep selection label within viewport.
+- [x] Record final local checks and final scoped review.
+
+Earlier Chrome fixture verification for the multiple-date presentation passed a three-day query with 144 segments and the complete 30-date window with1416segments, disabled older/future dates, long Thai/unbroken titles, exact seconds/dash formatting with noถึง, explicit Watch, 36-hour splitting/playback, exact subrange export and seven widths 320/390/768/1024/1280/1440/1890. The later review proved dense timeline 2 px targets selected neighboring recordings; scroll scale was then added. A separate test for returning to the old context proved a stale work-order filter reactivated; stored filter normalization corrected it.
+
+Final Chrome rerun for the timeline correction and the added work-order search was blocked: automatic approval review could not execute the local browser command because its usage quota was exhausted. Do not bypass that review or claim the final UI was verified in Chrome. Continue with runnable local interaction tests, source review, lint and build, and state the remaining visual-verification limit.
+
+Final local verification: Evidence feature tests plus the router regression suite passed (11 files / 94 tests, including 81 Evidence tests). Final lint and production build (including TypeScript) passed, and git diff --check was clean. A broad run had 1010 passing tests and one router permission assertion failure under load; rerunning the complete router suite with the feature tests passed. This is not reported as a fully green broad run. The final source review found no remaining actionable issues after the stored-filter normalization correction. The final browser check remains unrun for the stated approval-quota reason.
+
+## December 1 revision: choose a work period inside a long recording
+
+Ruling: work-order time labels also need a direct selection action when no global work-order filter is active. Add a separate button for each overlapping order, keep the full-segment header as a separate sibling control, and retain explicit Watch confirmation. Do not create nested buttons or trigger video requests while browsing work periods.
+
+The page stores source identity plus a full/work-order selection variant, then derives exact playable bounds from the source/order intersection. Watch, timeline selection and export use those bounds. A separate selection key resets export feedback when changing periods inside the same source; opened playback remains unchanged until Watch. Source files already obey the 36-hour cap, so their work-order portions also obey it.
+
+- [x] Watch a new long-recording work-period interaction fail before implementation.
+- [x] Implement direct work-period choice, exact timeline selection, full-recording restoration and bounded download.
+- [x] Update existing card assertions for sibling controls; test keyboard selection, both clipping boundaries, multiple periods and export reset within one recording.
+- [x] Record final verification and source review.
+
+Final verification for inline work periods: all 113 client test files / 1012 tests passed with two workers. Lint, TypeScript/production build and git diff --check passed. The interaction tests cover a 09:00–18:00 source, morning/afternoon/evening work periods, clipping both endpoints, keyboard selection without playback, explicit Watch, restoration of full source bounds, and reset of export feedback when switching selection inside the same source. Source review found no actionable issues. No new browser or live-DSS check was performed; the previously recorded browser approval limitation remains.
+
+## December 1 correction: work-order playback with the complete recording list
+
+Ruling: the user's clarification supersedes both metadata filtering by work order and per-card work-period actions. The top picker selects playback of the work period. The list and timeline always show every segment for the applied camera/dates. Card work-order details are informational. Retain explicit Watch and trim confirmation.
+
+Ruling: keep the camera/date search snapshot unchanged while choosing work orders, including open orders chosen later. This prevents selection-driven metadata requests and preserves the loaded list. Work-order playback is bounded by that snapshot and the available recording endpoints. Choosing a recording clears the work-order choice and restores full-segment bounds. A work period may span several source files; intervals above 36 hours show the limit and require choosing a file rather than submitting an oversized request. Existing playback stays open until Watch.
+
+- [x] Prove the old behavior fails the new list/action/query and direct work-order Watch expectations (four failing page interactions before implementation).
+- [x] Separate playback choice from the camera/date metadata query; remove inline work-period controls and their unused translations.
+- [x] Cover complete-list preservation, direct work-period playback across source files, clipping to actual recording endpoints, no recordings, the exact/over-36-hour boundary, restoring full files and bounded export.
+- [x] Run feature tests (10 files / 85 tests), TypeScript, lint and production build; scoped independent source review reported no findings.
+- [x] Record the final full-suite result and diff check: all 113 client test files / 1015 tests passed with two workers; git diff --check is clean. Lint, TypeScript and production build passed. Scoped independent source review found no actionable issues.
+
+No new browser or live-DSS check was performed. The prior automatic approval quota rejection still prevents the requested local browser fallback; do not bypass it or claim browser verification for this correction.

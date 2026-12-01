@@ -309,7 +309,7 @@ Evidence (DL36, DL53, DL59, DL87): (ก) หน้า วิดีโอย้�
 | media | `StreamIdle` / `EvidenceCleanup` | timer | 60s | port · `EvidenceCleanup` ทำแล้ว (DL88): ลบไฟล์ Ready ที่หมดอายุ + `.part` เก่ากว่า 1 ชม. และตั้ง Failed ให้แถว Processing ที่ `StartedAt` เก่ากว่า timeout + 5 นาที |
 | api | `TalkIdle` (อยู่ใน `TalkService` — รันในทุก process ที่โหลด `AppModule` คือ `api` และ `worker` (worker import `AppModule` ด้วย ไม่ได้เจาะจงเฉพาะ worker `media`) ปลอดภัยเพราะ UPDATE ปิดเฉพาะแถวที่ยังเปิดอยู่ — ปิด `TalkSessions` ที่ `Requested` / `Active` และเงียบเกิน 60 วินาที แล้วสั่ง middleware ปิดสาย · worker ไม่เปิด WS) | timer (`setInterval`) | 30s | DL86 |
 | tracking | `PartitionMaintenance` (P1 · สร้าง partition เดือนปัจจุบัน + 2 เดือนถัดไปของ `GpsLocations` และ `AuditLogs` · `_default` มีแถวของเดือนนั้นแล้ว ⇒ ไม่สร้าง + log error — Part 4 §4.9) | timer | ตอน worker start + ทุก 24 ชม. | lock `partition:maintenance` TTL 300s |
-| tracking | `Retention` (P6 · GPS 3 เดือน, `DeviceStatusHistory` 3 เดือน, ใบงาน 3 เดือน, audit 12 เดือน, แถว `EvidenceExports` 12 เดือน · ไม่มี archive) | BullMQ repeatable | รายวัน | lock |
+| tracking | `Retention` (ทำแล้ว — DL92 · GPS 3 เดือน, `DeviceStatusHistory` 3 เดือน, ใบงาน 3 เดือน, audit 12 เดือน, แถว `EvidenceExports` / สตรีม 12 เดือน, `Alerts` 90 วัน, inbox / call logs 30 วัน · ไม่มี archive · Part 4 §4.5) | timer (ไม่ใช่ BullMQ) | ทุกวัน 03:30 Asia/Bangkok · ไม่รันตอน worker start | lock `retention:daily` TTL 1800s · env `RETENTION_ENABLED` (false = ปิด) · CLI `npm run retention:report` |
 
 หลักคิด: งานความถี่สูงที่ level-triggered (poll/sweep) ใช้ timer + Redis lock (แบบ reference — ง่าย, self-healing) · งานที่ต้อง retry/durable ใช้ BullMQ
 

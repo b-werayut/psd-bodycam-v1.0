@@ -89,21 +89,20 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
             device={device}
             onSessionChange={setLiveSession}
             forceMuted={talk.state === 'active'}
-            hideIdleHint={Boolean(locationPanel)}
+            errorFeedback="toast"
+            hideIdleHint
           />
           {locationPanel}
         </div>
 
         <DialogFooter className={cn(
-          'shrink-0 border-t border-border px-4 py-3 sm:items-center sm:justify-between',
-          locationPanel && 'work-order-live-dialog__footer flex-row items-center justify-between',
+          'live-stream-dialog__footer shrink-0 flex-row items-center justify-between border-t border-border px-4 py-3 sm:justify-between',
+          locationPanel && 'work-order-live-dialog__footer',
         )}>
-          {locationPanel ? (
-            <div className="work-order-live-dialog__talk">
-              {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} showLabel /> : null}
-            </div>
-          ) : canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : <span />}
-          <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className={cn('shrink-0', locationPanel && 'min-w-24')}>
+          <div className="live-stream-dialog__talk">
+            {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : null}
+          </div>
+          <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className="min-w-24 shrink-0">
             {t('streaming.close')}
           </Button>
         </DialogFooter>

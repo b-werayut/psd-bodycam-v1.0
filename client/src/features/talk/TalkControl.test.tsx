@@ -33,15 +33,15 @@ function renderControl(talk: TalkSession, blocker: TranslationKey | null = null)
 }
 
 describe('TalkControl — idle', () => {
-  it('voice pill วงกลมไมค์ (ไม่มีข้อความบนปุ่ม) ชื่อ "เริ่มการสนทนา" พร้อมคำแนะนำให้ใช้หูฟัง · กดแล้วเริ่มสาย', async () => {
+  it('voice pill มีข้อความบนปุ่ม "เริ่มพูดไปที่กล้อง" พร้อมคำแนะนำให้ใช้หูฟัง · กดแล้วเริ่มสาย', async () => {
     const talk = talkOf();
     renderControl(talk);
 
-    const button = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const button = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(button).toBeEnabled();
     expect(button).toHaveClass('voice-pill');
     expect(button).toHaveAttribute('data-state', 'idle');
-    expect(button).not.toHaveTextContent('เริ่มการสนทนา');
+    expect(button).toHaveTextContent('เริ่มพูดไปที่กล้อง');
     expect(button).toHaveAccessibleDescription('แนะนำให้ใช้หูฟังเพื่อป้องกันเสียงสะท้อน');
 
     await userEvent.click(button);
@@ -56,7 +56,7 @@ describe('TalkControl — idle', () => {
     const talk = talkOf();
     renderControl(talk, blocker);
 
-    const button = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const button = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(reason);
     expect(screen.getByText(reason)).toBeVisible();
@@ -72,7 +72,7 @@ describe('TalkControl — ระหว่างเชื่อมต่อ', () 
     renderControl(talk);
 
     expect(screen.getByRole('status')).toHaveTextContent('กำลังขอสิทธิ์ใช้ไมโครโฟน…');
-    const pill = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const pill = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(pill).toBeDisabled();
     expect(pill).toHaveAttribute('data-state', 'busy');
 
@@ -143,10 +143,10 @@ describe('TalkControl — กำลังคุย', () => {
     expect(screen.getByRole('button', { name: 'จบการสนทนา' })).toHaveAttribute('data-muted');
   });
 
-  it('**ปุ่มเดียวกันตลอดทุกสถานะ** — แคปซูลพองออกจากวงกลมไมค์เดิม ไม่ใช่ element ใหม่', () => {
+  it('ปุ่มเริ่มและจบการสนทนาเป็นปุ่มเดียวกันตลอดทุกสถานะ', () => {
     const talk = talkOf();
     const { rerender } = renderControl(talk);
-    const idle = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const idle = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(idle).toHaveAttribute('data-state', 'idle');
 
     rerender(
@@ -159,22 +159,22 @@ describe('TalkControl — กำลังคุย', () => {
 });
 
 describe('TalkControl — จบสาย / ผิดพลาด', () => {
-  it('ended → ข้อความในบรรทัด + ปุ่มกลับเป็น "เริ่มการสนทนา" (ไม่ใช่ลองใหม่)', async () => {
+  it('ended → ข้อความในบรรทัด + ปุ่มกลับเป็น "เริ่มพูดไปที่กล้อง" (ไม่ใช่ลองใหม่)', async () => {
     const talk = talkOf({ state: 'ended', notice: { key: 'talk.ended.4003' } });
     renderControl(talk);
 
     expect(screen.getByRole('status')).toHaveTextContent('กล้องตัดการเชื่อมต่อเสียง');
     expect(screen.queryByRole('button', { name: 'ลองใหม่' })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'เริ่มการสนทนา' }));
+    await userEvent.click(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' }));
     expect(talk.start).toHaveBeenCalledTimes(1);
   });
 
-  it('**กดจบการสนทนาเอง → "จบการสนทนาแล้ว" + ปุ่ม "เริ่มการสนทนา" ให้เริ่มสายใหม่**', () => {
+  it('**กดจบการสนทนาเอง → "จบการสนทนาแล้ว" + ปุ่ม "เริ่มพูดไปที่กล้อง" ให้เริ่มสายใหม่**', () => {
     renderControl(talkOf({ state: 'ended', notice: { key: 'talk.ended.1000' } }));
 
     expect(screen.getByRole('status')).toHaveTextContent('จบการสนทนาแล้ว');
-    expect(screen.getByRole('button', { name: 'เริ่มการสนทนา' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'ลองใหม่' })).toBeNull();
   });
 
@@ -191,7 +191,7 @@ describe('TalkControl — จบสาย / ผิดพลาด', () => {
     renderControl(talk);
 
     expect(screen.getByRole('status')).toHaveTextContent('อุปกรณ์นี้มีผู้ใช้อื่นกำลังคุยอยู่ (สมชาย ใจดี)');
-    const button = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const button = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(button).toBeEnabled();
     await userEvent.click(button);
     expect(talk.start).toHaveBeenCalledTimes(1);
@@ -211,7 +211,7 @@ describe('TalkControl — จบสาย / ผิดพลาด', () => {
     expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeEnabled();
   });
 
-  it('สายถูกตัดเพราะภาพสดหาย → ปุ่มเริ่มการสนทนา disable พร้อมเหตุผล "รอภาพสดเชื่อมต่อก่อน"', () => {
+  it('สายถูกตัดเพราะภาพสดหาย → ปุ่มเริ่มพูดไปที่กล้อง disable พร้อมเหตุผล "รอภาพสดเชื่อมต่อก่อน"', () => {
     renderControl(
       talkOf({ state: 'ended', notice: { key: 'talk.ended.4006' } }),
       'talk.blocked.waitingLive',
@@ -220,7 +220,7 @@ describe('TalkControl — จบสาย / ผิดพลาด', () => {
     expect(
       screen.getByText('สายถูกตัดเนื่องจากสิทธิ์หรือสถานะอุปกรณ์เปลี่ยน'),
     ).toBeInTheDocument();
-    const start = screen.getByRole('button', { name: 'เริ่มการสนทนา' });
+    const start = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(start).toBeDisabled();
     expect(start).toHaveAccessibleDescription(/รอภาพสดเชื่อมต่อก่อน/);
   });

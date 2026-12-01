@@ -58,37 +58,35 @@ export function RecordingFileList({ state, activeKey, workOrders, onSelect, onRe
             const key = `${file.startAt}|${file.endAt}`;
             const orders = workOrders ? segmentWorkOrders(file, workOrders) : null;
             return (
-              <li key={key} className="min-w-0 shrink-0">
+              <li key={key} className={cn('min-w-0 shrink-0 overflow-hidden rounded-lg border border-border', activeKey === key && 'border-primary bg-accent')}>
                 <button type="button" aria-pressed={activeKey === key} onClick={() => onSelect(file)}
                   aria-label={t('evidence.segment.select', { range: recordingClock(file, language, { includeDate: true }) })}
                   aria-describedby={orders ? `evidence-segment-jobs-${index}` : undefined}
-                  className={cn('flex w-full min-w-0 flex-col gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none', activeKey === key && 'border-primary bg-accent')}>
-                  <span className="flex w-full min-w-0 items-start justify-between gap-2">
-                    <span className="flex min-w-0 flex-col gap-1">
-                      <RecordingInterval range={file} />
-                      <span className="text-caption tabular-nums text-muted-foreground">
-                        {t('evidence.segments.duration', { duration: formatDuration(file.durationSeconds) })}
-                      </span>
+                  className="flex w-full min-w-0 items-start justify-between gap-2 rounded-lg p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none">
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <RecordingInterval range={file} />
+                    <span className="text-caption tabular-nums text-muted-foreground">
+                      {t('evidence.segments.duration', { duration: formatDuration(file.durationSeconds) })}
                     </span>
-                    {activeKey === key
-                      ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-                      : <FileVideo aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                   </span>
-                  {orders ? (
-                    <span id={`evidence-segment-jobs-${index}`} className="flex w-full min-w-0 flex-col gap-3 border-t border-border/70 pt-3">
-                      {orders.length ? orders.map((order) => (
-                        <span key={order.id} className="flex min-w-0 flex-col gap-1">
-                          <span className="text-control font-medium [overflow-wrap:anywhere]">{order.title.trim() || t('evidence.workOrder.untitled')}</span>
-                          <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
+                  {activeKey === key
+                    ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                    : <FileVideo aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                </button>
+                {orders ? (
+                  <div id={`evidence-segment-jobs-${index}`} className="mx-3 flex min-w-0 flex-col gap-3 border-t border-border/70 py-3">
+                    {orders.length ? orders.map((order) => (
+                        <div key={order.id} className="flex min-w-0 flex-col gap-1">
+                          <p className="text-control font-medium [overflow-wrap:anywhere]">{order.title.trim() || t('evidence.workOrder.untitled')}</p>
+                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
                             <span className="font-medium [overflow-wrap:anywhere]">{order.workOrderNo}</span>
                             <span title={`${formatDateTime(order.startAt, language, { seconds: true })} – ${formatDateTime(order.endAt, language, { seconds: true })}`}
                               className="tabular-nums">{recordingClock(order, language)}</span>
-                          </span>
-                        </span>
-                      )) : <span className="text-caption text-muted-foreground">{t('evidence.workOrder.outside')}</span>}
-                    </span>
-                  ) : null}
-                </button>
+                          </div>
+                        </div>
+                    )) : <p className="text-caption text-muted-foreground">{t('evidence.workOrder.outside')}</p>}
+                  </div>
+                ) : null}
               </li>
             );
           })}

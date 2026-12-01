@@ -1,6 +1,6 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
-import { ListFilter, TriangleAlert } from 'lucide-react';
+import { ListFilter, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -13,6 +13,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { loadCameraWorkOrders, workOrderRangeWithin as workOrderRange } from '@/features/evidence/evidenceWorkOrders';
+import type { WorkOrderRow } from '@/features/work-orders/workOrders.api';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
@@ -59,20 +60,23 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const [draft, setDraft] = useState<RangeFields>(() => hasLoadedRange ? rangeFieldsOf(query) : EMPTY_RANGE);
   const context = query.deviceId;
   const [seen, setSeen] = useState(context);
-  const [workOrderId, setWorkOrderId] = useState('');
+  const [workOrderChoice, setWorkOrderChoice] = useState<{ id: string; searchFields: RangeFields; range: HistoryWindow } | null>(null);
+  const workOrderId = workOrderChoice?.id ?? '';
   if (seen !== context) {
     setSeen(context);
-    setWorkOrderId('');
+    setWorkOrderChoice(null);
   }
-  useEffect(() => setDraft(hasLoadedRange ? rangeFieldsOf({ from: query.from, to: query.to }) : EMPTY_RANGE),
-    [query.from, query.to, hasLoadedRange]);
+  useEffect(() => {
+    setDraft(hasLoadedRange ? rangeFieldsOf({ from: query.from, to: query.to }) : EMPTY_RANGE);
+    setWorkOrderChoice((choice) => choice && hasLoadedRange && choice.range.from === query.from && choice.range.to === query.to ? choice : null);
+  }, [query.from, query.to, hasLoadedRange]);
 
   const draftWindow = windowOfFields(draft);
   const problem = rangeProblem(draftWindow);
   const edit = (edge: 'start' | 'end') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const [date = '', time = ''] = e.target.value.split('T');
     const wallTime = time.split('.')[0];
-    setWorkOrderId('');
+    setWorkOrderChoice(null);
     setDraft((current) => edge === 'start'
       ? { ...current, startDate: date, startTime: wallTime }
       : { ...current, endDate: date, endTime: wallTime });
@@ -84,22 +88,32 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const cameraWorkOrders = useQuery({
     queryKey: ['evidence', 'work-orders', query.deviceId],
     queryFn: () => loadCameraWorkOrders(query.deviceId!),
-    enabled: device !== null && canReadWorkOrders && problem === null,
+    enabled: device !== null && canReadWorkOrders,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const workOrderWindow = draftWindow && problem === null
-    ? { from: draftWindow.from, to: new Date(Math.min(Date.parse(draftWindow.to), Date.now())).toISOString() }
+  const searchWindow = windowOfFields(workOrderChoice?.searchFields ?? draft);
+  const workOrderWindow = searchWindow && rangeProblem(searchWindow) === null
+    ? { from: searchWindow.from, to: new Date(Math.min(Date.parse(searchWindow.to), Date.now())).toISOString() }
     : null;
+  const rangeForOrder = (order: WorkOrderRow) => workOrderRange(order, workOrderWindow ?? {
+    from: order.workWindow?.from ?? '', to: new Date().toISOString(),
+  });
   const availableWorkOrders = (cameraWorkOrders.data ?? []).filter((order) =>
-    workOrderWindow !== null && order.cameras.some((camera) => camera.deviceId === query.deviceId)
-      && workOrderRange(order, workOrderWindow) !== null);
+    order.cameras.some((camera) => camera.deviceId === query.deviceId) && rangeForOrder(order) !== null);
   const chooseWorkOrder = (id: string) => {
-    setWorkOrderId(id);
+    if (!id) {
+      if (workOrderChoice) setDraft(workOrderChoice.searchFields);
+      setWorkOrderChoice(null);
+      return;
+    }
     const order = availableWorkOrders.find((item) => item.id === id);
-    const range = order && workOrderWindow ? workOrderRange(order, workOrderWindow) : null;
-    if (range) setDraft(rangeFieldsOf({ from: range.startAt, to: range.endAt }));
+    const period = order ? rangeForOrder(order) : null;
+    if (!period) return;
+    const range = { from: period.startAt, to: period.endAt };
+    setWorkOrderChoice({ id, searchFields: workOrderChoice?.searchFields ?? draft, range });
+    setDraft(rangeFieldsOf(range));
   };
   const history = useQuery({
     queryKey: ['tracking', 'history', query.deviceId, query.from, query.to],
@@ -131,6 +145,15 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     setFocus(null);
     if (query.deviceId) void history.refetch();
   };
+  const canClear = Boolean(query.deviceId || hasLoadedRange || draft.startDate || draft.endDate || workOrderChoice);
+  const clear = () => {
+    setFocus(null);
+    setDraft(EMPTY_RANGE);
+    setWorkOrderChoice(null);
+    const search = new URLSearchParams(params);
+    for (const key of ['deviceId', 'from', 'to']) search.delete(key);
+    setParams(search);
+  };
   const clockOf = (iso: string) => {
     const second = new Date(iso).getUTCSeconds();
     return `${formatDayMonth(iso, language)} ${formatTime(iso, language)}${second ? `:${String(second).padStart(2, '0')}` : ''}`;
@@ -143,15 +166,15 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   const renderPanel = (idPrefix: string) => (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-      <div className="flex shrink-0 flex-col gap-3 border-b border-border p-4">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
         <div data-slot="history-heading">
           <p aria-hidden="true" className="text-title font-semibold">{t('navigation.trackingHistory')}</p>
-          <p className="mt-1.5 text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
+          <p className="mt-1 text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         </div>
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-      <div className="flex shrink-0 flex-col gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex shrink-0 flex-col gap-2">
         <FieldGroup className="gap-2">
           <Field className="min-w-0">
             <FieldLabel htmlFor={`${idPrefix}-camera`}>{t('tracking.history.camera')}</FieldLabel>
@@ -163,10 +186,29 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
               clearLabel={t('common.pickerClear')} disabled={devices.isPending} />
           </Field>
         </FieldGroup>
-        <div className="flex flex-col gap-3">
-          <h2 id={`${idPrefix}-range-title`} className="text-control font-semibold">{t('tracking.history.rangeTitle')}</h2>
-          <FieldGroup aria-labelledby={`${idPrefix}-range-title`} className="gap-3">
-            <Field orientation="horizontal" data-disabled={!hasCamera} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]">
+        <Field className="min-w-0">
+          <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
+          <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
+            options={availableWorkOrders.map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
+            wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
+            emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
+            disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
+            aria-describedby={`${idPrefix}-work-order-hint`} />
+        </Field>
+        <p id={`${idPrefix}-work-order-hint`} className={canReadWorkOrders && (workOrderChoice || hasLoadedRange) ? 'sr-only' : 'text-caption text-muted-foreground'}>
+          {t(canReadWorkOrders ? 'tracking.history.workOrderHint' : 'evidence.workOrder.noPermission')}
+        </p>
+        {canReadWorkOrders && cameraWorkOrders.isError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
+            <p>{t('evidence.workOrder.loadFailed')}</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cameraWorkOrders.refetch()}>
+              {t('evidence.workOrder.retry')}
+            </Button>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-2 gap-2">
+            <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
               <FieldLabel htmlFor={`${idPrefix}-from`}>{t('tracking.history.rangeStart')}</FieldLabel>
               <Input
                 id={`${idPrefix}-from`}
@@ -176,10 +218,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 value={draft.startDate && draft.startTime ? `${draft.startDate}T${draft.startTime}` : ''}
                 max={`${today}T23:59:59`}
                 onChange={edit('start')}
-                className="relative min-w-0 max-w-full pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:m-0"
+                className="min-w-0 max-w-full px-2 [&::-webkit-calendar-picker-indicator]:m-0"
               />
+              {draft.startTime ? <span aria-hidden="true" className="text-caption font-medium tabular-nums min-[360px]:hidden">{draftWindow ? formatTime(draftWindow.from, language, { seconds: true }) : draft.startTime}</span> : null}
             </Field>
-            <Field orientation="horizontal" data-disabled={!hasCamera} className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)]">
+            <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
               <FieldLabel htmlFor={`${idPrefix}-to`}>{t('tracking.history.rangeEnd')}</FieldLabel>
               <Input
                 id={`${idPrefix}-to`}
@@ -188,38 +231,19 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 disabled={!hasCamera}
                 value={draft.endDate && draft.endTime ? `${draft.endDate}T${draft.endTime}` : ''}
                 onChange={edit('end')}
-                className="relative min-w-0 max-w-full pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:m-0"
+                className="min-w-0 max-w-full px-2 [&::-webkit-calendar-picker-indicator]:m-0"
               />
+              {draft.endTime ? <span aria-hidden="true" className="text-caption font-medium tabular-nums min-[360px]:hidden">{draftWindow ? formatTime(draftWindow.to, language, { seconds: true }) : draft.endTime}</span> : null}
             </Field>
           </FieldGroup>
-          <Field className="min-w-0">
-            <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
-            <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
-              options={availableWorkOrders.map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
-              wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : problem !== null ? 'tracking.history.workOrderPickRange' : cameraWorkOrders.isFetching ? 'evidence.workOrder.loading' : 'evidence.workOrder.placeholder')}
-              emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
-              disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending || problem !== null}
-              aria-describedby={`${idPrefix}-work-order-hint`} />
-          </Field>
-          <p id={`${idPrefix}-work-order-hint`} className={canReadWorkOrders ? 'sr-only' : 'text-caption text-muted-foreground'}>
-            {t(canReadWorkOrders ? 'tracking.history.workOrderHint' : 'evidence.workOrder.noPermission')}
-          </p>
-          {cameraWorkOrders.isError && problem === null ? (
-            <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
-              <p>{t('evidence.workOrder.loadFailed')}</p>
-              <Button type="button" size="sm" variant="outline" onClick={() => void cameraWorkOrders.refetch()}>
-                {t('evidence.workOrder.retry')}
-              </Button>
-            </div>
-          ) : null}
-          <Button
-            type="button"
-            className="min-h-11"
-            disabled={!hasCamera || problem !== null}
-            onClick={show}
-          >
-            {t('tracking.history.show')}
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" className="min-h-11" disabled={!hasCamera || problem !== null} onClick={show}>
+              {t('tracking.history.show')}
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11" disabled={!canClear} onClick={clear}>
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
+            </Button>
+          </div>
         </div>
         {problem && (draft.startDate || draft.endDate) ? (
           <p role="alert" className="text-sm text-destructive">
@@ -228,7 +252,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         ) : null}
         {pending ? <p className="text-sm font-medium text-warning-foreground">{t('tracking.history.notLoaded')}</p> : null}
         {query.deviceId && hasLoadedRange ? (
-          <p className="text-sm text-muted-foreground">
+          <p className={pending ? 'text-caption text-muted-foreground' : 'sr-only'}>
             {t('tracking.history.loadedRange', { from: clockOf(query.from), to: clockOf(query.to) })}
           </p>
         ) : null}
@@ -253,7 +277,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         </Alert>
       ) : null}
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 border-t border-border pt-4" aria-busy={history.isFetching}>
+        <div className="flex shrink-0 flex-col gap-3 border-t border-border pt-3" aria-busy={history.isFetching}>
           {!query.deviceId ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
               {t('tracking.history.pickCamera')}
@@ -270,16 +294,16 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             </p>
           ) : route ? (
             <>
-              <p className="shrink-0 text-sm">
-                <span className="block font-medium">
+              <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-control">
+                <span className="font-medium tabular-nums">
                   {t('tracking.history.totalDistance', {
                     distance: distanceText(route.totalDistanceM, route.totalDistanceApprox, language),
                   })}
                 </span>
-                <span className="block">{t('tracking.history.summary', { stops })}</span>
+                <span className="text-muted-foreground">{t('tracking.history.summary', { stops })}</span>
               </p>
               <h2 className="shrink-0 text-sm font-semibold">{t('tracking.history.timeline')}</h2>
-              <ol className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
+              <ol className="flex flex-col gap-1">
                 {route.timeline.map((item) => {
                   const view = timelineView(item, language, withDate);
                   return (

@@ -415,7 +415,7 @@ Constraints: `CK_TeamMembers_Window` (`ValidTo IS NULL OR ValidTo > ValidFrom`) 
 IX `IX_DeviceState_PlatformState (PlatformState)`
 
 **DeviceStatusHistory** — append-only, เขียนเฉพาะตอน transition
-`Id`, `DeviceId NN`, `FromState smallint`, `ToState smallint NN`, `ObservedAt timestamptz NN`, `Source smallint NN`, `CreatedAt` · IX `(DeviceId, ObservedAt DESC)` · retention 3 เดือน (§4.5 · job ลบอยู่ P6 — DL72)
+`Id`, `DeviceId NN`, `FromState smallint`, `ToState smallint NN`, `ObservedAt timestamptz NN`, `Source smallint NN`, `CreatedAt` · IX `(DeviceId, ObservedAt DESC)` · retention 3 เดือน (§4.5 · ลบโดย job `Retention` — DL72, DL92)
 
 **DeviceAssignments** — ประวัติผูกกล้อง → ทีม (ไม่มี DELETE) · **projection ของข้อมูลจาก Booking** ถ้า Booking มีข้อมูลกล้องประจำทีม — ถ้าไม่มี ตารางนี้ว่างและการจับคู่ใช้ `BookingJobs.DeviceRefs` อย่างเดียว
 | Column | Type | Null | หมายเหตุ |
@@ -603,19 +603,31 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 
 | ข้อมูล | เก็บใน DB | วิธีลบ | หมายเหตุ |
 |---|---|---|---|
-| GpsLocations | 3 เดือน (เดือนปัจจุบัน + 3 partition ก่อนหน้า) | `DROP PARTITION` | job `PartitionMaintenance` (P1) สร้างเดือนปัจจุบัน + 2 เดือนถัดไปล่วงหน้า · job ลบอยู่ P6 |
-| DeviceStatusHistory | 3 เดือน (DL72) | DELETE batch รายวัน | job ลบอยู่ P6 |
-| WorkOrders + WorkOrderEvents + TrackingSessions + MatchAttempts | 3 เดือนนับจาก `ClosedAt` (ใบที่ยัง Open ไม่ลบ) | job `WorkOrderRetention` รายวัน ลบเป็นชุดตามลำดับ FK: MatchAttempts → sessions → events → WO | session ที่ไม่มี WO ลบเมื่อ `EndedAt` เกิน 3 เดือน |
+| GpsLocations | 3 เดือน (เดือนปัจจุบัน + 3 partition ก่อนหน้า) | `DROP PARTITION` | job `PartitionMaintenance` (P1) สร้างเดือนปัจจุบัน + 2 เดือนถัดไปล่วงหน้า · ลบโดย job `Retention` (ทำแล้ว — DL92) |
+| DeviceStatusHistory | 3 เดือน (DL72) | DELETE batch รายวัน | ลบโดย job `Retention` (ทำแล้ว — DL92) |
+| WorkOrders + WorkOrderEvents + TrackingSessions + MatchAttempts | 3 เดือนนับจาก `ClosedAt` (ใบที่ยัง Open ไม่ลบ) | job `Retention` รายวัน (ทำแล้ว — DL92) ลบเป็นชุดตามลำดับ FK: sessions → events → WO → BookingJobs (`MatchAttempts` เพิ่มกฎตอนสร้างตาราง) | session ที่ไม่มี WO ลบเมื่อ `EndedAt` เกิน 3 เดือน · ใบที่มี session เปิดอยู่ไม่ลบ · session ที่ปิดล่าสุดของกล้องแต่ละตัวไม่ลบ (และใบงานที่ผูกมันเก็บต่อ — ดูข้อด้านล่าง) |
 | BookingJobs | 3 เดือนหลังงานจบ (และไม่มี WO ที่ยังเก็บอยู่อ้างถึง) | DELETE batch | |
-| RecordingSegments (ยังไม่สร้าง — P2) | 30 วัน (ตรงกับที่หน้า วิดีโอย้อนหลัง ค้นได้ — DL87) | DELETE batch | วิดีโอจริงอยู่ที่ DSS — infra จัดการ retention |
-| AuditLogs | 12 เดือน | `DROP PARTITION` | partition ล่วงหน้าสร้างโดย `PartitionMaintenance` เหมือน `GpsLocations` (P1) · job ลบอยู่ P6 |
-| StreamingSessions / TalkSessions / EvidenceExports (แถว) | 12 เดือน (ตาม audit) | DELETE batch | ใครดู/ดึงอะไรเมื่อไร · ไฟล์ MP4 บน Local disk PVC ลบหลัง 24 ชม. (`EvidenceCleanup` — DL34) |
-| Notifications / Alerts | 90 วัน | DELETE batch | |
-| IntegrationInbox | 30 วัน (Dead เก็บจนกว่าจะ resolve — ประมวลผลใหม่จาก `Payload` ได้ DL54) | DELETE batch | |
-| IntegrationCallLogs | 30 วัน | DELETE batch | |
+| RecordingSegments (ยังไม่สร้าง — DL91) | 30 วัน (ตรงกับที่หน้า วิดีโอย้อนหลัง ค้นได้ — DL87) | DELETE batch | เพิ่มกฎตอนสร้างตาราง · วิดีโอจริงอยู่ที่ DSS — infra จัดการ retention |
+| AuditLogs | 12 เดือน | `DROP PARTITION` | partition ล่วงหน้าสร้างโดย `PartitionMaintenance` เหมือน `GpsLocations` (P1) · ลบโดย job `Retention` (ทำแล้ว — DL92) |
+| StreamingSessions / TalkSessions / EvidenceExports (แถว) | 12 เดือน (ตาม audit) | DELETE batch | ลบเฉพาะที่จบแล้ว (`EndedAt` ไม่ null · export สถานะ Failed / Expired) · ใครดู/ดึงอะไรเมื่อไร · ไฟล์ MP4 บน Local disk PVC ลบหลัง 24 ชม. (`EvidenceCleanup` — DL34) |
+| Alerts (ทำแล้ว — DL92) · Notifications (ยังไม่สร้าง) | 90 วัน | DELETE batch | `Alerts` ลบทุกสถานะ · `Notifications` เพิ่มกฎตอนสร้างตาราง |
+| IntegrationInbox | 30 วัน เฉพาะแถวที่จบแล้ว (Dead เก็บจนกว่าจะ resolve — ประมวลผลใหม่จาก `Payload` ได้ DL54) | DELETE batch | ลบโดย job `Retention` เฉพาะ `Processed` (2) / `Ignored` (4) — `Pending` / `Failed` / `Dead` ไม่ลบไม่ว่าจะเก่าแค่ไหน (POST ที่รับแล้วไม่หาย แม้ worker `integration` หยุดไปหลายสัปดาห์) (DL92) |
+| IntegrationCallLogs | 30 วัน | DELETE batch | ลบโดย job `Retention` (DL92) |
 | `dss."RequestLogs"` | 90 วัน (`REQUEST_LOG_RETENTION_DAYS`) | DELETE batch รายวัน (ชุดละ 5000) โดย DSS middleware | ไม่ใช่ job ของ NestJS · `0` = ไม่ลบ |
 
-> หลักฐานที่ต้องเก็บนานกว่า 3 เดือน ให้ export MP4 ออกไปเก็บนอกระบบก่อนครบกำหนด — ระบบแสดงวันที่ข้อมูลจะถูกลบในหน้าใบงาน
+**สถานะ: ทำแล้ว (DL92)** — job `Retention` (worker `tracking` · `server/src/modules/retention/` · ทุกวัน 03:30 Asia/Bangkok · **ไม่รันตอน worker start** · lock `retention:daily` TTL 1800 วินาที · ปิดด้วย `RETENTION_ENABLED=false`) ระยะเวลาเก็บเป็นค่าคงที่ในโค้ด ไม่ใช่ setting (นโยบายที่ยืนยันแล้ว — Q12) เวลาเทียบกับ DB `now()` อ่านครั้งเดียวต่อรอบ
+
+- ลำดับต่อรอบ: `IntegrationCallLogs` → `IntegrationInbox` → `Alerts` → `DeviceStatusHistory` → `TalkSessions` → `StreamingSessions` (ลบเมื่อไม่เหลือแถว talk) → `EvidenceExports` → ใบงาน (+ `WorkOrderEvents`, `BookingJobs`, `TrackingSessions` ที่ผูก) → `TrackingSessions` ที่ไม่มีใบงาน → `GpsLocations` → `AuditLogs`
+- ลบเป็นชุดละ 5,000 แถว ไม่เกิน 200 ชุดต่อตารางต่อรอบ แต่ละชุดเป็น transaction ของตัวเอง · ใบงาน: ลำดับล็อก `BookingJobs` → `WorkOrders` → `TrackingSessions` ตรวจซ้ำใต้ล็อก (`FOR UPDATE`): ใบที่กลับมาเปิดระหว่างทางถูกข้าม ใบอื่นในชุดลบต่อ · ใบที่ปิดแล้วแต่ยังมี session เปิดไม่ถูกลบ
+- session ที่ปิดล่าสุด (ตาม `StartedAt`) ของกล้องแต่ละตัวไม่ถูกลบไม่ว่าจะเก่าแค่ไหน (ทั้ง session ที่ไม่มีใบงานและที่ผูกใบงาน): `SessionSweep` ใช้ `EndedAt` ของมันเป็นจุดเริ่มต่ำสุดของ session ถัดไป (`lastEndedAt` ใน `onlineFromOf`) ถ้าลบไป กล้องที่กลับมาใช้งานอาจได้ session ที่เริ่มย้อนหลัง · ใบงานที่ผูก session นั้นจึงยังไม่ถูกลบ (พร้อม `BookingJobs` / events) จนกว่ากล้องจะปิด session ที่ใหม่กว่า — ค้างได้ไม่เกินหนึ่งใบต่อกล้อง
+- null-out แทนการลบ (ข้อมูลที่เก็บนานกว่า): `Alerts.WorkOrderId` / `BookingJobId` · `EvidenceExports.WorkOrderId` · `WorkOrderEvents.BookingJobId` · `Alerts.TrackingSessionId` / `WorkOrderEvents.TrackingSessionId` (ไม่มี FK) · `TrackingSessions.PrevSessionId` ของ session ที่เก็บต่อ เมื่อ session ก่อนหน้าถูกลบ
+- partition (`GpsLocations`, `AuditLogs`): DETACH + DROP ทีละ partition ใน transaction ของตัวเองด้วย `lock_timeout` 3 วินาที ถ้าล็อกไม่ได้ error ระบุชื่อ partition แล้วลองใหม่วันถัดไป · ก่อน drop ตรวจขอบบนจริงของ partition (`pg_get_expr(relpartbound)`) ต้องไม่เกิน cutoff: partition ที่ชื่อบอกเดือนเก่าแต่ช่วงจริงเลย cutoff ไม่ถูก drop และ log warning · `_default` ไม่ถูก drop แต่แถวเก่าถูกลบเป็นชุดด้วย PK ประกอบ (`GpsLocations`: `DeviceId`, `RecordedAt` · `AuditLogs`: `OccurredAt`, `Id`)
+- error ของตารางหนึ่งถูกจับแล้วทำตารางถัดไปต่อ · `RetentionService.plan()` นับตรงกับที่ `apply()` จะลบ (เพดาน 1,000,000 ต่อตาราง) · ใบงานรายงาน `cascaded` = `BookingJobs` / `WorkOrderEvents` / `TrackingSessions` ที่ลบตามไปด้วย (plan กับ apply ตรงกัน) · partition รายงาน `partitionRows` = จำนวนแถวโดยประมาณของ partition ที่ drop (จาก `pg_class.reltuples`, 0 ถ้ายังไม่เคย analyze) · CLI `npm run retention:report` (อ่านอย่างเดียว) / `-- --apply` แสดงทั้งสองค่า โดยระบุว่า partition rows เป็นค่าประมาณ
+- integration test อ่าน FK ทุกตัวที่ชี้มายังตารางที่ retention ดูแลจาก `pg_constraint` แล้วเทียบกับรายการคงที่ ⇒ FK ใหม่ทำให้ CI fail จนกว่าจะเพิ่มการจัดการใน retention
+- ยังไม่มีตาราง ⇒ **เพิ่มกฎตอนสร้างตาราง**: `RecordingSegments`, `MatchAttempts`, `Notifications`
+- **ติดตาม**: ยังไม่มี index บน FK `TrackingSessions.PrevSessionId`, `WorkOrderEvents.BookingJobId`, `TalkSessions.StreamingSessionId`, `Alerts.WorkOrderId`, `Alerts.BookingJobId`, `EvidenceExports.WorkOrderId` ⇒ การลบ / null-out ต้อง scan ตารางลูกเมื่อข้อมูลมาก · ที่ ~100 กล้องไม่จำเป็นสำหรับ go-live — เพิ่มใน migration ถัดไป (follow-up)
+
+> หลักฐานที่ต้องเก็บนานกว่า 3 เดือน ให้ export MP4 ออกไปเก็บนอกระบบก่อนครบกำหนด — การแสดงวันที่ข้อมูลจะถูกลบในหน้าใบงาน: ยังไม่ทำ
 
 ประมาณปริมาณ GPS: 100 กล้อง (DL56) × poll ทุก 15s ⇒ สูงสุด ~0.58M แถว/วัน ถ้าทุกตัวมี fix ตลอด 24 ชม. · ใช้งานจริง (≈30% มี fix ~10 ชม./วัน) ≈ 72k แถว/วัน ≈ 2.2M แถว/เดือน — partition รายเดือนเหมาะสม
 
@@ -868,4 +880,4 @@ ALTER TABLE "DeviceAssignments" ADD CONSTRAINT "EX_DevAsg_NoOverlap"
   EXCLUDE USING gist ("DeviceId" WITH =, tstzrange("ValidFrom", "ValidTo", '[)') WITH &&);
 ```
 
-> หมายเหตุ: `tstzrange(a, NULL)` = ช่วงไม่มีขอบบน จึงไม่ต้อง `COALESCE(EndedAt, 'infinity')` · partition ถัดไปสร้างโดย job `PartitionMaintenance` (worker role `tracking` · `server/src/modules/tracking/partition-maintenance.job.ts` · lock `partition:maintenance` TTL 300 วินาที · ตอน worker start แล้วทุก 24 ชม.) ทั้ง `GpsLocations` และ `AuditLogs`: เดือนปัจจุบัน + 2 เดือนถัดไป (ขอบเดือน UTC) idempotent ด้วย `CREATE TABLE IF NOT EXISTS … PARTITION OF` · index บนตารางแม่ถูกสร้างให้ partition ใหม่เอง job จึงไม่ต้องสร้าง index · partition `_default` รับแถวที่ไม่มี partition เดือนนั้นรองรับ: แถวใน `_default` **ไม่ถูกลบด้วย `DROP PARTITION`** และถ้า `_default` มีแถวในช่วงเดือนที่จะสร้าง `CREATE TABLE … PARTITION OF` จะ error ⇒ job ตรวจก่อน: `_default` มีแถวของเดือนนั้นแล้ว ⇒ ไม่สร้างเดือนนั้นและ log error (ต้องย้ายแถวออกก่อน) · รันทุกวันเพื่อให้ `_default` ว่างอยู่เสมอ · การ `DROP PARTITION` เก่าตาม retention อยู่ P6 (DL72)
+> หมายเหตุ: `tstzrange(a, NULL)` = ช่วงไม่มีขอบบน จึงไม่ต้อง `COALESCE(EndedAt, 'infinity')` · partition ถัดไปสร้างโดย job `PartitionMaintenance` (worker role `tracking` · `server/src/modules/tracking/partition-maintenance.job.ts` · lock `partition:maintenance` TTL 300 วินาที · ตอน worker start แล้วทุก 24 ชม.) ทั้ง `GpsLocations` และ `AuditLogs`: เดือนปัจจุบัน + 2 เดือนถัดไป (ขอบเดือน UTC) idempotent ด้วย `CREATE TABLE IF NOT EXISTS … PARTITION OF` · index บนตารางแม่ถูกสร้างให้ partition ใหม่เอง job จึงไม่ต้องสร้าง index · partition `_default` รับแถวที่ไม่มี partition เดือนนั้นรองรับ: แถวใน `_default` **ไม่ถูกลบด้วย `DROP PARTITION`** และถ้า `_default` มีแถวในช่วงเดือนที่จะสร้าง `CREATE TABLE … PARTITION OF` จะ error ⇒ job ตรวจก่อน: `_default` มีแถวของเดือนนั้นแล้ว ⇒ ไม่สร้างเดือนนั้นและ log error (ต้องย้ายแถวออกก่อน) · รันทุกวันเพื่อให้ `_default` ว่างอยู่เสมอ · การ `DROP PARTITION` เก่าตาม retention ทำโดย job `Retention` (DL92 — Part 4 §4.5)
