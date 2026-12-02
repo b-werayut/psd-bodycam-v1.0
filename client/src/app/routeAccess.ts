@@ -15,7 +15,7 @@ export const ROUTE_ACCESS = {
   evidence: { anyOf: ['playback:view'], allOf: ['devices:read'] },
   users: { anyOf: ['users:read'] },
   'entra-users': { anyOf: ['users:manage'] },
-  notifications: { anyOf: ['notifications:read', 'alerts:view'] },
+  notifications: { anyOf: ['alerts:view'] },
   'audit-logs': { anyOf: ['audit:view'] },
   settings: { anyOf: ['settings:manage'] },
 } as const satisfies Record<string, RouteAccess>;

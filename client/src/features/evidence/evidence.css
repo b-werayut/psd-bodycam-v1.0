@@ -34,43 +34,25 @@
 }
 
 @container (min-width: 320px) {
-  .evidence-search-camera-date,
   .evidence-action-buttons {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
+@container (min-width: 440px) {
+  .evidence-search-camera-date {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 @media (min-width: 1280px) {
-  .evidence-workspace {
-    align-items: stretch;
-  }
-
   .evidence-player {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    min-height: 44rem;
-  }
-
-  .evidence-player > .stream-stage {
-    height: 100%;
-  }
-
-  .evidence-player > [data-slot='stream-player'] {
-    position: absolute;
-    inset: 0;
-  }
-
-  .evidence-player [data-slot='stream-stage'] {
-    aspect-ratio: auto;
-    flex: 1 1 0%;
-    min-height: 0;
-    height: auto;
+    align-self: start;
   }
 
   .evidence-inspector {
     contain: size;
-    min-height: 0;
+    min-height: 36rem;
   }
 
   .evidence-file-panel {

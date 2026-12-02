@@ -139,6 +139,8 @@ read API ของ Smart Booking (`fetchJob` / `fetchWindow`) มีหรือ
 
 `POST /evidence-exports` ใช้ job เดิมเมื่อ device + channel + start/end ตรงกันพอดีและ job ยัง `Queued` / `Processing` / `Ready` ที่ยังไม่หมดอายุ — ไม่งั้นสร้าง job ใหม่ (port `evidence-export-rules.ts` · ใช้จากหน้า `/evidence` เท่านั้น — ยังไม่มีปุ่มดาวน์โหลดใน dialog ของใบงาน — DL36, DL53)
 
+**Alert error codes (DL101)**: 404 `ALERT_NOT_FOUND` (ไม่มี id · id ผิดรูป · หรือเป็นชนิดที่ผู้ใช้มองไม่เห็น — นอก scope = 404) · 409 `ALERT_STATE_CONFLICT` (สถานะเปลี่ยนไปแล้ว เช่น รับทราบซ้ำ / ปิดซ้ำ · `details.status` = สถานะปัจจุบัน) · ข้อความไทย "การแจ้งเตือนนี้ถูกเปลี่ยนสถานะแล้ว"
+
 **Talk error codes (DL86)**: 403 `FORBIDDEN` · 403 `STREAMING_DISABLED` · 403 `DEVICE_STREAM_DISABLED` · 404 `TALK_LIVE_NOT_FOUND` (live session ไม่พบ / จบแล้ว) · 404 `TALK_NOT_FOUND` · 409 `TALK_DEVICE_BUSY` (ข้อความระบุชื่อผู้ใช้ที่กำลังพูด) · 409 `TALK_ALREADY_STARTING` (สายของตัวเองบนกล้องนี้ยังเชื่อมต่ออยู่) · 409 `TALK_USER_BUSY` (กำลังคุยกับกล้องอื่นอยู่) · 502 `TALK_START_FAILED` (ข้อความไทยเท่านั้น ไม่ส่งข้อความของ middleware) · ตรวจซ้ำทุก 15 วินาทีและวางสายเมื่อ: ผู้ใช้ถูกระงับ/ลบ, role ไม่มี `streaming:talk` หรือเป็น `TEAM_LEADER`, กล้องปิดสตรีม/retire/ลบ, `streaming.enabled` = false, หรือ live ที่ผูกอยู่จบแล้ว (close 4006) · อ่าน DB ไม่ได้ = คุยต่อ รอบหน้าตรวจใหม่ · ปิดสายตามเวลา `streaming.talk-max-seconds`
 
 **Evidence export error codes (DL88)**: 400 `INVALID_RANGE` (เกิน `streaming.download-max-minutes` · เวลาสิ้นสุดอยู่ในอนาคตเกิน 5 นาที · เก่ากว่า 30 วัน · end ไม่มากกว่า start) · 403 `STREAMING_DISABLED` · 403 `DEVICE_STREAM_DISABLED` · 403 `FORBIDDEN` (ผู้ใช้ไม่มี `evidence:download` ตอนขอหรือเปิด ticket) · 404 `DEVICE_NOT_FOUND` (กล้องถูกลบ · retire ดาวน์โหลดได้) · 404 `EXPORT_NOT_FOUND` (ไม่พบรายการ / ticket ผิดหรือหมดอายุ) · 404 `EXPORT_NOT_READY` (ขอ ticket ตอนยังไม่ Ready) · 404 `EXPORT_EXPIRED` (ไฟล์หมดอายุแล้ว หรือแถว Ready ที่ไฟล์หาย — ขอใหม่) · 416 `RANGE_NOT_SATISFIABLE` (Range ไม่ถูกต้อง) · 429 จาก rate limit (`evidence-export` ต่อผู้ใช้ · `evidence-download` ต่อ IP) · ข้อความไทยเท่านั้น · `TEAM_LEADER` ไม่มีสิทธิ์ทั้งสอง
@@ -151,9 +153,11 @@ read API ของ Smart Booking (`fetchJob` / `fetchWindow`) มีหรือ
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/notifications`, `/notifications/unread-count` · PATCH `/notifications/:id/read` · POST `/notifications/read-all` | `notifications:read` ✱ |
-| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` ✱ |
-| GET | `/alerts` · POST `/alerts/:id/ack` · `/alerts/:id/resolve` | `alerts:view` / `alerts:manage` |
+| GET | `/notifications`, `/notifications/unread-count` · PATCH `/notifications/:id/read` · POST `/notifications/read-all` | `notifications:read` ✱ — **P5** (กล่องส่วนตัว ยังไม่สร้างตาราง `Notifications` — DL101) · หน้า web แจ้งเตือน `/notifications` ใช้ `/alerts` ด้านล่าง |
+| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` ✱ — **P5** |
+| GET | `/alerts?status=&page=&pageSize=` | `alerts:view` — **ทำแล้ว (DL101)** · **ไม่ `@Audit`** · `status` 1 New / 2 Acknowledged / 3 Resolved (อื่น ⇒ 400) · เรียง `OccurredAt` ใหม่ → เก่า แล้ว `Id` · เห็นเฉพาะชนิดตามกลุ่มผู้รับ (§5.6: ชนิด Admin เฉพาะ `SUPER_ADMIN` · ชนิด Operator ทุกคนที่มี `alerts:view` · ชนิดที่ไม่รู้จักนับเป็น Admin) · แถว `{ id, alertType, severity, status, title, message, device: { id, code, name } \| null, occurredAt, acknowledgedAt, acknowledgedBy: { name } \| null, resolvedAt, resolvedBy: { name } \| null, resolvedBySystem, availableActions: ('acknowledge' \| 'resolve')[] }` · ผู้กดที่เป็น `SUPER_ADMIN` แสดงชื่อ "ทีมผู้พัฒนาระบบ" ต่อผู้ใช้ role อื่น · `resolvedBySystem` = ระบบปิดเองเมื่อต้นเหตุหายไป |
+| GET | `/alerts/counts` | `alerts:view` — **ทำแล้ว (DL101)** · ไม่ `@Audit` · `{ new, acknowledged }` ตามชนิดที่ผู้ใช้เห็น (ระฆังบน header + ตัวเลขบนแท็บ) |
+| POST | `/alerts/:id/ack` · `/alerts/:id/resolve` | `alerts:manage` — **ทำแล้ว (DL101)** · audit `ACKNOWLEDGE_ALERT` / `RESOLVE_ALERT` · ตอบแถวเดียวกับ list · ack: New → Acknowledged · resolve: New / Acknowledged → Resolved (DL57) · UPDATE แบบมีเงื่อนไขสถานะ (กดพร้อมกัน ⇒ คนแรกได้ อีกคน 409) · ส่ง `alert:changed` หลังเขียน |
 | GET | `/dashboard/overview` | `dashboard:view` — **ทำแล้ว (DL90)** · **ไม่ `@Audit`** (อ่านอย่างเดียว poll ทุก 60 วินาที) · scope `all` · response `{ generatedAt, cameras: { total, online, offline, unknown }, activeSessions: [{ sessionId, deviceId, deviceCode, deviceName, platformState, startedAt, idleOrCharging }], workOrders: { planned, open, closedToday, cancelledToday }, usage: { days: [{ date, usageSeconds, camerasUsed, sessions }], topCameras: [{ deviceId, deviceCode, deviceName, usageSeconds, sessions }] } }` · กล้องนับเฉพาะที่ไม่ถูกลบและไม่ retire สถานะจาก DSS display-status cache (fail-open: ถ้าเรียก DSS ไม่ได้ ใช้ข้อมูลสถานะที่มีอยู่เดิม · ทุกตัวเป็น unknown เฉพาะเมื่อ Redis / settings / DB ล้มเหลว) · server แคชผล 5 วินาที + single-flight (ไม่ขึ้นกับผู้ใช้) · `usage.days` 7 วัน Asia/Bangkok เรียงเก่า → ใหม่ ไม่นับ `IdleOrCharging` · `topCameras` มากสุด 5 (`sessions` ต่อกล้องนับ session ที่ต่างกัน ข้ามเที่ยงคืนนับ 1) · ยังไม่มี session รอจับคู่ / match rate / alert (รอ P3b (alert กล้อง + หน้า แจ้งเตือน)) |
 | GET | `/audit-logs` | `audit:view` ✱ |
 | GET / PATCH | `/settings`, `/settings/:key` | `settings:manage` ✱ |
@@ -445,7 +449,8 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
 | `workorder:changed` | `tracking` + `team:{teamId}` ของใบงาน (DL47) | `{ workOrderId, status, needsReview, rowVersion, change: 'created'\|'statusChanged'\|'sessionAttached'\|... }` | หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด (invalidate query) · แอปหัวหน้าทีม (งานของฉัน / รายละเอียดใบงาน) |
 | `workorder:camera-status-changed` | `work-orders` (`work-orders:read`) | ไม่มี payload · worker ตรวจสถานะจาก DSS device list ผ่าน cache ทุก 15 วินาที | รายการและรายละเอียดใบงานอ่านสถานะกล้องใหม่ |
 | `tracking:camera-status-changed` | `tracking` (`tracking:view`) | ไม่มี payload · ใช้ผลจากรอบตรวจ DSS เดียวกับหน้าใบงาน | แผนที่ติดตามและแผนที่ในหน้าต่างดูสดอ่าน `GET /tracking/positions` ใหม่ |
-| `alert:new` ✱ | `alerts` / `user:{id}` | `{ alertId, alertType, severity, title, message, workOrderId?, deviceId? }` · P1 มีแค่ alert 13 ซึ่งส่งเข้า `user:{id}` ของ `SUPER_ADMIN` ที่ active ทุกคน (ยังไม่ใช้ room `alerts` — DL66) | toast, bell |
+| `alert:new` ✱ | ตามกลุ่มผู้รับของชนิด (§5.6): Admin ⇒ `user:{id}` ของ `SUPER_ADMIN` ที่ active ทุกคน · Operator ⇒ room `alerts` (DL101) | `{ alertId, alertType, severity, title, message, workOrderId?, deviceId? }` · ตอนนี้มีแค่ alert 13 (Admin) | toast (ปุ่ม "ดู" ไปแท็บ ใหม่) + ระฆัง + หน้า แจ้งเตือน (invalidate) |
+| `alert:changed` | ห้องเดียวกับ `alert:new` ของชนิดนั้น | `{ alertId, alertType, status }` (`status` 2 / 3) · ส่งหลังรับทราบ / ปิดเรื่อง และเมื่อระบบปิดเอง (DL101) | ระฆัง + หน้า แจ้งเตือน (invalidate debounce 500 ms) |
 | `stream:status` ✱ | `user:{id}` | `{ sessionToken, status, endReason }` | player |
 | `integration:status` | `org` (ทุกคน — payload ไม่มีข้อมูลอ่อนไหว) | `{ source: 'BOOKING', isStale, lastReceivedAt }` (DL46) · ไม่มีหน้ารายละเอียด integration (DL53) — ปัญหาการเชื่อมต่อแจ้ง `SUPER_ADMIN` ด้วย alert (§5.6) | banner "Booking data stale" ทุกหน้าที่แสดงข้อมูล Booking |
 | `session:revoked` ✱ | `user:{id}` | `{ scope: 'account' \| 'device', reason }` | logout ทันที |
@@ -487,6 +492,8 @@ Client: queue + flush, REST snapshot เมื่อ reconnect (pattern `useLive
 alert ส่งให้ผู้ใช้ web เท่านั้น (กระดิ่ง + toast) — ไม่ push เข้าแอปหัวหน้าทีม (DL47)
 
 ทุก alert มี `DedupeKey` รูปแบบ `{alertType}:{ชนิด}:{id}` (เช่น `13:device:57`) กันซ้ำขณะยัง New/Acknowledged · ไม่มีการ "re-nag"
+
+**ปิดเรื่องด้วยมือ = จบเหตุการณ์นั้น (DL101)**: ผู้ใช้กด "ปิดเรื่อง" (มี dialog ยืนยัน) แล้ว ระบบจะไม่ยก alert ซ้ำตราบที่ต้นเหตุเดิมยังอยู่ — ยก alert ใหม่เฉพาะเมื่อต้นเหตุหายไปแล้วเกิดขึ้นใหม่ (เช่น alert 13 ยกเมื่อไม่มีแถวของกล้องนั้นที่ `OccurredAt` ≥ `VendorMissingSince` ไม่ว่าสถานะใด · กล้องกลับมา ⇒ ระบบปิดเอง (`resolvedBySystem`) · หายอีกรอบ = `VendorMissingSince` ใหม่ ⇒ alert ใหม่) · ตัวเขียน alert ทุกชนิดที่จะเพิ่มใน P3b (4, 9, 10, 11, 12, 17) ต้องทำตามกติกานี้ · กลุ่มผู้รับของแต่ละชนิดอยู่ใน `ALERT_AUDIENCE` (`server/src/modules/alerts/alert-types.ts`) — ใช้ทั้งการส่ง event และการกรองหน้า แจ้งเตือน
 
 ---
 

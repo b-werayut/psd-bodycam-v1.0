@@ -13,7 +13,7 @@ import { usePermission } from '@/lib/usePermission';
 import type { LiveDevice } from '../liveMerge';
 import { historyViewHref } from '../trackingView';
 import { isStaleFix, positionAge } from '../positionAge';
-import { popupPlacement } from './popupPlacement';
+import { CAMERA_POPUP_OFFSET, popupPlacement } from './popupPlacement';
 
 type CameraPopupProps = {
   device: LiveDevice;
@@ -132,13 +132,11 @@ export function CameraPopup(props: CameraPopupProps) {
     if (!location) return;
     const size = map.getSize();
     popup.options.autoPan = false;
-    popup.options.maxHeight = Math.max(80, size.y - 52);
+    popup.options.maxHeight = Math.max(80, Math.min(280, size.y - 180));
     popup.update();
     const placement = popupPlacement(map.latLngToContainerPoint(location),
       element.getBoundingClientRect(), { width: size.x, height: size.y });
     popup.options.offset = L.point(placement.offsetX, placement.offsetY);
-    element.classList.toggle('tracking-camera-popup--below', placement.side === 'below');
-    element.classList.toggle('tracking-camera-popup--overlap', placement.side === 'overlap');
     element.style.setProperty('--tracking-popup-shift-x', `${placement.offsetX}px`);
     popup.update();
   }, [map, syncVisibility]);
@@ -153,7 +151,7 @@ export function CameraPopup(props: CameraPopupProps) {
   }, [lat, lng, props.focusRequest, updatePlacement]);
 
   return (
-    <Popup ref={popupRef} position={position} offset={[0, -60]} className="tracking-camera-popup" closeButton={false} autoPan={false} closeOnClick={false}
+    <Popup ref={popupRef} position={position} offset={[0, -CAMERA_POPUP_OFFSET]} className="tracking-camera-popup" closeButton={false} autoPan={false} closeOnClick={false}
       autoPanPaddingTopLeft={[12, 24]} autoPanPaddingBottomRight={[48, 24]} eventHandlers={{ add: updatePlacement, remove: props.onClose }}>
       <section aria-label={t('tracking.popup.label', { code: props.device.deviceCode })}>
         <CameraPopupContent {...props} onLayout={updatePlacement} />

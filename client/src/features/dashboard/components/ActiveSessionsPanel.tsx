@@ -1,15 +1,11 @@
-import { Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { DataPanel } from '@/components/command-center';
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { formatTime } from '@/lib/time';
-import { usePermission } from '@/lib/usePermission';
 import type { DashboardOverview } from '../dashboard.api';
 import { runningDuration } from '../dashboardFormat';
 
@@ -34,8 +30,6 @@ function RunningDuration({ startedAt }: { startedAt: string }) {
 
 export function ActiveSessionsPanel({ sessions }: { sessions: ActiveSession[] }) {
   const { t, language } = useLanguage();
-  const canWatch = usePermission('streaming:view-live');
-  const [watching, setWatching] = useState<ActiveSession | null>(null);
 
   return (
     <DataPanel title={t('dashboard.active.title')}>
@@ -59,31 +53,11 @@ export function ActiveSessionsPanel({ sessions }: { sessions: ActiveSession[] })
                 <span className="min-w-16 text-right text-control font-semibold tabular-nums">
                   <RunningDuration startedAt={session.startedAt} />
                 </span>
-                {canWatch && session.platformState === 'online' ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11"
-                    aria-haspopup="dialog"
-                    aria-label={t('dashboard.active.watchCamera', { camera: session.deviceCode })}
-                    onClick={() => setWatching(session)}
-                  >
-                    <Video aria-hidden="true" className="size-4" />
-                    {t('dashboard.active.watch')}
-                  </Button>
-                ) : null}
               </li>
             );
           })}
         </ul>
       )}
-      {watching ? (
-        <LiveStreamDialog
-          device={{ deviceCode: watching.deviceCode, deviceName: watching.deviceName, onlineStatus: 1 }}
-          onClose={() => setWatching(null)}
-        />
-      ) : null}
     </DataPanel>
   );
 }

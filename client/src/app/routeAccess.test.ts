@@ -33,8 +33,8 @@ describe('ROUTE_ACCESS', () => {
     });
   });
 
-  it('notifications accept either permission', () => {
-    expect(ROUTE_ACCESS['notifications'].anyOf).toEqual(['notifications:read', 'alerts:view']);
+  it('notifications need alerts:view', () => {
+    expect(ROUTE_ACCESS['notifications']).toEqual({ anyOf: ['alerts:view'] });
   });
 
   it('video playback (evidence) needs playback:view plus devices:read', () => {

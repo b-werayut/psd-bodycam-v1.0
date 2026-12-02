@@ -1,0 +1,72 @@
+# ตรวจ layout แดชบอร์ด — 2 ธันวาคม 2026
+
+final result: passed
+
+## การตรวจล่าสุด: แดชบอร์ดแสดงข้อมูลอย่างเดียว
+
+ปรับตามคำขอเพิ่มเติมของผู้ใช้: ไม่มีปุ่มดูสด รีเฟรช ลองอีกครั้ง หรือลิงก์บนการ์ดกล้อง/ใบงาน ภายในเนื้อหา dashboard คำอธิบายใต้หัวข้อเปลี่ยนเป็น “แสดงภาพรวมสถานะกล้อง ใบงานวันนี้ และสถิติการใช้งานย้อนหลัง 7 วัน” พร้อมคำแปลอังกฤษ
+
+- ตรวจ Chrome ด้วย network fixtures ที่มีสิทธิ์ `streaming:view-live`, `tracking:view`, `work-orders:read` ทั้งกรณีกล้องออนไลน์/ออฟไลน์และไม่มี session: ไม่พบปุ่ม ลิงก์ หรือ dialog ใน `<main>`
+- ขนาด viewport: 1914 × 899, 1024 × 900, 390 × 844 CSS px, deviceScaleFactor 1; ไม่ล้นแนวนอน
+- ทดสอบเวลาใน browser โดยเลื่อนไปสองรอบ 61 วินาที: ดึงข้อมูลใหม่อัตโนมัติและตัวเลขเปลี่ยน โดยไม่ต้องกดปุ่ม
+- ตรวจภาพ desktop และ mobile แล้ว: คำอธิบายอ่านได้ การ์ดยังใช้กริดเดิม และมือถือเรียงเป็นคอลัมน์เดียว
+- ไม่มี browser runtime/console error หรือ Vite overlay ในรอบนี้
+- Tests dashboard + locale parity: 19/19 ผ่าน; รวมการกู้คืนจากโหลดผิดพลาดอัตโนมัติและการเปลี่ยนข้อมูลทุก 60 วินาที
+- Tests client ทั้งหมด: 117 files, 1059/1059 ผ่าน; log มี error ที่จงใจสร้างใน `RouteErrorPage.test.tsx` และข้อความ reduced motion จากชุดทดสอบแผนที่ ไม่มี test failure
+- Typecheck และ ESLint ของ dashboard/locales: ผ่าน
+- Production build: ผ่าน พร้อมคำเตือนขนาด bundle เดิม
+- Desktop: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-readonly-20261202/desktop.png` (1914 × 930 px; full page)
+- Tablet: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-readonly-20261202/tablet.png`
+- Mobile: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-readonly-20261202/mobile.png`
+- Script: `%TEMP%/codex-dashboard-readonly-20261202.cjs`; ผลตรวจ: `%TEMP%/codex-dashboard-readonly-20261202/results.json`
+- ผลการตรวจล่าสุด: passed; ไม่ได้ตรวจ SSO/backend/realtime จริง การอัปเดตจาก event มี unit tests เดิมครอบคลุมและผ่าน
+
+รายละเอียดด้านล่างเป็นหลักฐานรอบปรับ layout ก่อนคำขอเอา action ออก
+
+## ภาพอ้างอิงและขอบเขต
+
+- Source: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-clipboard-12a74951-4b0c-4e76-9aac-5e41022e66f3.png` (1659 × 800 px รวมขอบดำของภาพ)
+- Implementation: `http://127.0.0.1:5173/` จาก Vite และคอมโพเนนต์จริงของแอป
+- Desktop screenshot: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-layout-20261202/desktop.png` (1914 × 899 px)
+- Tablet screenshot: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-layout-20261202/tablet.png` (1024 × 911 px; viewport 1024 × 900 CSS px)
+- Mobile screenshot: `C:/Users/WERAYU~1/AppData/Local/Temp/codex-dashboard-layout-20261202/mobile.png` (390 × 1450 px; viewport 390 × 844 CSS px)
+- Chrome headless, deviceScaleFactor 1, locale th-TH, timezone Asia/Bangkok
+- ภาพอ้างอิงมีการย่อและขอบภาพ จึงเทียบสัดส่วนพื้นที่ของเนื้อหา โดยคง sidebar ฟอนต์ และ tokens ของแอปเดิม ไม่ใช้ขอบดำของภาพเป็นส่วนหนึ่งของ UI
+
+## สถานะและหลักฐาน
+
+ใช้ network fixtures แยกจากระบบจริง: กล้องทั้งหมด 1, ออนไลน์ 0, ออฟไลน์ 1, กำลังใช้งาน 0, ใบงานกำลังดำเนินการ 2 และกราฟ/รายการกล้องตามภาพอ้างอิง ไม่ได้เปลี่ยน API หรือข้อมูลจริง
+
+เปิดภาพอ้างอิงและภาพ implementation ทั้งสามขนาดใน comparison input เดียวกัน ตรวจภาพรวม กราฟ ใบงาน และข้อความบนมือถือ โดยรายละเอียดในภาพเต็มอ่านได้ จึงไม่ต้องใช้ภาพ crop เพิ่ม
+
+| จุดตรวจ | ผล |
+|---|---|
+| ลำดับและสัดส่วน | กราฟซ้าย : คอลัมน์ขวา = 3 : 2; กราฟเริ่ม y=286 และสิ้นสุด y=716 เสมอกับแผงด้านขวา |
+| แผงด้านขวา | กำลังใช้งานอยู่บน ใบงานอยู่ล่าง ระยะห่าง 16px |
+| รายการกล้อง | เต็มความกว้าง 1600px ด้านล่าง เริ่ม x เดียวกับกราฟ |
+| ฟอนต์และ typography | ใช้คอมโพเนนต์ ฟอนต์ ขนาด และน้ำหนักเดิมของแอป; ข้อความไทยและตัวเลขอ่านได้ |
+| สีและ tokens | ใช้พื้นหลัง สีเส้นขอบ สีกราฟ และสีสถานะเดิม |
+| Assets และ icons | ใช้โลโก้และชุดไอคอนเดิม ไม่มี asset ใหม่หรือภาพแทน UI |
+| Copy และข้อมูล | ใช้ i18n และข้อมูลจาก dashboard overview เดิม ไม่ฝังค่าจากภาพลง production |
+| Responsive | 1024px ยังเป็นสองคอลัมน์; 390px เป็นคอลัมน์เดียว; ไม่ล้นแนวนอนทุกขนาดที่ตรวจ |
+| กราฟ | แสดงครบ 7 แท่ง; สัดส่วนความสูง 2.1/7.3 ถูกต้อง; แท่งศูนย์ยังมองเห็น |
+| รีเฟรช | คลิกแล้วมี request ใหม่และเวลาอัปเดตเปลี่ยนจาก 13:17:13 เป็น 13:18:13 |
+| รายการกล้องหลายตัว | ทดสอบ 12 session; รายการสูงไม่เกิน 320px และเลื่อนภายในได้ |
+| Browser health | URL/title ตรงหน้า dashboard, มีเนื้อหา, ไม่มี Vite error overlay, console error หรือ warning |
+
+## ประวัติการตรวจ
+
+รอบแรกหลังปรับกริด: ไม่พบ P0/P1/P2 ที่ต้องแก้เพิ่ม สี ฟอนต์ ข้อมูล และ interaction ใช้ระบบเดิม ความต่างของเวลาใน header และ email บัญชีทดสอบเป็นผลจากสถานะของ fixture
+
+ตัวควบคุม Chrome ผ่าน CUA หมดเวลาระหว่างเปิด session เดิม จึงตรวจด้วย Playwright/Chrome ที่ติดตั้งอยู่แล้ว ใช้ profile ทดสอบแยกและ network fixtures ไม่ตรวจ SSO, backend หรือ realtime connection ในรอบภาพนี้
+
+## การตรวจโค้ด
+
+- `npm test -- src/features/dashboard/DashboardPage.test.tsx`: 18/18 ผ่าน
+- `npm run typecheck`: ผ่าน
+- ESLint เฉพาะสองไฟล์ที่แก้: ผ่าน
+- `npm run build`: ผ่าน; มีคำเตือน bundle เกิน 500 kB ที่มีอยู่ในโปรเจกต์เดิม (ไม่ได้เปลี่ยน dependencies หรือการแบ่ง bundle)
+- `git diff --check` เฉพาะสองไฟล์ที่แก้: ผ่าน
+- Script และผลตรวจ browser: `%TEMP%/codex-dashboard-layout-20261202.cjs`, `%TEMP%/codex-dashboard-layout-20261202/results.json`
+
+ไม่มีประเด็น P3 ที่จำเป็นต่อการส่งงาน ขอบเขตที่ยังไม่ตรวจคือข้อมูลจริงใน backend, SSO และ realtime ซึ่งไม่ได้แก้ในงานนี้

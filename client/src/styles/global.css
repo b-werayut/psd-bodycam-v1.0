@@ -314,10 +314,6 @@ body {
   filter: grayscale(1);
 }
 
-.tracking-marker[data-stale] {
-  opacity: 0.45;
-}
-
 .tracking-marker[data-selected] {
   z-index: 1;
 }
@@ -330,7 +326,7 @@ body {
   filter: hue-rotate(70deg);
 }
 
-.tracking-camera-popup {
+.leaflet-popup.tracking-camera-popup {
   margin-bottom: 0;
 }
 
@@ -341,16 +337,6 @@ body {
 
 .tracking-camera-popup .leaflet-popup-tip-container {
   left: calc(50% - var(--tracking-popup-shift-x, 0px));
-}
-
-.tracking-camera-popup--below .leaflet-popup-tip-container {
-  top: -19px;
-  margin-top: 0;
-  transform: rotate(180deg);
-}
-
-.tracking-camera-popup--overlap .leaflet-popup-tip-container {
-  display: none;
 }
 
 .tracking-camera-popup .leaflet-popup-content-wrapper,

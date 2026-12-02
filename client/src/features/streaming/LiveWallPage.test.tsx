@@ -49,6 +49,16 @@ beforeEach(() => {
 });
 
 describe('LiveWallPage', () => {
+  it('shows a distinct connectivity badge while an offline camera stays unavailable', async () => {
+    renderWall();
+    const row = await screen.findByRole('button', { name: /Camera 3.*CAM-3/ });
+    expect(within(row).getByText('ออฟไลน์')).toBeInTheDocument();
+    expect(within(row).getByText('CAM-3 · Bodycam')).toBeInTheDocument();
+    expect(within(row).getByText('เลือกได้เมื่อกล้องกลับมาออนไลน์')).toBeInTheDocument();
+    expect(row).toBeDisabled();
+    expect(row).toHaveAttribute('draggable', 'false');
+  });
+
   it('filters cameras by connectivity and search without closing an assigned screen', async () => {
     const user = userEvent.setup();
     renderWall();

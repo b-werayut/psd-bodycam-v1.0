@@ -1,6 +1,9 @@
 export const tracking = {
   'tracking.directory.description': 'Latest device positions within your scope',
   'tracking.directory.group': 'System cameras',
+  'tracking.directory.count': '{n} items',
+  'tracking.directory.details': 'View camera details',
+  'tracking.directory.offlineHint': 'Camera offline. Its location may not be current.',
   'tracking.directory.hint': 'Select a camera to show its location on the map',
   'tracking.table.region': 'Camera table',
   'tracking.table.count': '{n} cameras',
@@ -32,7 +35,7 @@ export const tracking = {
   'tracking.list.mapTitle': 'Cameras on map',
   'tracking.list.updatedAt': 'Last updated {time}',
   'tracking.list.search': 'Search cameras',
-  'tracking.list.searchPlaceholder': '1000027 / Camera 1',
+  'tracking.list.searchPlaceholder': 'Search camera name or code',
   'tracking.list.status': 'Status',
   'tracking.list.all': 'All',
   'tracking.list.empty': 'No cameras in the system yet',

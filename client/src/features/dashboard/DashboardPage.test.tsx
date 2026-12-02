@@ -1,5 +1,4 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,14 +17,6 @@ vi.mock('@/providers/RealtimeProvider', () => ({
       return () => set.delete(listener);
     },
   }),
-}));
-vi.mock('@/features/streaming/components/LiveStreamDialog', () => ({
-  LiveStreamDialog: ({ device, onClose }: { device: { deviceCode: string }; onClose: () => void }) => (
-    <div role="dialog" aria-label="live-dialog">
-      {device.deviceCode}
-      <button type="button" onClick={onClose}>close</button>
-    </div>
-  ),
 }));
 vi.mock('./dashboard.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./dashboard.api')>();
@@ -89,6 +80,30 @@ afterEach(() => {
 });
 
 describe('DashboardPage', () => {
+  it('is read-only even with tracking, work-order and live-stream permissions', async () => {
+    mockOverview.mockResolvedValue(overview());
+    renderPage();
+
+    await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้' });
+    expect(screen.getByText('แสดงภาพรวมสถานะกล้อง ใบงานวันนี้ และสถิติการใช้งานย้อนหลัง 7 วัน')).toBeInTheDocument();
+    expect(screen.queryByText(/อัปเดตล่าสุด/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps loading and error states read-only and explains automatic recovery', async () => {
+    mockOverview.mockRejectedValueOnce(apiError(500, { code: 'X' }));
+    renderPage();
+
+    expect(screen.getByRole('status', { name: 'กำลังโหลดแดชบอร์ด' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(await screen.findByText('โหลดแดชบอร์ดไม่สำเร็จ')).toBeInTheDocument();
+    expect(screen.getByText('ระบบจะลองโหลดข้อมูลใหม่โดยอัตโนมัติ')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('renders camera counts, in-use rows with a ticking duration, work-order counts, 7 bars and top cameras from a mocked overview', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date('2026-12-01T03:00:05.000Z'));
@@ -110,7 +125,7 @@ describe('DashboardPage', () => {
 
     const wo = screen.getByRole('region', { name: 'ใบงานวันนี้' });
     expect(within(wo).getByText('รอเริ่ม').parentElement).toHaveTextContent('2');
-    expect(within(wo).getByRole('link', { name: /กำลังดำเนินการ/ })).toHaveTextContent('1');
+    expect(within(wo).getByText('กำลังดำเนินการ').parentElement).toHaveTextContent('1');
     expect(within(wo).getByText('ปิดวันนี้').parentElement).toHaveTextContent('3');
     expect(within(wo).getByText('ยกเลิกวันนี้').parentElement).toHaveTextContent('4');
 
@@ -135,7 +150,8 @@ describe('DashboardPage', () => {
     expect(screen.getByText('ยังไม่มีการใช้งานกล้องใน 7 วันที่ผ่านมา')).toBeInTheDocument();
   });
 
-  it('loading and error states use AsyncState with a retry', async () => {
+  it('automatically recovers from an initial loading error without a retry button', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     mockOverview.mockRejectedValueOnce(apiError(500, { code: 'X' }));
     renderPage();
 
@@ -143,11 +159,12 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('โหลดแดชบอร์ดไม่สำเร็จ')).toBeInTheDocument();
 
     mockOverview.mockResolvedValueOnce(overview());
-    await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(await screen.findByRole('group', { name: 'กล้องทั้งหมด' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('Review Focus 4: an offline camera in use shows its offline badge and no live button; an online one shows ดูสด which opens LiveStreamDialog', async () => {
+  it('shows online and offline status without live actions even when streaming is permitted', async () => {
     const base = overview().activeSessions[0]!;
     mockOverview.mockResolvedValue(
       overview({
@@ -161,76 +178,35 @@ describe('DashboardPage', () => {
 
     const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้' });
     const rows = within(active).getAllByRole('listitem');
+    expect(within(rows[0]!).getByText('ออนไลน์')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('ออฟไลน์')).toBeInTheDocument();
-    expect(within(rows[1]!).queryByRole('button', { name: /ดูสด/ })).not.toBeInTheDocument();
-
-    const watch = within(rows[0]!).getByRole('button', { name: /ดูสด/ });
-    await userEvent.click(watch);
-    expect(screen.getByRole('dialog', { name: 'live-dialog' })).toHaveTextContent('1000027');
+    expect(within(active).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('Review Focus 5: without streaming:view-live no live button; without tracking:view the camera cards are not links; without work-orders:read the work-order counts are not links', async () => {
+  it('remains read-only when the user only has dashboard permission', async () => {
     signIn(['dashboard:view']);
     mockOverview.mockResolvedValue(overview());
     renderPage();
 
     await screen.findByRole('group', { name: 'กล้องทั้งหมด' });
-    expect(screen.queryByRole('button', { name: /ดูสด/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'ใบงานวันนี้' })).toHaveTextContent('รอเริ่ม');
   });
 
-  it('I3: with work-orders:read only the open count links to its tab; planned, closed and cancelled are plain counts', async () => {
-    mockOverview.mockResolvedValue(overview());
-    renderPage();
-
-    const wo = await screen.findByRole('region', { name: 'ใบงานวันนี้' });
-    expect(within(wo).getAllByRole('link')).toHaveLength(1);
-    expect(within(wo).getByRole('link', { name: /กำลังดำเนินการ/ })).toHaveAttribute('href', '/work-orders?status=1');
-  });
-
-  it('links four camera cards to /tracking (not in use) and only the open work-order count to its tab when permitted', async () => {
-    mockOverview.mockResolvedValue(overview());
-    renderPage();
-
-    await screen.findByRole('group', { name: 'กล้องทั้งหมด' });
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(hrefs.filter((h) => h === '/tracking')).toHaveLength(4);
-    expect(hrefs.filter((h) => h?.startsWith('/work-orders'))).toEqual(['/work-orders?status=1']);
-  });
-
-  it('M5: camera links carry the number in their accessible name and the in-use card is not a link', async () => {
-    mockOverview.mockResolvedValue(overview());
-    renderPage();
-
-    await screen.findByRole('group', { name: 'กล้องทั้งหมด' });
-    expect(screen.getByRole('link', { name: 'กล้องทั้งหมด 5' })).toHaveAttribute('href', '/tracking');
-    expect(screen.getByRole('link', { name: 'ออนไลน์ 3' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ออฟไลน์ 1' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ไม่ทราบสถานะ 1' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /กำลังใช้งาน 1/ })).not.toBeInTheDocument();
-  });
-
-  it('I2: the refresh button stays enabled and keeps focus while a refetch is running', async () => {
+  it('updates displayed camera counts automatically every 60 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     mockOverview.mockResolvedValueOnce(overview());
     renderPage();
-    const button = await screen.findByRole('button', { name: 'รีเฟรช' });
+    expect(await screen.findByRole('group', { name: 'กล้องทั้งหมด' })).toHaveTextContent('5');
 
-    let release!: (value: DashboardOverview) => void;
-    mockOverview.mockReturnValueOnce(new Promise<DashboardOverview>((resolve) => { release = resolve; }));
-    button.focus();
-    await userEvent.click(button);
+    mockOverview.mockResolvedValueOnce(overview({ cameras: { total: 6, online: 4, offline: 1, unknown: 1 } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
 
-    await waitFor(() => expect(mockOverview).toHaveBeenCalledTimes(2));
-    expect(button).not.toBeDisabled();
-    expect(button).toHaveFocus();
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(button);
-    expect(mockOverview).toHaveBeenCalledTimes(2);
-
-    release(overview());
-    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'false'));
-    expect(button).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'กล้องทั้งหมด' })).toHaveTextContent('6'));
+    expect(screen.getByRole('group', { name: 'ออนไลน์' })).toHaveTextContent('4');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('M6: a failed background refetch keeps the data and shows the stale warning', async () => {
@@ -240,7 +216,10 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('อัปเดตข้อมูลไม่สำเร็จ แสดงข้อมูลล่าสุดที่มี')).not.toBeInTheDocument();
 
     mockOverview.mockRejectedValueOnce(apiError(500, { code: 'X' }));
-    await userEvent.click(screen.getByRole('button', { name: 'รีเฟรช' }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => { emit('workorder:changed'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    vi.useRealTimers();
 
     expect(await screen.findByText('อัปเดตข้อมูลไม่สำเร็จ แสดงข้อมูลล่าสุดที่มี')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'กล้องทั้งหมด' })).toHaveTextContent('5');
@@ -281,6 +260,9 @@ describe('DashboardPage', () => {
       renderPage();
 
       const chart = await screen.findByRole('region', { name: 'Usage over the last 7 days' });
+      expect(screen.getByText(/An overview of camera status, today's work orders/)).toBeInTheDocument();
+      expect(screen.queryByText(/Last updated/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
       const labels = within(chart).getAllByRole('img').map((el) => el.getAttribute('aria-label') ?? '');
       expect(labels.some((l) => /· 1 camera$/.test(l))).toBe(true);
       expect(labels.some((l) => /· 2 cameras$/.test(l))).toBe(true);
@@ -337,12 +319,4 @@ describe('DashboardPage', () => {
     await waitFor(() => expect(mockOverview).toHaveBeenCalledTimes(2));
   });
 
-  it('refresh button refetches and "อัปเดตล่าสุด" shows generatedAt in Bangkok time', async () => {
-    mockOverview.mockResolvedValue(overview());
-    renderPage();
-
-    expect(await screen.findByText(/อัปเดตล่าสุด/)).toHaveTextContent('10:42:05');
-    await userEvent.click(screen.getByRole('button', { name: 'รีเฟรช' }));
-    await waitFor(() => expect(mockOverview).toHaveBeenCalledTimes(2));
-  });
 });

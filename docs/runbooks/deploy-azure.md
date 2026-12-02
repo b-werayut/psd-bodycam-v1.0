@@ -18,14 +18,22 @@
 
 ## 2. เตรียมก่อน deploy ครั้งแรก (ทำครั้งเดียว)
 
-1. **Backup DB เดิม** (`pg_dump`) เก็บไว้ rollback
-2. **สร้าง database ใหม่ชื่อ `psd_bwc`** บน PostgreSQL เดิม ห้ามใช้ DB ของระบบเดิม เพราะชื่อตารางและ `drizzle.__drizzle_migrations` ชนกัน (Part 4 §4.7)
+ใช้ **database ใหม่** บน PostgreSQL เดิม (DL97 · แทน DL94) · DB ของระบบเดิมไม่แตะ เก็บไว้ rollback แล้วค่อย drop · ห้าม migrate ลง DB ของระบบเดิม เพราะชื่อตารางและ `drizzle.__drizzle_migrations` ชนกัน (Part 4 §4.7)
+
+1. **ปิดระบบเดิม**: scale `web` / `api` / worker เดิมเป็น 0 ใน gitops ก่อนระบบนี้เริ่ม poll DSS (R12)
+2. **DB ใหม่ต้องว่าง และ user ใน `DATABASE_URL` ต้องสร้างตารางได้** — ง่ายสุดคือให้ user นั้นเป็น owner (DBeaver ต่อ DB `postgres` แบบ Auto-Commit):
    ```sql
-   CREATE DATABASE psd_bwc OWNER <db_user>;
+   CREATE DATABASE <ชื่อ DB ใหม่> OWNER <db_user>;
    ```
-   migration `0001` สร้าง extension `btree_gist` เอง (เป็น trusted extension ตั้งแต่ PostgreSQL 13 · owner ของ DB สร้างได้)
-3. **DSS middleware** (`psd-bwc-dss-services`, systemd): ตั้ง `REQUEST_LOG_DATABASE_URL` ให้ชี้ `psd_bwc` แล้ว restart (มันสร้าง schema `dss` เอง)
-4. **ปิดระบบเดิม**: scale `web` / `api` / worker เดิมเป็น 0 ใน gitops ก่อนระบบนี้เริ่ม poll DSS (R12)
+   - สร้างไว้แล้วด้วย user อื่น ⇒ `ALTER DATABASE <ชื่อ DB ใหม่> OWNER TO <db_user>;` (PostgreSQL ≥ 15 ไม่ให้ทุก user สร้างตารางใน schema `public` แล้ว ถ้าไม่ใช่ owner migrate จะล้มที่ `0000_baseline`)
+   - ตรวจ (ต่อ DB ใหม่): owner ต้องเป็น user ใน `DATABASE_URL` และจำนวนตารางต้องเป็น 0
+     ```sql
+     SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database();
+     SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema');
+     ```
+   - migration `0001` สร้าง extension `btree_gist` เอง (trusted extension ตั้งแต่ PostgreSQL 13 · owner ของ DB สร้างได้)
+3. **DSS middleware** (`psd-bwc-dss-services`, systemd): ย้าย `REQUEST_LOG_DATABASE_URL` มาชี้ DB ใหม่แล้ว restart (มันสร้าง schema `dss` เอง) · ทำเมื่อไรก็ได้ แต่ต้องก่อน drop DB เดิม
+4. **Redis ไม่ต้องล้าง**: key ของระบบนี้ขึ้นต้น `lock:` / `cache:` / `bq-` + ชื่อ DB ใหม่ ไม่ชนกับระบบเดิม
 
 ## 3. แก้ gitops (`gitops-dev-nwl`, ภายหลัง `gitops-uat-nwl`)
 
@@ -33,10 +41,97 @@
 |---|---|
 | `psd-bwc-web-backend` (api) | image ใหม่ · CMD เดิม `node dist/main.api.js` · env ตาม §4 · mount PVC ที่ path เดียวกับ `STORAGE_LOCAL_DIR` · ตั้ง `requests` (DL39) · probe `GET /api/health` (port 3000) |
 | migrate (Job หรือ initContainer ก่อน api / worker) | `node dist/db/migrate.entry.js` · `DATABASE_URL` เดียวกับ api · ระบบเดิมใช้คำสั่งชื่อเดียวกัน · api / worker ไม่ยอม boot ถ้า migration ยังไม่ครบ (`DB_MIGRATION_CHECK=enforce`) |
-| worker (ชื่อเดิมใน gitops) | image เดียวกับ api · command `node dist/main.worker.js` · env ชุดเดียวกับ api + `WORKER_ROLES=tracking,integration,media` · mount PVC เดียวกับ api · ไม่เปิด port · `limits` CPU 1 / memory 1Gi (DL39) · image มี ffmpeg แล้ว |
-| `psd-bwc-frontend` (web) | image ใหม่ · **port 80 → 8080** (containerPort, Service `targetPort`, probe) · env `BACKEND_URL=http://psd-bwc-web-backend.team3.svc:3000` (ไม่ตั้ง หรือมี path ⇒ container ไม่ start) · รันเป็น user `nginx` (ไม่ใช่ root) |
+| worker เดิม (ชื่อเดิมใน gitops) (DL98) | image เดียวกับ api · command `node dist/main.worker.js` · env ชุดเดียวกับ api + `WORKER_ROLES=tracking,integration` · **replicas 1** · ไม่ต้อง mount PVC · ไม่เปิด port · `limits` CPU 1 / memory 1Gi |
+| `psd-bwc-web-backend-worker-media` (**ใหม่** · DL98) | copy จาก worker เดิม · `WORKER_ROLES=media` · replicas 1..N · mount PVC เดียวกับ api ที่ `STORAGE_LOCAL_DIR` + `emptyDir` ที่ `/tmp` · `limits` CPU 1 / memory 1Gi (DL39) · ตัวอย่างใน §3.1 |
+| `psd-bwc-frontend` (web) | image ใหม่ · port 80 เหมือนเดิม ไม่ต้องแก้ manifest (DL103) · `BACKEND_URL` ไม่ต้องตั้ง: ค่าเริ่มต้นใน image = `http://psd-bwc-web-backend.team3.svc:3000` (DL99) · ถ้าตั้งเอง ค่าที่มี path ⇒ container ไม่ start · master process ของ nginx รันเป็น root เหมือน image เดิม (worker process เป็น user `nginx`) |
 
 ingress, โดเมน และ redirect URI ของ Entra ใช้ของเดิม
+
+เอกสารส่ง DevOps มีเฉพาะสิ่งที่ต้องแก้ใน gitops: [gitops-change-request.md](gitops-change-request.md)
+
+### 3.1 แยก worker ตาม role (DL98)
+
+production รัน worker 2 Deployment (DL98 · แทน 3 Deployment ของ DL96): worker เดิมรัน `tracking,integration` และแยก `media` ออกเป็น `worker-media` เพื่อไม่ให้งาน export MP4 แย่ง CPU / network / disk กับ GpsPoll และ SessionSweep · ถ้าไม่ตั้ง `WORKER_ROLES` worker ตัวเดียวรันครบ 3 role (ใช้บน dev)
+
+| Deployment | `WORKER_ROLES` | งานที่รันตอนนี้ | replicas | PVC | resources (requests → limits) |
+|---|---|---|---|---|---|
+| worker เดิม | `tracking,integration` | tracking: DeviceSync, GpsPoll, CameraStatusRefresh, SessionSweep, PartitionMaintenance, Retention · integration: consumer ของ queue `booking-inbox` (4 งานพร้อมกันต่อ pod), InboxRetry ทุก 5 นาที | **1** · งาน tracking ทุกตัวอยู่ใต้ Redis lock ⇒ pod ที่ 2 ไม่ได้ช่วยอะไร | ไม่ต้อง | CPU 100m → 1 · memory 256Mi → 1Gi |
+| `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod), EvidenceCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 256Mi → 1Gi (DL39) |
+
+- worker เดิมคงชื่อเดิมไว้ (pipeline รู้จักชื่อนี้อยู่แล้ว)
+- แยก `integration` ออกเป็น Deployment ของตัวเองภายหลังได้โดยไม่แก้ code: worker เดิมเปลี่ยนเป็น `tracking` แล้วเพิ่ม Deployment ที่ `WORKER_ROLES=integration`
+- memory: worker แต่ละ role ใช้ RSS ราว 120 MB ตอนว่าง และสูงสุดราว 200–220 MB ตอน boot (วัดบน dev 2026-12-02) · tracking โตตามจำนวนกล้อง · media นับ ffmpeg ที่เป็น process ลูกด้วย
+- งานใน diagram ที่ยังไม่มีใน code (มาพร้อม P3b / P3c): AlertSweep, recording-index, matching, reconcile, notification-push · StreamIdle / TalkIdle ไม่ได้ผูกกับ role ใด รันทุก 30 วินาทีในทุก process (api และ worker ทุกตัว) ซ้ำกันได้
+
+**`WORKER_ROLES` ต้องต่างกันต่อ Deployment** ⇒ ห้ามใส่ในชุด env กลางที่ api และ worker ทุกตัวใช้ร่วม (ทุก worker จะได้ค่าเดียวกัน แล้ว role ที่เหลือไม่มีใครรัน) · ใส่เป็น `env` ใน manifest ของแต่ละ worker แทน (Kubernetes ให้ `env` ชนะ `envFrom` เมื่อชื่อซ้ำ) · ถ้า env ตั้งแยกต่อ Deployment ได้อยู่แล้ว ตั้งตรงนั้นได้เลย
+
+ตัวอย่าง `worker-media` (Kubernetes ดิบ · ถ้า gitops ใช้ Helm / Kustomize ให้แปลงตามโครงเดิม · ค่าที่มี `#` ให้ copy จาก worker เดิม):
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: psd-bwc-web-backend-worker-media
+  namespace: team3
+  labels:
+    app: psd-bwc-web-backend-worker-media
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: psd-bwc-web-backend-worker-media
+  template:
+    metadata:
+      labels:
+        app: psd-bwc-web-backend-worker-media
+    spec:
+      imagePullSecrets: []        # เหมือน worker เดิม
+      containers:
+        - name: worker-media
+          image: harbor.testdays.me:8980/CHANGE_ME:CHANGE_ME   # image + tag เดียวกับ api เสมอ
+          command: ["node", "dist/main.worker.js"]
+          envFrom: []             # ConfigMap / Secret ชุดเดียวกับ api และ worker เดิม
+          env:
+            - name: WORKER_ROLES
+              value: media
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: evidence
+              mountPath: /app/storage   # = STORAGE_LOCAL_DIR
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: CHANGE_ME     # PVC ตัวเดียวกับที่ api mount
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Gi        # ≥ 2 เท่าของไฟล์ MP4 ที่ใหญ่ที่สุด ปรับตามจริง
+```
+
+worker เดิม: เพิ่ม `env` ใน manifest
+
+```yaml
+          env:
+            - name: WORKER_ROLES
+              value: tracking,integration
+```
+
+จุดที่พลาดง่าย
+- **ทุก role ต้องมี Deployment เสมอ** ระบบไม่เตือนถ้าขาด: ขาด `tracking` = สถานะกล้อง / แผนที่ / session หยุด · ขาด `integration` = ใบงานค้าง `Pending` ใน inbox (ไม่หาย ทำต่อเมื่อ role กลับมา) · ขาด `media` = export ค้าง `Queued`
+- **pod ที่รัน `media` ต้อง mount PVC ตัวเดียวกับ api** ไม่งั้นไฟล์ MP4 อยู่ในดิสก์ของ worker ที่ api มองไม่เห็น ⇒ ดาวน์โหลดได้ 404 `EXPORT_EXPIRED`
+- **image tag**: pipeline ของ backend อัปเดต tag ใน gitops ให้ Deployment ที่มันรู้จักเท่านั้น ⇒ `worker-media` ต้องใช้ค่า tag เดียวกับ api (เช่นอ้าง values key เดียวกัน) ไม่งั้นค้าง image เก่า แล้ว boot ไม่ผ่านเมื่อ migration ใหม่ลงแล้ว
+- **label / selector** ของ `worker-media` ต้องไม่ซ้ำกับ worker เดิม (copy มาแล้วลืมเปลี่ยน ⇒ สอง Deployment แย่ง pod กัน)
+- **env** ทุก worker ใช้ชุดเดียวกับ api (worker ทุกตัวโหลด `AppModule` ทั้งก้อน) ต่างกันแค่ `WORKER_ROLES` · ชื่อ role ผิด ⇒ worker ไม่ boot (`WORKER_ROLES has unknown role(s)`)
+- **apply ทั้งสองตัวใน commit เดียว**: ช่วงที่ไม่มี role `media` export ค้าง `Queued` · `worker-media` ส่งงาน `Queued` เข้า queue ใหม่เองตอนเริ่ม
+- **PVC ReadWriteOnce** ใช้ร่วมกับ api ได้เพราะมี node เดียว (Part 9 R16)
+- worker ไม่เปิด port ⇒ ไม่มี HTTP probe · ถ้า migrate เป็น initContainer ของ api: worker อาจ restart สองสามรอบจนกว่า migrate เสร็จ (ตั้งใจ — `DB_MIGRATION_CHECK=enforce`)
 
 ## 4. env ของ api / worker (checklist)
 
@@ -46,7 +141,7 @@ ingress, โดเมน และ redirect URI ของ Entra ใช้ขอ�
 
 | env | ค่าใหม่ |
 |---|---|
-| `DATABASE_URL` | `postgres://<user>:<password>@<host>:5432/psd_bwc` (key ของ Redis ขึ้นต้นด้วย `lock:psd_bwc` / `cache:psd_bwc` เองจากชื่อ DB) |
+| `DATABASE_URL` | `postgres://<user>:<password>@<host>:5432/<ชื่อ DB ใหม่>` (DL97 · key ของ Redis ขึ้นต้น `lock:` / `cache:` / `bq-` + ชื่อ DB เอง) |
 | `TRUST_PROXY` | `2` (ingress + nginx ของ web) |
 | `COOKIE_SAMESITE` | `lax` |
 
@@ -55,16 +150,16 @@ ingress, โดเมน และ redirect URI ของ Entra ใช้ขอ�
 | env | ค่า |
 |---|---|
 | `DSS_DRIVER` | `dss` — **ไม่ตั้ง = ทั้งระบบใช้กล้องจำลอง 100 ตัว** |
-| `DSS_BASE_URL` | `http://<host>:3004` = host:port เดียวกับ `LOCATION_API_URL` เดิม ไม่มี path |
+| `DSS_BASE_URL` | scheme + host (+ port) ของ `LOCATION_API_URL` / `DEVICE_LIST_API_URL` เดิม ไม่มี path · dev = `https://bwc-dss-dev.nwl-dev.com` |
 | `BOOKING_INBOUND_AUTH` | `hmac` |
 | `BOOKING_INBOUND_SECRETS` | สุ่ม ≥ 32 ตัวอักษร (`openssl rand -base64 48`) · ไม่ตั้ง = endpoint รับใบงานตอบ 401 ทุกคำขอ |
 | `BOOKING_INBOUND_MAPPER` | `v1` |
-| `WORKER_ROLES` | เฉพาะ worker: `tracking,integration,media` |
+| `WORKER_ROLES` | เฉพาะ worker และ**ต่างกันต่อ Deployment** (DL98 · §3.1): worker เดิม `tracking,integration` · `worker-media` `media` · ห้ามใส่ในชุด env กลาง · ไม่ตั้ง = รันครบ 3 role |
 | ไม่บังคับ | `DSS_TIMEOUT_MS`, `LOG_LEVEL`, `SWAGGER_ENABLED`, `DB_MIGRATION_CHECK`, `DB_MIGRATE_LOCK_WAIT_SECONDS`, `BOOKING_INBOUND_ALLOWED_CIDRS`, `BOOKING_INBOUND_RATE_LIMIT_PER_MIN`, `SESSION_SWEEP_ENABLED`, `RETENTION_ENABLED` |
 
 ### คงไว้ชื่อเดิม (ตรวจค่า)
 
-`NODE_ENV=production`, `PORT=3000`, `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_MS`, `JWT_ACCESS_SECRET`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_HOURS`, `REFRESH_TOKEN_TTL_HOURS_DEVICE`, `COOKIE_SECURE=true`, `CORS_ORIGINS`, `AUTH_PASSWORD_LOGIN_ENABLED`, `AUTH_LOGIN_RATE_LIMIT_PER_MIN`, `AUTH_SSO_RATE_LIMIT_PER_MIN`, `AUTH_REFRESH_RATE_LIMIT_PER_MIN`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_ALLOWED_EMAIL_DOMAINS`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_ALLOWED_DOMAINS`, `GRAPH_DOMAIN_FIELD`, `GRAPH_INCLUDE_ALL`, `DSS_API_KEY`, `GPS_POLL_ENABLED`, `GPS_POLL_CONCURRENCY`, `STORAGE_DRIVER=local`, `STORAGE_LOCAL_DIR`, `EVIDENCE_EXPORT_CONCURRENCY`, `EVIDENCE_EXPORT_TIMEOUT_MINUTES`, `EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR`, `EVIDENCE_DOWNLOAD_RATE_LIMIT_PER_MIN`, `FFMPEG_PATH` (ไม่ตั้ง = `ffmpeg` ใน PATH ของ image), `STREAM_URL_SECRET`, `STREAM_API_URL` (ไม่ตั้ง = `DSS_BASE_URL/api/v1/stream`), `STREAM_ALLOWED_HOSTS` (ไม่ตั้ง = host ของ `DSS_BASE_URL` / `STREAM_API_URL`)
+`NODE_ENV=production`, `PORT=3000`, `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_MS`, `JWT_ACCESS_SECRET`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_HOURS`, `REFRESH_TOKEN_TTL_HOURS_DEVICE`, `COOKIE_SECURE=true`, `CORS_ORIGINS`, `AUTH_PASSWORD_LOGIN_ENABLED`, `AUTH_LOGIN_RATE_LIMIT_PER_MIN`, `AUTH_SSO_RATE_LIMIT_PER_MIN`, `AUTH_REFRESH_RATE_LIMIT_PER_MIN`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_ALLOWED_EMAIL_DOMAINS`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_ALLOWED_DOMAINS`, `GRAPH_DOMAIN_FIELD`, `GRAPH_INCLUDE_ALL`, `DSS_API_KEY`, `GPS_POLL_ENABLED`, `GPS_POLL_CONCURRENCY`, `STORAGE_LOCAL_DIR`, `EVIDENCE_EXPORT_CONCURRENCY`, `EVIDENCE_EXPORT_TIMEOUT_MINUTES`, `EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR`, `EVIDENCE_DOWNLOAD_RATE_LIMIT_PER_MIN`, `FFMPEG_PATH` (ไม่ตั้ง = `ffmpeg` ใน PATH ของ image), `STREAM_URL_SECRET`, `STREAM_API_URL` (ไม่ตั้ง = `DSS_BASE_URL/api/v1/stream`), `STREAM_ALLOWED_HOSTS` (ไม่ตั้ง = host ของ `DSS_BASE_URL` / `STREAM_API_URL`)
 
 ### ลบ (ระบบนี้ไม่อ่านแล้ว)
 
@@ -72,22 +167,38 @@ ingress, โดเมน และ redirect URI ของ Entra ใช้ขอ�
 - driver / URL เดิมของ DSS: `LOCATION_PROVIDER_DRIVER`, `LOCATION_API_URL`, `DEVICE_INVENTORY_DRIVER`, `DEVICE_LIST_API_URL`, `DEVICE_LIST_TIMEOUT_MS`, `LOGIN_API_URL`, `USER_DSS`, `PWD_DSS`, `MOCK_API_BASE`
 - stream / playback / talk เดิม: `STREAM_PROVIDER_DRIVER`, `STREAM_API_METHOD`, `STREAM_API_SESSION_PATH`, `STREAM_API_STOP_URL`, `STREAM_API_TIMEOUT_MS`, `STREAM_API_TOKEN`, `STREAM_API_URL_PATH`, `STREAM_DEFAULT_CHANNEL`, `STREAM_MOCK_URL`, `STREAM_RATE_LIMIT_PER_MIN`, `PLAYBACK_*`, `RECORDING_SEARCH_API_URL`, `TALK_PROVIDER_DRIVER`, `TALK_API_URL`
 - ไม่มี road matching / MinIO / push / webhook เดิม: `OSRM_*`, `ROAD_MATCH_DRIVER`, `MINIO_*`, `FCM_*`, `PUSH_PROVIDER_DRIVER`, `INTEGRATION_WEBHOOK_SECRET`, `INTEGRATION_WEBHOOK_TOKEN`, `WEBHOOK_RATE_LIMIT_PER_MIN`, `UPLOAD_RATE_LIMIT_PER_HOUR`, `MAX_IMAGE_UPLOAD_MB`
-- อื่น ๆ: `GPS_POLL_MAX_DEVICES`, `GPS_POLL_TIMEOUT_MS`, `EVIDENCE_EXPORT_WORKER_ENABLED`, `QUEUE_PREFIX`, `LOCK_PREFIX` (ไม่ตั้ง = แยก key ตามชื่อ DB เอง · ถ้าคงค่าเดิมไว้จะใช้ key ร่วมกับระบบเดิม), `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `DATABASE_URL_TEST`
+- อื่น ๆ: `STORAGE_DRIVER` (มีแต่ local disk · ไม่อ่านแล้ว), `GPS_POLL_MAX_DEVICES`, `GPS_POLL_TIMEOUT_MS`, `EVIDENCE_EXPORT_WORKER_ENABLED`, `QUEUE_PREFIX`, `LOCK_PREFIX` (ระบบนี้ตั้ง prefix จากชื่อ DB เอง), `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `DATABASE_URL_TEST`
 
 ตรวจชุดค่าก่อน apply ได้บนเครื่อง dev: ใส่ค่าลง shell (ไม่ใช่ไฟล์ที่ commit) แล้วรัน `npm run prod:check` ใน `server/`
 
 ## 5. ลำดับ deploy
 
-1. รัน pipeline ของ **backend ก่อน** แล้วรอ image ขึ้น Harbor และ gitops อัปเดต tag
-2. apply การแก้ gitops ตาม §3–§4 → migrate รัน → api + worker ขึ้น
+1. รัน pipeline ของ **backend ก่อน** แล้วรอ image ขึ้น Harbor และ gitops อัปเดต tag · pipeline ทั้งสองตั้ง `trigger: none` จึงไม่รันเองตอน push ต้องกด Run บน branch `develop`
+2. apply การแก้ gitops ตาม §3–§4 และคืน replicas ของ api / worker → migrate รัน → api + worker ขึ้น · ห้ามคืน replicas ก่อน tag อัปเดต: image เดิมมี `migrate.entry.js` ของระบบเดิม จะสร้างตารางของระบบเดิมลง DB ใหม่
 3. ตรวจ `GET /api/health`, `/api/health/db`, `/api/health/redis` (503 = ส่วนนั้นยังต่อไม่ได้)
-4. สร้าง `SUPER_ADMIN` คนแรก (§6)
+4. สร้าง `SUPER_ADMIN` คนแรก (§6: ตั้ง env `INITIAL_ADMIN_*` ไว้ก่อนขั้น 2 ก็ได้ api จะสร้างให้ตอน start)
 5. รัน pipeline ของ **frontend** (API ก่อน web เสมอ)
 6. smoke test: เข้าสู่ระบบ → แผนที่ติดตามเห็นกล้องจริง (ไม่ใช่ `SIM-*`) → ดูสด → วิดีโอย้อนหลัง → ดาวน์โหลด MP4 → เพิ่มผู้ใช้จากหน้า ผู้ใช้ระบบ / ผู้ใช้จาก Entra
 
 ## 6. สร้าง SUPER_ADMIN คนแรก
 
-DB ใหม่ไม่มีผู้ใช้เลย และ `db:seed` ใช้บน production ไม่ได้ ⇒ ใช้คำสั่งใน image `node dist/db/create-admin.entry.js`
+DB ใหม่ไม่มีผู้ใช้เลย และ `db:seed` ใช้บน production ไม่ได้ ⇒ เลือกทางใดทางหนึ่ง
+
+### 6.1 ผ่าน env (ไม่ต้องใช้ kubectl · DL100)
+
+1. ตั้ง env ของ api: `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_FIRST_NAME`, `INITIAL_ADMIN_PASSWORD` (ไม่บังคับ: `INITIAL_ADMIN_LAST_NAME`, `INITIAL_ADMIN_EMAIL`) · ใส่ใน Secret ไม่ใช่ ConfigMap
+2. api start ⇒ ถ้ายังไม่มี `SUPER_ADMIN` จะสร้างให้ · log `created SUPER_ADMIN '<username>' (user id …) from INITIAL_ADMIN_PASSWORD - remove INITIAL_ADMIN_PASSWORD from the environment now`
+3. เข้าสู่ระบบให้ได้ แล้ว **ลบ `INITIAL_ADMIN_PASSWORD` ออกจาก env ทันที** (ชื่อผู้ใช้ค้างไว้ได้ ไม่มีผล)
+
+- กติกาเดียวกับคำสั่งด้านล่าง: สร้างเฉพาะเมื่อยังไม่มี `SUPER_ADMIN` · ชื่อผู้ใช้ / อีเมลซ้ำ หรือมี `SUPER_ADMIN` แล้ว ⇒ ไม่สร้าง แค่ log warn แล้ว start ต่อ
+- ค่าผิด (ชื่อผู้ใช้ผิดรูปแบบ, ไม่มีชื่อจริง, รหัสผ่านไม่ถึง 10 ตัว) ⇒ api ไม่ start และ log บอกว่า env ตัวไหนผิด
+- api หลาย pod start พร้อมกันได้ (advisory lock) · worker ไม่ทำขั้นนี้ · api ลบ `INITIAL_ADMIN_PASSWORD` ออกจาก `process.env` หลังอ่าน
+- ค้างไว้ = รหัสผ่านอยู่ใน env ให้คนที่อ่าน Secret ได้เห็น · `prod:check` เตือน · ถ้าวันหนึ่งไม่มี `SUPER_ADMIN` เหลือ api จะสร้างบัญชีนี้กลับมาด้วยรหัสผ่านเดิม
+- ยังไม่มีหน้าเปลี่ยนรหัสผ่านของตัวเองบนเว็บ · รหัสผ่านนี้จึงใช้ต่อไปจนกว่าจะเปลี่ยนผ่าน `POST /api/auth/change-password`
+
+### 6.2 ผ่านคำสั่งใน pod
+
+ใช้คำสั่งใน image `node dist/db/create-admin.entry.js`
 
 - argument: `--username` (3–50 ตัว a–z 0–9 `. _ @ -`), `--first-name`, `--last-name` (ไม่บังคับ), `--email` (ไม่บังคับ)
 - รหัสผ่าน 10–200 ตัวอักษร **ส่งทาง stdin เท่านั้น** (ไม่รับจาก argument ไม่ถาม prompt)
@@ -112,11 +223,12 @@ $pw = Read-Host 'password' -AsSecureString; [System.Net.NetworkCredential]::new(
 
 ## 7. Rollback
 
-1. gitops: เปลี่ยน image tag ของ `web` / `api` / worker กลับเป็น tag เดิมใน Harbor · env กลับเป็นชุดเดิม (`DATABASE_URL` = DB เดิม) · port ของ `web` กลับเป็น 80
+1. gitops: เปลี่ยน image tag ของ `web` / `api` / worker กลับเป็น tag เดิมใน Harbor · env กลับเป็นชุดเดิม (`DATABASE_URL` = DB เดิม) · ลบ Deployment `worker-media` ที่เพิ่มใหม่
 2. ถ้าต้อง build ระบบเดิมใหม่: checkout tag `pre-psd-bodycam` ใน repo บน Azure
-3. DB `psd_bwc` ไม่ต้องลบ (ระบบเดิมไม่แตะ)
+3. DB เดิมยังอยู่ครบ ไม่ต้อง restore · DB ใหม่ไม่ต้องลบ (ระบบเดิมไม่แตะ)
 
 ## 8. ยังค้าง
 
-- `VITE_MAP_TILE_URL`: ยังไม่มี `client/.env.production` ⇒ แผนที่ใช้ tile สาธารณะของ OpenStreetMap (นโยบาย OSM ห้ามใช้กับระบบที่มีผู้ใช้มาก) · ได้ URL tile server แล้วให้สร้างไฟล์จาก `client/.env.production.example`, commit แล้ว build frontend ใหม่
+- drop DB ของระบบเดิมเมื่อมั่นใจว่าไม่ rollback แล้ว (ย้าย `REQUEST_LOG_DATABASE_URL` ของ DSS middleware ก่อน — §2 ข้อ 3)
+- tile ของแผนที่: production ใช้ tile สาธารณะของ OpenStreetMap ไปก่อน (DL102 · ผู้ใช้ประมาณ 500 คน · ไม่ต้องมี `client/.env.production`) · ถ้า OSM บล็อก (หน้าแผนที่ขึ้น "โหลดแผนที่พื้นหลังไม่ได้") หรือผู้ใช้เพิ่มมาก ส่ง [tile-server-request.md](tile-server-request.md) ให้ DevOps · เมื่อ DevOps ตรวจผ่าน ให้สร้าง `client/.env.production` จาก `client/.env.production.example` โดยตั้ง `VITE_MAP_TILE_URL=/tile/{z}/{x}/{y}.png` (path แบบ relative ใช้ได้ทั้ง dev และ uat) commit แล้ว build frontend ใหม่
 - Entra SSO: app registration ต้องมี Redirect URI แบบ SPA ของโดเมนจริง (มีอยู่แล้วจากระบบเดิม)

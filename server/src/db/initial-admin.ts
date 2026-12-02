@@ -48,38 +48,64 @@ function readOptions(argv: string[]) {
   }
 }
 
-export function parseInitialAdminArgs(argv: string[]): InitialAdminInput {
-  const values = readOptions(argv);
+export type InitialAdminFields = Partial<Record<keyof InitialAdminInput, string>>;
 
-  const username = (values.username ?? '').trim();
+export type InitialAdminFieldNames = Record<keyof InitialAdminInput, string>;
+
+const CLI_FIELD_NAMES: InitialAdminFieldNames = {
+  username: '--username',
+  firstName: '--first-name',
+  lastName: '--last-name',
+  email: '--email',
+};
+
+export function validateInitialAdmin(fields: InitialAdminFields, names: InitialAdminFieldNames): InitialAdminInput {
+  const username = (fields.username ?? '').trim();
   if (!USERNAME_PATTERN.test(username)) {
-    throw new InitialAdminInputError('--username must be 3-50 characters of a-z, 0-9 and . _ @ -');
+    throw new InitialAdminInputError(`${names.username} must be 3-50 characters of a-z, 0-9 and . _ @ -`);
   }
 
-  const firstName = (values['first-name'] ?? '').trim();
+  const firstName = (fields.firstName ?? '').trim();
   if (!firstName || firstName.length > NAME_MAX) {
-    throw new InitialAdminInputError(`--first-name is required (at most ${NAME_MAX} characters)`);
+    throw new InitialAdminInputError(`${names.firstName} is required (at most ${NAME_MAX} characters)`);
   }
 
-  const lastName = (values['last-name'] ?? '').trim();
+  const lastName = (fields.lastName ?? '').trim();
   if (lastName.length > NAME_MAX) {
-    throw new InitialAdminInputError(`--last-name must be at most ${NAME_MAX} characters`);
+    throw new InitialAdminInputError(`${names.lastName} must be at most ${NAME_MAX} characters`);
   }
 
-  const email = (values.email ?? '').trim();
+  const email = (fields.email ?? '').trim();
   if (email && (email.length > EMAIL_MAX || !isEmail(email))) {
-    throw new InitialAdminInputError('--email is not a valid email address');
+    throw new InitialAdminInputError(`${names.email} is not a valid email address`);
   }
 
   return { username: normalizeUsername(username), firstName, lastName, email: email || null };
 }
 
-export function passwordFromStdin(raw: string): string {
+export function parseInitialAdminArgs(argv: string[]): InitialAdminInput {
+  const values = readOptions(argv);
+  return validateInitialAdmin(
+    {
+      username: values.username,
+      firstName: values['first-name'],
+      lastName: values['last-name'],
+      email: values.email,
+    },
+    CLI_FIELD_NAMES,
+  );
+}
+
+export function validatePassword(raw: string, source: string): string {
   const password = raw.replace(/\r?\n$/, '');
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
-    throw new InitialAdminInputError(`the password from stdin must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters`);
+    throw new InitialAdminInputError(`${source} must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters`);
   }
   return password;
+}
+
+export function passwordFromStdin(raw: string): string {
+  return validatePassword(raw, 'the password from stdin');
 }
 
 export function describeRefusal(reason: InitialAdminRefusal, input: InitialAdminInput): string {

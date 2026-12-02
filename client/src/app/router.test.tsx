@@ -29,6 +29,15 @@ vi.mock('@/features/dashboard/DashboardPage', () => ({
   DashboardPage: () => <h1>{translate('th', 'dashboard.title')}</h1>,
 }));
 
+vi.mock('@/features/alerts/alerts.api', () => ({
+  alertsApi: {
+    list: vi.fn(() => new Promise(() => {})),
+    counts: vi.fn(() => new Promise(() => {})),
+    acknowledge: vi.fn(),
+    resolve: vi.fn(),
+  },
+}));
+
 vi.mock('@/features/settings/SettingsPage', () => ({
   SettingsPage: () => {
     throw new Error('render failed');
@@ -146,6 +155,23 @@ describe('router', () => {
     signIn(['tracking:view']);
     renderAt('/tracking/history');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('renders the alerts page on /notifications with alerts:view', async () => {
+    signIn(['alerts:view']);
+    renderAt('/notifications');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t('alerts.title') }),
+    ).toBeInTheDocument();
+  });
+
+  it('denies /notifications without alerts:view', async () => {
+    signIn(['notifications:read']);
+    renderAt('/notifications');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 1, name: t('alerts.title') }),
+    ).not.toBeInTheDocument();
   });
 
   it('denies the Entra users page without users:manage', async () => {

@@ -44,7 +44,7 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: 'navigation.playback', icon: Video, group: 'operations', to: '/evidence', permissions: ['playback:view'], allPermissions: ['devices:read'] },
   { labelKey: 'navigation.users', icon: UsersRound, group: 'people', to: '/users', permissions: ['users:read'] },
   { labelKey: 'navigation.entraUsers', icon: UserSearch, group: 'people', to: '/entra-users', permissions: ['users:manage'] },
-  { labelKey: 'navigation.notifications', icon: Bell, group: 'system', permissions: ['notifications:read', 'alerts:view'] },
+  { labelKey: 'navigation.notifications', icon: Bell, group: 'system', to: '/notifications', permissions: ['alerts:view'] },
   { labelKey: 'navigation.audit', icon: History, group: 'system', to: '/audit-logs', permissions: ['audit:view'] },
   { labelKey: 'navigation.settings', icon: Settings, group: 'system', to: '/settings', permissions: ['settings:manage'] },
 ];

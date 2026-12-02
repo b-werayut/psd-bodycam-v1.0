@@ -12,6 +12,7 @@ import {
   resetDevices,
   type HttpContext,
 } from '../../test/int-helpers';
+import { AlertPublisher } from '../alerts/alert-publisher.service';
 import { AlertWriterService } from '../alerts/alert-writer.service';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { DeviceSyncService } from './device-sync.service';
@@ -39,7 +40,7 @@ let full: VendorInventory;
 const build = (dss: DssClient) => {
   const recorder = recordingGateway();
   const db = ctx.app.get<DrizzleDB>(DRIZZLE);
-  const alerts = new AlertWriterService(db, recorder.gateway as unknown as RealtimeGateway);
+  const alerts = new AlertWriterService(db, new AlertPublisher(db, recorder.gateway as unknown as RealtimeGateway));
   const service = new DeviceSyncService(db, dss, ctx.app.get(RedisLockService), alerts);
   return { service, emits: recorder.emits };
 };

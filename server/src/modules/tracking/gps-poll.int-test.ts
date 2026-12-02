@@ -6,6 +6,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, recordingGateway, resetDevices, type HttpContext } from '../../test/int-helpers';
+import { AlertPublisher } from '../alerts/alert-publisher.service';
 import { AlertWriterService } from '../alerts/alert-writer.service';
 import { DeviceStatusService } from '../device-status/device-status.service';
 import { DeviceSyncService } from '../devices/device-sync.service';
@@ -37,7 +38,7 @@ const build = (dss: DssClient, lock?: RedisLockService) => {
   const gateway = recorder.gateway as unknown as RealtimeGateway;
   const settings = ctx.app.get(SettingsService);
   const realLock = ctx.app.get(RedisLockService);
-  const sync = new DeviceSyncService(db, dss, realLock, new AlertWriterService(db, gateway));
+  const sync = new DeviceSyncService(db, dss, realLock, new AlertWriterService(db, new AlertPublisher(db, gateway)));
   const poll = new GpsPollService(
     db,
     dss,

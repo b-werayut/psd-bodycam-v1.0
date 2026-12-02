@@ -1,6 +1,9 @@
 export const tracking = {
   'tracking.directory.description': 'ตำแหน่งล่าสุดของอุปกรณ์ในขอบเขตของคุณ',
   'tracking.directory.group': 'กล้องในระบบ',
+  'tracking.directory.count': '{n} รายการ',
+  'tracking.directory.details': 'ดูข้อมูลกล้อง',
+  'tracking.directory.offlineHint': 'กล้องออฟไลน์ ตำแหน่งอาจไม่เป็นปัจจุบัน',
   'tracking.directory.hint': 'คลิกกล้องเพื่อแสดงตำแหน่งบนแผนที่',
   'tracking.table.region': 'ตารางกล้อง',
   'tracking.table.count': '{n} ตัว',
@@ -32,7 +35,7 @@ export const tracking = {
   'tracking.list.mapTitle': 'กล้องบนแผนที่',
   'tracking.list.updatedAt': 'อัปเดตล่าสุด {time}',
   'tracking.list.search': 'ค้นหากล้อง',
-  'tracking.list.searchPlaceholder': '1000027 / กล้อง 1',
+  'tracking.list.searchPlaceholder': 'ค้นหาชื่อหรือรหัสกล้อง',
   'tracking.list.status': 'สถานะ',
   'tracking.list.all': 'ทั้งหมด',
   'tracking.list.empty': 'ยังไม่มีกล้องในระบบ',

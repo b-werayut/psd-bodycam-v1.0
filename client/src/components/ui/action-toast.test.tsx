@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Toaster } from './sonner';
 import { actionToast } from './action-toast';
@@ -43,5 +44,17 @@ describe('actionToast', () => {
 
     const title = (await screen.findAllByText('ปลดการผูกแล้ว'))[0];
     expect(title.parentElement?.querySelectorAll('p')).toHaveLength(1);
+  });
+
+  it('alert = warning tone with an action button that runs its handler', async () => {
+    renderToaster();
+    const onClick = vi.fn();
+
+    actionToast.alert('กล้อง SIM-0007 หาย', 'ตรวจที่ DSS', { label: 'ดู', onClick });
+
+    const title = (await screen.findAllByText('กล้อง SIM-0007 หาย'))[0];
+    expect(title).toHaveClass('text-warning-foreground');
+    await userEvent.click(screen.getAllByRole('button', { name: 'ดู' })[0]);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

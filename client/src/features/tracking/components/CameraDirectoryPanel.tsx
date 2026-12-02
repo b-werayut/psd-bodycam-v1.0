@@ -1,4 +1,4 @@
-import { Camera, Menu, Video, Wifi, WifiOff } from 'lucide-react';
+import { Camera, ChevronRight, Search, Video, Wifi, WifiOff } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
@@ -51,13 +51,16 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
         </dl>
         <Field>
           <FieldLabel htmlFor={searchId} className="sr-only">{t('tracking.list.search')}</FieldLabel>
-          <Input id={searchId} type="search" value={props.search} onChange={(event) => props.onSearch(event.target.value)}
-            disabled={props.isPending} placeholder={t('tracking.list.searchPlaceholder')} />
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input id={searchId} type="search" value={props.search} onChange={(event) => props.onSearch(event.target.value)}
+              disabled={props.isPending} placeholder={t('tracking.list.searchPlaceholder')} className="pl-9" />
+          </div>
         </Field>
         <DeviceStateFilter value={props.state} onValueChange={props.onState} disabled={props.isPending} />
       </div>
       <p className="sr-only" aria-live="polite">{t('tracking.list.count', { shown: props.devices.length, total: props.total })}</p>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
         {props.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} /> : props.devices.length === 0 ? (
           <Empty className="px-1 py-8"><EmptyHeader>
             <EmptyMedia variant="icon"><Camera aria-hidden="true" /></EmptyMedia>
@@ -65,31 +68,39 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
           </EmptyHeader></Empty>
         ) : (
           <div>
-          <div className="flex min-h-11 items-center gap-2 text-sm">
-            <Menu aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            <h2 className="min-w-0 flex-1 truncate font-semibold">{t('tracking.directory.group')}</h2>
-            <span className="text-xs tabular-nums text-muted-foreground">{t('liveWall.list.groupCount', { online: props.devices.filter((device) => device.platformState === 'online').length, total: props.devices.length })}</span>
+          <div className="flex items-baseline justify-between gap-2 pb-3 pt-4">
+            <h2 className="min-w-0 truncate text-sm font-semibold">{t('tracking.directory.group')}</h2>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('tracking.directory.count', { n: props.devices.length })}</span>
           </div>
-          <ul aria-label={t('tracking.list.label')} className="flex flex-col gap-1">
+          <ul aria-label={t('tracking.list.label')} className="flex flex-col gap-4">
             {props.devices.map((device) => {
               const selected = device.id === props.selectedId;
               return (
-                <li key={device.id} className={cn('overflow-hidden rounded-lg border border-transparent bg-card', selected && 'border-primary/50 bg-primary/5 ring-1 ring-primary/15')}>
-                  <button type="button" aria-label={t('tracking.card.viewOnMap', { code: device.deviceCode })}
-                    aria-pressed={selected} onClick={() => props.onSelect(device.id)}
-                    className="flex min-h-[72px] w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-                      <Camera aria-hidden="true" className="size-4" />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <span className="flex min-w-0 items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold">{normalizedDeviceName(device.name) ?? device.deviceCode}</span>
-                        <DeviceStateBadge state={device.platformState} className="h-5 px-1.5" />
+                <li key={device.id}>
+                  <div className={cn('overflow-hidden rounded-lg border border-border bg-card', selected && 'border-primary/50 bg-primary/5 ring-1 ring-primary/15')}>
+                    <button type="button" aria-label={t('tracking.card.viewOnMap', { code: device.deviceCode })}
+                      aria-pressed={selected} onClick={() => props.onSelect(device.id)}
+                      className="flex w-full flex-col text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none">
+                      <span className="flex w-full items-start gap-3 p-3">
+                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                          <Camera aria-hidden="true" className="size-4" />
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex min-w-0 items-start justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm font-semibold leading-6" title={normalizedDeviceName(device.name) ?? device.deviceCode}>{normalizedDeviceName(device.name) ?? device.deviceCode}</span>
+                            <DeviceStateBadge state={device.platformState} className="px-1.5" />
+                          </span>
+                          <span className="block truncate text-xs leading-5 tabular-nums text-muted-foreground" title={`${t('tracking.card.code', { code: device.deviceCode })} · Bodycam`}>{t('tracking.card.code', { code: device.deviceCode })} · Bodycam</span>
+                        </span>
                       </span>
-                      <span className="block truncate text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })} · Bodycam</span>
-                    </span>
-                  </button>
-                  {selected && props.unlocatedDetails ? <div className="p-2">{props.unlocatedDetails}</div> : null}
+                      <span className="mx-3 flex min-h-11 items-center justify-between gap-2 self-stretch border-t border-border py-2 text-xs font-medium text-link">
+                        {t('tracking.directory.details')}
+                        <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                      </span>
+                    </button>
+                    {selected && props.unlocatedDetails ? <div className="p-2">{props.unlocatedDetails}</div> : null}
+                  </div>
+                  {device.platformState === 'offline' ? <p className="mt-2 text-xs leading-5 text-muted-foreground">{t('tracking.directory.offlineHint')}</p> : null}
                 </li>
               );
             })}

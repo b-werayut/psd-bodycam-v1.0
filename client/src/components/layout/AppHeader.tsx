@@ -27,6 +27,7 @@ import { formatDayMonth, formatTime } from '@/lib/time';
 import { useAppNavigate } from '@/lib/useAppNavigate';
 import { useAuthStore } from '@/stores/authStore';
 import { useLanguage } from '@/i18n/useLanguage';
+import { AlertBell } from './AlertBell';
 import { Breadcrumb } from './Breadcrumb';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
@@ -128,6 +129,7 @@ export function AppHeader({
       <Breadcrumb />
       <div className="flex-1" />
       <div className="flex shrink-0 items-center gap-1.5">
+        <AlertBell />
         <HeaderClock />
         <LanguageSwitcher />
         <ThemeToggle />

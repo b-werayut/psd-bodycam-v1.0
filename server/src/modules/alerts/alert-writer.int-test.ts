@@ -10,6 +10,7 @@ import {
   type HttpContext,
 } from '../../test/int-helpers';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
+import { AlertPublisher } from './alert-publisher.service';
 import { ALERT_TYPE } from './alert-types';
 import { AlertWriterService } from './alert-writer.service';
 
@@ -47,9 +48,10 @@ afterAll(async () => {
 
 const writer = () => {
   const recorder = recordingGateway();
+  const db = ctx.app.get<DrizzleDB>(DRIZZLE);
   const service = new AlertWriterService(
-    ctx.app.get<DrizzleDB>(DRIZZLE),
-    recorder.gateway as unknown as RealtimeGateway,
+    db,
+    new AlertPublisher(db, recorder.gateway as unknown as RealtimeGateway),
   );
   return { service, emits: recorder.emits };
 };
@@ -106,5 +108,17 @@ describe('AlertWriterService', () => {
     expect(row.ResolvedAt).toBeInstanceOf(Date);
     expect(await service.resolve(`13:device:${deviceId}`)).toBe(0);
     expect(await service.raise(input())).not.toBeNull();
+  });
+
+  it('resolve pushes alert:changed to each active SUPER_ADMIN', async () => {
+    const { service, emits } = writer();
+    const alertId = await service.raise(input());
+    emits.length = 0;
+    await service.resolve(`13:device:${deviceId}`);
+    const admin = `user:${ids.get(`${PREFIX}admin`)}`;
+    expect(emits).toContainEqual([admin, 'alert:changed', { alertId: String(alertId), alertType: 13, status: 3 }]);
+    const rooms = emits.map(([room]) => room);
+    expect(rooms).not.toContain(`user:${ids.get(`${PREFIX}admin_off`)}`);
+    expect(rooms).not.toContain(`user:${ids.get(`${PREFIX}viewer`)}`);
   });
 });

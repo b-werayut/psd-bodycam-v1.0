@@ -1,4 +1,5 @@
 import { readBookingInboundConfig } from '../../modules/booking-integration/inbound/booking-inbound.config';
+import { INITIAL_ADMIN_ENV, readInitialAdminEnv } from '../../db/initial-admin-env';
 import { resolveTrustProxy } from './trust-proxy';
 import {
   REFRESH_TTL_ENV_DEVICE,
@@ -222,6 +223,21 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
   return { id: 'BOOKING_INBOUND_SECRETS', level: 'pass', message: `set (${secrets.length} values)` };
 }
 
+function checkInitialAdmin(env: NodeJS.ProcessEnv): ReadinessCheck | null {
+  const id = 'INITIAL_ADMIN_*';
+  try {
+    const request = readInitialAdminEnv(env);
+    if (!request) return null;
+    return {
+      id,
+      level: 'warn',
+      message: `${INITIAL_ADMIN_ENV.password} is set - the api creates SUPER_ADMIN '${request.input.username}' at start only while no SUPER_ADMIN exists · remove it once that account can sign in`,
+    };
+  } catch (err) {
+    return { id, level: 'fail', message: `${(err as Error).message} - the api will not start` };
+  }
+}
+
 export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   const checks: ReadinessCheck[] = [];
 
@@ -290,6 +306,8 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
       message: 'must not be set in production - it is the demo account password used only by db:seed (dev)',
     });
   }
+  const initialAdmin = checkInitialAdmin(env);
+  if (initialAdmin) checks.push(initialAdmin);
 
   return checks;
 }

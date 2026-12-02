@@ -51,7 +51,7 @@ export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarke
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
 
   useEffect(() => {
-    const group = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50 });
+    const group = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50, animate: false });
     groupRef.current = group;
     map.addLayer(group);
     return () => {

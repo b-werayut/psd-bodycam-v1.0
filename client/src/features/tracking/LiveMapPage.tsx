@@ -37,18 +37,12 @@ export function LiveMapPage() {
   const [watching, setWatching] = useState<LiveDevice | null>(null);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-  const [focusSelection, setFocusSelection] = useState(false);
   const selectCamera = useCallback((id: string) => {
     setSelectedId(id);
-    setFocusSelection(true);
     setFocusRequest((request) => request + 1);
     const device = devices.find((item) => item.id === id);
     if (device && device.lat !== null && device.lng !== null) setDirectoryOpen(false);
   }, [devices]);
-  const selectMarker = useCallback((id: string) => {
-    setSelectedId(id);
-    setFocusSelection(false);
-  }, []);
   const now = useNow(15_000);
 
   const filtered = useMemo(() => {
@@ -76,11 +70,11 @@ export function LiveMapPage() {
                   stale: isStaleFix(d.lastFixAt, fixActiveSeconds, now),
                   selected: d.id === selectedId,
                 }),
-                onClick: () => selectMarker(d.id),
+                onClick: () => selectCamera(d.id),
               },
             ],
       ),
-    [filtered, fixActiveSeconds, selectedId, now, selectMarker],
+    [filtered, fixActiveSeconds, selectedId, now, selectCamera],
   );
 
   const counts = { all: devices.length, online: 0, offline: 0, unknown: 0 };
@@ -110,7 +104,7 @@ export function LiveMapPage() {
         <div className="absolute inset-0 z-0" aria-label={t('tracking.list.mapTitle')}>
           <MapCanvas zoomControlPosition="topright" className="tracking-live-map">
             <MarkerClusterLayer markers={markers} />
-            <LiveMapViewport markers={markers} selectedId={selectedId} focusRequest={focusRequest} focusSelection={focusSelection}
+            <LiveMapViewport markers={markers} selectedId={selectedId} focusRequest={focusRequest}
               topPadding={80} />
             {selectedDevice && hasSelectedPosition ? <CameraPopup key={selectedDevice.id} device={selectedDevice}
               now={now} fixActiveSeconds={fixActiveSeconds} focusRequest={focusRequest}

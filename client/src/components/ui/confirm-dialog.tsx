@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -25,8 +25,12 @@ export type ConfirmRequest = {
 export function useConfirm() {
   const { t } = useLanguage();
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const returnFocusTo = useRef<HTMLElement | null>(null);
 
-  const ask = useCallback((next: ConfirmRequest) => setRequest(next), []);
+  const ask = useCallback((next: ConfirmRequest) => {
+    returnFocusTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setRequest(next);
+  }, []);
   const close = useCallback(() => setRequest(null), []);
 
   const destructive = request?.tone === 'destructive';
@@ -38,7 +42,17 @@ export function useConfirm() {
         if (!open) close();
       }}
     >
-      <DialogContent closeLabel={t('common.close')} className="sm:max-w-md">
+      <DialogContent
+        closeLabel={t('common.close')}
+        className="sm:max-w-md"
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusTo.current;
+          returnFocusTo.current = null;
+          if (!target?.isConnected) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
         <DialogHeader className="flex-row items-start gap-3">
           <span
             aria-hidden="true"

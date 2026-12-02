@@ -4,7 +4,7 @@ import { useMap } from 'react-leaflet';
 
 import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
 
-export function LiveMapViewport({ markers, selectedId, focusRequest = 0, focusSelection = true, bottomPadding = 48, topPadding = 48 }: { markers: readonly ClusterMarker[]; selectedId: string | null; focusRequest?: number; focusSelection?: boolean; bottomPadding?: number; topPadding?: number }) {
+export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomPadding = 48, topPadding = 48 }: { markers: readonly ClusterMarker[]; selectedId: string | null; focusRequest?: number; bottomPadding?: number; topPadding?: number }) {
   const map = useMap();
   const initialized = useRef(false);
   const previousSelection = useRef<string | null>(null);
@@ -21,18 +21,30 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, focusSe
     previousPadding.current = bottomPadding;
     const topPaddingChanged = previousTopPadding.current !== topPadding;
     previousTopPadding.current = topPadding;
-    const selected = focusSelection && selectedId ? markers.find((marker) => marker.id === selectedId) : undefined;
+    const selected = selectedId ? markers.find((marker) => marker.id === selectedId) : undefined;
     if (initialized.current && !topPaddingChanged && (!selected || (!selectionChanged && !paddingChanged && !focusRequested))) return;
     const points = selected ? [selected] : markers;
     if (points.length === 0) return;
-    map.fitBounds(L.latLngBounds(points.map((point) => [point.lat, point.lng])), {
-      paddingTopLeft: [32, topPadding],
-      paddingBottomRight: [32, bottomPadding],
-      maxZoom: selected ? 15 : 13,
-      animate: false,
-    });
+    const bounds = L.latLngBounds(points.map((point) => [point.lat, point.lng]));
+    if (selected) {
+      const popupSpace = Math.min(380, Math.max(topPadding, map.getSize().y - bottomPadding - 64));
+      map.flyToBounds(bounds, {
+        paddingTopLeft: [32, popupSpace],
+        paddingBottomRight: [32, bottomPadding],
+        maxZoom: 15,
+        animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        duration: 0.85,
+      });
+    } else {
+      map.fitBounds(bounds, {
+        paddingTopLeft: [32, topPadding],
+        paddingBottomRight: [32, bottomPadding],
+        maxZoom: 13,
+        animate: false,
+      });
+    }
     initialized.current = true;
-  }, [map, markers, selectedId, focusRequest, focusSelection, bottomPadding, topPadding]);
+  }, [map, markers, selectedId, focusRequest, bottomPadding, topPadding]);
 
   return null;
 }

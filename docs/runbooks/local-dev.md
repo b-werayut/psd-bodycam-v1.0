@@ -193,7 +193,7 @@ log ที่ควรเห็น: `DeviceSync: {"created":100,…}` แล้�
 
 ไม่อยากให้ worker บนเครื่องยิง DSS: `GPS_POLL_ENABLED=false` · สลับ `mock` ⇄ `dss` บน DB เดียวกัน: กล้องของอีกฝั่งที่ค้างใน DB จะถูกตั้ง `VendorMissingSince` + alert 13 (ระบบไม่ลบกล้อง) และ GpsPoll จะถาม `/location` ของกล้องเหล่านั้นไปที่ DSS ทุกรอบ ⇒ ก่อนสลับให้ soft-delete กล้องของอีกฝั่ง (`update "Devices" set "IsDeleted" = true, "DeletedAt" = now() where "VendorDeviceId" like 'SIM-%'` ตอนไป `dss`) หรือล้าง DB ใหม่ตามข้อ 11 · กล้องที่ soft-delete แล้วจะไม่ถูกสร้างซ้ำ (`VendorDeviceId` ห้ามซ้ำตลอดกาล) — กลับไปใช้ simulator ต้องตั้ง `IsDeleted = false` คืน
 
-แผนที่ใช้ tile ของ OpenStreetMap สาธารณะเมื่อไม่ตั้ง `VITE_MAP_TILE_URL` ใน `client/.env` — ใช้ได้เฉพาะ dev
+แผนที่ใช้ tile ของ OpenStreetMap สาธารณะเมื่อไม่ตั้ง `VITE_MAP_TILE_URL` ใน `client/.env` (production ก็ใช้แบบนี้ไปก่อน — DL102)
 
 ## 9.1 ใบงานจำลอง (Booking simulator)
 

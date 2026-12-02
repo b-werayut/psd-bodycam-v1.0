@@ -1,0 +1,88 @@
+import { ALERT_STATUS } from './alert-types';
+
+export const SUPER_ADMIN_ACTOR_LABEL = 'ทีมผู้พัฒนาระบบ';
+
+export type AlertActor = {
+  firstName: string | null;
+  lastName: string | null;
+  username: string;
+  roleCode: string;
+} | null;
+
+export type AlertViewer = { roleCode: string; permissions: readonly string[] };
+
+export type AlertAction = 'acknowledge' | 'resolve';
+
+export type AlertRecord = {
+  id: bigint;
+  alertType: number;
+  severity: number;
+  status: number;
+  title: string | null;
+  message: string | null;
+  deviceId: bigint | null;
+  deviceCode: string | null;
+  deviceName: string | null;
+  occurredAt: Date;
+  acknowledgedAt: Date | null;
+  acknowledgedBy: AlertActor;
+  resolvedAt: Date | null;
+  resolvedBy: AlertActor;
+};
+
+export type AlertRow = {
+  id: string;
+  alertType: number;
+  severity: number;
+  status: number;
+  title: string;
+  message: string;
+  device: { id: string; code: string | null; name: string | null } | null;
+  occurredAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedBy: { name: string } | null;
+  resolvedAt: string | null;
+  resolvedBy: { name: string } | null;
+  resolvedBySystem: boolean;
+  availableActions: AlertAction[];
+};
+
+const isSuperAdmin = (viewer: AlertViewer) => viewer.roleCode === 'SUPER_ADMIN';
+
+export function actorName(actor: AlertActor, viewer: AlertViewer): { name: string } | null {
+  if (!actor) return null;
+  if (actor.roleCode === 'SUPER_ADMIN' && !isSuperAdmin(viewer)) return { name: SUPER_ADMIN_ACTOR_LABEL };
+  const fullName = [actor.firstName, actor.lastName].filter(Boolean).join(' ').trim();
+  return { name: fullName || actor.username };
+}
+
+export function alertActions(status: number, viewer: AlertViewer): AlertAction[] {
+  if (!isSuperAdmin(viewer) && !viewer.permissions.includes('alerts:manage')) return [];
+  if (status === ALERT_STATUS.NEW) return ['acknowledge', 'resolve'];
+  if (status === ALERT_STATUS.ACKNOWLEDGED) return ['resolve'];
+  return [];
+}
+
+const iso = (value: Date | null) => (value ? value.toISOString() : null);
+
+export function toAlertRow(record: AlertRecord, viewer: AlertViewer): AlertRow {
+  return {
+    id: String(record.id),
+    alertType: record.alertType,
+    severity: record.severity,
+    status: record.status,
+    title: record.title ?? '',
+    message: record.message ?? '',
+    device:
+      record.deviceId === null
+        ? null
+        : { id: String(record.deviceId), code: record.deviceCode, name: record.deviceName },
+    occurredAt: record.occurredAt.toISOString(),
+    acknowledgedAt: iso(record.acknowledgedAt),
+    acknowledgedBy: actorName(record.acknowledgedBy, viewer),
+    resolvedAt: iso(record.resolvedAt),
+    resolvedBy: actorName(record.resolvedBy, viewer),
+    resolvedBySystem: record.status === ALERT_STATUS.RESOLVED && record.resolvedBy === null,
+    availableActions: alertActions(record.status, viewer),
+  };
+}

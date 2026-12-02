@@ -10,10 +10,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap/configure-app';
 import { guardMigrationsOrExit } from './db/assert-migrations';
+import { createInitialAdminFromEnvOrExit } from './db/initial-admin-boot';
 import { RedisIoAdapter } from './common/realtime-bus/redis-io.adapter';
 
 async function bootstrap(): Promise<void> {
   await guardMigrationsOrExit();
+  await createInitialAdminFromEnvOrExit();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     bufferLogs: true,

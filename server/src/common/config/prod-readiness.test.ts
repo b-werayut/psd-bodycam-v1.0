@@ -75,6 +75,14 @@ describe('checkProdEnv', () => {
     expect(checkProdEnv(base).map((c) => c.id)).not.toContain('SEED_DEMO_PASSWORD');
   });
 
+  it('INITIAL_ADMIN_*: absent without a password, warns while set, fails when invalid', () => {
+    const admin = { INITIAL_ADMIN_USERNAME: 'admin', INITIAL_ADMIN_FIRST_NAME: 'Admin', INITIAL_ADMIN_PASSWORD: 'x'.repeat(12) };
+    expect(checkProdEnv({ ...base, INITIAL_ADMIN_USERNAME: 'admin' }).map((c) => c.id)).not.toContain('INITIAL_ADMIN_*');
+    expect(level({ ...base, ...admin }, 'INITIAL_ADMIN_*')).toBe('warn');
+    expect(level({ ...base, ...admin, INITIAL_ADMIN_PASSWORD: 'short' }, 'INITIAL_ADMIN_*')).toBe('fail');
+    expect(level({ ...base, ...admin, INITIAL_ADMIN_USERNAME: '' }, 'INITIAL_ADMIN_*')).toBe('fail');
+  });
+
   it('fails half-configured Azure AD', () => {
     expect(level({ ...base, AZURE_AD_CLIENT_ID: '' }, 'AZURE_AD_*')).toBe('fail');
   });

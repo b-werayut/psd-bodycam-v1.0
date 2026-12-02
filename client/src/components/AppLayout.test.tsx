@@ -59,6 +59,14 @@ vi.mock('@/lib/apiClient', () => ({
   waitForPendingRefresh: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@/lib/queryClient', () => ({ resetQueryCache: vi.fn() }));
+vi.mock('@/features/alerts/alerts.api', () => ({
+  alertsApi: {
+    list: vi.fn(),
+    counts: vi.fn(() => Promise.resolve({ new: 2, acknowledged: 0 })),
+    acknowledge: vi.fn(),
+    resolve: vi.fn(),
+  },
+}));
 
 const t = (key: keyof typeof th) => th[key] as string;
 
@@ -172,18 +180,32 @@ describe('AppLayout', () => {
     expect(within(nav).getByRole('link', { name: t('navigation.workOrders') })).toHaveAttribute('href', '/work-orders');
   });
 
-  it('renders disabled nav items without links', () => {
+  it('links the notifications item for alerts:view only', () => {
     useAuthStore.setState({ user: { ...operator, permissions: [...operator.permissions, 'notifications:read'] } });
-    render(<AppLayoutHarness />);
+    const { unmount } = render(<AppLayoutHarness />);
     const nav = screen.getByRole('navigation', { name: t('navigation.label') });
-    const disabled = within(nav).getByText(t('navigation.notifications')).closest('[aria-disabled]');
+    expect(within(nav).queryByText(t('navigation.notifications'))).not.toBeInTheDocument();
+    unmount();
 
-    expect(disabled).toHaveAttribute('aria-disabled', 'true');
-    expect(disabled).not.toHaveAttribute('href');
-    expect(within(nav).getByRole('link', { name: t('navigation.tracking') })).toHaveAttribute(
-      'href',
-      '/tracking',
-    );
+    useAuthStore.setState({ user: { ...operator, permissions: [...operator.permissions, 'alerts:view'] } });
+    render(<AppLayoutHarness />);
+    const withAlerts = screen.getByRole('navigation', { name: t('navigation.label') });
+    expect(
+      within(withAlerts).getByRole('link', { name: t('navigation.notifications') }),
+    ).toHaveAttribute('href', '/notifications');
+  });
+
+  it('shows the alert bell in the header only with alerts:view', async () => {
+    const { unmount } = render(<AppLayoutHarness />);
+    const header = screen.getByRole('banner');
+    expect(within(header).queryByRole('link', { name: /แจ้งเตือน/ })).not.toBeInTheDocument();
+    unmount();
+
+    useAuthStore.setState({ user: { ...operator, permissions: [...operator.permissions, 'alerts:view'] } });
+    render(<AppLayoutHarness />);
+    expect(
+      await within(screen.getByRole('banner')).findByRole('link', { name: 'แจ้งเตือน มี 2 รายการใหม่' }),
+    ).toHaveAttribute('href', '/notifications?status=1');
   });
 
   it('shows the visible items under their menu groups and drops empty groups', () => {

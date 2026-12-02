@@ -194,7 +194,7 @@ export function EvidencePage() {
           {device && playingSegment ? (
             <StreamPlayer key={`${device.deviceCode}|${playingSegment.startAt}|${playingSegment.endAt}`}
               device={{ deviceCode: device.deviceCode, deviceName: device.name }}
-              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} errorFeedback="toast" />
+              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint errorFeedback="toast" />
           ) : (
             <Empty role="status" aria-label={t('evidence.player.stage')} className="stream-stage aspect-video w-full gap-0 rounded-none">
               <EmptyHeader className="max-w-lg">
@@ -234,15 +234,9 @@ export function EvidencePage() {
                   options={(availableWorkOrders ?? []).map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
                   wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : !canReadWorkOrders ? 'evidence.workOrder.noPermission' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
                   emptyText={t('evidence.workOrder.noMatches')} clearLabel={t('evidence.workOrder.clearFilter')}
-                  disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
-                  aria-describedby="evidence-work-order-filter-hint" />
+                  disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending} />
               </Field>
             </FieldGroup>
-            <p id="evidence-work-order-filter-hint" className="mt-2 text-caption text-muted-foreground">
-              {workOrderRange
-                ? t('evidence.workOrder.filteredRange', { range: recordingClock(workOrderRange, language, { includeDate: true }) })
-                : t('evidence.workOrder.allRecordings')}
-            </p>
             {selectedWorkOrder && segments.kind === 'ready' && !selection ? <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.segments.emptyWorkOrder')}</p> : null}
             {device && !canReadWorkOrders ? (
               <p className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.noPermission')}</p>
@@ -270,7 +264,6 @@ export function EvidencePage() {
           <div ref={actionFooterRef} tabIndex={-1} className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {selection && selectedWorkOrder ? <p aria-live="polite" className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.workOrder.selectedSegmentRange', { no: selectedWorkOrder.workOrderNo, range: recordingClock(selection, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             {playbackTooLong ? <p role="status" className="mb-2 text-caption text-destructive">{t('evidence.workOrder.playbackTooLong')}</p> : null}
-            {playingSegment ? <p className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.player.openedRange', { range: recordingClock(playingSegment, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             <div className="evidence-action-buttons grid gap-2">
               <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playSelection} disabled={!selection || alreadyOpened || playbackTooLong}>
                 <Play data-icon="inline-start" aria-hidden="true" />{t('evidence.play')}

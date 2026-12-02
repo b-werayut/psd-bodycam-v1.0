@@ -166,14 +166,14 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   const renderPanel = (idPrefix: string) => (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
-        <div data-slot="history-heading">
+      <div className="flex shrink-0 flex-col gap-3 border-b border-border p-4">
+        <div data-slot="history-heading" className="flex flex-col gap-1.5">
           <p aria-hidden="true" className="text-title font-semibold">{t('navigation.trackingHistory')}</p>
-          <p className="mt-1 text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
+          <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         </div>
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       <div className="flex shrink-0 flex-col gap-2">
         <FieldGroup className="gap-2">
           <Field className="min-w-0">
@@ -207,9 +207,9 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           </div>
         ) : null}
         <div className="flex flex-col gap-2">
-          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-2 gap-2">
+          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-3">
             <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
-              <FieldLabel htmlFor={`${idPrefix}-from`}>{t('tracking.history.rangeStart')}</FieldLabel>
+              <FieldLabel htmlFor={`${idPrefix}-from`} className="text-caption">{t('tracking.history.rangeStart')}</FieldLabel>
               <Input
                 id={`${idPrefix}-from`}
                 type="datetime-local"
@@ -218,12 +218,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 value={draft.startDate && draft.startTime ? `${draft.startDate}T${draft.startTime}` : ''}
                 max={`${today}T23:59:59`}
                 onChange={edit('start')}
-                className="min-w-0 max-w-full px-2 [&::-webkit-calendar-picker-indicator]:m-0"
+                className="min-w-0 max-w-full px-3 tabular-nums [@media(pointer:fine)]:h-9 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:size-4"
               />
-              {draft.startTime ? <span aria-hidden="true" className="text-caption font-medium tabular-nums min-[360px]:hidden">{draftWindow ? formatTime(draftWindow.from, language, { seconds: true }) : draft.startTime}</span> : null}
             </Field>
             <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
-              <FieldLabel htmlFor={`${idPrefix}-to`}>{t('tracking.history.rangeEnd')}</FieldLabel>
+              <FieldLabel htmlFor={`${idPrefix}-to`} className="text-caption">{t('tracking.history.rangeEnd')}</FieldLabel>
               <Input
                 id={`${idPrefix}-to`}
                 type="datetime-local"
@@ -231,9 +230,8 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 disabled={!hasCamera}
                 value={draft.endDate && draft.endTime ? `${draft.endDate}T${draft.endTime}` : ''}
                 onChange={edit('end')}
-                className="min-w-0 max-w-full px-2 [&::-webkit-calendar-picker-indicator]:m-0"
+                className="min-w-0 max-w-full px-3 tabular-nums [@media(pointer:fine)]:h-9 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:size-4"
               />
-              {draft.endTime ? <span aria-hidden="true" className="text-caption font-medium tabular-nums min-[360px]:hidden">{draftWindow ? formatTime(draftWindow.to, language, { seconds: true }) : draft.endTime}</span> : null}
             </Field>
           </FieldGroup>
           <div className="grid grid-cols-2 gap-2">
@@ -338,7 +336,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     <Dialog open={mobilePanelOpen} onOpenChange={setMobilePanelOpen}>
       <section aria-labelledby="tracking-history-title" className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
         <h1 id="tracking-history-title" className="sr-only">{t('navigation.trackingHistory')}</h1>
-        <aside className="hidden min-h-0 w-[26rem] shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">
+        <aside aria-label={t('tracking.history.openPanel')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">
           {renderPanel('history')}
         </aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">

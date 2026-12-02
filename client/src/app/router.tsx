@@ -111,6 +111,10 @@ export const appRoutes: RouteObject[] = [
         const { WorkOrderDetailPage } = await import('@/features/work-orders/WorkOrderDetailPage');
         return WorkOrderDetailPage;
       }),
+      guardedLazy('notifications', async () => {
+        const { AlertsPage } = await import('@/features/alerts/AlertsPage');
+        return AlertsPage;
+      }),
       guardedLazy('audit-logs', async () => {
         const { AuditLogsPage } = await import('@/features/audit/AuditLogsPage');
         return AuditLogsPage;

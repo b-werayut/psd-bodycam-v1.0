@@ -39,8 +39,8 @@ describe('NAV_ITEMS', () => {
     });
   });
 
-  it('only items with a built page have a route; the rest stay placeholders', () => {
-    expect(NAV_ITEMS.filter((i) => i.to).map((i) => i.to)).toEqual([
+  it('routes every item to its page', () => {
+    expect(NAV_ITEMS.map((i) => i.to)).toEqual([
       '/',
       '/live-wall',
       '/work-orders',
@@ -49,6 +49,7 @@ describe('NAV_ITEMS', () => {
       '/evidence',
       '/users',
       '/entra-users',
+      '/notifications',
       '/audit-logs',
       '/settings',
     ]);
@@ -72,7 +73,7 @@ describe('NAV_ITEMS', () => {
       'navigation.trackingHistory': { any: ['tracking:history'], all: [] },
       'navigation.users': { any: ['users:read'], all: [] },
       'navigation.entraUsers': { any: ['users:manage'], all: [] },
-      'navigation.notifications': { any: ['notifications:read', 'alerts:view'], all: [] },
+      'navigation.notifications': { any: ['alerts:view'], all: [] },
       'navigation.audit': { any: ['audit:view'], all: [] },
       'navigation.settings': { any: ['settings:manage'], all: [] },
     });
@@ -124,10 +125,11 @@ describe('visibleNavItems', () => {
     expect(canSee(playback, ['playback:view', 'devices:read'], 'OPERATOR')).toBe(true);
   });
 
-  it('notifications accept either permission', () => {
+  it('notifications link to /notifications and need alerts:view', () => {
     const notifications = NAV_ITEMS.find((i) => i.labelKey === 'navigation.notifications')!;
+    expect(notifications.to).toBe('/notifications');
     expect(canSee(notifications, ['alerts:view'], 'VIEWER')).toBe(true);
-    expect(canSee(notifications, ['notifications:read'], 'VIEWER')).toBe(true);
+    expect(canSee(notifications, ['notifications:read'], 'VIEWER')).toBe(false);
   });
 });
 
