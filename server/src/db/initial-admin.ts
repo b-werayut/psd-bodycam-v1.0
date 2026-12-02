@@ -1,0 +1,125 @@
+import { parseArgs } from 'node:util';
+import { isEmail } from 'class-validator';
+import type { TransactionSql } from 'postgres';
+import type { RoleCode } from '../common/auth/permission-catalog';
+import { normalizeUsername } from '../common/auth/username';
+
+export type InitialAdminInput = {
+  username: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+};
+
+export type InitialAdminRefusal = 'SUPER_ADMIN_EXISTS' | 'USERNAME_TAKEN' | 'EMAIL_TAKEN';
+
+export type InitialAdminResult =
+  | { created: true; userId: bigint }
+  | { created: false; reason: InitialAdminRefusal };
+
+export class InitialAdminInputError extends Error {}
+
+export const INITIAL_ADMIN_USAGE =
+  'usage: create-admin --username <name> --first-name <text> [--last-name <text>] [--email <address>] < password-file';
+
+const SUPER_ADMIN: RoleCode = 'SUPER_ADMIN';
+const USERNAME_PATTERN = /^[A-Za-z0-9._@-]{3,50}$/;
+const NAME_MAX = 200;
+const EMAIL_MAX = 200;
+const PASSWORD_MIN = 10;
+const PASSWORD_MAX = 200;
+const INITIAL_ADMIN_LOCK_KEY = 728_401_992;
+
+function readOptions(argv: string[]) {
+  try {
+    return parseArgs({
+      args: argv,
+      options: {
+        username: { type: 'string' },
+        'first-name': { type: 'string' },
+        'last-name': { type: 'string' },
+        email: { type: 'string' },
+      },
+      strict: true,
+      allowPositionals: false,
+    }).values;
+  } catch (error) {
+    throw new InitialAdminInputError((error as Error).message);
+  }
+}
+
+export function parseInitialAdminArgs(argv: string[]): InitialAdminInput {
+  const values = readOptions(argv);
+
+  const username = (values.username ?? '').trim();
+  if (!USERNAME_PATTERN.test(username)) {
+    throw new InitialAdminInputError('--username must be 3-50 characters of a-z, 0-9 and . _ @ -');
+  }
+
+  const firstName = (values['first-name'] ?? '').trim();
+  if (!firstName || firstName.length > NAME_MAX) {
+    throw new InitialAdminInputError(`--first-name is required (at most ${NAME_MAX} characters)`);
+  }
+
+  const lastName = (values['last-name'] ?? '').trim();
+  if (lastName.length > NAME_MAX) {
+    throw new InitialAdminInputError(`--last-name must be at most ${NAME_MAX} characters`);
+  }
+
+  const email = (values.email ?? '').trim();
+  if (email && (email.length > EMAIL_MAX || !isEmail(email))) {
+    throw new InitialAdminInputError('--email is not a valid email address');
+  }
+
+  return { username: normalizeUsername(username), firstName, lastName, email: email || null };
+}
+
+export function passwordFromStdin(raw: string): string {
+  const password = raw.replace(/\r?\n$/, '');
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+    throw new InitialAdminInputError(`the password from stdin must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters`);
+  }
+  return password;
+}
+
+export function describeRefusal(reason: InitialAdminRefusal, input: InitialAdminInput): string {
+  switch (reason) {
+    case 'SUPER_ADMIN_EXISTS':
+      return 'a SUPER_ADMIN account already exists - nothing created (manage accounts on the users page)';
+    case 'USERNAME_TAKEN':
+      return `username '${input.username}' is already in use - nothing created`;
+    case 'EMAIL_TAKEN':
+      return `email '${input.email}' is already in use - nothing created`;
+  }
+}
+
+export async function insertInitialAdmin(
+  tx: TransactionSql,
+  input: InitialAdminInput,
+  passwordHash: string,
+): Promise<InitialAdminResult> {
+  await tx`select pg_advisory_xact_lock(${INITIAL_ADMIN_LOCK_KEY})`;
+
+  const [role] = await tx`select "Id" from "Roles" where "Code" = ${SUPER_ADMIN}`;
+  if (!role) throw new Error(`role ${SUPER_ADMIN} not found - apply the migrations first`);
+
+  const [admin] = await tx`
+    select 1 from "Users" where "RoleId" = ${role.Id} and "IsDeleted" = false limit 1`;
+  if (admin) return { created: false, reason: 'SUPER_ADMIN_EXISTS' };
+
+  const [username] = await tx`
+    select 1 from "Users" where lower("Username") = ${input.username} and "IsDeleted" = false`;
+  if (username) return { created: false, reason: 'USERNAME_TAKEN' };
+
+  if (input.email) {
+    const [email] = await tx`
+      select 1 from "Users" where lower("Email") = ${input.email.toLowerCase()} and "IsDeleted" = false`;
+    if (email) return { created: false, reason: 'EMAIL_TAKEN' };
+  }
+
+  const [row] = await tx`
+    insert into "Users" ("Username", "FirstName", "LastName", "Email", "RoleId", "PasswordHash", "Status")
+    values (${input.username}, ${input.firstName}, ${input.lastName}, ${input.email}, ${role.Id}, ${passwordHash}, 1)
+    returning "Id"`;
+  return { created: true, userId: row!.Id as bigint };
+}

@@ -27,6 +27,7 @@ for (const key of [
 }
 
 process.env.BOOKING_INBOUND_SECRETS = 'test-secret-1,test-secret-2';
+process.env.JWT_ACCESS_SECRET ||= 'int-test-only-jwt-secret-0123456789abcdef';
 
 if (process.env.VITEST_INT_VERBOSE) {
   console.log(`[int-test] DATABASE_URL = ${redact(target.url)}`);

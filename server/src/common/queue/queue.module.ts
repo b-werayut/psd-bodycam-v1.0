@@ -1,11 +1,11 @@
 import { Global, Inject, Injectable, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
-import { Queue } from 'bullmq';
+import type { Queue } from 'bullmq';
 import type IORedis from 'ioredis';
 import {
   BOOKING_INBOX,
   EVIDENCE_EXPORT,
+  producerQueue,
   queueConnection,
-  queuePrefix,
   type BookingInboxJob,
   type EvidenceExportJob,
 } from './queue.constants';
@@ -13,6 +13,9 @@ import {
 export const BOOKING_INBOX_QUEUE = Symbol('BOOKING_INBOX_QUEUE');
 export const EVIDENCE_EXPORT_QUEUE = Symbol('EVIDENCE_EXPORT_QUEUE');
 const QUEUE_CONNECTION = Symbol('QUEUE_CONNECTION');
+
+const warnQueueError = (name: string) => (error: Error) =>
+  new Logger('Queue').warn(`${name} queue: ${error.message}`);
 
 @Injectable()
 class QueueLifecycle implements OnApplicationShutdown {
@@ -46,16 +49,14 @@ class QueueLifecycle implements OnApplicationShutdown {
       provide: BOOKING_INBOX_QUEUE,
       inject: [QUEUE_CONNECTION],
       useFactory: (connection: IORedis | null): Queue<BookingInboxJob> | null =>
-        connection ? new Queue<BookingInboxJob>(BOOKING_INBOX, { connection, prefix: queuePrefix() }) : null,
+        connection ? producerQueue<BookingInboxJob>(BOOKING_INBOX, connection, warnQueueError(BOOKING_INBOX)) : null,
     },
     {
       provide: EVIDENCE_EXPORT_QUEUE,
       inject: [QUEUE_CONNECTION],
       useFactory: (connection: IORedis | null): Queue<EvidenceExportJob> | null =>
         connection
-          ? new Queue<EvidenceExportJob>(EVIDENCE_EXPORT, {
-              connection,
-              prefix: queuePrefix(),
+          ? producerQueue<EvidenceExportJob>(EVIDENCE_EXPORT, connection, warnQueueError(EVIDENCE_EXPORT), {
               defaultJobOptions: { attempts: 1, removeOnComplete: true, removeOnFail: true },
             })
           : null,

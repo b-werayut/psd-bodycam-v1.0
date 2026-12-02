@@ -1,3 +1,4 @@
+import { Queue, type QueueOptions } from 'bullmq';
 import IORedis from 'ioredis';
 import { databaseName } from '../redis/cache-key';
 
@@ -18,4 +19,15 @@ export function queueConnection(url: string, role: 'producer' | 'worker'): IORed
     maxRetriesPerRequest: null,
     ...(role === 'producer' ? { enableOfflineQueue: false } : {}),
   });
+}
+
+export function producerQueue<T>(
+  name: string,
+  connection: IORedis,
+  onError: (error: Error) => void,
+  options: Omit<QueueOptions, 'connection' | 'prefix'> = {},
+): Queue<T> {
+  const queue = new Queue<T>(name, { ...options, connection, prefix: queuePrefix() });
+  queue.on('error', onError);
+  return queue;
 }

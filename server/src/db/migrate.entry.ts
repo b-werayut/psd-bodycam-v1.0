@@ -1,14 +1,8 @@
 import 'dotenv/config';
 import postgres from 'postgres';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { redactUrl } from '../common/config/redact-url';
-import {
-  readAppliedMigrations,
-  readLocalMigrations,
-  resolveMigrationsFolder,
-} from './migration-check';
-import { compareMigrations, describeMigrationStatus } from './migration-status';
+import { resolveMigrationsFolder } from './migration-check';
+import { applyPendingMigrations } from './migration-run';
 
 const LOCK_KEY = 728_401_991;
 const LOCK_POLL_MS = 1_000;
@@ -65,29 +59,7 @@ async function main(): Promise<void> {
       );
     }
 
-    const files = readLocalMigrations(folder);
-    const before = compareMigrations(files, await readAppliedMigrations(sql));
-
-    if (before.verdict === 'skipped') {
-      for (const line of describeMigrationStatus(before).lines) console.error(`  ${line}`);
-      throw new Error('Some migrations were permanently skipped by the migrator - fix by hand first');
-    }
-    if (before.pending.length === 0) {
-      console.log(`- already up to date (${before.appliedCount} migrations), nothing to apply`);
-      return;
-    }
-
-    console.log(`- ${before.pending.length} to apply:`);
-    for (const ref of before.pending) console.log(`    ${ref.tag}`);
-
-    await migrate(drizzle(sql), { migrationsFolder: folder });
-
-    const after = compareMigrations(files, await readAppliedMigrations(sql));
-    if (after.pending.length > 0 || after.skipped.length > 0) {
-      for (const line of describeMigrationStatus(after).lines) console.error(`  ${line}`);
-      throw new Error('Migrations applied but the set is still incomplete');
-    }
-    console.log(`- all applied (${after.appliedCount} migrations in total)`);
+    await applyPendingMigrations(sql, folder, (line) => console.log(line));
   } finally {
     if (locked) await sql`select pg_advisory_unlock(${LOCK_KEY})`;
     await sql.end({ timeout: 5 });

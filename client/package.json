@@ -9,7 +9,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "coverage": "npm run test:ci",
+    "test:coverage": "vitest run --coverage",
+    "test:ci": "vitest run --coverage --reporter=default --reporter=junit --outputFile=test-results/junit.xml"
   },
   "dependencies": {
     "@azure/msal-browser": "^5.18.0",
@@ -55,6 +58,7 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "5.1.0",
     "autoprefixer": "^10.5.2",
     "eslint": "^9.14.0",
     "eslint-plugin-react-hooks": "^5.0.0",

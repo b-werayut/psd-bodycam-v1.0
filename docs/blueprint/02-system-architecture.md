@@ -113,14 +113,15 @@ flowchart LR
   - ลำดับปล่อยเวอร์ชัน: API ก่อน `web` เสมอ
   - POST จาก Smart Booking (`/api/integration/booking/*`) ใช้เส้นทางเดียวกันนี้ (ingress → nginx `web` → api — DL29) · ไม่มีอะไรใหม่ใน K8s (DL46)
 - **Namespace = `team3` เดิม (DL41) · deploy ทับระบบเดิม ไม่รันคู่ (DL60)** — `team3` เป็น namespace ของทีม ไม่ใช่ชื่อระบบ · ระบบเดิมที่รันอยู่ (`psd-bwc-frontend`, `psd-bwc-web-backend` — โค้ดชุดเดียวกับ reference) ไม่มีผู้ใช้จริง ระบบนี้จึงมาแทนที่
-  - **ช่วง dev ยังไม่ deploy ที่นี่ (DL63)**: พัฒนาบนเครื่อง local (PostgreSQL + Redis บนเครื่อง, DSS middleware ผ่าน VPN) · deploy ทับระบบเดิมเมื่อผู้ใช้สั่ง
+  - **ช่วง dev พัฒนาบนเครื่อง local (DL63)**: PostgreSQL + Redis บนเครื่อง, DSS middleware ผ่าน VPN · ผู้ใช้สั่ง deploy ทับระบบเดิมครั้งแรก 2026-12-02 (DL93) · ขั้นตอน + checklist env อยู่ที่ `docs/runbooks/deploy-azure.md`
   - ปิดระบบเดิมได้ทันที (scale web / api / worker เดิมเป็น 0 ใน gitops) — ไม่ poll DSS ซ้ำ (Part 9 R12)
-  - ใช้ repo, Azure pipeline (`nodejs-full-nwl` / `web-full-nwl`), Harbor และ `gitops-dev-nwl` / `gitops-uat-nwl` ชุดเดิม: `server/` แทนเนื้อหา `psd-bwc-web-backend` และ `client/` แทน `psd-bwc-frontend` ทั้งก้อน (tag HEAD เดิมไว้ rollback) · โค้ดหลักอยู่ที่ `psd-bodycam-v1.0` — ตอน deploy copy ไฟล์ที่ commit แล้วไป repo บน Azure (ผู้ใช้ทำเอง) โดยคง `azure-pipelines.yml`, `sonar-project.properties` (และ `.dockerignore` ของ backend) ของ repo บน Azure ไว้
+  - ใช้ repo, Azure pipeline (`nodejs-full-nwl` / `web-full-nwl`), Harbor และ `gitops-dev-nwl` / `gitops-uat-nwl` ชุดเดิม: `server/` แทนเนื้อหา `psd-bwc-web-backend` และ `client/` แทน `psd-bwc-frontend` ทั้งก้อน (HEAD เดิมติด tag `pre-psd-bodycam` ไว้ rollback) · โค้ดหลักอยู่ที่ `psd-bodycam-v1.0` — ตอน deploy แทนเนื้อหา repo บน Azure (branch `develop`) ด้วยไฟล์ที่ git ติดตามของ `server/` / `client/` โดยคง `azure-pipelines.yml`, `sonar-project.properties` (และ `.dockerignore` ของ backend) ของ repo บน Azure ไว้ · image ของ backend มาจาก `server/Dockerfile` · pipeline รัน `npm run coverage` (backend: `scripts/ci-coverage.ts` เปิด postgres + redis เป็น container ชั่วคราว)
   - Deployment / Service ชื่อเดิม: `psd-bwc-web-backend` = `api`, `psd-bwc-frontend` = `web`, worker ใช้ชื่อเดิมใน gitops ⇒ ingress, โดเมน และ redirect URI ของ Entra เหมือนเดิม
   - `BACKEND_URL` ของ `web` = `http://psd-bwc-web-backend.team3.svc:3000`
   - env ใน gitops เป็นชุดใหม่ทั้งหมด: ตัดของระบบเดิม (`BRMS_*`, `ROAD_MATCH_DRIVER` / `OSRM_URL`, `INTEGRATION_WEBHOOK_*`, driver `DEVICE_*` / `LOCATION_*` เดิม) · ถอด OSRM ถ้ามี (ระบบนี้ไม่มี road-match) · port ของ `web` เปลี่ยนจาก 80 เป็น 8080
-  - **database ใหม่** บน PostgreSQL เดิม ไม่ migrate ทับ DB ของระบบเดิม (ชื่อตารางและ `drizzle.__drizzle_migrations` ชนกัน — Part 4 §4.7) · DSS middleware ชี้ `REQUEST_LOG_DATABASE_URL` ไป DB ใหม่
+  - **database ใหม่ `psd_bwc` (DL93)** บน PostgreSQL เดิม ไม่ migrate ทับ DB ของระบบเดิม (ชื่อตารางและ `drizzle.__drizzle_migrations` ชนกัน — Part 4 §4.7) · DSS middleware ชี้ `REQUEST_LOG_DATABASE_URL` ไป DB ใหม่
   - rollback = revert gitops กลับ image tag เดิมใน Harbor + `DATABASE_URL` เดิม
+  - DB ใหม่ไม่มีผู้ใช้ ⇒ `SUPER_ADMIN` คนแรกสร้างด้วย `node dist/db/create-admin.entry.js` ใน pod ของ api (รหัสผ่านทาง stdin · ทำได้เฉพาะเมื่อยังไม่มี `SUPER_ADMIN`) · `db:seed` ใช้บน production ไม่ได้
   - quota CPU / memory ของ namespace ใช้ร่วมกับระบบอื่นของทีม ⇒ `requests` / `limits` ตาม DL39 ต้องตั้งให้ครบทุก container
 - **ทั้งระบบอยู่ใน PSD on-premise (DL43)** — อยู่ใน data center ของ PSD **2 VM (DL44)**
   - **PSD Server** (VM Ubuntu · `xxx.xxx.x.xx`) เครื่องเดียวรัน Kubernetes namespace `team3` (web / api / worker-\*), data tier (PostgreSQL / Redis / PVC) และ DSS middleware (systemd นอก K8s)

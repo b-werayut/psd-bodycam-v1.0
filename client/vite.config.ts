@@ -21,6 +21,13 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'lcov', 'cobertura'],
+      reportsDirectory: 'coverage',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/**/*.d.ts'],
+    },
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: true,
