@@ -327,6 +327,8 @@ export const Alerts = pgTable(
   (t) => [
     uniqueIndex('UQ_Alerts_OpenDedupe').on(t.DedupeKey).where(sql`${t.Status} in (1, 2)`),
     index('IX_Alerts_Status').on(t.Status, t.Severity, t.OccurredAt.desc()),
+    index('IX_Alerts_WorkOrder').on(t.WorkOrderId).where(sql`${t.WorkOrderId} is not null`),
+    index('IX_Alerts_BookingJob').on(t.BookingJobId).where(sql`${t.BookingJobId} is not null`),
   ],
 );
 
@@ -493,7 +495,10 @@ export const WorkOrderEvents = pgTable(
     Detail: jsonb('Detail'),
     OccurredAt: tstz('OccurredAt').notNull().defaultNow(),
   },
-  (t) => [index('IX_WOEvents_WO_Time').on(t.WorkOrderId, t.OccurredAt)],
+  (t) => [
+    index('IX_WOEvents_WO_Time').on(t.WorkOrderId, t.OccurredAt),
+    index('IX_WOEvents_BookingJob').on(t.BookingJobId).where(sql`${t.BookingJobId} is not null`),
+  ],
 );
 
 export const WorkOrderCounters = pgTable('WorkOrderCounters', {
@@ -552,6 +557,7 @@ export const TalkSessions = pgTable(
   (t) => [
     index('IX_Talk_Device').on(t.DeviceId, t.RequestedAt),
     index('IX_Talk_User').on(t.UserId, t.RequestedAt),
+    index('IX_Talk_StreamingSession').on(t.StreamingSessionId),
     uniqueIndex('UX_Talk_Device_Open').on(t.DeviceId).where(sql`${t.Status} in (1, 2)`),
     uniqueIndex('UX_Talk_User_Open').on(t.UserId).where(sql`${t.Status} in (1, 2)`),
     uniqueIndex('UX_Talk_Ticket').on(t.TicketHash),
@@ -587,6 +593,7 @@ export const EvidenceExports = pgTable(
     index('IX_EvidenceExport_Range').on(t.DeviceId, t.Channel, t.StartAt, t.EndAt),
     index('IX_EvidenceExport_Status').on(t.Status, t.ExpiresAt),
     index('IX_EvidenceExport_User').on(t.RequestedBy, t.RequestedAt),
+    index('IX_EvidenceExport_WorkOrder').on(t.WorkOrderId).where(sql`${t.WorkOrderId} is not null`),
   ],
 );
 
@@ -618,6 +625,7 @@ export const TrackingSessions = pgTable(
     ),
     uniqueIndex('UQ_TS_OpenPerDevice').on(t.DeviceId).where(sql`${t.EndedAt} is null`),
     index('IX_TS_WorkOrder').on(t.WorkOrderId),
+    index('IX_TS_PrevSession').on(t.PrevSessionId).where(sql`${t.PrevSessionId} is not null`),
     index('IX_TS_Device').on(t.DeviceId, t.StartedAt.desc()),
     index('IX_TS_Team').on(t.TeamId, t.StartedAt.desc()),
     index('IX_TS_Unresolved').on(t.StartedAt).where(sql`${t.MatchState} in (2, 3)`),

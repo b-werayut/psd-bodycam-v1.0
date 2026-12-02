@@ -839,4 +839,21 @@ describe('RetentionService', () => {
 
     expect(rows.map((r) => `${r.child}.${r.column} -> ${r.parent}`).sort()).toEqual(HANDLED_FOREIGN_KEYS);
   });
+
+  it('every foreign key pointing at a retention-managed table has an index led by its column', async () => {
+    const rows = await sql`
+      select "child".relname as "child", "col".attname as "column", "parent".relname as "parent"
+      from pg_constraint as "fk"
+      join pg_class as "child" on "child".oid = "fk".conrelid
+      join pg_class as "parent" on "parent".oid = "fk".confrelid
+      join pg_namespace as "ns" on "ns".oid = "parent".relnamespace
+      join pg_attribute as "col" on "col".attrelid = "fk".conrelid and "col".attnum = "fk".conkey[1]
+      where "fk".contype = 'f' and "ns".nspname = current_schema() and "parent".relname in ${sql(RETENTION_FK_TARGETS)}
+        and not exists (
+          select 1 from pg_index as "ix"
+          where "ix".indrelid = "fk".conrelid and "ix".indkey[0] = "fk".conkey[1]
+        )`;
+
+    expect(rows.map((r) => `${r.child}.${r.column} -> ${r.parent}`).sort()).toEqual([]);
+  });
 });

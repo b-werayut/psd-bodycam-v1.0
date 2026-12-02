@@ -5,18 +5,11 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { monthlyPartitionsAhead, partitionName } from '../../db/partitions';
+import { ensureMonthlyPartitions, type PartitionEnsureResult } from '../../db/partition-ensure';
 
-const PARTITIONED = [
-  { table: 'GpsLocations', key: 'RecordedAt' },
-  { table: 'AuditLogs', key: 'OccurredAt' },
-] as const;
-
-const MONTHS_AHEAD = 2;
 const LOCK_KEY = 'partition:maintenance';
 const LOCK_TTL_SECONDS = 300;
 export const PARTITION_MAINTENANCE_INTERVAL_MS = 24 * 3_600_000;
@@ -42,41 +35,14 @@ export class PartitionMaintenanceJob implements OnApplicationBootstrap, OnApplic
     this.timer = null;
   }
 
-  runOnce(now: Date = new Date()): Promise<{ created: string[]; blocked: string[] } | null> {
+  runOnce(now: Date = new Date()): Promise<PartitionEnsureResult | null> {
     return this.lock.withLock(LOCK_KEY, LOCK_TTL_SECONDS, () => this.ensure(now));
   }
 
-  private async ensure(now: Date): Promise<{ created: string[]; blocked: string[] }> {
-    const created: string[] = [];
-    const blocked: string[] = [];
-    for (const { table, key } of PARTITIONED) {
-      for (const month of monthlyPartitionsAhead(now, MONTHS_AHEAD)) {
-        const name = partitionName(table, month.suffix);
-        const found = await this.db.execute(sql`select 1 from pg_class where relname = ${name}`);
-        if (found.length > 0) continue;
-
-        const stray = await this.db.execute(
-          sql`select 1 from ${sql.identifier(`${table}_default`)}
-              where ${sql.identifier(key)} >= ${month.from}::timestamptz and ${sql.identifier(key)} < ${month.to}::timestamptz
-              limit 1`,
-        );
-        if (stray.length > 0) {
-          blocked.push(name);
-          this.logger.error(
-            `Cannot create partition ${name}: ${table}_default already has rows of that month - ` +
-              `move the rows out of ${table}_default first, then rerun this job`,
-          );
-          continue;
-        }
-        await this.db.execute(
-          sql`create table if not exists ${sql.identifier(name)} partition of ${sql.identifier(table)}
-              for values from (${sql.raw(`'${month.from}'`)}) to (${sql.raw(`'${month.to}'`)})`,
-        );
-        created.push(name);
-      }
-    }
-    if (created.length > 0) this.logger.log(`Created partitions ahead: ${created.join(', ')}`);
-    return { created, blocked };
+  private async ensure(now: Date): Promise<PartitionEnsureResult> {
+    const result = await ensureMonthlyPartitions(this.db, now, this.logger);
+    if (result.created.length > 0) this.logger.log(`Created partitions ahead: ${result.created.join(', ')}`);
+    return result;
   }
 
   private async loop(): Promise<void> {

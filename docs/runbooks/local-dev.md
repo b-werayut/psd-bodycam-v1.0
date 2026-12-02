@@ -73,6 +73,7 @@ npm run db:prepare:test
 - `db:migrate` สร้างตารางและข้อมูลอ้างอิง (role 4 ตัว, permission 24 ตัว, setting การล็อกบัญชี) — รันซ้ำได้ผลเดิม
 - `db:seed` สร้างบัญชีทดสอบและพนักงาน 2 คน (ใช้บนเครื่อง dev เท่านั้น · รันซ้ำ = รีเซ็ตรหัสผ่านและปลดล็อกบัญชีทดสอบ)
 - `db:prepare:test` สร้าง `bwc_test` + migrate สำหรับ integration test
+- ทุกครั้งที่รัน `npm run test:int` จะสร้าง partition รายเดือนของ `GpsLocations` / `AuditLogs` (เดือนนี้ถึงอีก 2 เดือนข้างหน้า) ใน `bwc_test` ให้ก่อนเสมอ (`src/test/int-global-setup.ts` ใช้ logic เดียวกับงาน PartitionMaintenance) จึงไม่ต้องสร้าง test DB ใหม่เมื่อข้ามเดือน
 - ตรวจหลัง `db:migrate`: ถ้า log ไม่ขึ้น `migrations applied successfully` ให้รันซ้ำอีกครั้ง (เคยเจอ drizzle-kit จบเงียบ ๆ โดยไม่สร้างตารางในรอบแรก)
 
 เช่นเดียวกันที่ `client/`: `npm install`

@@ -120,6 +120,13 @@
       "when": 1796037557154,
       "tag": "0016_p2_tracking_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796178364311,
+      "tag": "0017_fk_indexes",
+      "breakpoints": true
     }
   ]
 }
