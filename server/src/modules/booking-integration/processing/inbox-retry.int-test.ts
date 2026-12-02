@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB } from '../../../db/db.types';
 import { bootHttpContext, recordingGateway, type HttpContext } from '../../../test/int-helpers';
+import { TeamJobNotifier } from '../../notifications/team-job-notifier';
 import type { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { WorkOrderWriter } from '../../work-orders/work-order-writer.service';
 import { BookingProjectionService } from '../projection/booking-projection.service';
@@ -23,6 +24,8 @@ const makeJob = () => {
     new BookingProjectionService(),
     new WorkOrderWriter(),
     recordingGateway().gateway as unknown as RealtimeGateway,
+    new TeamJobNotifier(),
+    null,
   );
   const lock = { withLock: async (_k: string, _t: number, run: () => Promise<unknown>) => run() };
   return new InboxRetryJob(db, processor, lock as never, null);

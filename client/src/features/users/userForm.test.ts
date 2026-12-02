@@ -4,9 +4,11 @@ import {
   emptyUserForm,
   toCreatePayload,
   toUpdatePayload,
+  userFormFrom,
   userFormFromEntra,
   validateUserForm,
 } from './userForm';
+import type { UserRow } from './users.api';
 
 const valid = {
   ...emptyUserForm(),
@@ -173,5 +175,35 @@ describe('toUpdatePayload', () => {
     expect(toUpdatePayload({ ...original, roleCode: 'VIEWER' }, original)).toEqual({
       roleCode: 'VIEWER',
     });
+  });
+});
+
+describe('employee ref', () => {
+  it('is empty on a new form and filled from the user row', () => {
+    expect(emptyUserForm().employeeRef).toBe('');
+    const user = {
+      id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
+      roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
+      azureLinked: false, bookingEmployeeRef: 'EMP-7', availableActions: [],
+    } satisfies UserRow;
+    expect(userFormFrom(user).employeeRef).toBe('EMP-7');
+    expect(userFormFrom({ ...user, bookingEmployeeRef: null }).employeeRef).toBe('');
+  });
+
+  it('toCreatePayload sends a trimmed bookingEmployeeRef only when given', () => {
+    expect(toCreatePayload({ ...valid, roleCode: 'TEAM_LEADER', employeeRef: '  EMP-1 ' }).bookingEmployeeRef).toBe('EMP-1');
+    expect(toCreatePayload({ ...valid, employeeRef: '   ' })).not.toHaveProperty('bookingEmployeeRef');
+  });
+
+  it('toUpdatePayload sends the changed ref and null when cleared', () => {
+    const original = { ...valid, roleCode: 'TEAM_LEADER', employeeRef: 'EMP-1' };
+    expect(toUpdatePayload({ ...original, employeeRef: ' EMP-2 ' }, original)).toEqual({ bookingEmployeeRef: 'EMP-2' });
+    expect(toUpdatePayload({ ...original, employeeRef: '' }, original)).toEqual({ bookingEmployeeRef: null });
+    expect(toUpdatePayload({ ...original, employeeRef: 'EMP-1 ' }, original)).toEqual({});
+  });
+
+  it('rejects a ref longer than 64 characters', () => {
+    expect(validateUserForm({ ...valid, employeeRef: 'x'.repeat(65) }).employeeRef).toBe('users.form.errorEmployeeRefLong');
+    expect(validateUserForm({ ...valid, employeeRef: 'x'.repeat(64) }).employeeRef).toBeUndefined();
   });
 });

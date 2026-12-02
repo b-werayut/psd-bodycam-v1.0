@@ -5,9 +5,8 @@ import {
   Shield,
   UserRound,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { actionToast } from '@/components/ui/action-toast';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { DialogTrigger } from '@/components/ui/dialog';
@@ -20,11 +19,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { authApi } from '@/features/auth/auth.api';
-import { resetRefreshState, waitForPendingRefresh } from '@/lib/apiClient';
-import { resetQueryCache } from '@/lib/queryClient';
+import { useLogout } from '@/features/auth/useLogout';
 import { formatDayMonth, formatTime } from '@/lib/time';
-import { useAppNavigate } from '@/lib/useAppNavigate';
 import { useAuthStore } from '@/stores/authStore';
 import { useLanguage } from '@/i18n/useLanguage';
 import { AlertBell } from './AlertBell';
@@ -72,8 +68,6 @@ export function AppHeader({
   onToggleSidebar,
 }: AppHeaderProps) {
   const user = useAuthStore((state) => state.user);
-  const clear = useAuthStore((state) => state.clear);
-  const navigate = useAppNavigate();
   const { t } = useLanguage();
   const roleName = user?.roleName || user?.roleCode || '';
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
@@ -81,29 +75,7 @@ export function AppHeader({
   const initial = Array.from(displayName)[0]?.toLocaleUpperCase() ?? '?';
   const emailLine = user?.email?.trim() || '-';
 
-  const loggingOut = useRef(false);
-  const onLogout = () => {
-    if (loggingOut.current) return;
-    loggingOut.current = true;
-    const token = useAuthStore.getState().accessToken;
-    if (!token) {
-      navigate('/login', { replace: true });
-      return;
-    }
-
-    const pendingRefresh = waitForPendingRefresh();
-
-    clear();
-    resetRefreshState();
-    resetQueryCache();
-    navigate('/login', { replace: true });
-
-    void pendingRefresh
-      .then(() => authApi.logout(token))
-      .catch(() => {
-        actionToast.error(t('header.logoutFailedTitle'), t('auth.logoutServerFailed'));
-      });
-  };
+  const onLogout = useLogout();
 
   return (
     <header className="sticky top-0 z-header flex min-h-14 items-center gap-3 border-b border-border bg-card px-3 sm:px-5">

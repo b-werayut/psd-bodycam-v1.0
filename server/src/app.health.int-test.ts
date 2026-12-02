@@ -52,6 +52,40 @@ describe('health, docs and security headers (normal app)', () => {
     expect(ui.status).toBe(200);
     expect(ui.text).toContain('swagger');
   });
+
+  it('mobile endpoints are documented with schemas', async () => {
+    const { body: doc } = await http.get('/api/docs-json');
+    for (const path of [
+      '/api/mobile/me',
+      '/api/mobile/jobs',
+      '/api/mobile/jobs/{id}',
+      '/api/auth/devices',
+      '/api/auth/devices/{id}',
+      '/api/notifications',
+      '/api/notifications/unread-count',
+      '/api/notifications/push-tokens',
+      '/api/streams/live',
+    ]) {
+      expect({ path, documented: doc.paths[path] !== undefined }).toEqual({ path, documented: true });
+    }
+    expect(doc.components.schemas.MobileJobDetailDto.properties.cameras).toBeDefined();
+    expect(doc.components.schemas.AuthTokensDto.properties.refreshToken).toBeDefined();
+    expect(doc.components.schemas.ErrorResponseDto.properties.correlationId).toBeDefined();
+    expect(doc.components.schemas.LiveSessionDto.properties.playbackUrl).toBeDefined();
+    expect(doc.paths['/api/auth/refresh'].post.parameters).toEqual(
+      expect.arrayContaining([expect.objectContaining({ in: 'header', name: 'x-refresh-token' })]),
+    );
+    expect(doc.paths['/api/mobile/me'].get.tags).toEqual(['mobile']);
+    expect(doc.paths['/api/auth/devices'].get.tags).toEqual(['auth']);
+    expect(doc.paths['/api/streams/live'].post.tags).toEqual(['streams']);
+    expect(doc.paths['/api/auth/login'].post.responses['200'].content['application/json'].schema.$ref).toBe(
+      '#/components/schemas/AuthTokensDto',
+    );
+    expect(doc.paths['/api/mobile/jobs/{id}'].get.responses['404'].content['application/json'].schema.$ref).toBe(
+      '#/components/schemas/ErrorResponseDto',
+    );
+    expect(doc.info.description).toMatch(/mobile/);
+  });
 });
 
 describe('health when PostgreSQL is unreachable', () => {

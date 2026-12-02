@@ -82,10 +82,10 @@ const renderAt = (search = '') =>
     </MemoryRouter>,
   );
 
-const fileButtons = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('button', { name: /^เลือกวิดีโอ/ });
-const fileRows = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' })).getAllByRole('listitem');
+const fileButtons = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' })).getAllByRole('button', { name: /^เลือกวิดีโอ/ });
+const fileRows = () => within(screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' })).getAllByRole('listitem');
 const watch = () => userEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
-const readyList = () => screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
+const readyList = () => screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' });
 const chooseWorkOrder = async (no: string) => {
   const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
   await waitFor(() => expect(picker).toBeEnabled());
@@ -154,7 +154,7 @@ describe('EvidencePage daily segments', () => {
     await readyList();
     await waitFor(() => expect(fileRows()[0]).toHaveTextContent('WO-PART'));
     expect(fileRows()[0]).toHaveTextContent('00:35:00 – 00:40:00');
-    expect(fileRows()[0]).toHaveTextContent('ตรวจพื้นที่');
+    expect(within(fileRows()[0]!).getByRole('button', { name: /เลือกช่วงใบงาน WO-PART/ })).toHaveAttribute('title', expect.stringContaining('ตรวจพื้นที่'));
     expect(fileRows()[0]).toHaveTextContent('WO-OPEN');
     expect(fileRows()[0]).toHaveTextContent('00:40:00 – 00:45:00');
     expect(fileRows()[0]).not.toHaveTextContent('WO-BOUNDARY');
@@ -176,9 +176,11 @@ describe('EvidencePage daily segments', () => {
     ], page: 1, pageSize: 100, total: 3 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
-    await chooseWorkOrder('WO-MORNING');
-    expect(within(fileRows()[0]!).getAllByRole('button')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /เลือกช่วงใบงาน/ })).toBeNull();
+    const morning = await within(fileRows()[0]!).findByRole('button', { name: /เลือกช่วงใบงาน WO-MORNING/ });
+    await userEvent.click(morning);
+    expect(within(fileRows()[0]!).getAllByRole('button')).toHaveLength(4);
+    expect(morning).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveValue('WO-MORNING · งานเช้า');
     expect(fileRows()[0]).toHaveTextContent('09:00:00 – 18:00:00');
     expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByTestId('player')).toBeNull();
@@ -339,7 +341,7 @@ describe('EvidencePage daily segments', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' }));
     expect(request).toHaveBeenCalledExactlyOnceWith({ deviceCode: 'CAM-1', startAt: at('00:36'), endAt: at('00:37') });
     expect(screen.queryByTestId('player')).toBeNull();
-    expect(await screen.findByRole('button', { name: `ดาวน์โหลด ตรวจพื้นที่_${NOW_DAY}.mp4 (15 MB)` })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: `ดาวน์โหลด WO-TARGET_${NOW_DAY}.mp4 (15 MB)` })).toBeInTheDocument();
     await userEvent.click(fileButtons()[0]!);
     expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด MP4' }));

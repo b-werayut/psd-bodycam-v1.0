@@ -33,11 +33,13 @@ const RealtimeContext = createContext<RealtimeContextValue>({
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const hasToken = Boolean(useAuthStore((state) => state.accessToken));
+  const mobileOnly = useAuthStore((state) => state.user?.roleCode === 'TEAM_LEADER');
+  const enabled = hasToken && !mobileOnly;
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    if (!hasToken) {
+    if (!enabled) {
       setSocket(null);
       setConnected(false);
       return;
@@ -76,7 +78,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       nextSocket.off('session:revoked', onSessionRevoked);
       nextSocket.disconnect();
     };
-  }, [hasToken]);
+  }, [enabled]);
 
   const accessToken = useAuthStore((state) => state.accessToken);
   useEffect(() => {

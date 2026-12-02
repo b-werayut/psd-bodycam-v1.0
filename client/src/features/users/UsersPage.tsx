@@ -225,7 +225,14 @@ export function UsersPage() {
                   <TableRow key={user.id}>
                     <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
                     <TableCell className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</TableCell>
-                    <TableCell className="text-sm">{user.roleName}</TableCell>
+                    <TableCell className="text-sm">
+                      <span className="flex flex-col items-start gap-1">
+                        <span>{user.roleName}</span>
+                        {user.roleCode === 'TEAM_LEADER' && !user.bookingEmployeeRef ? (
+                          <StatusBadge tone="warning">{t('users.employeeRefMissing')}</StatusBadge>
+                        ) : null}
+                      </span>
+                    </TableCell>
                     <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap nwl-mono text-xs">{user.phone || '—'}</TableCell>
                     <TableCell>

@@ -10,6 +10,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { PushTokens, Roles, Users } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
+import { reassignLeaderRef } from '../booking-integration/projection/leader-ref-reassign';
 import { TokensService } from '../auth/tokens.service';
 import { assertAssignableRole, canSeeUser } from './admin-protection';
 import type { CreateUserDto } from './dto/create-user.dto';
@@ -29,6 +30,7 @@ const UNIQUE_CODES: Record<string, [string, string]> = {
   UQ_Users_Username: ['USERNAME_TAKEN', 'ชื่อผู้ใช้นี้ถูกใช้แล้ว'],
   UQ_Users_Email: ['EMAIL_TAKEN', 'อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว'],
   UQ_Users_AzureObjectId: ['AZURE_ACCOUNT_TAKEN', 'บัญชี Microsoft นี้ผูกกับผู้ใช้อื่นแล้ว'],
+  UQ_Users_BookingEmployeeRef: ['EMPLOYEE_REF_TAKEN', 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว'],
 };
 
 const columns = {
@@ -44,6 +46,7 @@ const columns = {
   Status: Users.Status,
   LastLoginAt: Users.LastLoginAt,
   AzureObjectId: Users.AzureObjectId,
+  BookingEmployeeRef: Users.BookingEmployeeRef,
 };
 
 @Injectable()
@@ -83,26 +86,32 @@ export class UsersService {
     assertAssignableRole(actor.roleCode, dto.roleCode);
     const roleId = await this.roleIdOf(dto.roleCode);
     const username = normalizeUsername(dto.username);
-    await this.assertAvailable({ username, email: dto.email, azureObjectId: dto.azureObjectId });
+    const employeeRef = dto.bookingEmployeeRef ?? null;
+    await this.assertAvailable({ username, email: dto.email, azureObjectId: dto.azureObjectId, bookingEmployeeRef: employeeRef });
 
     const passwordHash = dto.password ? await hashPassword(dto.password) : null;
-    const [row] = await this.db
-      .insert(Users)
-      .values({
-        Username: username,
-        FirstName: dto.firstName,
-        LastName: dto.lastName,
-        Email: dto.email ?? null,
-        Phone: dto.phone ?? null,
-        RoleId: roleId,
-        PasswordHash: passwordHash,
-        AzureObjectId: dto.azureObjectId ?? null,
-        Status: USER_STATUS.ACTIVE,
-        CreatedBy: actor.id,
-        UpdatedBy: actor.id,
-      })
-      .returning({ Id: Users.Id })
-      .catch(rethrowUnique);
+    const row = await this.db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(Users)
+        .values({
+          Username: username,
+          FirstName: dto.firstName,
+          LastName: dto.lastName,
+          Email: dto.email ?? null,
+          Phone: dto.phone ?? null,
+          RoleId: roleId,
+          PasswordHash: passwordHash,
+          AzureObjectId: dto.azureObjectId ?? null,
+          BookingEmployeeRef: employeeRef,
+          Status: USER_STATUS.ACTIVE,
+          CreatedBy: actor.id,
+          UpdatedBy: actor.id,
+        })
+        .returning({ Id: Users.Id })
+        .catch(rethrowUnique);
+      if (employeeRef !== null) await reassignLeaderRef(tx, inserted.Id, employeeRef);
+      return inserted;
+    });
     return this.findOne(actor, row.Id);
   }
 
@@ -139,10 +148,23 @@ export class UsersService {
     if (dto.email !== undefined) changes.Email = dto.email;
     if (dto.phone !== undefined) changes.Phone = dto.phone;
     if (dto.azureObjectId !== undefined) changes.AzureObjectId = dto.azureObjectId;
-    await this.assertAvailable({ username, email: dto.email, azureObjectId: dto.azureObjectId }, id);
+    const refChanged = dto.bookingEmployeeRef !== undefined && dto.bookingEmployeeRef !== target.BookingEmployeeRef;
+    if (refChanged) changes.BookingEmployeeRef = dto.bookingEmployeeRef;
+    await this.assertAvailable(
+      {
+        username,
+        email: dto.email,
+        azureObjectId: dto.azureObjectId,
+        bookingEmployeeRef: refChanged ? dto.bookingEmployeeRef : undefined,
+      },
+      id,
+    );
     if (dto.password) changes.PasswordHash = await hashPassword(dto.password);
 
-    await this.db.update(Users).set(changes).where(eq(Users.Id, id)).catch(rethrowUnique);
+    await this.db.transaction(async (tx) => {
+      await tx.update(Users).set(changes).where(eq(Users.Id, id)).catch(rethrowUnique);
+      if (refChanged) await reassignLeaderRef(tx, id, dto.bookingEmployeeRef ?? null);
+    });
     if (dto.password) await this.cutAllSessions(id, REVOKE_REASON.PASSWORD_RESET);
     return this.findOne(actor, id);
   }
@@ -233,13 +255,17 @@ export class UsersService {
   }
 
   private async assertAvailable(
-    values: { username?: string; email?: string | null; azureObjectId?: string | null },
+    values: { username?: string; email?: string | null; azureObjectId?: string | null; bookingEmployeeRef?: string | null },
     exceptId?: bigint,
   ): Promise<void> {
     const checks: [keyof typeof UNIQUE_CODES, SQL | undefined][] = [
       ['UQ_Users_Username', values.username ? sql`lower(${Users.Username}) = ${values.username}` : undefined],
       ['UQ_Users_Email', values.email ? sql`lower(${Users.Email}) = lower(${values.email})` : undefined],
       ['UQ_Users_AzureObjectId', values.azureObjectId ? eq(Users.AzureObjectId, values.azureObjectId) : undefined],
+      [
+        'UQ_Users_BookingEmployeeRef',
+        values.bookingEmployeeRef ? eq(Users.BookingEmployeeRef, values.bookingEmployeeRef) : undefined,
+      ],
     ];
     for (const [constraint, condition] of checks) {
       if (!condition) continue;

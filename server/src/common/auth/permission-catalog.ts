@@ -76,7 +76,14 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     (p) => OPERATOR_PERMISSIONS.includes(p) || p === 'org:manage' || p === 'users:read' || p === 'users:manage',
   ),
   OPERATOR: OPERATOR_PERMISSIONS,
-  TEAM_LEADER: ['streaming:view-live'],
+  TEAM_LEADER: PERMISSION_CODES.filter(
+    (p) =>
+      p === 'work-orders:read' ||
+      p === 'booking:read' ||
+      p === 'devices:read' ||
+      p === 'streaming:view-live' ||
+      p === 'notifications:read',
+  ),
   VIEWER: [
     'dashboard:view',
     'tracking:view',

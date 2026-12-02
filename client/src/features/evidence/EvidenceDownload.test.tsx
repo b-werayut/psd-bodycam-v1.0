@@ -49,12 +49,12 @@ const renderPage = async () => {
       </Routes>
     </MemoryRouter>,
   );
-  await screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
+  await screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' });
   return view;
 };
 
 const setRange = (from: string, to: string) => {
-  const list = screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
+  const list = screen.getByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' });
   fireEvent.click(within(list).getByRole('button', { name: new RegExp(`${from} – .*${to}`) }));
 };
 const confirmExport = () => fireEvent.click(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' }));
@@ -93,7 +93,7 @@ describe('EvidencePage download', () => {
   it('hides the button without evidence:export', async () => {
     signIn(['playback:view', 'devices:read']);
     await renderPage();
-    await screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้' });
+    await screen.findByRole('list', { name: 'ช่วงวิดีโอที่บันทึกไว้ทั้งหมด' });
     expect(exportButton()).toBeNull();
     expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
     expect(evidenceExportsApi.policy).not.toHaveBeenCalled();

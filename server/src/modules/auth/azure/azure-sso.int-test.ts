@@ -173,4 +173,32 @@ describe('POST /api/auth/azure', () => {
   it('password login keeps working next to SSO', async () => {
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}other`, password: PASSWORD })).status).toBe(200);
   });
+
+  it('a team leader signing in from the app gets tokens in the body and a registered device', async () => {
+    await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Username" = ${`${PREFIX}sso`}`;
+    const installationId = '0b8f2c34-6a1e-4c2d-9f00-5f3a7d1e2b44';
+    const r = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: { installationId, platform: 2 } });
+
+    expect(r.status).toBe(200);
+    expect(typeof r.body.refreshToken).toBe('string');
+    expect(r.body.device.installationId).toBe(installationId);
+    expect(([] as string[]).concat(r.headers['set-cookie'] ?? []).some((c) => c.startsWith('refresh_token='))).toBe(false);
+  });
+
+  it('another role signing in from the app ⇒ 403 MOBILE_ROLE_NOT_ALLOWED, audited as LOGIN_SSO_DENIED', async () => {
+    const r = await http.post('/api/auth/azure').send({
+      idToken: await signIdToken(),
+      device: { installationId: '1c9a3d45-7b2f-4d3e-a011-6a4b8e2f3c55', platform: 1 },
+    });
+
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe('MOBILE_ROLE_NOT_ALLOWED');
+    const row = await eventually(async () => {
+      const [audit] = await sql`
+        select "Changes" from "AuditLogs" where "Action" = 'LOGIN_SSO_DENIED' and "ActorUsername" = ${`${PREFIX}sso`}
+        order by "Id" desc limit 1`;
+      return audit;
+    });
+    expect((row.Changes as { reason: string }).reason).toBe('mobile-role');
+  });
 });

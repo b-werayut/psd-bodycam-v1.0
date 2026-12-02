@@ -28,6 +28,7 @@ export type WorkOrderChange = {
   needsReview: boolean;
   rowVersion: number;
   teamId: bigint | null;
+  leaderUserId: bigint | null;
   change: 'created' | 'statusChanged' | 'updated';
 };
 
@@ -140,6 +141,7 @@ export class WorkOrderWriter {
       needsReview,
       rowVersion: updated.rowVersion,
       teamId: input.teamId,
+      leaderUserId: input.leaderUserId,
       change: statusChanged ? 'statusChanged' : 'updated',
     };
   }
@@ -178,6 +180,7 @@ export class WorkOrderWriter {
       needsReview: false,
       rowVersion: row.rowVersion,
       teamId: input.teamId,
+      leaderUserId: input.leaderUserId,
       change: 'created',
     };
   }

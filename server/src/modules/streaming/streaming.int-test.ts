@@ -1,12 +1,19 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { SettingsService } from '../../common/settings/settings.service';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
+import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
 import { LiveStreamProvider } from './live-stream.provider';
 
 const PREFIX = 't_stream_';
 const CODE = 'TEST-LIVE-WALL';
 const PASSWORD = 'Test@12345';
+const BOOKING = 'TSTR-';
+const OTHER_CODE = 'TSTR-CAM-2';
+const LEADER_REF = 'TSTR-EMP-L';
+const CHECK_IN = '2097-05-10T02:00:00Z';
 let ctx: HttpContext;
 let owner: string;
 let other: string;
@@ -35,10 +42,15 @@ beforeAll(async () => {
   other = await bearerFor(ctx.http, `${PREFIX}other`, PASSWORD);
   leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
   provider = ctx.app.get(LiveStreamProvider);
+  await ctx.sql`update "Users" set "BookingEmployeeRef" = ${LEADER_REF} where "Username" = ${`${PREFIX}leader`}`;
+  await cleanupBooking(ctx.sql, BOOKING);
+  await ctx.sql`delete from "Devices" where "DeviceCode" = ${OTHER_CODE}`;
+  await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Name", "Kind") values (${OTHER_CODE}, ${OTHER_CODE}, 'Other team camera', 1)`;
 });
 
 beforeEach(async () => {
-  await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
+  await cleanupBooking(ctx.sql, BOOKING);
+  await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" in (${CODE}, ${OTHER_CODE}))`;
   await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1 where "DeviceCode" = ${CODE}`;
   await setting('streaming.enabled', 'true');
   await setting('streaming.max-concurrent-per-user', '3');
@@ -52,8 +64,9 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 afterAll(async () => {
   if (ctx) {
-    await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
-    await ctx.sql`delete from "Devices" where "DeviceCode" = ${CODE}`;
+    await cleanupBooking(ctx.sql, BOOKING);
+    await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" in (${CODE}, ${OTHER_CODE}))`;
+    await ctx.sql`delete from "Devices" where "DeviceCode" in (${CODE}, ${OTHER_CODE})`;
     for (const row of originalSettings ?? []) await setting(row.key, row.value ?? '');
     await dropTestUsers(ctx.sql, [`${PREFIX}%`]);
     await ctx.close();
@@ -64,7 +77,7 @@ afterAll(async () => {
 describe('live wall HTTP sessions', () => {
   it('requires auth and wall permission, validates the body before contacting DSS', async () => {
     expect((await ctx.http.post('/api/streams/live').send({ deviceCode: CODE })).status).toBe(401);
-    expect((await start(leader)).status).toBe(403);
+    expect((await start(leader)).body.code).toBe('DEVICE_NOT_FOUND');
     expect((await ctx.http.post('/api/streams/live').set('Authorization', owner).send({ deviceCode: CODE, channel: 2 })).status).toBe(400);
     expect(provider.requestLive).not.toHaveBeenCalled();
   });
@@ -146,5 +159,68 @@ describe('live wall HTTP sessions', () => {
     await ctx.http.post(`/api/streams/${session.sessionToken}/stop`).set('Authorization', owner);
     const rows = await ctx.sql`select "Action" from "AuditLogs" where "ActorUsername" = ${`${PREFIX}owner`} and "Action" in ('START_LIVE_STREAM', 'STOP_LIVE_STREAM')`;
     expect(rows.map((r) => r.Action)).toEqual(expect.arrayContaining(['START_LIVE_STREAM', 'STOP_LIVE_STREAM']));
+  });
+});
+
+describe('team leader live', () => {
+  const ingest = (job: Parameters<typeof ingestJob>[3]) =>
+    ingestJob(ctx.sql, ctx.app.get<DrizzleDB>(DRIZZLE), BOOKING, job, new Date('2097-05-10T03:00:00Z'));
+  const openTeamJob = (jobId: string, deviceRefs: string[]) =>
+    ingest({ jobId, status: 'IN_PROGRESS', teamRef: 'TSTR-TEAM-A', leaderRef: LEADER_REF, checkInAt: CHECK_IN, deviceRefs });
+
+  it('team leader starts live on a team camera', async () => {
+    await openTeamJob('TSTR-J1', [CODE]);
+    const r = await start(leader);
+    expect(r.status).toBe(200);
+    expect(r.body.device.deviceCode).toBe(CODE);
+  });
+
+  it('live outside scope is 404', async () => {
+    const outside = await start(leader);
+    expect([outside.status, outside.body.code]).toEqual([404, 'DEVICE_NOT_FOUND']);
+
+    await ingest({ jobId: 'TSTR-J2', leaderRef: LEADER_REF, deviceRefs: [OTHER_CODE] });
+    await ingest({
+      jobId: 'TSTR-J3',
+      status: 'IN_PROGRESS',
+      teamRef: 'TSTR-TEAM-B',
+      leaderRef: 'TSTR-EMP-OTHER',
+      checkInAt: CHECK_IN,
+      deviceRefs: [OTHER_CODE],
+    });
+    const taken = await ctx.http.post('/api/streams/live').set('Authorization', leader).send({ deviceCode: OTHER_CODE });
+    expect([taken.status, taken.body.code]).toEqual([404, 'DEVICE_NOT_FOUND']);
+    expect(provider.requestLive).not.toHaveBeenCalled();
+  });
+
+  it('media stops after scope loss', async () => {
+    const workOrderId = await openTeamJob('TSTR-J4', [CODE]);
+    const opened = await start(leader);
+    expect(opened.status).toBe(200);
+    expect((await ctx.http.get(opened.body.playbackUrl)).status).toBe(200);
+
+    await ctx.sql`update "WorkOrders" set "Status" = 2, "ClosedAt" = now() where "Id" = ${workOrderId}`;
+    expect((await ctx.http.get(opened.body.playbackUrl)).status).toBe(200);
+
+    const later = Date.now() + 16_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    const r = await ctx.http.get(opened.body.playbackUrl);
+    expect([r.status, r.body.code]).toEqual([404, 'STREAM_NOT_FOUND']);
+    const [row] = await ctx.sql`select "Status", "EndReason" from "StreamingSessions" where "SessionToken" = ${opened.body.sessionToken}`;
+    expect(row).toEqual({ Status: 3, EndReason: 4 });
+  });
+
+  it('team leader still cannot use playback or recordings', async () => {
+    await openTeamJob('TSTR-J5', [CODE]);
+    const [device] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = ${CODE}`;
+    const playback = await ctx.http
+      .post('/api/streams/playback')
+      .set('Authorization', leader)
+      .send({ deviceCode: CODE, startAt: '2097-05-10T02:00:00Z', endAt: '2097-05-10T02:10:00Z' });
+    expect(playback.status).toBe(403);
+    const recordings = await ctx.http
+      .get(`/api/streams/recordings?deviceId=${device.Id}&from=2097-05-10T00:00:00Z&to=2097-05-10T02:00:00Z`)
+      .set('Authorization', leader);
+    expect(recordings.status).toBe(403);
   });
 });

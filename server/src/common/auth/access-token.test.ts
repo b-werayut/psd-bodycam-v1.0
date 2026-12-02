@@ -18,6 +18,13 @@ describe('access token', () => {
     expect(await verifyAccessToken(token, env)).toMatchObject(payload);
   });
 
+  it('carries the device id claim only when given', async () => {
+    const withDevice = await verifyAccessToken(await signAccessToken({ ...payload, did: '17' }, env), env);
+    expect(withDevice?.did).toBe('17');
+    const web = await verifyAccessToken(await signAccessToken(payload, env), env);
+    expect(web).not.toHaveProperty('did');
+  });
+
   it('rejects a token signed with another secret', async () => {
     const token = await signAccessToken(payload, { JWT_ACCESS_SECRET: 'y'.repeat(40) });
     expect(await verifyAccessToken(token, env)).toBeNull();

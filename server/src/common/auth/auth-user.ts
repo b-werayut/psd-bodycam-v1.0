@@ -10,6 +10,7 @@ export type AuthUserLike = {
 export type AuthUser = AuthUserLike & {
   roleCode: RoleCode;
   permissions: PermissionCode[];
+  userDeviceId?: bigint | null;
 };
 
 export type JwtPayload = {
@@ -18,4 +19,5 @@ export type JwtPayload = {
   roleId: string;
   roleCode: RoleCode;
   permissions: PermissionCode[];
+  did?: string;
 };

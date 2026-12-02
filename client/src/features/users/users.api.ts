@@ -18,6 +18,7 @@ export type UserRow = {
   status: number;
   lastLoginAt: string | null;
   azureLinked: boolean;
+  bookingEmployeeRef: string | null;
   availableActions: UserAction[];
 };
 
@@ -36,6 +37,7 @@ export type CreateUserPayload = {
   phone?: string;
   password?: string;
   azureObjectId?: string;
+  bookingEmployeeRef?: string;
 };
 
 export type UpdateUserPayload = {
@@ -47,6 +49,7 @@ export type UpdateUserPayload = {
   roleCode?: string;
   password?: string;
   azureObjectId?: string | null;
+  bookingEmployeeRef?: string | null;
 };
 
 export type EntraSyncConflictReason =

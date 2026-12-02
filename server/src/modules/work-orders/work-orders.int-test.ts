@@ -8,15 +8,11 @@ import {
   bootHttpContext,
   createTestUsers,
   dropTestUsers,
-  recordingGateway,
   resetDevices,
   type HttpContext,
 } from '../../test/int-helpers';
+import { bookingProcessor } from '../../test/booking-fixtures';
 import type { InboundJobV1 } from '../booking-integration/inbound/inbound-body';
-import { BookingInboxProcessor } from '../booking-integration/processing/booking-inbox.processor';
-import { BookingProjectionService } from '../booking-integration/projection/booking-projection.service';
-import type { RealtimeGateway } from '../realtime/realtime.gateway';
-import { WorkOrderWriter } from './work-order-writer.service';
 
 const PREFIX = 'T9W-';
 const USER_PREFIX = 't9w_';
@@ -28,13 +24,7 @@ let db: DrizzleDB;
 let viewer: string;
 let operator: string;
 
-const processor = () =>
-  new BookingInboxProcessor(
-    db,
-    new BookingProjectionService(),
-    new WorkOrderWriter(),
-    recordingGateway().gateway as unknown as RealtimeGateway,
-  );
+const processor = () => bookingProcessor(db);
 
 let seq = 0;
 const ingest = async (job: Partial<InboundJobV1> & { jobId: string }): Promise<string> => {

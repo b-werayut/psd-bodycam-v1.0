@@ -21,6 +21,7 @@ const TABLE_ORDER = [
   'IntegrationCallLogs',
   'IntegrationInbox',
   'Alerts',
+  'Notifications',
   'DeviceStatusHistory',
   'TalkSessions',
   'StreamingSessions',
@@ -39,6 +40,7 @@ const RETENTION_FK_TARGETS = [
   'TalkSessions',
   'EvidenceExports',
   'Alerts',
+  'Notifications',
   'IntegrationInbox',
   'IntegrationCallLogs',
   'DeviceStatusHistory',
@@ -153,6 +155,14 @@ const addAlert = async (
   return row.Id as bigint;
 };
 
+const addNotification = async (created: string): Promise<bigint> => {
+  const [row] = await sql`
+    insert into "Notifications" ("UserId", "NotificationType", "Title", "Body", "Data", "PushStatus", "CreatedAt")
+    values (${userId}, 1, ${key()}, 'retention', ${sql.json({ workOrderId: key() })}, 2, ${ago(created)})
+    returning "Id"`;
+  return row.Id as bigint;
+};
+
 const addStream = async (deviceId: bigint, requested: string, ended: boolean): Promise<bigint> => {
   const [row] = await sql`
     insert into "StreamingSessions" ("DeviceId", "UserId", "SessionToken", "Status", "RequestedAt", "EndedAt")
@@ -251,6 +261,7 @@ const cleanup = async () => {
   const jobs = sql`select "Id" from "BookingJobs" where "ExternalJobId" like ${PREFIX + '%'}`;
   const workOrders = sql`select "Id" from "WorkOrders" where "BookingJobId" in (${jobs})`;
   await sql`delete from "Alerts" where "Title" like ${PREFIX + '%'}`;
+  await sql`delete from "Notifications" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "EvidenceExports" where "DeviceId" in (${devices}) or "RequestedBy" = ${userId}`;
   await sql`delete from "WorkOrderEvents" where "WorkOrderId" in (${workOrders}) or "BookingJobId" in (${jobs})`;
   await sql`delete from "TrackingSessions" where "DeviceId" in (${devices}) or "WorkOrderId" in (${workOrders})`;
@@ -286,6 +297,7 @@ const seedOldAndNew = async (): Promise<{ ids: Seeded; gps: { old: number; kept:
     IntegrationCallLogs: { old: await addCallLog(OLD_30D), kept: await addCallLog(NEW_30D) },
     IntegrationInbox: { old: await addInbox(OLD_30D, 2), kept: await addInbox(NEW_30D, 2) },
     Alerts: { old: await addAlert(OLD_90D), kept: await addAlert(NEW_90D) },
+    Notifications: { old: await addNotification(OLD_90D), kept: await addNotification(NEW_90D) },
     DeviceStatusHistory: { old: await addHistory(device, OLD_3M), kept: await addHistory(device, NEW_3M) },
     TalkSessions: {
       old: await addTalk(device, streamOld, OLD_12M, true),
@@ -399,6 +411,22 @@ describe('RetentionService', () => {
     }
     expect(await gpsPartitionOf(gps.old)).toBeNull();
     expect(await gpsPartitionOf(gps.kept)).not.toBeNull();
+  });
+
+  it('deletes notifications older than 90 days and keeps newer', async () => {
+    const old = await addNotification(OLD_90D);
+    const unreadOld = await addNotification(OLD_90D);
+    const kept = await addNotification(NEW_90D);
+    await sql`update "Notifications" set "ReadAt" = now() where "Id" = ${old}`;
+
+    const plan = await service.plan();
+    const applied = await service.apply();
+
+    expect(tableOf(applied, 'Notifications').rows).toBe(tableOf(plan, 'Notifications').rows);
+    expect(tableOf(applied, 'Notifications').rows).toBeGreaterThanOrEqual(2);
+    expect(await exists('Notifications', old)).toBe(false);
+    expect(await exists('Notifications', unreadOld)).toBe(false);
+    expect(await exists('Notifications', kept)).toBe(true);
   });
 
   it('keeps open sessions, Open and Planned work orders, Dead / Pending / Failed inbox rows, Ready exports and unfinished streams even when old', async () => {

@@ -2,9 +2,11 @@ import type { ComponentType, ReactNode } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
+import { MobileOnlyPage } from '@/features/auth/MobileOnlyPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { useLanguage } from '@/i18n/useLanguage';
+import { useAuthStore } from '@/stores/authStore';
 import { NotFoundPage } from './NotFoundPage';
 import { RouteErrorPage } from './RouteErrorPage';
 import { ROUTE_ACCESS, type RouteAccess } from './routeAccess';
@@ -17,7 +19,16 @@ function RouteHydrationFallback() {
 }
 
 function AuthenticatedLayout({ children }: { children: ReactNode }) {
-  return <RequireAuth>{children}</RequireAuth>;
+  return (
+    <RequireAuth>
+      <WebRolesOnly>{children}</WebRolesOnly>
+    </RequireAuth>
+  );
+}
+
+function WebRolesOnly({ children }: { children: ReactNode }) {
+  const mobileOnly = useAuthStore((state) => state.user?.roleCode === 'TEAM_LEADER');
+  return mobileOnly ? <MobileOnlyPage /> : children;
 }
 
 function guardedLazy(

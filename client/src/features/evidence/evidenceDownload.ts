@@ -17,9 +17,9 @@ export function stateOfStatus(status: number): DownloadState {
 
 export const isPending = (state: DownloadState): boolean => state === 'queued' || state === 'processing';
 
-export function downloadFileName({ title, startAt }: { title: string; startAt: string }): string {
+export function downloadFileName({ workOrderNos, startAt }: { workOrderNos: readonly string[]; startAt: string }): string {
   const date = bangkokDateOf(new Date(startAt));
-  const cleaned = title.normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}]/gu, '-').trim();
+  const cleaned = workOrderNos.join('_').normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}]/gu, '-').trim();
   const encoder = new TextEncoder();
   let prefix = '';
   for (const character of cleaned) {

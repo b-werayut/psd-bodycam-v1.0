@@ -1,5 +1,7 @@
 import { readBookingInboundConfig } from '../../modules/booking-integration/inbound/booking-inbound.config';
 import { INITIAL_ADMIN_ENV, readInitialAdminEnv } from '../../db/initial-admin-env';
+import { resolveFcmCredentials } from '../push/fcm-credentials';
+import { pushDriver } from '../push/push.module';
 import { resolveTrustProxy } from './trust-proxy';
 import {
   REFRESH_TTL_ENV_DEVICE,
@@ -127,10 +129,7 @@ function checkRefreshTtl(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   checks.push({
     id: REFRESH_TTL_ENV_DEVICE,
     level: 'pass',
-    message:
-      deviceHours === webHours
-        ? `not set - the mobile app uses the same value as the web (${webHours} h) · closing the app overnight requires logging in again`
-        : `${deviceHours} h - only for sessions with a registered device (revocable per device on the /users page)`,
+    message: `${deviceHours} h - mobile app sessions (registered device); a user revokes a device from the app, an admin suspends the account`,
   });
 
   return checks;
@@ -299,6 +298,7 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   checks.push(...checkAzureAd(env));
   checks.push(...checkDss(env));
   checks.push(checkBookingInbound(env));
+  checks.push(checkPush(env));
   if (has(env.SEED_DEMO_PASSWORD)) {
     checks.push({
       id: 'SEED_DEMO_PASSWORD',
@@ -310,6 +310,17 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   if (initialAdmin) checks.push(initialAdmin);
 
   return checks;
+}
+
+function checkPush(env: NodeJS.ProcessEnv): ReadinessCheck {
+  const id = 'PUSH_PROVIDER_DRIVER';
+  if (pushDriver(env) !== 'fcm') return { id, level: 'warn', message: 'push notifications are not delivered (driver mock)' };
+  try {
+    const { projectId } = resolveFcmCredentials(env);
+    return { id, level: 'pass', message: `fcm (project ${projectId})` };
+  } catch (err) {
+    return { id, level: 'fail', message: (err as Error).message };
+  }
 }
 
 export function summarizeReadiness(checks: ReadinessCheck[]): {

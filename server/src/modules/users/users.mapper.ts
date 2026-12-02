@@ -14,6 +14,7 @@ export type UserRowView = {
   status: number;
   lastLoginAt: string | null;
   azureLinked: boolean;
+  bookingEmployeeRef: string | null;
   availableActions: UserAction[];
 };
 
@@ -30,6 +31,7 @@ export type UserJoinedRow = {
   Status: number;
   LastLoginAt: Date | null;
   AzureObjectId: string | null;
+  BookingEmployeeRef: string | null;
 };
 
 export function toUserRow(row: UserJoinedRow, actor: AuthUser): UserRowView {
@@ -46,6 +48,7 @@ export function toUserRow(row: UserJoinedRow, actor: AuthUser): UserRowView {
     status: row.Status,
     lastLoginAt: row.LastLoginAt?.toISOString() ?? null,
     azureLinked: row.AzureObjectId !== null,
+    bookingEmployeeRef: row.BookingEmployeeRef,
     availableActions: availableUserActions(actor, { id: row.Id, status: row.Status }),
   };
 }

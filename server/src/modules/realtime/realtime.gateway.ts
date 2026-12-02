@@ -4,17 +4,22 @@ import { and, eq } from 'drizzle-orm';
 import type { Namespace, Server, Socket } from 'socket.io';
 import { verifyAccessToken } from '../../common/auth/access-token';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
-import type { RoleCode } from '../../common/auth/permission-catalog';
+import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import type { JwtPayload } from '../../common/auth/auth-user';
 import { corsOrigins } from '../../common/config/cors';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
-import { REALTIME_NAMESPACE, type BroadcastBus } from '../../common/realtime-bus/realtime-bus.types';
+import { REALTIME_NAMESPACE, type BroadcastBus, type BroadcastTarget } from '../../common/realtime-bus/realtime-bus.types';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Roles, Users } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
+import { activeLeaderTeam } from '../mobile/team-scope.query';
 import type { SessionRevocation } from '../users/session-revocation.notifier';
-import { roomsForClient, userRoom } from './realtime-rooms';
+import { deviceRoom, roomsForClient, teamRoom, userRoom } from './realtime-rooms';
+
+export type LeaderMove = { teamId: bigint; fromUserIds: bigint[]; fromTeamIds: bigint[]; toUserId: bigint };
+
+type SocketAccess = { roleCode: string; permissions: string[]; teamId: string | null };
 
 export const REALTIME_UNAUTHORIZED = 'unauthorized';
 
@@ -46,8 +51,36 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       client.disconnect(true);
       return;
     }
-    const access = client.data.access as { roleCode: string; permissions: string[] } | undefined;
-    await client.join(roomsForClient({ sub: user.sub, roleCode: access?.roleCode ?? '', permissions: access?.permissions ?? [] }));
+    const access = client.data.access as SocketAccess | undefined;
+    await client.join(
+      roomsForClient({
+        sub: user.sub,
+        roleCode: access?.roleCode ?? '',
+        permissions: access?.permissions ?? [],
+        teamId: access?.teamId ?? null,
+        userDeviceId: user.did ?? null,
+      }),
+    );
+  }
+
+  moveTeamRoom(move: LeaderMove): void {
+    const bus = this.bus;
+    if (!bus) return;
+    const target = (userId: bigint) => (bus.in ?? bus.to).call(bus, userRoom(userId));
+    try {
+      for (const userId of move.fromUserIds) this.leave(target(userId), teamRoom(move.teamId));
+      const to = target(move.toUserId);
+      if (move.fromTeamIds.length) this.leave(to, move.fromTeamIds.map((id) => teamRoom(id)));
+      if (!to.socketsJoin) throw new Error('bus cannot join rooms');
+      to.socketsJoin(teamRoom(move.teamId));
+    } catch (error) {
+      this.logger.warn(`failed to move realtime team room of team ${move.teamId}: ${String(error)}`);
+    }
+  }
+
+  private leave(target: BroadcastTarget, rooms: string | string[]): void {
+    if (!target.socketsLeave) throw new Error('bus cannot leave rooms');
+    target.socketsLeave(rooms);
   }
 
   revokeUserSessions(userId: bigint, payload: SessionRevocation): void {
@@ -58,6 +91,17 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       bus.to(userRoom(userId)).disconnectSockets?.(true);
     } catch (error) {
       this.logger.warn(`failed to revoke session of user ${userId} via realtime: ${String(error)}`);
+    }
+  }
+
+  revokeDeviceSessions(userDeviceId: bigint, payload: SessionRevocation): void {
+    const bus = this.bus;
+    if (!bus) return;
+    try {
+      bus.to(deviceRoom(userDeviceId)).emit('session:revoked', payload);
+      bus.to(deviceRoom(userDeviceId)).disconnectSockets?.(true);
+    } catch (error) {
+      this.logger.warn(`failed to revoke sessions of device ${userDeviceId} via realtime: ${String(error)}`);
     }
   }
 
@@ -86,6 +130,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (!user) throw new Error('account not active');
     socket.data.user = payload;
     const permissions = await new PermissionCheckService(this.db).roleGrants(user.RoleId, user.RoleCode as RoleCode);
-    socket.data.access = { roleCode: user.RoleCode, permissions };
+    const team = ROLE_SCOPE[user.RoleCode as RoleCode] === 'team' ? await activeLeaderTeam(this.db, user.Id) : null;
+    const access: SocketAccess = { roleCode: user.RoleCode, permissions, teamId: team ? String(team.id) : null };
+    socket.data.access = access;
   }
 }

@@ -97,6 +97,9 @@ export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<v
             where "CreatedBy" in ${sql(ids)} or "UpdatedBy" in ${sql(ids)} or "DeletedBy" in ${sql(ids)}`;
   await sql`delete from "TeamMembers" where "UserId" in ${sql(ids)}`;
   await sql`update "TeamMembers" set "AssignedBy" = null where "AssignedBy" in ${sql(ids)}`;
+  await sql`delete from "Notifications" where "UserId" in ${sql(ids)}`;
+  await sql`update "WorkOrders" set "LeaderUserId" = null where "LeaderUserId" in ${sql(ids)}`;
+  await sql`update "BookingJobs" set "LeaderUserId" = null where "LeaderUserId" in ${sql(ids)}`;
   await sql`delete from "PushTokens" where "UserId" in ${sql(ids)}`;
   await sql`delete from "RefreshTokens" where "UserId" in ${sql(ids)}`;
   await sql`delete from "UserDevices" where "UserId" in ${sql(ids)}`;
@@ -130,13 +133,18 @@ export async function resetDevices(sql: TestSql): Promise<void> {
   await sql`delete from "Devices"`;
 }
 
-export function recordingGateway(): { gateway: { bus: unknown }; emits: [string, string, unknown][] } {
+export function recordingGateway(): {
+  gateway: { bus: unknown; moveTeamRoom: (move: unknown) => void };
+  emits: [string, string, unknown][];
+  moves: unknown[];
+} {
   const emits: [string, string, unknown][] = [];
-  const target = (room: string) => ({
+  const moves: unknown[] = [];
+  const target = (rooms: string[]) => ({
     emit: (event: string, payload: unknown) => {
-      emits.push([room, event, payload]);
+      for (const room of rooms) emits.push([room, event, payload]);
     },
-    to: (next: string) => target(next),
+    to: (next: string) => target([...rooms, next]),
   });
-  return { gateway: { bus: { to: target } }, emits };
+  return { gateway: { bus: { to: (room: string) => target([room]) }, moveTeamRoom: (move) => moves.push(move) }, emits, moves };
 }

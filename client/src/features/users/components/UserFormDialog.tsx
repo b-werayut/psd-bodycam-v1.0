@@ -31,6 +31,7 @@ import {
   NAME_MAX,
   PHONE_MAX,
   PASSWORD_MAX,
+  EMPLOYEE_REF_MAX,
   type UserFormValues,
 } from '../userForm';
 import { usersApi, type UserRow } from '../users.api';
@@ -42,6 +43,7 @@ const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
   ['lastName', 'user-lastname'],
   ['email', 'user-email'],
   ['phone', 'user-phone'],
+  ['employeeRef', 'user-employee-ref'],
   ['password', 'user-password'],
 ];
 
@@ -77,6 +79,7 @@ export function UserFormDialog({
   const unchanged = mode === 'edit' && Object.keys(toUpdatePayload(values, original)).length === 0;
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: value }));
+  const showEmployeeRef = values.roleCode === 'TEAM_LEADER' || Boolean(original.employeeRef);
   const errorOf = (key: keyof UserFormValues) =>
     touched && errors[key] ? t(errors[key]) : undefined;
 
@@ -247,6 +250,25 @@ export function UserFormDialog({
               className="min-h-11"
             />
           </FormField>
+          {showEmployeeRef ? (
+            <FormField
+              id="user-employee-ref"
+              label={t('users.form.employeeRef')}
+              optionalText={t('common.optional')}
+              hint={t('users.form.employeeRefHint')}
+              error={errorOf('employeeRef')}
+            >
+              <Input
+                id="user-employee-ref"
+                placeholder={t('users.form.employeeRefPlaceholder')}
+                value={values.employeeRef}
+                onChange={(e) => set('employeeRef', e.target.value)}
+                maxLength={EMPLOYEE_REF_MAX + 10}
+                autoComplete="off"
+                className="min-h-11 nwl-mono"
+              />
+            </FormField>
+          ) : null}
           <FormField
             id="user-password"
             label={t('users.form.password')}

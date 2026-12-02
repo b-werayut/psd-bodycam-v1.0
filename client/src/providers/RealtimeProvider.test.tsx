@@ -97,6 +97,32 @@ describe('RealtimeProvider', () => {
     expect(screen.getAllByLabelText('socket status')[0]).toHaveTextContent('connected');
   });
 
+  it('team leader does not open a socket', async () => {
+    useAuthStore.setState({
+      accessToken: 'token-a',
+      user: {
+        id: 'u9',
+        username: 'lead',
+        firstName: 'หัวหน้า',
+        lastName: 'ทีม',
+        email: null,
+        roleCode: 'TEAM_LEADER',
+        roleName: 'หัวหน้าทีม',
+        permissions: ['work-orders:read'],
+      },
+    });
+    const onEvent = vi.fn();
+
+    render(
+      <RealtimeProvider>
+        <Subscriber onEvent={onEvent} />
+      </RealtimeProvider>,
+    );
+
+    expect(screen.getByLabelText('socket status')).toHaveTextContent('offline');
+    expect(connectRealtime).not.toHaveBeenCalled();
+  });
+
   it('อ่าน token สดจาก store ทุกครั้งที่ต่อ (ไม่ใช่ค่าที่จับไว้ตอนแรก)', async () => {
     const fake = makeFakeSocket();
     vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);

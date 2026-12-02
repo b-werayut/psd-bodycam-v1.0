@@ -80,6 +80,12 @@ describe('permission catalog', () => {
   it('keeps web roles at scope all and restricts TEAM_LEADER to its team', () => {
     for (const role of ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER'] as const) expect(ROLE_SCOPE[role]).toBe('all');
     expect(ROLE_SCOPE.TEAM_LEADER).toBe('team');
-    expect(ROLE_PERMISSIONS.TEAM_LEADER).toEqual(['streaming:view-live']);
+    expect(ROLE_PERMISSIONS.TEAM_LEADER).toEqual([
+      'work-orders:read',
+      'booking:read',
+      'devices:read',
+      'streaming:view-live',
+      'notifications:read',
+    ]);
   });
 });

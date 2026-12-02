@@ -145,6 +145,21 @@ describe('BookingProjectionService.apply', () => {
     });
   });
 
+  it('a check-in that moves the leader reports leaderMove, a repeat reports null', async () => {
+    const job = { jobId: 'T6P-40', status: 'IN_PROGRESS', teamRef: 'T6P-TEAM-J', leaderRef: REF_A, checkInAt: hoursAgo(1) };
+    const first = await apply(snap({ ...job, version: 1 }));
+    const [team] = await teamByRef('T6P-TEAM-J');
+    expect(first).toMatchObject({
+      kind: 'applied',
+      leaderMove: { teamId: team.Id, fromUserIds: [], fromTeamIds: [], toUserId: userA },
+    });
+    expect(await apply(snap({ ...job, version: 2 }))).toMatchObject({ kind: 'applied', leaderMove: null });
+    expect(await apply(snap({ jobId: 'T6P-41', version: 1, teamRef: 'T6P-TEAM-J', leaderRef: REF_B }))).toMatchObject({
+      kind: 'applied',
+      leaderMove: null,
+    });
+  });
+
   it('an older version is ignored and changes nothing (team, leader included)', async () => {
     const first = await apply(
       snap({ jobId: 'T6P-2', version: 10, status: 'IN_PROGRESS', teamRef: 'T6P-TEAM-A', leaderRef: REF_A, checkInAt: hoursAgo(2) }),
@@ -331,6 +346,20 @@ describe('concurrent messages of one team', () => {
 });
 
 describe('moveLeader', () => {
+  it('reports the replaced leader and the teams the new leader leaves', async () => {
+    const teamH = await db.transaction((tx) => upsertTeamByRef(tx, 'T6P-TEAM-H'));
+    const teamI = await db.transaction((tx) => upsertTeamByRef(tx, 'T6P-TEAM-I'));
+    await db.transaction((tx) => moveLeader(tx, teamH, userA));
+    await db.transaction((tx) => moveLeader(tx, teamI, userB));
+
+    expect(await db.transaction((tx) => moveLeader(tx, teamH, userB))).toEqual({
+      moved: true,
+      fromUserIds: [userA],
+      fromTeamIds: [teamI],
+    });
+    expect(await db.transaction((tx) => moveLeader(tx, teamH, userB))).toEqual({ moved: false, fromUserIds: [], fromTeamIds: [] });
+  });
+
   it('a move whose transaction began before another move committed still closes that row', async () => {
     const teamId = await db.transaction((tx) => upsertTeamByRef(tx, 'T6P-TEAM-G'));
     let began!: () => void;
@@ -346,10 +375,10 @@ describe('moveLeader', () => {
     });
     await started;
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(await db.transaction((tx) => moveLeader(tx, teamId, userA))).toBe(true);
+    expect(await db.transaction((tx) => moveLeader(tx, teamId, userA))).toEqual({ moved: true, fromUserIds: [], fromTeamIds: [] });
     go();
 
-    expect(await late).toBe(true);
+    expect(await late).toEqual({ moved: true, fromUserIds: [userA], fromTeamIds: [] });
     expect(await activeLeader(teamId)).toEqual([userB]);
     const rows = await members(teamId);
     expect(rows.map((r) => r.UserId)).toEqual([userA, userB]);

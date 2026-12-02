@@ -1,0 +1,207 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
+import { AppException } from '../../common/errors/app-exception';
+import { paged } from '../../common/http/paged';
+import { SettingsService } from '../../common/settings/settings.service';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
+import { BookingJobs, Devices, TrackingSessions, Users, WorkOrders } from '../../db/schema';
+import { resolveDeviceRefs } from '../devices/device-refs';
+import { selectWorkOrderRecords } from '../work-orders/work-order-records.query';
+import { bookingFullOf, bookingSummaryOf, type WorkOrderRecord } from '../work-orders/work-order.view';
+import type {
+  MobileJobCameraDto,
+  MobileJobDetailCameraDto,
+  MobileJobDetailDto,
+  MobileJobPageDto,
+  MobileJobRowDto,
+} from './dto/mobile-job.dto';
+import type { MobileMeDto, MobileTeamDto } from './dto/mobile-me.dto';
+import type { QueryMobileJobsDto } from './dto/query-mobile-jobs.dto';
+import { TeamScopeService } from './team-scope.service';
+
+const OPEN = 1;
+const CLOSED = 2;
+const CANCELLED = 3;
+const PLANNED = 6;
+const RETIRED = 4;
+const RECENT_DAYS = 7;
+
+const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบใบงาน');
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+const STATUS_FILTER: Record<NonNullable<QueryMobileJobsDto['status']> | 'active', SQL> = {
+  active: inArray(WorkOrders.Status, [OPEN, PLANNED]),
+  planned: eq(WorkOrders.Status, PLANNED),
+  open: eq(WorkOrders.Status, OPEN),
+  recent: and(
+    inArray(WorkOrders.Status, [CLOSED, CANCELLED]),
+    gte(WorkOrders.ClosedAt, sql`now() - make_interval(days => ${RECENT_DAYS})`),
+  )!,
+};
+
+const ACTIVE_ORDER = [
+  sql`case when ${WorkOrders.Status} = ${OPEN} then 0 else 1 end`,
+  sql`(case when ${WorkOrders.Status} = ${OPEN} then ${BookingJobs.BookingCheckInAt} end) desc nulls last`,
+  sql`(case when ${WorkOrders.Status} = ${PLANNED} then ${BookingJobs.PlannedStartAt} end) asc nulls last`,
+  sql`(case when ${WorkOrders.Status} = ${OPEN} then ${WorkOrders.Id} end) desc nulls last`,
+  asc(WorkOrders.Id),
+];
+
+const RECENT_ORDER = [desc(WorkOrders.ClosedAt), desc(WorkOrders.Id)];
+
+const teamOf = (r: WorkOrderRecord): MobileTeamDto | null =>
+  r.teamId !== null ? { id: String(r.teamId), code: r.teamCode ?? '', name: r.teamName ?? '' } : null;
+
+@Injectable()
+export class MobileService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly scope: TeamScopeService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async me(user: AuthUser): Promise<MobileMeDto> {
+    assertTeamScope(user);
+    const [account] = await this.db
+      .select({
+        username: Users.Username,
+        firstName: Users.FirstName,
+        lastName: Users.LastName,
+        employeeRef: Users.BookingEmployeeRef,
+      })
+      .from(Users)
+      .where(eq(Users.Id, user.id));
+    const team = await this.scope.teamOf(user.id);
+    const cameras = await this.scope.cameras(user.id);
+    return {
+      user: { id: String(user.id), ...account },
+      team: team ? { id: String(team.id), code: team.code, name: team.name } : null,
+      cameras: cameras.map((c) => ({ deviceId: String(c.id), deviceCode: c.deviceCode, name: c.name, kind: c.kind })),
+    };
+  }
+
+  async jobs(user: AuthUser, query: QueryMobileJobsDto): Promise<MobileJobPageDto> {
+    assertTeamScope(user);
+    const inScope = this.scope.jobCondition(user.id, await this.scope.teamOf(user.id));
+    const where = and(inScope, STATUS_FILTER[query.status ?? 'active']);
+
+    const [{ total }] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(WorkOrders)
+      .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId))
+      .where(where);
+
+    const records = await selectWorkOrderRecords(this.db)
+      .where(where)
+      .orderBy(...(query.status === 'recent' ? RECENT_ORDER : ACTIVE_ORDER))
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize);
+
+    const camerasOf = await this.jobCameras(records);
+    return paged(
+      records.map((r) => toJobRow(r, camerasOf(r))),
+      total,
+      query.page,
+      query.pageSize,
+    );
+  }
+
+  async job(user: AuthUser, id: string): Promise<MobileJobDetailDto> {
+    assertTeamScope(user);
+    if (!/^\d{1,18}$/.test(id)) throw notFound();
+    const inScope = this.scope.jobCondition(user.id, await this.scope.teamOf(user.id));
+    const [record] = await selectWorkOrderRecords(this.db)
+      .where(and(eq(WorkOrders.Id, BigInt(id)), inScope))
+      .limit(1);
+    if (!record) throw notFound();
+
+    const leaderName = `${record.leaderFirstName ?? ''} ${record.leaderLastName ?? ''}`.trim();
+    return {
+      workOrderId: String(record.id),
+      workOrderNo: record.workOrderNo,
+      status: record.status,
+      title: record.title,
+      booking: hasPermission(user, 'booking:read') ? bookingFullOf(record) : bookingSummaryOf(record),
+      team: teamOf(record),
+      leader: record.leaderId !== null ? { id: String(record.leaderId), name: leaderName } : null,
+      cameras: await this.detailCameras(user, record),
+      sessions: await this.sessionsOf(record.id),
+    };
+  }
+
+  private async jobCameras(records: WorkOrderRecord[]): Promise<(r: WorkOrderRecord) => MobileJobCameraDto[]> {
+    const resolved = await resolveDeviceRefs(this.db, records.flatMap((r) => r.deviceRefs ?? []));
+    return (record) => {
+      const seen = new Set<bigint>();
+      return (record.deviceRefs ?? []).flatMap((ref) => {
+        const device = resolved.get(ref);
+        if (!device || seen.has(device.id)) return [];
+        seen.add(device.id);
+        return [{ deviceId: String(device.id), deviceCode: device.deviceCode, name: device.name }];
+      });
+    };
+  }
+
+  private async detailCameras(user: AuthUser, record: WorkOrderRecord): Promise<MobileJobDetailCameraDto[]> {
+    const cameras = (await this.jobCameras([record]))(record);
+    if (!cameras.length) return [];
+    const devices = await this.db
+      .select({ id: Devices.Id, kind: Devices.Kind, streamingEnabled: Devices.StreamingEnabled, status: Devices.Status })
+      .from(Devices)
+      .where(inArray(Devices.Id, cameras.map((c) => BigInt(c.deviceId))));
+    const byId = new Map(devices.map((d) => [String(d.id), d]));
+    const liveAllowed = hasPermission(user, 'streaming:view-live') && (await this.settings.getBool('streaming.enabled'));
+    const scoped = liveAllowed ? new Set((await this.scope.cameras(user.id)).map((c) => String(c.id))) : new Set<string>();
+
+    return cameras.map((camera) => {
+      const device = byId.get(camera.deviceId);
+      const canView = !!device && scoped.has(camera.deviceId) && device.streamingEnabled && device.status !== RETIRED;
+      return {
+        ...camera,
+        kind: device?.kind ?? 1,
+        availableActions: canView ? ['viewLive' as const] : [],
+      };
+    });
+  }
+
+  private async sessionsOf(workOrderId: bigint) {
+    const rows = await this.db
+      .select({ deviceCode: Devices.DeviceCode, startedAt: TrackingSessions.StartedAt, endedAt: TrackingSessions.EndedAt })
+      .from(TrackingSessions)
+      .innerJoin(Devices, eq(Devices.Id, TrackingSessions.DeviceId))
+      .where(eq(TrackingSessions.WorkOrderId, workOrderId))
+      .orderBy(asc(TrackingSessions.StartedAt), asc(TrackingSessions.Id));
+    return rows.map((r) => ({ deviceCode: r.deviceCode, startedAt: r.startedAt.toISOString(), endedAt: iso(r.endedAt) }));
+  }
+}
+
+function assertTeamScope(user: AuthUser): void {
+  if (ROLE_SCOPE[user.roleCode as RoleCode] !== 'team') {
+    throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ใช้งานส่วนนี้');
+  }
+}
+
+function hasPermission(user: AuthUser, code: PermissionCode): boolean {
+  return user.permissions.includes(code);
+}
+
+function toJobRow(r: WorkOrderRecord, cameras: MobileJobCameraDto[]): MobileJobRowDto {
+  return {
+    workOrderId: String(r.id),
+    workOrderNo: r.workOrderNo,
+    status: r.status,
+    title: r.title,
+    externalJobNo: r.externalJobNo,
+    doNo: r.doNo,
+    shNo: r.shNo,
+    plannedStartAt: iso(r.plannedStartAt),
+    plannedEndAt: iso(r.plannedEndAt),
+    checkInAt: iso(r.checkInAt),
+    checkOutAt: iso(r.checkOutAt),
+    site: r.siteName !== null || r.siteAddress !== null ? { name: r.siteName, address: r.siteAddress } : null,
+    cameras,
+  };
+}

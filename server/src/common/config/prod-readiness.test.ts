@@ -87,11 +87,35 @@ describe('checkProdEnv', () => {
     expect(level({ ...base, AZURE_AD_CLIENT_ID: '' }, 'AZURE_AD_*')).toBe('fail');
   });
 
+  it('device refresh TTL passes at 720 hours when unset and names the mobile app', () => {
+    const check = checkProdEnv(base).find((c) => c.id === 'REFRESH_TOKEN_TTL_HOURS_DEVICE');
+    expect(check?.level).toBe('pass');
+    expect(check?.message).toContain('720');
+    expect(check?.message).not.toContain('/users page');
+  });
+
+  it('push driver mock in production warns that pushes are not delivered', () => {
+    const check = checkProdEnv(base).find((c) => c.id === 'PUSH_PROVIDER_DRIVER');
+    expect(check).toEqual({ id: 'PUSH_PROVIDER_DRIVER', level: 'warn', message: 'push notifications are not delivered (driver mock)' });
+  });
+
+  it('push driver fcm fails without credentials and passes with them', () => {
+    expect(level({ ...base, PUSH_PROVIDER_DRIVER: 'fcm' }, 'PUSH_PROVIDER_DRIVER')).toBe('fail');
+    const ready = {
+      ...base,
+      PUSH_PROVIDER_DRIVER: 'fcm',
+      FCM_PROJECT_ID: 'p',
+      FCM_CLIENT_EMAIL: 'e@p.iam.gserviceaccount.com',
+      FCM_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----',
+    };
+    expect(level(ready, 'PUSH_PROVIDER_DRIVER')).toBe('pass');
+  });
+
   it('includes refresh TTL checks and none of the later-phase ids', () => {
     const ids = checkProdEnv(base).map((c) => c.id);
     expect(ids).toContain('REFRESH_TOKEN_TTL_HOURS');
     expect(ids).toContain('REFRESH_TOKEN_TTL_HOURS_DEVICE');
-    for (const gone of ['ROAD_MATCH_DRIVER', 'OSRM_URL', 'STORAGE_LOCAL_DIR', 'MINIO_*', 'STREAM_PROVIDER_DRIVER', 'PUSH_PROVIDER_DRIVER', 'GPS_POLL_ENABLED', 'INTEGRATION_WEBHOOK_SECRET'])
+    for (const gone of ['ROAD_MATCH_DRIVER', 'OSRM_URL', 'STORAGE_LOCAL_DIR', 'MINIO_*', 'STREAM_PROVIDER_DRIVER', 'GPS_POLL_ENABLED', 'INTEGRATION_WEBHOOK_SECRET'])
       expect(ids).not.toContain(gone);
   });
 

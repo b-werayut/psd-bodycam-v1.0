@@ -37,6 +37,7 @@ export function StreamPlayer({
   compact = false,
   fill = false,
   hideIdleHint = false,
+  hideAuditNotice = false,
   quietErrors = false,
   errorFeedback = 'inline',
 }: {
@@ -48,6 +49,7 @@ export function StreamPlayer({
   compact?: boolean;
   fill?: boolean;
   hideIdleHint?: boolean;
+  hideAuditNotice?: boolean;
   quietErrors?: boolean;
   errorFeedback?: 'inline' | 'toast';
 }) {
@@ -432,10 +434,10 @@ export function StreamPlayer({
                 : '—'}
             </span>
           </span>
-          <span data-slot="stream-audit" className="flex items-center gap-1.5">
+          {hideAuditNotice ? null : <span data-slot="stream-audit" className="flex items-center gap-1.5">
             <ShieldAlert aria-hidden="true" size={15} strokeWidth={1.5} />
             {t('streaming.auditNotice')}
-          </span>
+          </span>}
         </div>
       )}
 

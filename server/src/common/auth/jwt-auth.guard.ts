@@ -35,6 +35,7 @@ export class JwtAuthGuard implements CanActivate {
       roleId: BigInt(payload.roleId),
       roleCode: payload.roleCode,
       permissions: payload.permissions,
+      userDeviceId: payload.did ? BigInt(payload.did) : null,
     };
     req.user = user;
     const store = getContext();

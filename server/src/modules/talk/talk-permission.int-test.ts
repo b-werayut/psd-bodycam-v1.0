@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eventually } from '../../test/int-helpers';
-import { TALK_MESSAGE } from './talk-constants';
 import { bootTalkKit, type TalkKit } from '../../test/talk-kit';
 
 const PREFIX = 't_talkperm_';
@@ -60,14 +59,14 @@ describe('POST /api/talk/sessions permission', () => {
     expect((await kit.startTalk(kit.auth.leader, token)).status).toBe(403);
   });
 
-  it('even with talk granted to the TEAM_LEADER role (fresh JWT), the service refuses -> 403 FORBIDDEN', async () => {
+  it('even with talk granted to the TEAM_LEADER role (fresh JWT), the team-scope guard refuses -> 403 FORBIDDEN', async () => {
     const device = await kit.makeDevice();
     const liveToken = await kit.openLive(kit.auth.owner, device.code);
     await kit.grantTalk('TEAM_LEADER');
     try {
       const leader = await kit.relogin('leader');
       const res = await kit.startTalk(leader, liveToken);
-      expect([res.status, res.body.code, res.body.message]).toEqual([403, 'FORBIDDEN', TALK_MESSAGE.DENIED]);
+      expect([res.status, res.body.code, res.body.message]).toEqual([403, 'FORBIDDEN', 'ไม่มีสิทธิ์ใช้งานส่วนนี้']);
     } finally {
       await kit.revokeTalk('TEAM_LEADER');
     }

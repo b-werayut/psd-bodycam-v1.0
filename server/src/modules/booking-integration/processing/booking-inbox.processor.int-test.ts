@@ -5,6 +5,7 @@ import { BOOKING_INBOX, queueConnection, queuePrefix, type BookingInboxJob } fro
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB } from '../../../db/db.types';
 import { bootHttpContext, eventually, recordingGateway, type HttpContext } from '../../../test/int-helpers';
+import { TeamJobNotifier } from '../../notifications/team-job-notifier';
 import type { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { WorkOrderWriter } from '../../work-orders/work-order-writer.service';
 import type { InboundJobV1 } from '../inbound/inbound-body';
@@ -29,6 +30,8 @@ const makeProcessor = (writer: WorkOrderWriter = new WorkOrderWriter()) => {
     new BookingProjectionService(),
     writer,
     recorder.gateway as unknown as RealtimeGateway,
+    new TeamJobNotifier(),
+    null,
   );
   return { processor, emits: recorder.emits };
 };

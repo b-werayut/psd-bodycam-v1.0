@@ -10,9 +10,28 @@ export function userRoom(userId: bigint | string): string {
   return `user:${userId}`;
 }
 
-export function roomsForClient(identity: { sub: string; roleCode: string; permissions: readonly string[] }): string[] {
-  if (identity.roleCode === 'TEAM_LEADER') return [userRoom(identity.sub)];
-  const rooms = [ORG_ROOM, userRoom(identity.sub)];
+export function deviceRoom(userDeviceId: bigint | string): string {
+  return `device:${userDeviceId}`;
+}
+
+export function teamRoom(teamId: bigint | string): string {
+  return `team:${teamId}`;
+}
+
+export type RoomIdentity = {
+  sub: string;
+  roleCode: string;
+  permissions: readonly string[];
+  teamId?: string | null;
+  userDeviceId?: string | null;
+};
+
+export function roomsForClient(identity: RoomIdentity): string[] {
+  const device = identity.userDeviceId ? [deviceRoom(identity.userDeviceId)] : [];
+  if (identity.roleCode === 'TEAM_LEADER') {
+    return [ORG_ROOM, userRoom(identity.sub), ...(identity.teamId ? [teamRoom(identity.teamId)] : []), ...device];
+  }
+  const rooms = [ORG_ROOM, userRoom(identity.sub), ...device];
   const admin = identity.roleCode === 'SUPER_ADMIN';
   if (admin || identity.permissions.includes('tracking:view')) rooms.push(TRACKING_ROOM);
   if (admin || identity.permissions.includes('alerts:view')) rooms.push(ALERTS_ROOM);

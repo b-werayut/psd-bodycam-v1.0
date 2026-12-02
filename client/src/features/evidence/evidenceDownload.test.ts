@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { downloadFileName, formatFileSize, isPending, resolveDownloadUrl, stateOfStatus, triggerBrowserDownload } from './evidenceDownload';
 
 describe('evidenceDownload helpers', () => {
-  it('names files with the work-order title and Bangkok calendar date', () => {
-    expect(downloadFileName({ title: 'ตรวจพื้นที่', startAt: '2026-11-30T18:00:00Z' }))
-      .toBe('ตรวจพื้นที่_2026-12-01.mp4');
-    expect(downloadFileName({ title: '', startAt: '2026-11-30T18:00:00Z' }))
+  it('names files with work-order numbers and the Bangkok calendar date', () => {
+    expect(downloadFileName({ workOrderNos: ['WO-202611-00002'], startAt: '2026-11-30T18:00:00Z' }))
+      .toBe('WO-202611-00002_2026-12-01.mp4');
+    expect(downloadFileName({ workOrderNos: [], startAt: '2026-11-30T18:00:00Z' }))
       .toBe('2026-12-01.mp4');
-    expect(downloadFileName({ title: 'งาน/ตรวจ:พื้นที่', startAt: '2026-11-30T18:00:00Z' }))
-      .toBe('งาน-ตรวจ-พื้นที่_2026-12-01.mp4');
+    expect(downloadFileName({ workOrderNos: ['WO/202611:00002'], startAt: '2026-11-30T18:00:00Z' }))
+      .toBe('WO-202611-00002_2026-12-01.mp4');
   });
 
   it('maps statuses to states, unknown = queued', () => {

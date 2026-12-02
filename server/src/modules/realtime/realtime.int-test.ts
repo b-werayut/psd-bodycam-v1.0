@@ -10,11 +10,17 @@ import { configureApp } from '../../bootstrap/configure-app';
 import { hashPassword } from '../../common/auth/password';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { RedisIoAdapter } from '../../common/realtime-bus/redis-io.adapter';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
+import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, createTestUsers, dropTestUsers, type TestSql } from '../../test/int-helpers';
 import { RealtimeGateway } from './realtime.gateway';
 
 const PASSWORD = 'Test@12345';
 const PREFIX = 't10_';
+const BOOKING = 'T10-';
+const CHECK_IN = '2097-06-10T02:00:00Z';
+const NOW = new Date('2097-06-10T03:00:00Z');
 
 let app: INestApplication;
 let worker: INestApplicationContext;
@@ -81,9 +87,14 @@ beforeAll(async () => {
       { username: `${PREFIX}viewer`, role: 'VIEWER' },
       { username: `${PREFIX}victim`, role: 'OPERATOR' },
       { username: `${PREFIX}noperm`, role: 'T10_NOPERM' },
+      { username: `${PREFIX}lead_a`, role: 'TEAM_LEADER' },
+      { username: `${PREFIX}lead_b`, role: 'TEAM_LEADER' },
     ],
     await hashPassword(PASSWORD),
   );
+  await sql`update "Users" set "BookingEmployeeRef" = 'T10-EMP-A' where "Id" = ${ids.get(`${PREFIX}lead_a`)!}`;
+  await sql`update "Users" set "BookingEmployeeRef" = 'T10-EMP-B' where "Id" = ${ids.get(`${PREFIX}lead_b`)!}`;
+  await cleanupBooking(sql, BOOKING);
 });
 
 afterEach(() => {
@@ -91,6 +102,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  await cleanupBooking(sql, BOOKING);
   await dropTestUsers(sql, [`${PREFIX}%`]);
   await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
   await sql`delete from "Roles" where "Code" = 'T10_NOPERM'`;
@@ -221,5 +233,64 @@ describe('Review Focus 4: suspending a user with an open socket', () => {
     expect(await disconnected).toBe('io server disconnect');
 
     await http.patch(`/api/users/${ids.get(`${PREFIX}victim`)}/access`).set('Authorization', admin).send({ enabled: true });
+  });
+});
+
+describe('P5 rooms: team leaders', () => {
+  const ingest = (job: Parameters<typeof ingestJob>[3]) =>
+    ingestJob(sql, app.get<DrizzleDB>(DRIZZLE), BOOKING, job, NOW, app.get(RealtimeGateway));
+  const checkIn = (jobId: string, leaderRef: string) =>
+    ingest({ jobId, status: 'IN_PROGRESS', teamRef: 'T10-TEAM-A', leaderRef, checkInAt: CHECK_IN });
+  const leaderSocket = async (name: 'lead_a' | 'lead_b') => {
+    const socket = connect(await accessTokenOf(`${PREFIX}${name}`));
+    expect(await outcome(socket)).toBe('connected');
+    return socket;
+  };
+  const quiet = (socket: Socket, event: string) => {
+    const seen: unknown[] = [];
+    socket.on(event, (payload) => seen.push(payload));
+    return seen;
+  };
+
+  afterEach(async () => {
+    await cleanupBooking(sql, BOOKING);
+  });
+
+  it('team leader socket receives workorder:changed of its team', async () => {
+    await checkIn('T10-J1', 'T10-EMP-A');
+    const a = await leaderSocket('lead_a');
+    const b = await leaderSocket('lead_b');
+    const leaked = quiet(b, 'workorder:changed');
+
+    const received = next<{ workOrderId: string }>(a, 'workorder:changed');
+    const id = await ingest({ jobId: 'T10-J2', teamRef: 'T10-TEAM-A' });
+
+    expect((await received).workOrderId).toBe(id);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toEqual([]);
+  });
+
+  it('leader without team receives workorder:changed of jobs naming it', async () => {
+    const b = await leaderSocket('lead_b');
+    const received = next<{ workOrderId: string }>(b, 'workorder:changed');
+    const id = await ingest({ jobId: 'T10-J3', leaderRef: 'T10-EMP-B' });
+    expect((await received).workOrderId).toBe(id);
+  });
+
+  it('leader move switches team room', async () => {
+    await checkIn('T10-J4', 'T10-EMP-A');
+    const [team] = await sql`select "Id" from "Teams" where "Code" = 'T10-TEAM-A'`;
+    const a = await leaderSocket('lead_a');
+    const b = await leaderSocket('lead_b');
+
+    await checkIn('T10-J5', 'T10-EMP-B');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const leaked = quiet(a, 'test:team');
+    const received = next<{ ok: number }>(b, 'test:team');
+    app.get(RealtimeGateway).server.to(`team:${team.Id}`).emit('test:team', { ok: 1 });
+    expect(await received).toEqual({ ok: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(leaked).toEqual([]);
   });
 });

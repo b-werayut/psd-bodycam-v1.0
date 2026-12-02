@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { signAccessToken } from '../../common/auth/access-token';
 import { hashPassword, verifyPassword } from '../../common/auth/password';
-import type { RoleCode } from '../../common/auth/permission-catalog';
+import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { normalizeUsername } from '../../common/auth/username';
 import { AppException } from '../../common/errors/app-exception';
@@ -13,9 +13,17 @@ import { AUTH_SETTINGS, type AuthSettings } from './auth-settings';
 import { EntraTokenVerifier } from './azure/entra-token.verifier';
 import { toAuthUserView, type AuthUserView, type UserWithRole } from './auth.mapper';
 import { USER_STATUS, checkLoginGate, decideFailure, lockedMessage } from './lockout';
+import type { MobileDeviceDto } from './dto/mobile-device.dto';
 import { TokensService } from './tokens.service';
+import { UserDevicesService } from './user-devices.service';
+import { REVOKE_REASON } from '../users/session-revocation.notifier';
 
-export type SignedIn = { accessToken: string; refreshToken: string; user: AuthUserView };
+export type SignedIn = {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUserView;
+  device: { id: string; installationId: string } | null;
+};
 
 export type AuthAuditEvent = {
   action: 'LOGIN' | 'LOGIN_FAILED' | 'LOGIN_SSO' | 'LOGIN_SSO_DENIED' | 'LOGOUT';
@@ -30,6 +38,8 @@ export type AuthAudit = (event: AuthAuditEvent) => void;
 
 const invalidCredentials = () => new AppException(401, 'INVALID_CREDENTIALS', 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
 const disabled = () => new AppException(401, 'ACCOUNT_DISABLED', 'บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแลระบบ');
+const mobileRoleNotAllowed = () =>
+  new AppException(403, 'MOBILE_ROLE_NOT_ALLOWED', 'แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ');
 const locked = (minutes: number) =>
   new AppException(401, 'ACCOUNT_LOCKED_TEMPORARY', lockedMessage(minutes), { retryAfterMinutes: minutes });
 
@@ -44,9 +54,10 @@ export class AuthService {
     @Inject(AUTH_SETTINGS) private readonly settings: AuthSettings,
     @Inject(AUTH_AUDIT) private readonly audit: AuthAudit,
     private readonly entra: EntraTokenVerifier,
+    private readonly devices: UserDevicesService,
   ) {}
 
-  async login(rawUsername: string, password: string): Promise<SignedIn> {
+  async login(rawUsername: string, password: string, device?: MobileDeviceDto): Promise<SignedIn> {
     const username = normalizeUsername(rawUsername);
     const [user] = await this.db
       .select({
@@ -91,17 +102,22 @@ export class AuthService {
       throw disabled();
     }
 
+    if (device && !isMobileRole(user.RoleCode)) {
+      this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'mobile-role' } });
+      throw mobileRoleNotAllowed();
+    }
+
     await this.db
       .update(Users)
       .set({ FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
       .where(eq(Users.Id, user.Id));
 
-    const signedIn = await this.signIn(user);
+    const signedIn = await this.signIn(user, device);
     this.audit({ action: 'LOGIN', userId: user.Id, username, role: user.RoleCode, result: 1 });
     return signedIn;
   }
 
-  async loginWithAzure(idToken: string): Promise<SignedIn> {
+  async loginWithAzure(idToken: string, device?: MobileDeviceDto): Promise<SignedIn> {
     const identity = await this.entra.verify(idToken);
     const select = () =>
       this.db
@@ -143,12 +159,23 @@ export class AuthService {
       });
       throw disabled();
     }
+    if (device && !isMobileRole(user.RoleCode)) {
+      this.audit({
+        action: 'LOGIN_SSO_DENIED',
+        userId: user.Id,
+        username: user.Username,
+        role: user.RoleCode,
+        result: 2,
+        changes: { reason: 'mobile-role' },
+      });
+      throw mobileRoleNotAllowed();
+    }
 
     await this.db
       .update(Users)
       .set({ AzureObjectId: identity.objectId, FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
       .where(eq(Users.Id, user.Id));
-    const signedIn = await this.signIn(user);
+    const signedIn = await this.signIn(user, device);
     this.audit({
       action: 'LOGIN_SSO',
       userId: user.Id,
@@ -161,7 +188,7 @@ export class AuthService {
   }
 
   async refresh(raw: string): Promise<SignedIn> {
-    const { userId, newRaw } = await this.tokens.rotate(raw);
+    const { userId, newRaw, userDeviceId } = await this.tokens.rotate(raw);
     const user = await this.activeUser(userId);
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
@@ -169,16 +196,23 @@ export class AuthService {
     }
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
     return {
-      accessToken: await this.accessToken(user, permissions),
+      accessToken: await this.accessToken(user, permissions, userDeviceId),
       refreshToken: newRaw,
       user: toAuthUserView(user, permissions),
+      device: null,
     };
   }
 
   async logout(raw: string | undefined): Promise<void> {
     if (!raw) return;
-    const owner = await this.tokens.revoke(raw);
-    if (owner !== null) this.audit({ action: 'LOGOUT', userId: owner, username: null, result: 1 });
+    const owner = await this.db.transaction(async (tx) => {
+      const revoked = await this.tokens.revoke(raw, tx);
+      if (revoked?.userDeviceId) await this.devices.revokePushTokensOfDevice(tx, revoked.userDeviceId);
+      return revoked;
+    });
+    if (owner === null) return;
+    this.audit({ action: 'LOGOUT', userId: owner.userId, username: null, result: 1 });
+    if (owner.userDeviceId) this.devices.disconnect(owner.userDeviceId, REVOKE_REASON.LOGOUT);
   }
 
   async me(userId: bigint): Promise<AuthUserView> {
@@ -226,22 +260,32 @@ export class AuthService {
     });
   }
 
-  private async signIn(user: UserWithRole): Promise<SignedIn> {
+  private async signIn(user: UserWithRole, device?: MobileDeviceDto): Promise<SignedIn> {
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
+    const { refreshToken, registered } = await this.db.transaction(async (tx) => {
+      const registered = device ? await this.devices.register(tx, user.Id, device) : null;
+      return { refreshToken: await this.tokens.issueRefreshToken(user.Id, tx, registered?.id ?? null), registered };
+    });
     return {
-      accessToken: await this.accessToken(user, permissions),
-      refreshToken: await this.tokens.issueRefreshToken(user.Id),
+      accessToken: await this.accessToken(user, permissions, registered?.id ?? null),
+      refreshToken,
       user: toAuthUserView(user, permissions),
+      device: registered ? { id: registered.id.toString(), installationId: registered.installationId } : null,
     };
   }
 
-  private accessToken(user: UserWithRole, permissions: AuthUserView['permissions']): Promise<string> {
+  private accessToken(
+    user: UserWithRole,
+    permissions: AuthUserView['permissions'],
+    userDeviceId: bigint | null = null,
+  ): Promise<string> {
     return signAccessToken({
       sub: user.Id.toString(),
       username: user.Username,
       roleId: user.RoleId.toString(),
       roleCode: user.RoleCode as RoleCode,
       permissions,
+      ...(userDeviceId !== null ? { did: userDeviceId.toString() } : {}),
     });
   }
 
@@ -260,6 +304,8 @@ export class AuthService {
     return this.timingHash;
   }
 }
+
+const isMobileRole = (roleCode: string) => ROLE_SCOPE[roleCode as RoleCode] === 'team';
 
 const userColumns = {
   Id: Users.Id,

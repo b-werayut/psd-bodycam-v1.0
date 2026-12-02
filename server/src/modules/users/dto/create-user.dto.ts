@@ -50,4 +50,10 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(64)
   azureObjectId?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  bookingEmployeeRef?: string;
 }

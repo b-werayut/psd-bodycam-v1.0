@@ -15,7 +15,15 @@
   container-type: inline-size;
 }
 
+.evidence-file-panel {
+  container-type: inline-size;
+}
+
 .evidence-file-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
   max-height: 20rem;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -42,6 +50,12 @@
 @container (min-width: 440px) {
   .evidence-search-camera-date {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 460px) {
+  .evidence-file-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

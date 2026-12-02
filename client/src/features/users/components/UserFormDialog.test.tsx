@@ -13,7 +13,7 @@ vi.mock('@/lib/apiClient', () => ({
 
 const account = (over: Partial<UserRow> = {}): UserRow => ({
   id: '7', username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
-  email: 'somchai@example.test', phone: null, azureLinked: false,
+  email: 'somchai@example.test', phone: null, azureLinked: false, bookingEmployeeRef: null,
   roleId: '2', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่',
   status: 1, lastLoginAt: null, availableActions: ['edit'], ...over,
 });
@@ -181,5 +181,44 @@ describe('Microsoft-managed profile fields', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', {
       firstName: 'สมหญิง', email: 'somying@example.test',
     }));
+  });
+});
+
+describe('employee ref field', () => {
+  const rolesWithLeader = () =>
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [
+      { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
+      { id: '5', code: 'TEAM_LEADER', name: 'หัวหน้าทีม', isSystem: true },
+    ], total: 2 } });
+
+  it('shows employee ref for team leader only', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    expect(screen.queryByLabelText(/^รหัสพนักงาน/)).not.toBeInTheDocument();
+
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
+    await events.selectOptions(role, 'TEAM_LEADER');
+    expect(screen.getByLabelText(/^รหัสพนักงาน/)).toBeInTheDocument();
+
+    await events.selectOptions(role, 'OPERATOR');
+    expect(screen.queryByLabelText(/^รหัสพนักงาน/)).not.toBeInTheDocument();
+  });
+
+  it('keeps showing a ref an account already has and sends null when it is cleared', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    vi.mocked(api.patch).mockResolvedValue({ data: account({ bookingEmployeeRef: null }) });
+    renderWithProviders(<UserFormDialog user={account({ email: null, bookingEmployeeRef: 'EMP-1' })} onClose={vi.fn()} />);
+
+    const field = screen.getByLabelText(/^รหัสพนักงาน/);
+    expect(field).toHaveValue('EMP-1');
+    await events.clear(field);
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { bookingEmployeeRef: null }));
   });
 });

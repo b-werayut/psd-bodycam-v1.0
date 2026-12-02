@@ -25,6 +25,10 @@ describe('retention rules', () => {
     expect(iso(c.callLogs)).toBe('2026-11-01T05:00:00.000Z');
   });
 
+  it('notifications cutoff is 90 days', () => {
+    expect(iso(retentionCutoffs(new Date('2026-12-01T05:00:00.000Z')).notifications)).toBe('2026-09-02T05:00:00.000Z');
+  });
+
   it('Review Focus 5: 2027-01-15 gives gps before 2026-10-01; 2028-03-31 minus 3 months lands on 2027-12-31 (no overflow into March)', () => {
     expect(iso(retentionCutoffs(new Date('2027-01-15T10:00:00.000Z')).gpsPartitionBefore)).toBe(
       '2026-10-01T00:00:00.000Z',

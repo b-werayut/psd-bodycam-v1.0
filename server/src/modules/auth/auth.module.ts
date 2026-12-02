@@ -8,12 +8,15 @@ import { EntraTokenVerifier } from './azure/entra-token.verifier';
 import { AuthController } from './auth.controller';
 import { AUTH_AUDIT, AuthService, type AuthAudit } from './auth.service';
 import { TokensService } from './tokens.service';
+import { UserDevicesController } from './user-devices.controller';
+import { UserDevicesService } from './user-devices.service';
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, UserDevicesController],
   providers: [
     AuthService,
     TokensService,
+    UserDevicesService,
     PermissionCheckService,
     {
       provide: AZURE_AD_CONFIG,
@@ -56,6 +59,6 @@ import { TokensService } from './tokens.service';
           }),
     },
   ],
-  exports: [TokensService, PermissionCheckService],
+  exports: [TokensService, PermissionCheckService, UserDevicesService],
 })
 export class AuthModule {}

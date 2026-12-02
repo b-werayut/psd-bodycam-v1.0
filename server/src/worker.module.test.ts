@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EvidenceExportWorkerModule } from './modules/evidence-export/evidence-export-worker.module';
 import { IntegrationWorkerModule } from './modules/booking-integration/integration-worker.module';
+import { NotificationPushWorkerModule } from './modules/notifications/notification-push-worker.module';
 import { TrackingWorkerModule } from './modules/tracking/tracking-worker.module';
 import { WorkerModule } from './worker.module';
 
@@ -24,5 +25,10 @@ describe('WorkerModule.forRoles', () => {
     expect(WorkerModule.forRoles(['media']).imports).toContain(EvidenceExportWorkerModule);
     expect(WorkerModule.forRoles(['tracking', 'integration', 'media']).imports).toContain(EvidenceExportWorkerModule);
     expect(WorkerModule.forRoles(['tracking', 'integration']).imports).not.toContain(EvidenceExportWorkerModule);
+  });
+
+  it('integration role loads the notification push worker', () => {
+    expect(WorkerModule.forRoles(['integration']).imports).toContain(NotificationPushWorkerModule);
+    expect(WorkerModule.forRoles(['tracking', 'media']).imports).not.toContain(NotificationPushWorkerModule);
   });
 });

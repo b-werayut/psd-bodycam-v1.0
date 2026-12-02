@@ -94,6 +94,15 @@ describe('router', () => {
     expect(await screen.findByText(t('common.notFound.title'))).toBeInTheDocument();
   });
 
+  it.each(['/', '/work-orders'])('team leader sees the mobile-only page on %s', async (path) => {
+    signIn(['work-orders:read', 'booking:read', 'devices:read', 'streaming:view-live', 'notifications:read'], 'TEAM_LEADER');
+    renderAt(path);
+    expect(await screen.findByRole('heading', { level: 1, name: t('auth.mobileOnly.title') })).toBeInTheDocument();
+    expect(screen.getByText(t('auth.mobileOnly.description'))).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('banner')).toBeNull();
+  });
+
   it('redirects unauthenticated users to the login page', async () => {
     renderAt('/users');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Body Worn Camera');

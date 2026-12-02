@@ -1,9 +1,21 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import { NOTIFICATION_PUSH, notificationPushJobId, type NotificationPushJob } from '../../../common/queue/queue.constants';
+import { NOTIFICATION_PUSH_QUEUE } from '../../../common/queue/queue.module';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
 import { IntegrationInbox, WorkOrders } from '../../../db/schema';
-import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import {
+  NOTIFICATION_NEW,
+  NOTIFICATION_TYPE_NAME,
+  NOTIFICATION_TYPE,
+  type NotificationNewEvent,
+  type RecordedNotification,
+} from '../../notifications/notification-types';
+import { TeamJobNotifier } from '../../notifications/team-job-notifier';
+import { RealtimeGateway, type LeaderMove } from '../../realtime/realtime.gateway';
+import { userRoom } from '../../realtime/realtime-rooms';
 import { emitWorkOrderChanged } from '../../work-orders/work-order-events';
 import { workOrderTitle, type WoStatus } from '../../work-orders/work-order-rules';
 import { WorkOrderWriter, type WorkOrderChange } from '../../work-orders/work-order-writer.service';
@@ -28,7 +40,13 @@ export class InboxPayloadInvalidError extends Error {
 type Committed =
   | { kind: 'skipped' }
   | { kind: 'ignored' }
-  | { kind: 'processed'; bookingJobId: bigint; change: WorkOrderChange | null };
+  | {
+      kind: 'processed';
+      bookingJobId: bigint;
+      change: WorkOrderChange | null;
+      leaderMove: LeaderMove | null;
+      notifications: RecordedNotification[];
+    };
 
 @Injectable()
 export class BookingInboxProcessor {
@@ -39,6 +57,8 @@ export class BookingInboxProcessor {
     private readonly projection: BookingProjectionService,
     private readonly writer: WorkOrderWriter,
     private readonly realtime: RealtimeGateway,
+    private readonly notifier: TeamJobNotifier,
+    @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null,
   ) {}
 
   async process(inboxId: bigint, now: Date = new Date()): Promise<InboxOutcome> {
@@ -48,7 +68,11 @@ export class BookingInboxProcessor {
     } catch (err) {
       return this.recordFailure(inboxId, err);
     }
-    if (committed.kind === 'processed') await this.emitAfterCommit(committed.bookingJobId, committed.change);
+    if (committed.kind === 'processed') {
+      if (committed.leaderMove) this.realtime.moveTeamRoom(committed.leaderMove);
+      await this.emitAfterCommit(committed.bookingJobId, committed.change);
+      await this.announce(committed.notifications);
+    }
     return committed.kind;
   }
 
@@ -94,8 +118,9 @@ export class BookingInboxProcessor {
       previous: projected.previous,
       now,
     });
+    const notifications = change ? await this.notifier.record(tx, change) : [];
     await this.finish(tx, inboxId, INBOX.PROCESSED);
-    return { kind: 'processed', bookingJobId: projected.bookingJobId, change };
+    return { kind: 'processed', bookingJobId: projected.bookingJobId, change, leaderMove: projected.leaderMove, notifications };
   }
 
   private async finish(tx: DrizzleTx, inboxId: bigint, status: number): Promise<void> {
@@ -146,6 +171,27 @@ export class BookingInboxProcessor {
     }
   }
 
+  private async announce(notifications: RecordedNotification[]): Promise<void> {
+    for (const n of notifications) {
+      const notificationId = String(n.id);
+      try {
+        await this.pushQueue?.add(NOTIFICATION_PUSH, { notificationId }, { jobId: notificationPushJobId(n.id) });
+      } catch (err) {
+        this.logger.warn(`Failed to queue push for notification ${notificationId}, the sweep will send it: ${safeErrorSummary(err)}`);
+      }
+      try {
+        const event: NotificationNewEvent = {
+          notificationId,
+          type: NOTIFICATION_TYPE_NAME[NOTIFICATION_TYPE.TEAM_JOB_CREATED],
+          workOrderId: String(n.workOrderId),
+        };
+        this.realtime.bus?.to(userRoom(n.userId)).emit(NOTIFICATION_NEW, event);
+      } catch (err) {
+        this.logger.warn(`Failed to push ${NOTIFICATION_NEW} for notification ${notificationId}: ${safeErrorSummary(err)}`);
+      }
+    }
+  }
+
   private async currentAsUpdated(bookingJobId: bigint): Promise<WorkOrderChange | null> {
     const [wo] = await this.db
       .select({
@@ -154,6 +200,7 @@ export class BookingInboxProcessor {
         needsReview: WorkOrders.NeedsReview,
         rowVersion: WorkOrders.RowVersion,
         teamId: WorkOrders.TeamId,
+        leaderUserId: WorkOrders.LeaderUserId,
       })
       .from(WorkOrders)
       .where(eq(WorkOrders.BookingJobId, bookingJobId));
@@ -164,6 +211,7 @@ export class BookingInboxProcessor {
       needsReview: wo.needsReview,
       rowVersion: wo.rowVersion,
       teamId: wo.teamId,
+      leaderUserId: wo.leaderUserId,
       change: 'updated',
     };
   }

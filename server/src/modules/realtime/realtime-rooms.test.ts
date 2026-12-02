@@ -1,10 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { ALERTS_ROOM, ORG_ROOM, roomsForClient, TRACKING_ROOM, userRoom } from './realtime-rooms';
+import { ALERTS_ROOM, deviceRoom, ORG_ROOM, roomsForClient, teamRoom, TRACKING_ROOM, userRoom } from './realtime-rooms';
 
 describe('realtime rooms', () => {
-  it('keeps TEAM_LEADER out of organization-wide rooms', () => {
-    expect(roomsForClient({ sub: '7', roleCode: 'TEAM_LEADER', permissions: ['streaming:view-live'] })).toEqual(['user:7']);
+  it('team leader joins org, user and team rooms', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'TEAM_LEADER', permissions: ['streaming:view-live'], teamId: '3' })).toEqual([
+      'org',
+      'user:7',
+      'team:3',
+    ]);
   });
+
+  it('team leader without team has no team room', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'TEAM_LEADER', permissions: [], teamId: null })).toEqual(['org', 'user:7']);
+  });
+
+  it('team leader never joins tracking/alerts/work-orders even with grants', () => {
+    const rooms = roomsForClient({
+      sub: '7',
+      roleCode: 'TEAM_LEADER',
+      permissions: ['tracking:view', 'alerts:view', 'work-orders:read'],
+      teamId: '3',
+      userDeviceId: '9',
+    });
+    expect(rooms).toEqual(['org', 'user:7', 'team:3', 'device:9']);
+  });
+
+  it('a team id is ignored for web roles', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [], teamId: '3' })).toEqual(['org', 'user:7']);
+  });
+  it('a device session joins its device room', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [], userDeviceId: '9' })).toContain('device:9');
+  });
+
+  it('a web session has no device room', () => {
+    expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [], userDeviceId: null }).some((r) => r.startsWith('device:'))).toBe(false);
+  });
+
   it('every client joins org and its own user room', () => {
     expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [] })).toEqual(['org', 'user:7']);
   });
@@ -44,5 +75,7 @@ describe('realtime rooms', () => {
     expect(ALERTS_ROOM).toBe('alerts');
     expect(userRoom(42n)).toBe('user:42');
     expect(userRoom('42')).toBe('user:42');
+    expect(deviceRoom(9n)).toBe('device:9');
+    expect(teamRoom(3n)).toBe('team:3');
   });
 });

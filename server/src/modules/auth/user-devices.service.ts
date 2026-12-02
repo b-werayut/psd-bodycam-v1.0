@@ -1,0 +1,159 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { AppException } from '../../common/errors/app-exception';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
+import { PushTokens, RefreshTokens, UserDevices } from '../../db/schema';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { REVOKE_REASON } from '../users/session-revocation.notifier';
+import type { MobileDeviceDto } from './dto/mobile-device.dto';
+import type { UpdateUserDeviceDto } from './dto/update-user-device.dto';
+
+export type RegisteredDevice = { id: bigint; installationId: string };
+
+export type UserDeviceView = {
+  id: string;
+  installationId: string;
+  platform: number;
+  deviceName: string | null;
+  pushEnabled: boolean;
+  isRevoked: boolean;
+  lastSeenAt: string | null;
+  createdAt: string;
+};
+
+export type RevokedDevice = { id: string; revoked: true; revokedSessions: number; revokedPushTokens: number };
+
+const notFound = () => new AppException(404, 'USER_DEVICE_NOT_FOUND', 'ไม่พบเครื่องนี้');
+
+const deviceColumns = {
+  id: UserDevices.Id,
+  installationId: UserDevices.InstallationId,
+  platform: UserDevices.Platform,
+  deviceName: UserDevices.DeviceName,
+  pushEnabled: UserDevices.PushEnabled,
+  isRevoked: UserDevices.IsRevoked,
+  lastSeenAt: UserDevices.LastSeenAt,
+  createdAt: UserDevices.CreatedAt,
+};
+
+type DeviceRecord = {
+  id: bigint;
+  installationId: string;
+  platform: number;
+  deviceName: string | null;
+  pushEnabled: boolean;
+  isRevoked: boolean;
+  lastSeenAt: Date | null;
+  createdAt: Date;
+};
+
+const toView = (row: DeviceRecord): UserDeviceView => ({
+  id: row.id.toString(),
+  installationId: row.installationId,
+  platform: row.platform,
+  deviceName: row.deviceName,
+  pushEnabled: row.pushEnabled,
+  isRevoked: row.isRevoked,
+  lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+});
+
+const parseId = (id: string): bigint => {
+  if (!/^\d{1,18}$/.test(id)) throw notFound();
+  return BigInt(id);
+};
+
+@Injectable()
+export class UserDevicesService {
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  async register(executor: DrizzleExecutor, userId: bigint, device: MobileDeviceDto): Promise<RegisteredDevice> {
+    const installationId = device.installationId.toLowerCase();
+    const [row] = await executor
+      .insert(UserDevices)
+      .values({
+        UserId: userId,
+        InstallationId: installationId,
+        Platform: device.platform,
+        DeviceName: device.deviceName ?? null,
+        IsRevoked: false,
+        LastSeenAt: sql`now()`,
+      })
+      .onConflictDoUpdate({
+        target: [UserDevices.UserId, UserDevices.InstallationId],
+        set: {
+          Platform: device.platform,
+          IsRevoked: false,
+          LastSeenAt: sql`now()`,
+          ...(device.deviceName !== undefined ? { DeviceName: device.deviceName } : {}),
+        },
+      })
+      .returning({ id: UserDevices.Id, installationId: UserDevices.InstallationId });
+    return row;
+  }
+
+  async revokePushTokensOfDevice(executor: DrizzleExecutor, userDeviceId: bigint): Promise<number> {
+    const rows = await executor
+      .update(PushTokens)
+      .set({ IsRevoked: true })
+      .where(and(eq(PushTokens.UserDeviceId, userDeviceId), eq(PushTokens.IsRevoked, false)))
+      .returning({ id: PushTokens.Id });
+    return rows.length;
+  }
+
+  async list(userId: bigint): Promise<{ data: UserDeviceView[] }> {
+    const rows = await this.db
+      .select(deviceColumns)
+      .from(UserDevices)
+      .where(eq(UserDevices.UserId, userId))
+      .orderBy(asc(UserDevices.Id));
+    return { data: rows.map(toView) };
+  }
+
+  async update(userId: bigint, id: string, dto: UpdateUserDeviceDto): Promise<UserDeviceView> {
+    const deviceId = parseId(id);
+    const set = {
+      ...(dto.deviceName !== undefined ? { DeviceName: dto.deviceName || null } : {}),
+      ...(dto.pushEnabled !== undefined ? { PushEnabled: dto.pushEnabled } : {}),
+    };
+    const where = and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId));
+    const [row] = Object.keys(set).length
+      ? await this.db.update(UserDevices).set(set).where(where).returning(deviceColumns)
+      : await this.db.select(deviceColumns).from(UserDevices).where(where);
+    if (!row) throw notFound();
+    return toView(row);
+  }
+
+  async revoke(userId: bigint, id: string): Promise<RevokedDevice> {
+    const deviceId = parseId(id);
+    const result = await this.db.transaction(async (tx) => {
+      const [device] = await tx
+        .update(UserDevices)
+        .set({ IsRevoked: true })
+        .where(and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId)))
+        .returning({ id: UserDevices.Id });
+      if (!device) throw notFound();
+      const sessions = await tx
+        .update(RefreshTokens)
+        .set({ RevokedAt: new Date() })
+        .where(and(eq(RefreshTokens.UserDeviceId, deviceId), isNull(RefreshTokens.RevokedAt)))
+        .returning({ id: RefreshTokens.Id });
+      return {
+        id: device.id.toString(),
+        revoked: true as const,
+        revokedSessions: sessions.length,
+        revokedPushTokens: await this.revokePushTokensOfDevice(tx, deviceId),
+      };
+    });
+    this.disconnect(deviceId, REVOKE_REASON.DEVICE);
+    return result;
+  }
+
+  disconnect(userDeviceId: bigint, reason: string): void {
+    this.realtime.revokeDeviceSessions(userDeviceId, { scope: 'device', userDeviceId: userDeviceId.toString(), reason });
+  }
+}

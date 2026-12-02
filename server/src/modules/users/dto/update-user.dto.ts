@@ -54,4 +54,10 @@ export class UpdateUserDto {
   @IsString()
   @MaxLength(64)
   azureObjectId?: string | null;
+
+  @Transform(emptyToNull)
+  @ValidateIf((o: UpdateUserDto) => o.bookingEmployeeRef !== null && o.bookingEmployeeRef !== undefined)
+  @IsString()
+  @MaxLength(64)
+  bookingEmployeeRef?: string | null;
 }

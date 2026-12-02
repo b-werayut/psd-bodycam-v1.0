@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { DrizzleTx } from '../../../db/db.types';
 import { BookingJobs, Users } from '../../../db/schema';
 import { resolveDeviceRefs } from '../../devices/device-refs';
+import type { LeaderMove } from '../../realtime/realtime.gateway';
 import type { BookingJobPrevious } from '../../work-orders/work-order-writer.service';
 import { isCheckedIn } from '../../work-orders/work-order-rules';
 import type { BookingJobSnapshot } from '../mapper/mapper-v1';
@@ -16,6 +17,7 @@ export type ProjectionResult =
       teamId: bigint | null;
       leaderUserId: bigint | null;
       previous: BookingJobPrevious | null;
+      leaderMove: LeaderMove | null;
     };
 
 const ISSUE = { UNKNOWN_LEADER_REF: 2, UNMAPPED_STATUS: 3, UNKNOWN_DEVICE_REF: 5 } as const;
@@ -102,9 +104,15 @@ export class BookingProjectionService {
     }
 
     const workedOn = isCheckedIn(s) && s.status !== 4 && s.status !== 5;
-    if (workedOn && teamId !== null && leaderUserId !== null) await moveLeader(tx, teamId, leaderUserId);
+    let leaderMove: LeaderMove | null = null;
+    if (workedOn && teamId !== null && leaderUserId !== null) {
+      const result = await moveLeader(tx, teamId, leaderUserId);
+      if (result.moved) {
+        leaderMove = { teamId, fromUserIds: result.fromUserIds, fromTeamIds: result.fromTeamIds, toUserId: leaderUserId };
+      }
+    }
 
-    return { kind: 'applied', bookingJobId: row.id, teamId, leaderUserId, previous };
+    return { kind: 'applied', bookingJobId: row.id, teamId, leaderUserId, previous, leaderMove };
   }
 
   private async userIdByBookingRef(tx: DrizzleTx, ref: string): Promise<bigint | null> {

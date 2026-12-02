@@ -31,7 +31,9 @@ export async function upsertTeamByRef(tx: DrizzleTx, teamRef: string): Promise<b
   return raced;
 }
 
-export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint): Promise<boolean> {
+export type LeaderMoveResult = { moved: boolean; fromUserIds: bigint[]; fromTeamIds: bigint[] };
+
+export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint): Promise<LeaderMoveResult> {
   const [team] = await tx.select({ id: Teams.Id }).from(Teams).where(eq(Teams.Id, teamId)).for('no key update');
   if (!team) throw new Error(`moveLeader: team ${teamId} not found`);
 
@@ -46,7 +48,9 @@ export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint):
     )
     .orderBy(asc(TeamMembers.Id))
     .for('update');
-  if (active.some((r) => r.teamId === teamId && r.role === LEADER && r.userId === userId)) return false;
+  if (active.some((r) => r.teamId === teamId && r.role === LEADER && r.userId === userId)) {
+    return { moved: false, fromUserIds: [], fromTeamIds: [] };
+  }
 
   const [clock] = await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
   const at = sql`${clock.at}::timestamptz`;
@@ -58,5 +62,11 @@ export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint):
       .where(inArray(TeamMembers.Id, active.map((r) => r.id)));
   }
   await tx.insert(TeamMembers).values({ TeamId: teamId, UserId: userId, Role: LEADER, ValidFrom: at, AssignedBy: null });
-  return true;
+  return {
+    moved: true,
+    fromUserIds: unique(active.filter((r) => r.teamId === teamId && r.userId !== userId).map((r) => r.userId)),
+    fromTeamIds: unique(active.filter((r) => r.userId === userId && r.teamId !== teamId).map((r) => r.teamId)),
+  };
 }
+
+const unique = (ids: bigint[]): bigint[] => [...new Set(ids)];

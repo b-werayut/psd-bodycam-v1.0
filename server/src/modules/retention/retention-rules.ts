@@ -7,6 +7,7 @@ export type RetentionCutoffs = {
   streams: Date;
   evidenceExports: Date;
   alerts: Date;
+  notifications: Date;
   inbox: Date;
   callLogs: Date;
 };
@@ -57,6 +58,7 @@ export function retentionCutoffs(now: Date): RetentionCutoffs {
     streams: monthsAgo(now, 12),
     evidenceExports: monthsAgo(now, 12),
     alerts: daysAgo(now, 90),
+    notifications: daysAgo(now, 90),
     inbox: daysAgo(now, 30),
     callLogs: daysAgo(now, 30),
   };

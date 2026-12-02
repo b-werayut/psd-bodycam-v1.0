@@ -45,6 +45,7 @@ export async function verifyAccessToken(
       roleId: String(payload.roleId),
       roleCode: roleCode as JwtPayload['roleCode'],
       permissions: Array.isArray(payload.permissions) ? (payload.permissions as JwtPayload['permissions']) : [],
+      ...(typeof payload.did === 'string' ? { did: payload.did } : {}),
     };
   } catch {
     return null;

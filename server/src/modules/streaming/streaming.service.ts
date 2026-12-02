@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
-import type { PermissionCode, RoleCode } from '../../common/auth/permission-catalog';
+import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, Roles, StreamingSessions as Sessions, Users } from '../../db/schema';
+import { TeamScopeService } from '../mobile/team-scope.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
 import { RecordingProvider } from './recording-provider';
@@ -17,14 +18,20 @@ import { looksLikePlaylist, rewritePlaylist } from './hls-rewrite';
 import { openUrl, sealUrl, streamUrlKey } from './url-seal';
 
 type SessionRow = typeof Sessions.$inferSelect;
+type Access = { roleCode: RoleCode; grants: PermissionCode[] };
 const OPEN = [1, 2];
+const LIVE = 1;
+const TEAM_SCOPE_RECHECK_MS = 15_000;
 const gone = () => new AppException(404, 'STREAM_NOT_FOUND', 'จอภาพนี้ปิดหรือหมดอายุแล้ว');
+const deviceNotFound = () => new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
+const teamScoped = (access: Access) => ROLE_SCOPE[access.roleCode] === 'team';
 
 @Injectable()
 export class StreamingService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private readonly logger = new Logger(StreamingService.name);
   private readonly key = streamUrlKey();
+  private readonly teamScopeChecks = new Map<string, { ok: boolean; checkedAt: number }>();
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly settings: SettingsService,
@@ -32,10 +39,14 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     private readonly provider: LiveStreamProvider,
     private readonly recordings: RecordingProvider,
     private readonly realtime: RealtimeGateway,
+    private readonly teamScope: TeamScopeService,
   ) {}
 
   onModuleInit(): void {
-    this.timer = setInterval(() => { void this.expireIdle().catch(() => this.logger.warn('failed to expire idle stream sessions')); }, 30_000);
+    this.timer = setInterval(() => {
+      this.pruneTeamScopeChecks();
+      void this.expireIdle().catch(() => this.logger.warn('failed to expire idle stream sessions'));
+    }, 30_000);
     this.timer.unref();
   }
   onModuleDestroy(): void { clearInterval(this.timer); }
@@ -45,17 +56,40 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     catch { this.logger.warn('failed to push stream status via realtime'); }
   }
 
-  private async currentAccess(userId: bigint, sessionType: number): Promise<boolean> {
-    return this.hasPermission(userId, sessionType === 2 ? 'playback:view' : 'streaming:view-live');
+  private async currentAccess(row: SessionRow): Promise<boolean> {
+    if (row.SessionType !== LIVE) return this.hasPermission(row.UserId, 'playback:view');
+    const access = await this.accessOf(row.UserId);
+    if (!access?.grants.includes('streaming:view-live')) return false;
+    return !teamScoped(access) || this.teamLiveStillAllowed(row);
   }
 
-  private async hasPermission(userId: bigint, permission: PermissionCode): Promise<boolean> {
+  private async teamLiveStillAllowed(row: SessionRow): Promise<boolean> {
+    const cached = this.teamScopeChecks.get(row.SessionToken);
+    if (cached && Date.now() - cached.checkedAt < TEAM_SCOPE_RECHECK_MS) return cached.ok;
+    const ok = await this.teamScope.canViewDevice(row.UserId, row.DeviceId);
+    this.teamScopeChecks.set(row.SessionToken, { ok, checkedAt: Date.now() });
+    return ok;
+  }
+
+  private pruneTeamScopeChecks(): void {
+    const now = Date.now();
+    for (const [token, check] of this.teamScopeChecks) {
+      if (now - check.checkedAt >= TEAM_SCOPE_RECHECK_MS) this.teamScopeChecks.delete(token);
+    }
+  }
+
+  private async accessOf(userId: bigint): Promise<Access | null> {
     const [user] = await this.db.select({ roleId: Users.RoleId, roleCode: Roles.Code })
       .from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId))
       .where(and(eq(Users.Id, userId), eq(Users.Status, 1), eq(Users.IsDeleted, false)));
-    if (!user || user.roleCode === 'TEAM_LEADER') return false;
-    const grants = await this.permissions.roleGrants(user.roleId, user.roleCode as RoleCode);
-    return grants.includes(permission);
+    if (!user) return null;
+    const roleCode = user.roleCode as RoleCode;
+    return { roleCode, grants: await this.permissions.roleGrants(user.roleId, roleCode) };
+  }
+
+  private async hasPermission(userId: bigint, permission: PermissionCode): Promise<boolean> {
+    const access = await this.accessOf(userId);
+    return !!access && !teamScoped(access) && access.grants.includes(permission);
   }
 
   async searchRecordings(user: AuthUser, query: { deviceId: string; from: string; to: string }) {
@@ -81,9 +115,11 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
 
   async startLive(user: AuthUser, deviceCode: string, channel = 1) {
     if (!await this.settings.getBool('streaming.enabled')) throw new AppException(403, 'STREAMING_DISABLED', 'ระบบปิดการดูภาพสดไว้');
-    if (!await this.hasPermission(user.id, 'streaming:view-live')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพสด');
+    const access = await this.accessOf(user.id);
+    if (!access?.grants.includes('streaming:view-live')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพสด');
     const [device] = await this.db.select().from(Devices).where(and(eq(Devices.DeviceCode, deviceCode), eq(Devices.IsDeleted, false)));
-    if (!device) throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
+    if (!device) throw deviceNotFound();
+    if (teamScoped(access) && !await this.teamScope.canViewDevice(user.id, device.Id)) throw deviceNotFound();
     if (!device.StreamingEnabled || device.Status === 4) throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพสด');
     const reserved = await this.reserve(user, device.Id, channel, {});
     try {
@@ -166,6 +202,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async end(row: SessionRow, reason: number) {
+    this.teamScopeChecks.delete(row.SessionToken);
     const [ended] = await this.db.update(Sessions).set({ Status: 3, EndReason: reason, EndedAt: new Date(), DurationSeconds: row.StartedAt ? Math.max(0, Math.floor((Date.now() - row.StartedAt.getTime()) / 1000)) : 0 })
       .where(and(eq(Sessions.Id, row.Id), inArray(Sessions.Status, OPEN))).returning();
     if (ended) this.notify(ended);
@@ -190,7 +227,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     const seconds = await this.settings.getInt('streaming.url-ttl-seconds');
     if (Date.now() - (row.LastAccessAt ?? row.StartedAt ?? row.RequestedAt).getTime() > seconds * 1000) { await this.end(row, 2); throw gone(); }
     const [device] = await this.db.select({ enabled: Devices.StreamingEnabled, status: Devices.Status, deleted: Devices.IsDeleted }).from(Devices).where(eq(Devices.Id, row.DeviceId));
-    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row.UserId, row.SessionType)) {
+    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row)) {
       await this.end(row, 4); throw gone();
     }
     let url: string;

@@ -10,6 +10,14 @@ export const EVIDENCE_EXPORT = 'evidence-export';
 
 export type EvidenceExportJob = { exportId: string };
 
+export const NOTIFICATION_PUSH = 'notification-push';
+
+export type NotificationPushJob = { notificationId: string };
+
+export function notificationPushJobId(notificationId: bigint | string): string {
+  return `${NOTIFICATION_PUSH}-${notificationId}`;
+}
+
 export function queuePrefix(env: Record<string, string | undefined> = process.env): string {
   return `bq-${databaseName(env) ?? 'default'}`;
 }

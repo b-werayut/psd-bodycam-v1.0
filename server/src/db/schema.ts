@@ -159,6 +159,32 @@ export const PushTokens = pgTable(
   ],
 );
 
+export const Notifications = pgTable(
+  'Notifications',
+  {
+    Id: pkId(),
+    UserId: ref('UserId', () => Users.Id).notNull(),
+    NotificationType: smallint('NotificationType').notNull(),
+    Title: varchar('Title', { length: 200 }).notNull(),
+    Body: varchar('Body', { length: 500 }).notNull(),
+    Data: jsonb('Data').notNull().default({}),
+    PushStatus: smallint('PushStatus').notNull().default(1),
+    PushAttempts: smallint('PushAttempts').notNull().default(0),
+    SentAt: tstz('SentAt'),
+    ReadAt: tstz('ReadAt'),
+    CreatedAt: createdAt(),
+  },
+  (t) => [
+    index('IX_Notif_Unread').on(t.UserId).where(sql`${t.ReadAt} is null`),
+    index('IX_Notif_User_Created').on(t.UserId, t.CreatedAt.desc()),
+    index('IX_Notif_PushPending').on(t.CreatedAt).where(sql`${t.PushStatus} = 1`),
+    uniqueIndex('UQ_Notif_TeamJob')
+      .on(t.UserId, sql`(${t.Data}->>'workOrderId')`)
+      .where(sql`${t.NotificationType} = 1`),
+    check('CK_Notif_PushStatus', sql`${t.PushStatus} in (1, 2, 3, 4)`),
+  ],
+);
+
 export const Settings = pgTable('Settings', {
   Id: pkId(),
   SettingKey: varchar('SettingKey', { length: 100 }).notNull().unique('UQ_Settings_Key'),
@@ -475,6 +501,7 @@ export const WorkOrders = pgTable(
     unique('UQ_WO_BookingJob').on(t.BookingJobId),
     index('IX_WO_Status_Opened').on(t.Status, t.OpenedAt.desc()),
     index('IX_WO_Team_Opened').on(t.TeamId, t.OpenedAt.desc()),
+    index('IX_WO_LeaderUser').on(t.LeaderUserId).where(sql`${t.LeaderUserId} is not null`),
     check('CK_WO_Closed', sql`(${t.Status} in (2, 3)) = (${t.ClosedAt} is not null)`),
   ],
 );

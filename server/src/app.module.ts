@@ -9,6 +9,7 @@ import { RequestContextMiddleware } from './common/context/request-context.middl
 import { GlobalExceptionFilter } from './common/errors/global-exception.filter';
 import { LockModule } from './common/lock/lock.module';
 import { AppLoggerModule } from './common/logging/logger.module';
+import { PushModule } from './common/push/push.module';
 import { QueueModule } from './common/queue/queue.module';
 import { RateLimitGuard } from './common/rate-limit/rate-limit.guard';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module';
@@ -22,6 +23,8 @@ import { BookingIntegrationModule } from './modules/booking-integration/booking-
 import { AuthModule } from './modules/auth/auth.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DevicesModule } from './modules/devices/devices.module';
+import { MobileModule } from './modules/mobile/mobile.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { SettingsAdminModule } from './modules/settings/settings-admin.module';
@@ -38,6 +41,7 @@ import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
     RedisModule,
     LockModule,
     QueueModule,
+    PushModule,
     RateLimitModule,
     SettingsModule,
     AuditModule,
@@ -56,6 +60,8 @@ import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
     TalkModule,
     BookingIntegrationModule,
     WorkOrdersModule,
+    MobileModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [

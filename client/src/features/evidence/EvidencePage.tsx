@@ -165,7 +165,7 @@ export function EvidencePage() {
   const downloadWorkOrders = selectedWorkOrder ? [selectedWorkOrder]
     : downloadRange && availableWorkOrders ? segmentWorkOrders(downloadRange, availableWorkOrders) : [];
   const downloadName = downloadRange ? downloadFileName({
-    title: downloadWorkOrders.map((order) => order.title.trim() || order.workOrderNo).join(' · '),
+    workOrderNos: downloadWorkOrders.map((order) => order.workOrderNo),
     startAt: downloadRange.startAt,
   }) : '';
   const download = useEvidenceDownload(downloadName);
@@ -205,7 +205,7 @@ export function EvidencePage() {
           ) : device && playingSegment ? (
             <StreamPlayer key={`${device.deviceCode}|${playingSegment.startAt}|${playingSegment.endAt}`}
               device={{ deviceCode: device.deviceCode, deviceName: device.name }}
-              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint errorFeedback="toast" />
+              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint hideAuditNotice errorFeedback="toast" />
           ) : (
             <Empty role="status" aria-label={t('evidence.player.stage')} className="stream-stage aspect-video w-full gap-0 rounded-none">
               <EmptyHeader className="max-w-lg">
@@ -271,7 +271,8 @@ export function EvidencePage() {
           </div>
           <Separator />
           <RecordingFileList state={segments} activeKey={activeKey} workOrders={availableWorkOrders}
-            onSelect={selectFile} onRetry={retryRecordings} />
+            selectedWorkOrderId={selectedWorkOrder?.id ?? null} onSelect={selectFile}
+            onSelectWorkOrder={(workOrderId) => setSegmentChoice({ kind: 'work-order', workOrderId })} onRetry={retryRecordings} />
           <div ref={actionFooterRef} tabIndex={-1} className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {selection && selectedWorkOrder ? <p aria-live="polite" className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.workOrder.selectedSegmentRange', { no: selectedWorkOrder.workOrderNo, range: recordingClock(selection, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             {playbackTooLong ? <p role="status" className="mb-2 text-caption text-destructive">{t('evidence.workOrder.playbackTooLong')}</p> : null}

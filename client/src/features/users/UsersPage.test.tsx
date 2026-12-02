@@ -40,6 +40,7 @@ const row = (over: Partial<UserRow>): UserRow => ({
   status: 1,
   lastLoginAt: null,
   azureLinked: false,
+  bookingEmployeeRef: null,
   availableActions: ['edit', 'suspend', 'delete'],
   ...over,
 });
@@ -114,6 +115,26 @@ describe('UsersPage', () => {
         params: { page: 2, pageSize: 50 },
       }),
     );
+  });
+
+  it('team leader without employee ref shows warning badge', async () => {
+    signIn(['users:read']);
+    const leaders = [
+      row({ id: '21', username: 'lead_missing', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม' }),
+      row({ id: '22', username: 'lead_linked', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', bookingEmployeeRef: 'EMP-2' }),
+      row({ id: '23', username: 'operator_plain' }),
+    ];
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === '/users'
+        ? Promise.resolve({ data: { data: leaders, page: 1, pageSize: 50, total: 3 } })
+        : Promise.reject(new Error(`unmocked GET ${url}`)),
+    );
+    renderWithProviders(<UsersPage />);
+
+    const missing = (await screen.findByText('lead_missing')).closest('tr')!;
+    expect(within(missing).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
+    expect(within(screen.getByText('lead_linked').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
+    expect(within(screen.getByText('operator_plain').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
   });
 
   it('shows the last login in Bangkok time', async () => {

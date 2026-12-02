@@ -7,6 +7,7 @@ export const NAME_MAX = 200;
 export const PHONE_MAX = 30;
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 200;
+export const EMPLOYEE_REF_MAX = 64;
 const EMAIL_MAX = 200;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -18,13 +19,14 @@ export type UserFormValues = {
   phone: string;
   password: string;
   roleCode: string;
+  employeeRef: string;
   azureObjectId?: string;
 };
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, TranslationKey>>;
 
 export function emptyUserForm(): UserFormValues {
-  return { username: '', firstName: '', lastName: '', email: '', phone: '', password: '', roleCode: '' };
+  return { username: '', firstName: '', lastName: '', email: '', phone: '', password: '', roleCode: '', employeeRef: '' };
 }
 
 export function userFormFrom(user: UserRow): UserFormValues {
@@ -36,6 +38,7 @@ export function userFormFrom(user: UserRow): UserFormValues {
     phone: user.phone ?? '',
     password: '',
     roleCode: user.roleCode,
+    employeeRef: user.bookingEmployeeRef ?? '',
   };
 }
 
@@ -93,6 +96,7 @@ export function validateUserForm(
   else if (values.firstName.trim().length > NAME_MAX) errors.firstName = 'users.form.errorNameLong';
   if (values.lastName.trim().length > NAME_MAX) errors.lastName = 'users.form.errorNameLong';
   if (values.phone.trim().length > PHONE_MAX) errors.phone = 'users.form.errorPhoneLong';
+  if (values.employeeRef.trim().length > EMPLOYEE_REF_MAX) errors.employeeRef = 'users.form.errorEmployeeRefLong';
 
   if (!values.roleCode) errors.roleCode = 'users.form.errorRoleRequired';
 
@@ -110,6 +114,7 @@ export function validateUserForm(
 export function toCreatePayload(values: UserFormValues): CreateUserPayload {
   const email = values.email.trim();
   const phone = values.phone.trim();
+  const employeeRef = values.employeeRef.trim();
   return {
     username: values.username.trim().toLowerCase(),
     firstName: values.firstName.trim(),
@@ -119,6 +124,7 @@ export function toCreatePayload(values: UserFormValues): CreateUserPayload {
     ...(phone ? { phone } : {}),
     ...(values.password ? { password: values.password } : {}),
     ...(values.azureObjectId ? { azureObjectId: values.azureObjectId } : {}),
+    ...(employeeRef ? { bookingEmployeeRef: employeeRef } : {}),
   };
 }
 
@@ -135,5 +141,8 @@ export function toUpdatePayload(
   if (values.password) payload.password = values.password;
   if (values.email.trim() !== original.email.trim()) payload.email = values.email.trim() || null;
   if (values.phone.trim() !== original.phone.trim()) payload.phone = values.phone.trim() || null;
+  if (values.employeeRef.trim() !== original.employeeRef.trim()) {
+    payload.bookingEmployeeRef = values.employeeRef.trim() || null;
+  }
   return payload;
 }

@@ -1,6 +1,9 @@
 import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
+import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import {
   bearerFor,
   bootHttpContext,
@@ -55,7 +58,13 @@ describe('POST /api/users', () => {
     expect(created.body).toMatchObject({ roleId: '5', roleCode: 'TEAM_LEADER' });
     const login = await http.post('/api/auth/login').send({ username, password: PASSWORD });
     expect(login.status).toBe(200);
-    expect(login.body.user.permissions).toEqual(['streaming:view-live']);
+    expect(login.body.user.permissions).toEqual([
+      'work-orders:read',
+      'booking:read',
+      'devices:read',
+      'streaming:view-live',
+      'notifications:read',
+    ]);
     const authorization = `Bearer ${login.body.accessToken}`;
     for (const path of ['/api/users', '/api/settings', '/api/tracking/positions']) {
       expect((await http.get(path).set('Authorization', authorization)).status).toBe(403);
@@ -298,5 +307,128 @@ describe('DELETE /api/users/:id', () => {
     });
     expect(row).toMatchObject({ Action: 'CREATE_USER', Result: 1, ResourceType: 'Users' });
     expect(row.Changes.password).toBe('[REDACTED]');
+  });
+});
+
+describe('employee ref of team leader accounts', () => {
+  const BOOKING = 'T5U-';
+  const NOW = new Date('2097-08-10T03:00:00Z');
+  const ingest = (job: Parameters<typeof ingestJob>[3]) => ingestJob(sql, ctx.app.get<DrizzleDB>(DRIZZLE), BOOKING, job, NOW);
+  const leaderOf = async (workOrderId: string) => {
+    const [row] = await sql`select w."LeaderUserId" as "wo", b."LeaderUserId" as "job"
+                            from "WorkOrders" w join "BookingJobs" b on b."Id" = w."BookingJobId" where w."Id" = ${workOrderId}`;
+    return row;
+  };
+  const patch = (id: string | bigint, body: object, token = admin) =>
+    http.patch(`/api/users/${id}`).set('Authorization', token).send(body);
+  const createLeader = async (suffix: string, ref?: string) => {
+    const r = await post({
+      username: `${PREFIX}${suffix}`,
+      firstName: 'หัวหน้า',
+      lastName: suffix,
+      roleCode: 'TEAM_LEADER',
+      password: PASSWORD,
+      ...(ref === undefined ? {} : { bookingEmployeeRef: ref }),
+    });
+    if (r.status !== 201) throw new Error(`create leader failed: ${r.status} ${JSON.stringify(r.body)}`);
+    return r.body.id as string;
+  };
+
+  beforeEach(async () => {
+    await cleanupBooking(sql, BOOKING);
+  });
+
+  afterAll(async () => {
+    await cleanupBooking(sql, BOOKING);
+  });
+
+  it('create team leader with employee ref', async () => {
+    const r = await post({
+      username: `${PREFIX}lead1`,
+      firstName: 'หัวหน้า',
+      lastName: 'หนึ่ง',
+      roleCode: 'TEAM_LEADER',
+      password: PASSWORD,
+      bookingEmployeeRef: '  T5U-EMP-1  ',
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.bookingEmployeeRef).toBe('T5U-EMP-1');
+    expect((await http.get(`/api/users/${r.body.id}`).set('Authorization', admin)).body.bookingEmployeeRef).toBe('T5U-EMP-1');
+    const operator = await post({ username: `${PREFIX}op1`, firstName: 'op', lastName: '', roleCode: 'OPERATOR', password: PASSWORD });
+    expect(operator.body.bookingEmployeeRef).toBeNull();
+  });
+
+  it('duplicate employee ref is 409 EMPLOYEE_REF_TAKEN', async () => {
+    await createLeader('lead1', 'T5U-EMP-1');
+    const second = await createLeader('lead2');
+
+    const created = await post({ username: `${PREFIX}lead3`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER', password: PASSWORD, bookingEmployeeRef: 'T5U-EMP-1' });
+    expect(created.status).toBe(409);
+    expect(created.body).toMatchObject({ code: 'EMPLOYEE_REF_TAKEN', message: 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว' });
+
+    const updated = await patch(second, { bookingEmployeeRef: 'T5U-EMP-1' });
+    expect(updated.status).toBe(409);
+    expect(updated.body.code).toBe('EMPLOYEE_REF_TAKEN');
+  });
+
+  it('employee ref longer than 64 characters is 400', async () => {
+    const id = await createLeader('lead1');
+    expect((await patch(id, { bookingEmployeeRef: 'x'.repeat(65) })).status).toBe(400);
+  });
+
+  it('setting the ref links existing jobs', async () => {
+    const workOrderId = await ingest({ jobId: 'T5U-J1', leaderRef: 'T5U-EMP-1' });
+    expect(await leaderOf(workOrderId)).toEqual({ wo: null, job: null });
+    const id = await createLeader('lead1');
+
+    const r = await patch(id, { bookingEmployeeRef: 'T5U-EMP-1' });
+
+    expect(r.status).toBe(200);
+    expect(r.body.bookingEmployeeRef).toBe('T5U-EMP-1');
+    expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
+  });
+
+  it('a new account created with the ref links existing jobs too', async () => {
+    const workOrderId = await ingest({ jobId: 'T5U-J2', leaderRef: 'T5U-EMP-2' });
+    const id = await createLeader('lead2', 'T5U-EMP-2');
+    expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
+  });
+
+  it('changing the ref unlinks old jobs and ends active leadership', async () => {
+    const id = await createLeader('lead1', 'T5U-EMP-1');
+    const workOrderId = await ingest({
+      jobId: 'T5U-J3',
+      status: 'IN_PROGRESS',
+      teamRef: 'T5U-TEAM-A',
+      leaderRef: 'T5U-EMP-1',
+      checkInAt: '2097-08-10T02:00:00Z',
+    });
+    expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
+    expect(await sql`select 1 from "TeamMembers" where "UserId" = ${id} and "ValidTo" is null`).toHaveLength(1);
+
+    const r = await patch(id, { bookingEmployeeRef: 'T5U-EMP-9' });
+
+    expect(r.status).toBe(200);
+    expect(await leaderOf(workOrderId)).toEqual({ wo: null, job: null });
+    expect(await sql`select 1 from "TeamMembers" where "UserId" = ${id} and "ValidTo" is null`).toHaveLength(0);
+    expect((await patch(id, { bookingEmployeeRef: '' })).body.bookingEmployeeRef).toBeNull();
+  });
+
+  it('a patch without the ref leaves links alone', async () => {
+    const id = await createLeader('lead1', 'T5U-EMP-1');
+    const workOrderId = await ingest({ jobId: 'T5U-J4', leaderRef: 'T5U-EMP-1' });
+    expect((await patch(id, { phone: '0800000000' })).status).toBe(200);
+    expect((await patch(id, { bookingEmployeeRef: 'T5U-EMP-1' })).status).toBe(200);
+    expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
+  });
+
+  it('admin cannot set ref on a SUPER_ADMIN account', async () => {
+    const more = await createTestUsers(sql, [{ username: `${PREFIX}company`, role: 'ADMIN' }], await hashPassword(PASSWORD));
+    expect(more.size).toBe(1);
+    const company = await bearerFor(http, `${PREFIX}company`, PASSWORD);
+    const r = await patch(ids.get(`${PREFIX}admin`)!, { bookingEmployeeRef: 'T5U-EMP-1' }, company);
+    expect(r.status).toBe(404);
+    const [row] = await sql`select "BookingEmployeeRef" from "Users" where "Id" = ${ids.get(`${PREFIX}admin`)!}`;
+    expect(row.BookingEmployeeRef).toBeNull();
   });
 });
