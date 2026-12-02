@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import type { DeviceStateFilterValue } from '@/components/status/DeviceStateFilter';
 import { CameraDirectoryPanel } from './components/CameraDirectoryPanel';
@@ -101,6 +102,7 @@ export function LiveMapPage() {
       <section aria-label={t('navigation.tracking')} aria-busy={isPending} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
         <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">{directory}</aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+        {isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
         <div className="absolute inset-0 z-0" aria-label={t('tracking.list.mapTitle')}>
           <MapCanvas zoomControlPosition="topright" className="tracking-live-map">
             <MarkerClusterLayer markers={markers} />

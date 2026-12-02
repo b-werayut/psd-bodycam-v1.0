@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useId, type ComponentProps, type ReactNode } from 'react';
 
 import { AsyncState, StatusBadge } from '@/components/command-center';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
@@ -171,7 +172,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
         <MapHeading id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</MapHeading>
         {point ? <>
           <div className={cn('h-80 min-h-0 overflow-hidden rounded-md border border-border sm:h-96', inDialog ? 'lg:h-auto lg:flex-1' : 'lg:h-[36rem]')}>
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground" role="status">{t('common.loading')}</div>}>
+            <Suspense fallback={<LoadingSkeleton loadingLabel={t('common.loading')} variant="map" className="h-full" />}>
               <WorkOrderSiteMap point={point} name={full.site.name ?? t('workOrders.detail.field.site')} className="h-full" />
             </Suspense>
           </div>

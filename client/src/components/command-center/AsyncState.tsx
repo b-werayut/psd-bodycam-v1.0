@@ -12,11 +12,12 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { cn } from '@/lib/utils';
-import { LoadingSkeleton } from './LoadingSkeleton';
+import { LoadingSkeleton, type LoadingSkeletonVariant } from './LoadingSkeleton';
 
 interface AsyncStateProps {
   state: 'loading' | 'empty' | 'filtered-empty' | 'error';
   loadingLabel: string;
+  loadingVariant?: LoadingSkeletonVariant;
   emptyTitle: string;
   emptyDescription?: string;
   emptyAction?: ReactNode;
@@ -33,6 +34,7 @@ interface AsyncStateProps {
 export function AsyncState({
   state,
   loadingLabel,
+  loadingVariant,
   emptyTitle,
   emptyDescription,
   emptyAction,
@@ -46,7 +48,7 @@ export function AsyncState({
   className,
 }: AsyncStateProps) {
   if (state === 'loading') {
-    return <LoadingSkeleton loadingLabel={loadingLabel} className={className} />;
+    return <LoadingSkeleton loadingLabel={loadingLabel} variant={loadingVariant} className={className} />;
   }
 
   if (state === 'error') {

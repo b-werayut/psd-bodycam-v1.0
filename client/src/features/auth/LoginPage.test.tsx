@@ -791,13 +791,13 @@ describe('LoginPage', () => {
     expect(password).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('หยุด spinner เมื่อผู้ใช้เลือก reduced motion', () => {
+  it('แสดง skeleton ที่มีชื่ออ่านออกเสียงขณะเตรียมหน้าเข้าสู่ระบบ', () => {
     vi.mocked(authApi.config).mockImplementation(() => new Promise(() => {}));
 
-    const { container } = renderLogin();
+    renderLogin();
 
-    expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(container.querySelector('.animate-spin')).toHaveClass('motion-reduce:animate-none');
+    expect(screen.getByRole('status')).toHaveAccessibleName();
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('ให้ผู้ใช้คีย์บอร์ดเปิด/ปิดการแสดงรหัสผ่านได้', async () => {

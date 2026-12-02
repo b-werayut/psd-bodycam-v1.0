@@ -70,7 +70,7 @@ export function SelectedCameraBar({ device, now, fixActiveSeconds, onWatch, onCl
       </div>
       {canWatch || canHistory ? <div className="flex flex-wrap items-center gap-2">
         {canWatch ? <Button type="button" size="sm" disabled={device.platformState !== 'online'} onClick={onWatch}><Video aria-hidden="true" />{t('tracking.card.watch')}</Button> : null}
-        {canHistory ? <Button asChild variant="outline" size="sm"><Link to={historyViewHref(device.id)}><Route aria-hidden="true" />{t('tracking.card.history')}</Link></Button> : null}
+        {canHistory ? <Button asChild variant="outline" size="sm"><Link viewTransition to={historyViewHref(device.id)}><Route aria-hidden="true" />{t('tracking.card.history')}</Link></Button> : null}
       </div> : null}
       <Button type="button" variant="ghost" size="icon" className="absolute right-1.5 top-1.5 size-8 text-muted-foreground" aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" /></Button>
     </section>

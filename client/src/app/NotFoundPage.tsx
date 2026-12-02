@@ -11,7 +11,7 @@ export function NotFoundPage() {
     <section className="mx-auto flex w-full max-w-xl flex-col items-center gap-5 py-16 text-center sm:py-24">
       <h1 className="text-heading font-semibold sm:text-display">{t('common.notFound.title')}</h1>
       <p className="text-body text-muted-foreground">{t('common.notFound.description')}</p>
-      <Link to="/" className={buttonVariants()}>
+      <Link viewTransition to="/" className={buttonVariants()}>
         {t('common.notFound.backHome')}
       </Link>
     </section>

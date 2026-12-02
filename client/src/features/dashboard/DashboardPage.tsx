@@ -38,6 +38,7 @@ export function DashboardPage() {
         <AsyncState
           state={query.isError ? 'error' : 'loading'}
           loadingLabel={t('dashboard.loading')}
+          loadingVariant="dashboard"
           emptyTitle={t('dashboard.loading')}
           filteredEmptyTitle={t('dashboard.loading')}
           errorTitle={t('dashboard.errorTitle')}

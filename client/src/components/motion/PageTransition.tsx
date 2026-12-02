@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 
 export interface PageTransitionProps {
   transitionKey: string;
-  disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }
 
-export function PageTransition({ transitionKey, disabled = false, children }: PageTransitionProps) {
-  if (disabled) {
-    return <>{children}</>;
-  }
-
-  return <div key={transitionKey} className="h-full">{children}</div>;
+export function PageTransition({ transitionKey, className, children }: PageTransitionProps) {
+  const nativeTransitions = typeof document !== 'undefined' && 'startViewTransition' in document;
+  return (
+    <div key={transitionKey} className={cn('h-full min-w-0', !nativeTransitions && 'page-transition-fallback', className)}>
+      {children}
+    </div>
+  );
 }

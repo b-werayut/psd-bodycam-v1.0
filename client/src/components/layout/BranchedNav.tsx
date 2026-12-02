@@ -179,7 +179,7 @@ function BranchedNavRow({
   }
 
   return (
-    <NavLink
+    <NavLink viewTransition
       to={item.to}
       end={item.end}
       aria-label={label}

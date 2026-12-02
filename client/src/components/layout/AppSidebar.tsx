@@ -68,7 +68,7 @@ function NavEntry({
   }
 
   return (
-    <NavLink
+    <NavLink viewTransition
       aria-label={itemLabel}
       title={collapsed ? itemLabel : undefined}
       to={item.to}

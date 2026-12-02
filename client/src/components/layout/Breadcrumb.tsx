@@ -33,7 +33,7 @@ export function Breadcrumb() {
                   {crumb.label}
                 </span>
               ) : (
-                <Link
+                <Link viewTransition
                   to={crumb.to}
                   className="truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >

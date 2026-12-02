@@ -124,7 +124,7 @@ export function CameraTablePanel(props: CameraTablePanelProps) {
                     {hasActions ? <TableCell onClick={(event) => event.stopPropagation()}>
                       <div className="flex items-center gap-2">
                         {canWatch ? <Button type="button" size="sm" disabled={device.platformState !== 'online'} onClick={() => props.onWatch(device)}><Video aria-hidden="true" />{t('tracking.card.watch')}</Button> : null}
-                        {canSeeHistory ? <Button asChild variant="outline" size="sm"><Link to={historyViewHref(device.id)}><Route aria-hidden="true" />{t('tracking.card.history')}</Link></Button> : null}
+                        {canSeeHistory ? <Button asChild variant="outline" size="sm"><Link viewTransition to={historyViewHref(device.id)}><Route aria-hidden="true" />{t('tracking.card.history')}</Link></Button> : null}
                       </div>
                     </TableCell> : null}
                   </TableRow>

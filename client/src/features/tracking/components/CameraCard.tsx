@@ -88,7 +88,7 @@ export function CameraCard({ device, now, fixActiveSeconds, selected, onSelect, 
             ) : null}
             {canSeeHistory ? (
               <Button asChild variant="outline" size="sm" className="w-full text-xs">
-                <Link to={historyViewHref(device.id)}>
+                <Link viewTransition to={historyViewHref(device.id)}>
                   <Route aria-hidden="true" />{t('tracking.card.history')}
                 </Link>
               </Button>

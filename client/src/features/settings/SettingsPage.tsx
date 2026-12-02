@@ -177,7 +177,7 @@ export function SettingsPage() {
       </Alert>
 
       {query.isPending ? (
-        <AsyncState state="loading" {...asyncCopy} className="min-h-72" />
+        <AsyncState state="loading" loadingVariant="form" {...asyncCopy} className="min-h-72" />
       ) : query.isError ? (
         <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
       ) : groups.length === 0 ? (

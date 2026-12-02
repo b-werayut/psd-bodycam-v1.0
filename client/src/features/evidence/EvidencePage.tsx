@@ -12,6 +12,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { SearchSelect } from '@/components/ui/search-select';
 import { bangkokDateOf } from '@/features/tracking-history/historyRange';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { usePermission } from '@/lib/usePermission';
@@ -191,7 +192,9 @@ export function EvidencePage() {
 
       <div className="evidence-workspace grid gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(360px,1fr)]">
         <div className="evidence-player min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-          {device && playingSegment ? (
+          {devices.isPending ? (
+            <LoadingSkeleton variant="media" loadingLabel={t('common.loading')} className="aspect-video" />
+          ) : device && playingSegment ? (
             <StreamPlayer key={`${device.deviceCode}|${playingSegment.startAt}|${playingSegment.endAt}`}
               device={{ deviceCode: device.deviceCode, deviceName: device.name }}
               playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint errorFeedback="toast" />

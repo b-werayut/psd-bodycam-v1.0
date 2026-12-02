@@ -2,6 +2,7 @@ import { Copy, MapPinOff } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 
 import { actionToast } from '@/components/ui/action-toast';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { isStaleFix } from '@/features/tracking/positionAge';
 import { useLivePositions } from '@/features/tracking/useLivePositions';
@@ -24,7 +25,7 @@ function CameraLocation({ deviceId }: { deviceId: string }) {
   }, []);
 
   const camera = devices.find((device) => device.id === deviceId);
-  const loading = <p role="status" className={messageClassName}>{t('workOrders.liveMap.loading')}</p>;
+  const loading = <LoadingSkeleton loadingLabel={t('workOrders.liveMap.loading')} variant="map" className="min-h-48 flex-1" />;
   if (!camera || camera.lat === null || camera.lng === null || camera.lastFixAt === null) {
     if (isPending) return loading;
     if (isError) {

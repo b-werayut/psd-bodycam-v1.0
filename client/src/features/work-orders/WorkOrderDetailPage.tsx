@@ -22,10 +22,10 @@ export function WorkOrderDetailPage() {
     filteredEmptyTitle: t('workOrders.detail.notFound'), errorTitle: t('common.loadFailed'), retryLabel: t('common.retry'),
   };
   const backLink = <Button asChild variant="outline" className="min-h-11">
-    <Link to="/work-orders"><ArrowLeft aria-hidden="true" className="size-4" />{t('workOrders.detail.back')}</Link>
+    <Link viewTransition to="/work-orders"><ArrowLeft aria-hidden="true" className="size-4" />{t('workOrders.detail.back')}</Link>
   </Button>;
   const body = (): ReactNode => {
-    if (query.isPending) return <AsyncState state="loading" {...asyncCopy} />;
+    if (query.isPending) return <AsyncState state="loading" loadingVariant="detail" {...asyncCopy} />;
     if (query.isError) {
       if (apiErrorOf(query.error, t).status === 404) return <AsyncState state="empty" {...asyncCopy}
         emptyTitle={t('workOrders.detail.notFound')} emptyDescription={t('workOrders.detail.notFoundHint')} emptyAction={backLink} />;

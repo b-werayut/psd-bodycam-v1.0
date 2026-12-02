@@ -27,7 +27,7 @@ function AlertBellButton() {
       size="icon"
       className="relative size-10 [@media(pointer:coarse)]:size-11"
     >
-      <Link to="/notifications?status=1" aria-label={label}>
+      <Link viewTransition to="/notifications?status=1" aria-label={label}>
         <Bell aria-hidden="true" size={18} strokeWidth={1.5} />
         {count > 0 ? (
           <span

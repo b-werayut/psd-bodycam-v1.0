@@ -20,6 +20,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import prismGlassBackground from '@/assets/auth/prism-glass-background.webp';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { resetRefreshState } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
@@ -329,16 +330,7 @@ export function LoginPage() {
             ) : null}
 
             {phase === 'preparing' || phase === 'exchanging' ? (
-              <div
-                role="status"
-                className="flex min-h-36 flex-col items-center justify-center gap-3 text-body font-medium text-muted-foreground"
-              >
-                <Loader2
-                  className="size-5 animate-spin text-primary motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                {t(phase === 'exchanging' ? 'auth.ssoVerifying' : 'auth.preparing')}
-              </div>
+              <LoadingSkeleton variant="form" loadingLabel={t(phase === 'exchanging' ? 'auth.ssoVerifying' : 'auth.preparing')} className="p-0" />
             ) : (
               <div className="auth-login-content flex flex-col">
                 {showConfigFallback ? (

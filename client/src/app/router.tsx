@@ -12,7 +12,7 @@ import { ROUTE_ACCESS, type RouteAccess } from './routeAccess';
 function RouteHydrationFallback() {
   const { t } = useLanguage();
   return (
-    <LoadingSkeleton loadingLabel={t('common.loading')} className="mx-auto w-full max-w-[1600px]" />
+    <LoadingSkeleton loadingLabel={t('common.loading')} variant="page" className="mx-auto w-full max-w-[1600px]" />
   );
 }
 

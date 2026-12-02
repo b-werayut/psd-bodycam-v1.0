@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -43,13 +44,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   if (!accessToken && !returningFromAzure && boot === 'checking') {
     return (
-      <div
-        role="status"
-        aria-label={t('auth.loadingSession')}
-        className="flex min-h-screen items-center justify-center"
-      >
-        <Loader2 aria-hidden="true" className="size-8 animate-spin text-primary" />
-      </div>
+      <LoadingSkeleton loadingLabel={t('auth.loadingSession')} variant="page" className="mx-auto min-h-screen w-full max-w-[1600px] justify-center p-6" />
     );
   }
   if (!accessToken && !returningFromAzure && boot === 'unreachable') {

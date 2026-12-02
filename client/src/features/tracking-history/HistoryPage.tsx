@@ -174,6 +174,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      {devices.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} variant="form" className="p-0" /> : null}
       <div className="flex shrink-0 flex-col gap-2">
         <FieldGroup className="gap-2">
           <Field className="min-w-0">

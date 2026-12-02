@@ -19,7 +19,7 @@ export function TrackingViewSwitch({ current }: { current: TrackingView }) {
     <nav aria-label={t('tracking.view.label')} data-slot="tracking-view-switch"
       className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted/40 p-1">
       {items.map((item) => (
-        <Link
+        <Link viewTransition
           key={item.key}
           to={`/tracking?${VIEW_PARAM}=${item.key}`}
           aria-current={current === item.key ? 'page' : undefined}

@@ -1,6 +1,7 @@
 import { Check, FileVideo, TriangleAlert, VideoOff } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
 import { useLanguage } from '@/i18n/useLanguage';
@@ -35,7 +36,7 @@ export function RecordingFileList({ state, activeKey, workOrders, onSelect, onRe
       {state.kind === 'idle' ? (
         <p className="py-2 text-caption text-muted-foreground">{t('evidence.segments.idle')}</p>
       ) : state.kind === 'loading' ? (
-        <p role="status" className="py-2 text-caption text-muted-foreground">{t('evidence.searching')}</p>
+        <LoadingSkeleton loadingLabel={t('evidence.searching')} className="p-0" />
       ) : state.kind === 'error' ? (
         <Alert variant="destructive" feedbackScope="operational">
           <TriangleAlert aria-hidden="true" />
