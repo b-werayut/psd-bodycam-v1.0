@@ -10,6 +10,8 @@
     "lint": "eslint src",
     "test": "vitest run",
     "preview": "vite preview",
+    "verify:loading": "node scripts/verify-page-loading.cjs",
+    "verify:motion": "node scripts/verify-page-loading.cjs --motion",
     "coverage": "npm run test:ci",
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --coverage --reporter=default --reporter=junit --outputFile=test-results/junit.xml"

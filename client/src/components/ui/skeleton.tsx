@@ -7,7 +7,7 @@ function Skeleton({
   return (
     <div
       className={cn(
-        "nwl-skeleton-shimmer rounded-md bg-muted motion-reduce:animate-none",
+        "relative nwl-skeleton-shimmer rounded-md bg-muted motion-reduce:animate-none",
         className
       )}
       {...props}

@@ -27,6 +27,7 @@
 7. หน้าเว็บ "ใช้งานผ่านแอปมือถือ" สำหรับ `TEAM_LEADER` (ไม่มีเมนู)
 8. Swagger: endpoint ที่แอปเรียกมี tag + response schema + bearer + header ที่ต้องใช้
 9. เอกสาร `docs/mobile/` (ภาษาไทย) สำหรับทีม mobile + อัปเดต blueprint ทุก Part ที่เกี่ยว
+10. ผูกบัญชีหัวหน้าทีมกับรหัสพนักงานของ Booking (`Users.BookingEmployeeRef`) ได้จากหน้า ผู้ใช้ระบบ — ตอนนี้มีแค่ dev seed ที่เขียนค่านี้ ⇒ บน production หัวหน้าทีมทุกคนจะได้ list ว่างและไม่ได้ push (Part 8 P5 deliverable "ผูกพนักงาน บังคับใน service") · §7.9
 
 ## 3. Non-goals
 
@@ -78,6 +79,7 @@
   - `teamOf(userId)` = `TeamMembers` ที่ `UserId = me`, `Role = 1 Leader`, `ValidTo IS NULL` (และ `ValidFrom <= now()`) → `{ id, code, name } | null`
   - ใบงานใน scope = `WorkOrders.TeamId = teamOf(me).id` **หรือ** `WorkOrders.LeaderUserId = me` (ใช้คอลัมน์ของ `WorkOrders` ซึ่ง writer เขียนตรงกับ `BookingJobs`)
   - กล้องใน scope = กล้องที่ resolve ได้ (`resolveDeviceRefs`) จาก `BookingJobs.DeviceRefs` ของใบงานใน scope ที่ `WorkOrders.Status` ∈ {6 Planned, 1 Open} · ไม่รวมกล้องที่ถูกลบ · (ยังไม่มี `DeviceAssignments` — P3c)
+  - **ใบงาน Open ของคนอื่นมาก่อน**: กล้องที่อยู่ใน Planned ของฉัน แต่ตอนนี้อยู่ใน Open ของใบงานที่ไม่อยู่ใน scope ของฉัน ⇒ ไม่อยู่ใน scope (กันหัวหน้าทีม B ดูภาพสดของทีม A ที่ใช้กล้องอยู่ เพียงเพราะสัปดาห์หน้าทีม B จองกล้องตัวเดียวกัน) · กล้องใน Open ของฉันอยู่ใน scope เสมอ
   - ไม่มีทีมและไม่มีใบงานที่ `LeaderUserId = me` ⇒ ทุก list ว่าง ไม่ error
 - `streaming.service.ts`: เลิก hard-code ปฏิเสธ `TEAM_LEADER` สำหรับ live — `startLive` ของผู้ใช้ scope `team` ต้องผ่าน `TeamScopeService.canViewDevice(userId, deviceId)` ไม่ผ่าน ⇒ 404 `DEVICE_NOT_FOUND` (เหมือนไม่มีกล้อง) · playback / recordings / talk ยังปฏิเสธ `TEAM_LEADER` เหมือนเดิม · media proxy ของ session live ที่ผู้ใช้เป็น `TEAM_LEADER` ตรวจ scope ซ้ำด้วย cache ในหน่วยความจำต่อ session 15 วินาที (ย้ายหัวหน้าแล้วภาพตัดภายใน ~15 วินาที)
 
@@ -88,24 +90,27 @@
 - มี `device` ⇒ โหมดมือถือ:
   - บัญชีที่ role ไม่ใช่ `TEAM_LEADER` ⇒ 403 `MOBILE_ROLE_NOT_ALLOWED` "แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ" (ตรวจหลังรหัสผ่าน/SSO ผ่าน · audit `LOGIN_FAILED` reason `mobile-role`) — *call ของผู้ออกแบบ*
   - upsert `UserDevices (UserId, InstallationId)`: ตั้ง `Platform`, `DeviceName` (ไม่ส่ง = คงเดิม), `IsRevoked = false` (login ใหม่บนเครื่องที่เคยถูกเพิกถอน = เปิดใช้อีกครั้ง), `LastSeenAt = now()`
-  - refresh token ผูก `UserDeviceId` · อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` (ไม่ตั้ง = เท่าเว็บ) แบบ sliding ตาม rotation ที่มีอยู่
+  - access token มี claim `did` = `UserDevices.Id` (เฉพาะโหมดมือถือ · คงอยู่ทุกครั้งที่ refresh) · socket ที่ handshake ด้วย token ที่มี `did` join room `device:{did}` เพิ่ม
+  - refresh token ผูก `UserDeviceId` · อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` — **ค่าเริ่มต้น 720 ชม. (30 วัน)** เมื่อไม่ตั้ง (ผู้ใช้กำหนด · แก้ `resolveRefreshTtl` ที่ตอนนี้ใช้ค่าเว็บแทน) แบบ sliding ตาม rotation ที่มีอยู่ · ค่าผิดรูป ⇒ warn แล้วใช้ 720 · เว็บยัง `REFRESH_TOKEN_TTL_HOURS` (8 ชม.) · อัปเดต `.env.example` / `.env.production.example` / runbook
   - response `{ accessToken, refreshToken, user, device: { id, installationId } }` · **ไม่ set cookie**
 - `POST /auth/refresh`: token จาก header `x-refresh-token` หรือ body `{ refreshToken }` ⇒ ตอบแบบ body `{ accessToken, refreshToken, user }` · ไม่มีทั้งสอง ⇒ cookie ตามเดิม (เว็บไม่เปลี่ยน) · ส่งทั้ง header/body และ cookie ⇒ ใช้ header/body
   - rotation คง `UserDeviceId` เดิม · เครื่องถูกเพิกถอน ⇒ 401 `DEVICE_REVOKED` "เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่" · สำเร็จ ⇒ `UserDevices.LastSeenAt = now()`
 - `POST /auth/logout`: รับ token ทาง header / body / cookie · token ที่ผูกเครื่อง ⇒ revoke refresh token นั้น **และ push token ทั้งหมดของเครื่องนั้น** (ไม่พึ่งให้แอปจำลบเอง) · คงแถวเครื่องไว้
 - `POST /auth/change-password` (body mode): ยกเว้น token ปัจจุบันที่ส่งมาทาง header/body เหมือนที่ทำกับ cookie
 - `/auth/devices` (`@LoginOnly` + `@TeamScoped`, ใช้ได้ทุก role แต่มีแถวเฉพาะคนที่ login จากแอป):
-  - `GET /auth/devices` ⇒ `{ data: [{ id, installationId, platform, deviceName, pushEnabled, isRevoked, lastSeenAt, createdAt, current }] }` (`current` = เครื่องของ token ที่ส่งมา ถ้าส่ง `x-refresh-token`… — ไม่บังคับ; builder ตัดสินว่าทำ `current` ได้ไหมจาก access token: ถ้าไม่ได้ ให้ตัดฟิลด์นี้)
+  - `GET /auth/devices` ⇒ `{ data: [{ id, installationId, platform, deviceName, pushEnabled, isRevoked, lastSeenAt, createdAt }] }` (แอปรู้เครื่องตัวเองจาก `installationId` ที่ตัวเองสร้าง)
   - `PATCH /auth/devices/:id` `{ deviceName?, pushEnabled? }` ⇒ แถวที่แก้แล้ว · `@Audit('UPDATE_USER_DEVICE', 'UserDevices')`
-  - `DELETE /auth/devices/:id` ⇒ `IsRevoked = true` + revoke refresh token ทั้งหมดของเครื่อง + revoke push token ของเครื่อง ⇒ `{ id, revoked: true, revokedSessions, revokedPushTokens }` · emit `session:revoked { scope: 'device', userDeviceId, reason }` ไป `user:{id}` หลัง commit · `@Audit('REVOKE_USER_DEVICE', 'UserDevices')`
-  - `:id` ไม่ใช่ของตัวเอง / ไม่ใช่ตัวเลข ⇒ 404 `DEVICE_NOT_FOUND`… (ชื่อชนกับกล้อง ⇒ ใช้ 404 `USER_DEVICE_NOT_FOUND`)
+  - `DELETE /auth/devices/:id` ⇒ `IsRevoked = true` + revoke refresh token ทั้งหมดของเครื่อง + revoke push token ของเครื่อง ⇒ `{ id, revoked: true, revokedSessions, revokedPushTokens }` · หลัง commit: emit `session:revoked { scope: 'device', userDeviceId, reason }` ไป room `device:{id}` แล้ว disconnect socket ใน room นั้น (ไม่ใช้ `revokeUserSessions` ที่ตัดทุก socket ของผู้ใช้) · `@Audit('REVOKE_USER_DEVICE', 'UserDevices')`
+  - หลังเพิกถอน / logout access token ที่ออกไปแล้วยังใช้ REST ได้จนหมดอายุ (`ACCESS_TOKEN_TTL` 15 นาที) — เท่ากับพฤติกรรมเว็บตอนระงับบัญชีในปัจจุบัน (JWT ตรวจแค่ลายเซ็น) · ไม่เพิ่มการตรวจ revoke ทุกคำขอในรอบนี้
+  - `:id` ไม่ใช่ของตัวเอง / ไม่ใช่ตัวเลข ⇒ 404 `USER_DEVICE_NOT_FOUND` (ไม่ใช้ `DEVICE_NOT_FOUND` เพราะชนกับกล้อง)
 - `SessionRevocation` เพิ่ม `{ scope: 'device'; userDeviceId: string; reason }` · web client (`RealtimeProvider`) ไม่ logout เมื่อ `scope = 'device'`
+- Entra SSO บนแอปใช้ **app registration ตัวเดียวกับเว็บ** (เหมือนที่ระบบเดิมตัดสินไว้) ⇒ verifier ไม่ต้องรับ audience ที่สอง · เอกสารบอกขั้นตอนเพิ่ม redirect URI แบบ mobile (Android / iOS platform) ใน registration นั้น (งานฝั่ง Azure — ผู้ใช้ / DevOps ทำ)
 - ระงับ / ลบบัญชี / admin รีเซ็ตรหัสผ่าน: `cutAllSessions` เดิม (refresh + push token) ยังพอ — ไม่ต้องแก้
 - `prod-readiness.ts` ข้อความที่อ้าง "revocable per device on the /users page" แก้ให้ตรง (ผู้ใช้เพิกถอนเองจากแอป; ผู้ดูแลระงับบัญชี)
 
 ### 7.3 Mobile endpoints (module ใหม่ `modules/mobile`)
 
-ทุกตัว `@TeamScoped` · ใช้ได้เฉพาะผู้ใช้ scope `team` (role อื่นเรียก ⇒ 403 `FORBIDDEN` — `SUPER_ADMIN` bypass ก็ไม่มี team ⇒ ได้ list ว่างก็ได้; builder เลือกอย่างใดอย่างหนึ่งแล้วเขียนเทส)
+ทุกตัว `@TeamScoped` · ใช้ได้เฉพาะผู้ใช้ scope `team` — role อื่น (รวม `SUPER_ADMIN`) ⇒ 403 `FORBIDDEN` (ทีม dev ทดสอบด้วยบัญชี `teamleader1`)
 
 **`GET /mobile/me`** — `@LoginOnly`
 ```json
@@ -142,13 +147,13 @@
 - `Notifications`: `Id bigint identity PK`, `UserId bigint NN FK → Users`, `NotificationType smallint NN` (1 = `TeamJobCreated`), `Title varchar(200) NN`, `Body varchar(500) NN`, `Data jsonb NN` (เช่น `{ "workOrderId": "1042" }` — ไม่มี FK ไปใบงานเพราะ retention ลบใบงานก่อน), `PushStatus smallint NN` (1 Pending · 2 Sent · 3 Failed · 4 Skipped), `PushAttempts smallint NN default 0`, `SentAt`, `ReadAt`, `CreatedAt NN default now()` · `IX_Notif_Unread (UserId) WHERE ReadAt IS NULL` · `IX_Notif_User_Created (UserId, CreatedAt DESC)` · `IX_Notif_PushPending (CreatedAt) WHERE PushStatus = 1` · `UQ_Notif_TeamJob (UserId, (Data->>'workOrderId')) WHERE NotificationType = 1` (กันแจ้งซ้ำเมื่อ inbox ประมวลผลซ้ำ)
 - ตัด `AlertId` / `Channel` ของแบบ reference (ไม่มี alert เข้ามือถือ — DL47) · `PushTokens` / `UserDevices` ใช้ของเดิม
 
-**เกิดเมื่อไร**: `BookingInboxProcessor` ได้ `change.change === 'created'` ⇒ ใน transaction เดียวกัน เรียก `TeamJobNotifier.record(tx, change)` (module `notifications`) — ผู้รับ = หัวหน้า active ของ `WorkOrders.TeamId` ∪ `WorkOrders.LeaderUserId` ที่ role `TEAM_LEADER`, active, ไม่ถูกลบ · เขียน 1 แถวต่อคน (`INSERT … ON CONFLICT DO NOTHING`) · ข้อความ: title "ใบงานใหม่ของทีม" · body `{workOrderNo} · {title}` + " · เริ่ม dd/MM/yyyy HH:mm" (เวลา Bangkok, เมื่อมี `PlannedStartAt`) — ไม่เอ่ยชื่อ Booking (DL64)
+**เกิดเมื่อไร**: `BookingInboxProcessor` ได้ `change.change === 'created'` และสถานะใบงานที่สร้างเป็น Planned หรือ Open (ใบงานที่ข้อความแรกมาถึงตอนปิด / ยกเลิกแล้วไม่แจ้ง) ⇒ ใน transaction เดียวกัน เรียก `TeamJobNotifier.record(tx, change)` (module `notifications`) — ผู้รับ = หัวหน้า active ของ `WorkOrders.TeamId` ∪ `WorkOrders.LeaderUserId` ที่ role `TEAM_LEADER`, active, ไม่ถูกลบ · เขียน 1 แถวต่อคน (`INSERT … ON CONFLICT DO NOTHING`) · ข้อความ: title "ใบงานใหม่ของทีม" · body `{workOrderNo} · {title}` + " · เริ่ม dd/MM/yyyy HH:mm" (เวลา Bangkok, เมื่อมี `PlannedStartAt`) — ไม่เอ่ยชื่อ Booking (DL64)
 - เป็นข้อยกเว้นของกฎ Part 2 §2.4 (booking-integration เรียก writer ของ module อื่นใน transaction เดียวกัน) — บันทึกใน Part 2
 - หลัง commit: enqueue งาน queue ใหม่ `notification-push` `{ notificationId }` (job id `notification-push-{Id}`) · Redis ล่มก็ไม่เสีย เพราะมี sweep
 
 **ส่ง** (worker role `integration`, `NotificationPushWorkerModule`):
 - worker ของ queue + `PushSweep` ทุก 60 วินาที หยิบ `PushStatus = 1` ที่ `CreatedAt < now() - 1 นาที` (claim ด้วย `FOR UPDATE SKIP LOCKED`)
-- token ที่ส่ง = `PushTokens` ของผู้ใช้ที่ `IsRevoked = false` และ (`UserDeviceId` IS NULL หรือ เครื่อง `IsRevoked = false` และ `PushEnabled = true`)
+- token ที่ส่ง = `PushTokens` ของผู้ใช้ที่ `IsRevoked = false` + เครื่อง `IsRevoked = false` + `PushEnabled = true` + **เครื่องยังมี refresh token ที่ใช้ได้** (`RefreshTokens.UserDeviceId` = เครื่อง, `RevokedAt IS NULL`, `ExpiresAt > now()`) — ครอบทุกทางที่ session จบโดยไม่ได้แตะ push token (ใช้ refresh ซ้ำ ⇒ revoke ทั้งหมด, เปลี่ยนรหัสผ่าน ⇒ เครื่องอื่นหลุด, refresh หมดอายุ 30 วัน) · token ทุกตัวต้องผูกเครื่อง (`POST /notifications/push-tokens` บังคับ `installationId`)
 - ไม่มี token ⇒ `Skipped` · สำเร็จ ≥ 1 ⇒ `Sent` + `SentAt` · token ที่ FCM ตอบ `UNREGISTERED` / `INVALID_ARGUMENT` (token) ⇒ revoke token · ล้มเหลวชั่วคราว ⇒ `PushAttempts++` คง Pending · ครบ 5 ครั้ง ⇒ `Failed` (log warn อังกฤษ) · แถวเก่ากว่า 24 ชม. ที่ยัง Pending ⇒ `Failed` ไม่ส่ง (ข่าวเก่า)
 - payload FCM: `notification { title, body }` · `data { type: 'team-job-created', notificationId, workOrderId, link: 'bodycam://jobs/{workOrderId}' }` (ค่าเป็น string ทั้งหมด) · `android.priority = high` · `apns-priority = 10`
 - `PushProvider` interface + `MockPushProvider` (log อังกฤษ token ที่ปิดบังแล้ว + จำนวน — dev/test) + `FcmPushProvider` (port reference) · เลือกตาม `PUSH_PROVIDER_DRIVER` (default `mock`)
@@ -157,8 +162,8 @@
 **API** (`notifications:read` + `@TeamScoped` · ใช้ได้ทุก role ที่มีสิทธิ์ · เห็นเฉพาะแถวของตัวเอง):
 - `GET /notifications?unreadOnly=&page=&pageSize=` (≤ 100, ใหม่→เก่า) ⇒ envelope · แถว `{ id, type, title, body, data, readAt, createdAt }` · ไม่ audit
 - `GET /notifications/unread-count` ⇒ `{ count }` · ไม่ audit
-- `PATCH /notifications/:id/read` ⇒ `{ id, readAt }` (อ่านซ้ำไม่ error) · ของคนอื่น ⇒ 404 `NOTIFICATION_NOT_FOUND`
-- `POST /notifications/read-all` ⇒ `{ updated }`
+- `PATCH /notifications/:id/read` ⇒ `{ id, readAt }` (อ่านซ้ำไม่ error) · ของคนอื่น ⇒ 404 `NOTIFICATION_NOT_FOUND` · `@Audit('READ_NOTIFICATION', 'Notifications')` (route-guard test บังคับ audit ของ endpoint ที่เขียนข้อมูล)
+- `POST /notifications/read-all` ⇒ `{ updated }` · `@Audit('READ_ALL_NOTIFICATIONS', 'Notifications')`
 - `POST /notifications/push-tokens` `{ token (20–512), platform: 1|2, installationId: UUID }` ⇒ `installationId` ต้องเป็นเครื่องที่ยังไม่ถูกเพิกถอนของผู้ใช้ (ไม่ใช่ ⇒ 404 `USER_DEVICE_NOT_FOUND`) · `Token` unique ทั้งระบบ ⇒ upsert ย้ายเจ้าของ/เครื่อง + `IsRevoked = false`, `FailureCount = 0` · `@Audit('REGISTER_PUSH_TOKEN', 'PushTokens')`
 - `GET /notifications/push-tokens` ⇒ token ของตัวเอง (แสดง 12 ตัวท้ายพอ — builder เลือก)
 - `DELETE /notifications/push-tokens/:token` ⇒ revoke (ของคนอื่น/ไม่มี ⇒ 404) · 204
@@ -175,7 +180,7 @@
 ### 7.7 Swagger
 
 - tag: `auth`, `mobile`, `streams`, `notifications` บน controller ที่เกี่ยว · `@ApiBearerAuth()` บน controller ที่ไม่ public
-- response class (ไฟล์ `*.dto.ts` เพื่อให้ CLI plugin สร้าง schema) + `@ApiOkResponse({ type })` สำหรับทุก endpoint ใน §7.2–7.5 และ `POST /streams/live`
+- response class (ไฟล์ `*.dto.ts`) + `@ApiOkResponse({ type })` สำหรับทุก endpoint ใน §7.2–7.5 และ `POST /streams/live` · ใส่ `@ApiProperty` ให้ครบเอง ไม่พึ่ง CLI plugin (plugin ไม่ทำงานใต้ vitest + SWC ⇒ เทส `docs-json` จะไม่เห็น schema)
 - `@ApiHeader({ name: 'x-refresh-token', required: false })` บน refresh / logout / change-password
 - schema error กลาง `ErrorResponseDto { statusCode, code, message, details?, correlationId }` + `@ApiResponse` ของ 401 / 403 / 404 / 409 ที่ endpoint นั้นตอบจริง
 - คำอธิบายใช้ `description` ใน decorator ได้ (ไม่ใช่ comment) — ใส่เฉพาะที่ชื่อฟิลด์ไม่พอ (enum ตัวเลข เช่น `status`, `platform`)
@@ -188,9 +193,22 @@
 - `docs/mobile/local-testing.md` — ต่อ backend บนเครื่อง dev: `db:seed` (`teamleader1`), `booking:simulate demo` / `new --team --leader` ทำให้ได้ใบงาน + push (driver `mock` เห็นใน log · `fcm` ส่งจริงเมื่อตั้ง credential), Swagger ที่ `/api/docs` (กด Authorize ด้วย access token)
 - เนื้อหาต้องตรงกับ response จริง — ตัวอย่าง JSON ในเอกสารต้องมาจากการเรียกจริงบน dev (หรือจาก integration test) ไม่ใช่เขียนเอง
 
-### 7.9 Blueprint / CLAUDE.md
+### 7.9 ผูกบัญชีหัวหน้าทีมกับรหัสพนักงาน
 
-- Part 2 (module `mobile`, `notifications`, push provider, worker `integration` รับ queue `notification-push`, ข้อยกเว้น §2.4) · Part 4 (`Notifications` ตามจริง, retention, ER) · Part 5 (§5.1 auth body mode + device, §5.4 ตามจริง, error codes ใหม่, events `notification:new` / `session:revoked` scope device, room ของ `TEAM_LEADER`, §5.7 grants) · Part 6 (หน้า "ใช้งานผ่านแอปมือถือ") · Part 8 (สถานะ P5) · Part 9 (DL102 / Q78: ทำครบรอบเดียว, วิธี A, call ของผู้ออกแบบตาม §10) · README · CLAUDE.md (current state + bullet P5)
+- `POST /users` และ `PATCH /users/:id` รับ `bookingEmployeeRef` (string trim 1–64 หรือ null เพื่อล้าง) · `GET /users` / `/users/:id` คืนฟิลด์นี้ · สิทธิ์เดิม (`users:manage` · กฎ ADMIN / SUPER_ADMIN เดิม)
+- ซ้ำกับบัญชีอื่นที่ยังไม่ถูกลบ ⇒ 409 `EMPLOYEE_REF_TAKEN` "รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว"
+- ไม่บังคับ (สร้างบัญชีหัวหน้าทีมก่อนรู้รหัสได้) · หน้า ผู้ใช้ระบบ: ช่อง "รหัสพนักงาน" ในฟอร์มสร้าง/แก้ไข (แสดงเมื่อเลือก role `TEAM_LEADER` หรือเมื่อมีค่าอยู่แล้ว) + ป้ายเตือน "ยังไม่ผูกรหัสพนักงาน" ในตารางสำหรับ `TEAM_LEADER` ที่ไม่มีค่า · หน้า ผู้ใช้จาก Entra ไม่ต้องเพิ่ม (ใส่ทีหลังที่หน้า ผู้ใช้ระบบ)
+- ตั้ง / เปลี่ยน / ล้างค่า ⇒ ใน transaction เดียวกับ UPDATE ผู้ใช้ (ลำดับ lock BookingJobs → WorkOrders → TeamMembers):
+  - ใบงานที่ `BookingJobs.BookingLeaderRef` = ค่าใหม่ ⇒ `BookingJobs.LeaderUserId` และ `WorkOrders.LeaderUserId` = ผู้ใช้นี้
+  - ใบงานที่ `LeaderUserId` = ผู้ใช้นี้ แต่ ref ไม่ตรงค่าใหม่แล้ว ⇒ `LeaderUserId = null`
+  - เปลี่ยน / ล้างค่า ⇒ ปิดการเป็นหัวหน้า active ของผู้ใช้นี้ใน `TeamMembers` (`ValidTo = now()`) — ใบงานถัดไปที่ check-in จะย้ายหัวหน้าให้คนที่ถูก (DL85)
+  - หลัง commit: `workorder:changed` ไม่จำเป็น (แอปเห็นผลตอน refetch) — builder ส่งได้ถ้าง่าย
+- เป็น re-resolve แบบเฉพาะจุดของ leader ref (ตัว `re-resolve` เต็มของ P3b ยังไม่ทำ)
+- `dev-seed.ts` คงเดิม (`teamleader1` = `BK-EMP-0002`)
+
+### 7.10 Blueprint / CLAUDE.md
+
+- Part 5 §Users (`bookingEmployeeRef`, `EMPLOYEE_REF_TAKEN`) · Part 2 (module `mobile`, `notifications`, push provider, worker `integration` รับ queue `notification-push`, ข้อยกเว้น §2.4) · Part 4 (`Notifications` ตามจริง, retention, ER) · Part 5 (§5.1 auth body mode + device, §5.4 ตามจริง, error codes ใหม่, events `notification:new` / `session:revoked` scope device, room ของ `TEAM_LEADER`, §5.7 grants) · Part 6 (หน้า "ใช้งานผ่านแอปมือถือ") · Part 8 (สถานะ P5) · Part 9 (DL102 / Q78: ทำครบรอบเดียว, วิธี A, call ของผู้ออกแบบตาม §10) · README · CLAUDE.md (current state + bullet P5)
 
 ## 8. Error codes ใหม่ (ข้อความไทย)
 
@@ -203,6 +221,7 @@
 | 404 | `NOTIFICATION_NOT_FOUND` | `/notifications/:id/read` ไม่ใช่ของตัวเอง |
 | 404 | `PUSH_TOKEN_NOT_FOUND` | ลบ token ที่ไม่ใช่ของตัวเอง |
 | 404 | `NOT_FOUND` / `DEVICE_NOT_FOUND` | ใบงาน / กล้องนอก scope `team` |
+| 409 | `EMPLOYEE_REF_TAKEN` | `bookingEmployeeRef` ซ้ำกับบัญชีอื่น |
 
 ## 9. Acceptance (ตาม Part 8 P5 + ของรอบนี้)
 
@@ -213,6 +232,8 @@
 - บัญชีไม่มี Entra login ด้วยรหัสผ่านจากแอปได้ + lockout ทำงาน · refresh แบบ body หมุน token ได้ · token เก่าใช้ซ้ำ ⇒ revoke ทั้งหมด (พฤติกรรมเดิม)
 - logout / เพิกถอนเครื่อง / ระงับบัญชี / ปิดแจ้งเตือนเครื่อง ⇒ เครื่องนั้นไม่ได้ push
 - simulator POST ใบงานใหม่ของทีม ⇒ แถว `Notifications` ของหัวหน้า + push (mock: log · fcm: ถึงเครื่องจริงเมื่อมี credential) + `notification:new` · ประมวลผล inbox ซ้ำไม่แจ้งซ้ำ
+- ผู้ดูแลใส่รหัสพนักงานให้บัญชีหัวหน้าทีมในหน้า ผู้ใช้ระบบ ⇒ ใบงานเดิมที่มี leader ref นั้นโผล่ใน `/mobile/jobs` ของบัญชีนั้นทันที · รหัสซ้ำ ⇒ 409
+- refresh token มือถืออายุ 30 วันเมื่อไม่ตั้ง env · ตั้ง `REFRESH_TOKEN_TTL_HOURS_DEVICE` แล้วเปลี่ยนตาม
 - web cookie flow (login / refresh / logout / change-password) ไม่เปลี่ยน — เทสเดิมผ่าน
 - Swagger แสดง endpoint มือถือครบพร้อม schema · เอกสาร `docs/mobile/` ตรงกับ response จริง
 - `npm run ci` (server) + client lint / typecheck / test / build ผ่าน
@@ -228,7 +249,14 @@
 7. แถว Pending เก่ากว่า 24 ชม. ไม่ส่ง push (ข่าวเก่า) แต่ยังอยู่ในกล่องข้อความ
 8. ตาราง `Notifications` ตัด `AlertId` / `Channel` ของ reference · เพิ่ม `NotificationType`, `PushStatus`, `PushAttempts`
 9. ภาพสดของหัวหน้าทีมตรวจ scope ซ้ำทุก ~15 วินาที (cache) ไม่ใช่ทุก segment
-10. อายุ refresh token ของมือถือ = `REFRESH_TOKEN_TTL_HOURS_DEVICE` (ไม่ตั้ง = เท่าเว็บ 8 ชม. แบบ sliding)
+10. ~~อายุ refresh token มือถือเท่าเว็บ~~ — ผู้ใช้กำหนดแล้ว: 30 วัน ตั้งได้ด้วย `REFRESH_TOKEN_TTL_HOURS_DEVICE` (§7.2)
+11. `/mobile/*` ปฏิเสธ role อื่นรวม `SUPER_ADMIN` (403)
+12. กล้องที่อยู่ใน Open ของใบงานนอก scope ไม่ให้ดู แม้อยู่ใน Planned ของเรา (§7.1)
+13. เพิกถอนเครื่อง / logout ตัด socket ของเครื่องนั้นทันที (room `device:{id}`) แต่ access token ใช้ REST ต่อได้จนหมดอายุ 15 นาที เท่าพฤติกรรมเว็บตอนระงับบัญชี
+14. push ส่งเฉพาะเครื่องที่ยังมี refresh token ใช้ได้ (ครอบกรณีใช้ token ซ้ำ / เปลี่ยนรหัสผ่าน / หมดอายุ)
+15. แจ้งใบงานใหม่เฉพาะใบที่สร้างขึ้นในสถานะ Planned / Open
+16. Entra บนแอปใช้ app registration เดียวกับเว็บ (ตามที่ระบบเดิมตัดสิน) — ต้องเพิ่ม redirect URI ของแอปใน Azure
+17. `bookingEmployeeRef` ไม่บังคับ · ตั้ง / เปลี่ยนแล้ว re-resolve `LeaderUserId` ของใบงานทันที + ปิดการเป็นหัวหน้าเดิม (§7.9)
 
 ## 11. ส่วนที่ปล่อยให้ builder ตัดสิน
 
@@ -236,4 +264,3 @@
 - รายละเอียด decorator Swagger ต่อ endpoint
 - ลำดับ task / การแบ่ง migration (หนึ่งไฟล์หรือ schema + data แยก)
 - การ cache scope ของ media (รูปแบบ cache)
-- ฟิลด์ `current` ใน `GET /auth/devices` (ทำได้ถ้ารู้เครื่องจาก request โดยไม่เพิ่ม claim ใน JWT — ไม่งั้นตัด)

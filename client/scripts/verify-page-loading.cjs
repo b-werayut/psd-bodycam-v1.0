@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const http = require('node:http');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -79,6 +77,15 @@ async function verify() {
       if (route !== '/missing-page') {
         await main.locator('.nwl-skeleton-shimmer').first().waitFor({ state: 'visible', timeout: 10000 });
         await page.screenshot({ path: path.join(output, label + '-loading.png') });
+        await page.setViewportSize({ width: 390, height: 844 });
+        try {
+          await main.locator('.nwl-skeleton-shimmer:visible').first().waitFor({ state: 'visible', timeout: 5000 });
+        } catch (error) {
+          await page.screenshot({ path: path.join(output, label + '-mobile-loading-failure.png') });
+          console.error(JSON.stringify({ route, skeletons: await main.locator('.nwl-skeleton-shimmer').evaluateAll(elements => elements.map(element => ({ box: element.getBoundingClientRect().toJSON(), parent: element.parentElement.getBoundingClientRect().toJSON(), classes: element.className }))) }));
+          throw error;
+        }
+        await page.setViewportSize({ width: 1440, height: 960 });
       }
       release();
       await page.waitForFunction(() => document.querySelector('main') && !document.querySelector('main .nwl-skeleton-shimmer'), null, { timeout: 15000 });
@@ -98,35 +105,93 @@ async function verify() {
   } finally { await browser.close(); }
 }
 
-function serve() {
-  const { WebSocketServer } = require('ws');
-  const sockets = new WebSocketServer({ noServer: true });
-  sockets.on('connection', ws => {
-    ws.send('0' + JSON.stringify({ sid: 'qa', upgrades: [], pingInterval: 25000, pingTimeout: 20000, maxPayload: 1000000 }));
-    ws.on('message', message => { if (String(message).startsWith('40')) ws.send('40{"sid":"qa"}'); else if (String(message) === '2') ws.send('3'); });
-  });
-  const target = new URL(origin);
-  const server = http.createServer((request, response) => {
-    if (request.url.startsWith('/api/')) {
-      let data;
-      try { data = fixture(request.url); } catch (error) { response.writeHead(500); return response.end(error.message); }
-      return setTimeout(() => { response.writeHead(data === null ? 401 : 200, { 'content-type': 'application/json' }); response.end(JSON.stringify(data)); }, request.url.includes('/auth/') ? 0 : 350);
+async function verifyMotion() {
+  const browser = await playwright().chromium.launch({ channel: 'chrome', headless: true });
+  const reports = [];
+  try {
+    for (const mode of ['normal', 'reduced', 'fallback']) {
+      const directory = path.join(output, 'motion', mode);
+      fs.mkdirSync(directory, { recursive: true });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference', locale: 'th-TH' });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.route('**/api/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(fixture(route.request().url())) }));
+      await page.routeWebSocket('**/socket.io/**', ws => ws.close({ code: 1000, reason: 'Isolated motion check' }));
+      await page.addInitScript(({ fallback }) => {
+        window.motionSamples = [];
+        window.pauseMotion = false;
+        if (fallback) {
+          Object.defineProperty(document, 'startViewTransition', { value: undefined });
+          document.addEventListener('animationstart', event => { if (event.animationName === 'page-content-enter') window.motionSamples.push({ fallback: true, ready: true }); });
+          return;
+        }
+        const original = document.startViewTransition.bind(document);
+        document.startViewTransition = (...args) => {
+          const sample = { ready: false, finished: false, animations: [] };
+          window.motionSamples.push(sample);
+          const transition = original(...args);
+          transition.ready.then(() => {
+            window.motionAnimations = document.getAnimations().filter(animation => /page-content|view-transition/.test(animation.animationName || ''));
+            sample.animations = window.motionAnimations.map(animation => ({ name: animation.animationName, duration: animation.effect.getTiming().duration }));
+            if (window.pauseMotion) window.motionAnimations.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+            sample.ready = true;
+          }).catch(() => {});
+          transition.finished.then(() => { sample.finished = true; }).catch(() => {});
+          return transition;
+        };
+      }, { fallback: mode === 'fallback' });
+      await page.goto(origin + '/', { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
+      await page.evaluate(() => { window.motionSamples = []; window.pauseMotion = true; });
+      const link = page.locator('aside[data-variant=desktop] a[href="/work-orders"]');
+      await link.focus();
+      await link.press('Enter');
+      await page.waitForURL('**/work-orders');
+      await page.waitForFunction(() => window.motionSamples.some(sample => sample.ready));
+      const samples = await page.evaluate(() => window.motionSamples);
+      if (mode === 'normal') assert.ok(samples.some(sample => sample.animations.some(animation => animation.name === 'page-content-enter')), 'Native content transition runs');
+      if (mode === 'reduced') assert.ok(samples.every(sample => sample.animations.length === 0), 'Reduced motion removes route animation');
+      for (let frame = 0; frame < 7; frame++) {
+        if (mode === 'normal') await page.evaluate(time => window.motionAnimations.forEach(animation => { animation.currentTime = time; }), [0, 30, 60, 90, 120, 150, 180][frame]);
+        await page.screenshot({ path: path.join(directory, 'frame-' + String(frame).padStart(2, '0') + '.png'), clip: { x: 232, y: 56, width: 1208, height: 904 } });
+      }
+      if (mode === 'normal') await page.evaluate(() => window.motionAnimations.forEach(animation => animation.finish()));
+      await page.evaluate(() => { window.pauseMotion = false; });
+      await page.getByRole('heading', { name: 'ใบงาน', exact: true }).waitFor();
+      await page.locator('aside[data-variant=desktop] a[href="/users"]').click();
+      await page.locator('aside[data-variant=desktop] a[href="/settings"]').click();
+      await page.waitForURL('**/settings');
+      await page.getByRole('heading', { name: 'ตั้งค่าระบบ', exact: true }).waitFor();
+      const navigated = [];
+      if (mode === 'normal') {
+        const entries = await page.locator('aside[data-variant=desktop] nav a').evaluateAll(links => links.map(link => ({ href: link.getAttribute('href'), label: link.getAttribute('aria-label') })));
+        for (const entry of entries) {
+          const before = await page.evaluate(() => window.motionSamples.length);
+          await page.locator('aside[data-variant=desktop]').getByRole('link', { name: entry.label, exact: true }).click();
+          await page.waitForURL(url => url.pathname + url.search === entry.href);
+          await page.waitForFunction(count => window.motionSamples.slice(count).some(sample => sample.ready && sample.animations.some(animation => animation.name === 'page-content-enter')), before);
+          navigated.push(entry.href);
+        }
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('header button[aria-haspopup=dialog]').click();
+      await page.getByRole('dialog').getByRole('link', { name: 'ใบงาน', exact: true }).click();
+      await page.waitForURL('**/work-orders');
+      await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+      assert.ok(await page.getByRole('main').isVisible());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.deepEqual(errors, []);
+      const report = { mode, source: 'Playwright native transition samples', region: [232, 56, 1208, 904], samples, frames: 7, keyboard: true, interruptedNavigation: true, mobileNavigation: true, navigated, errors, limitations: ['Synthetic API; no backend/SSO/physical-device performance measurement', 'Impeccable capture rejected asynchronous animation starts; native animations sampled directly instead'] };
+      fs.writeFileSync(path.join(directory, 'report.json'), JSON.stringify(report, null, 2));
+      const montage = require('node:child_process').spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-start_number', '0', '-i', path.join(directory, 'frame-%02d.png'), '-vf', 'scale=360:-1,tile=7x1', '-frames:v', '1', path.join(directory, 'filmstrip.png')]);
+      assert.equal(montage.status, 0, String(montage.stderr));
+      reports.push(report);
+      console.log(JSON.stringify({ mode, ...report.samples[0], keyboard: true, interruptedNavigation: true, mobile: true }));
+      await context.close();
     }
-    const proxy = http.request(new URL(request.url, origin), { method: request.method, headers: { ...request.headers, host: target.host } }, upstream => { response.writeHead(upstream.statusCode, upstream.headers); upstream.pipe(response); });
-    proxy.on('error', error => { response.writeHead(502); response.end(error.message); });
-    request.pipe(proxy);
-  });
-  server.on('upgrade', (request, socket, head) => {
-    if (request.url.startsWith('/socket.io/')) return sockets.handleUpgrade(request, socket, head, ws => sockets.emit('connection', ws, request));
-    const upstream = net.connect(Number(target.port), target.hostname, () => {
-      upstream.write(request.method + ' ' + request.url + ' HTTP/1.1\r\n' + Object.entries({ ...request.headers, host: target.host }).map(([key, value]) => key + ': ' + value).join('\r\n') + '\r\n\r\n');
-      if (head.length) upstream.write(head);
-      socket.pipe(upstream).pipe(socket);
-    });
-    upstream.on('error', () => socket.destroy());
-  });
-  server.listen(5191, '127.0.0.1', () => console.log('Synthetic UI preview: http://127.0.0.1:5191'));
+    fs.writeFileSync(path.join(output, 'motion.json'), JSON.stringify(reports, null, 2));
+  } finally { await browser.close(); }
 }
 
-if (process.argv.includes('--serve')) serve();
-else verify().catch(error => { console.error(error.stack); process.exitCode = 1; });
+(process.argv.includes('--motion') ? verifyMotion() : verify()).catch(error => { console.error(error.stack); process.exitCode = 1; });

@@ -8,7 +8,7 @@ export interface PageTransitionProps {
 }
 
 export function PageTransition({ transitionKey, className, children }: PageTransitionProps) {
-  const nativeTransitions = typeof document !== 'undefined' && 'startViewTransition' in document;
+  const nativeTransitions = typeof document !== 'undefined' && typeof document.startViewTransition === 'function';
   return (
     <div key={transitionKey} className={cn('h-full min-w-0', !nativeTransitions && 'page-transition-fallback', className)}>
       {children}

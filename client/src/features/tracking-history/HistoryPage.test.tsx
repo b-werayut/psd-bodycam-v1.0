@@ -129,7 +129,9 @@ describe('HistoryPage', () => {
     const user = userEvent.setup();
     renderAt();
     expect(screen.getByRole('heading', { name: 'ประวัติเส้นทาง' })).toBeInTheDocument();
-    expect(screen.getByText('เลือกกล้องเพื่อดูเส้นทาง')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'กำลังโหลดข้อมูล' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('เลือกกล้องเพื่อดูเส้นทาง')).not.toBeInTheDocument();
+    expect(await screen.findByText('เลือกกล้องเพื่อดูเส้นทาง')).toBeInTheDocument();
     expect(historyApi.history).not.toHaveBeenCalled();
 
     await chooseCamera(user, 'SIM-0001');

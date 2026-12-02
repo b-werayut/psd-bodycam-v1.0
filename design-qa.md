@@ -2,6 +2,44 @@
 
 final result: passed
 
+## การตรวจล่าสุด: Animation และ skeleton ทุกหน้า
+
+คำขอ: เวลาเลือกหน้าให้มี animation และหน้าโหลดใช้ skeleton พร้อมตรวจทุกหน้า
+
+- เมนู, breadcrumb และลิงก์ภายในใช้ View Transition เฉพาะ main content: เข้า 180ms/ออก 100ms, ระยะเคลื่อนเข้า 4px; ไม่มีการรอ animation ก่อน render
+- ใช้ skeleton แยกตามพื้นที่ dashboard, ตาราง/รายการ, แบบฟอร์ม, รายละเอียด และแผนที่/วิดีโอ รวม route hydration, session และการเตรียมหน้า login; controls เดิมยังอยู่ และ background refetch คงข้อมูลเดิม
+- แก้ตำแหน่งใน Skeleton primitive ให้รองรับ absolute positioning จริง จึงเห็น loading บนแผนที่มือถือด้วย
+
+| เส้นทาง/มุมมอง | ช่วงโหลด | เนื้อหาหลังโหลด + desktop/mobile |
+|---|---|---|
+| `/` | skeleton dashboard | ผ่าน |
+| `/live-wall` | skeleton รายการกล้อง | ผ่าน |
+| `/evidence` | skeleton player/รายการบันทึก | ผ่าน |
+| `/tracking` | skeleton รายการและพื้นที่แผนที่ | ผ่าน |
+| `/tracking?view=history` | skeleton ประวัติและแผนที่ | ผ่าน |
+| `/tracking/history` | skeleton ประวัติและแผนที่ | ผ่าน |
+| `/users` | skeleton ตาราง | ผ่าน |
+| `/entra-users` | skeleton metrics/รายการ | ผ่าน |
+| `/work-orders` | skeleton ตาราง | ผ่าน |
+| `/work-orders/1` | skeleton รายละเอียด | ผ่าน |
+| `/notifications` | skeleton รายการแจ้งเตือน | ผ่าน |
+| `/audit-logs` | skeleton ตาราง | ผ่าน |
+| `/settings` | skeleton แบบฟอร์ม | ผ่าน |
+| `/login` | skeleton เตรียมหน้า | ผ่าน |
+| `/missing-page` | หน้าคงที่ ไม่มีการดึงข้อมูล | ผ่าน |
+
+- Browser: Chrome, 1440×960 และ 390×844 CSS px; API fixtures ถูกพักไว้จนตรวจ skeleton เสร็จ แล้วจึงปล่อยข้อมูล ตรวจครบ 15 เส้นทาง ไม่มี runtime errors หรือ page-level horizontal overflow
+- Motion: คลิกครบ 11 เส้นทางใน sidebar และยืนยัน native animation จริง; ผ่าน keyboard Enter, เปลี่ยนหน้าระหว่าง animation และ mobile drawer
+- Reduced motion: ไม่มี route animation; fallback เมื่อไม่มี `document.startViewTransition`: CSS entrance ทำงาน
+- ผู้ตรวจ motion อิสระให้ `ship` สำหรับ dashboard → work orders หลังดู filmstrips และเฟรม 00/03/06 ทั้ง normal/reduced; ไม่มี material fixes ขอบเขตนี้ไม่ได้วัด frame pacing บนอุปกรณ์จริง
+- Impeccable CLI ไม่สามารถ capture ชุดที่มี async animation เริ่มเพิ่มระหว่างทางได้ จึงใช้ Playwright หยุดและ sample native animations โดยตรงที่ 0/30/60/90/120/150/180ms พร้อมเก็บข้อจำกัดไว้ใน report
+- Tests client: 117 files, 1059/1059 ผ่าน; typecheck, lint, build และ `git diff --check` ผ่าน คำเตือน bundle เกิน 500kB เดิมยังอยู่
+- ตรวจซ้ำ: `npm run verify:loading` และ `npm run verify:motion` จาก `client/` โดยเปิด Vite ที่ `http://127.0.0.1:5173` ใช้ Chrome/Playwright ที่ติดตั้งไว้; ตั้ง `PLAYWRIGHT_MODULE_PATH`, `APP_URL`, `QA_OUTPUT` ได้
+- ผลและภาพ: `%TEMP%/psd-page-loading/routes.json`, `motion.json`, `*-loading.png`, `*-ready.png`, `motion/{normal,reduced,fallback}/{report.json,filmstrip.png,frame-*.png}`
+- ขอบเขต: ข้อมูลจำลองเฉพาะ browser; ไม่ได้ตรวจ SSO/backend จริง, stream จากกล้องจริง, tile server จริง หรือประสิทธิภาพบนอุปกรณ์จริง
+
+ส่วนถัดไปเก็บหลักฐานการปรับ dashboard ในรอบก่อนหน้า
+
 ## การตรวจล่าสุด: แดชบอร์ดแสดงข้อมูลอย่างเดียว
 
 ปรับตามคำขอเพิ่มเติมของผู้ใช้: ไม่มีปุ่มดูสด รีเฟรช ลองอีกครั้ง หรือลิงก์บนการ์ดกล้อง/ใบงาน ภายในเนื้อหา dashboard คำอธิบายใต้หัวข้อเปลี่ยนเป็น “แสดงภาพรวมสถานะกล้อง ใบงานวันนี้ และสถิติการใช้งานย้อนหลัง 7 วัน” พร้อมคำแปลอังกฤษ

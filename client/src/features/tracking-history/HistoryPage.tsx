@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -174,7 +175,6 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-      {devices.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} variant="form" className="p-0" /> : null}
       <div className="flex shrink-0 flex-col gap-2">
         <FieldGroup className="gap-2">
           <Field className="min-w-0">
@@ -277,7 +277,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
       ) : null}
 
         <div className="flex shrink-0 flex-col gap-3 border-t border-border pt-3" aria-busy={history.isFetching}>
-          {!query.deviceId ? (
+          {devices.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} className="p-0" /> : !query.deviceId ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
               {t('tracking.history.pickCamera')}
             </p>
@@ -335,12 +335,13 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   return (
     <Dialog open={mobilePanelOpen} onOpenChange={setMobilePanelOpen}>
-      <section aria-labelledby="tracking-history-title" className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
+      <section aria-labelledby="tracking-history-title" aria-busy={devices.isPending || history.isFetching} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
         <h1 id="tracking-history-title" className="sr-only">{t('navigation.trackingHistory')}</h1>
         <aside aria-label={t('tracking.history.openPanel')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">
           {renderPanel('history')}
         </aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+          {devices.isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
           <div className="absolute inset-0 z-0">
             <MapCanvas zoomControlPosition="topright" className="tracking-live-map">
               {route && route.pointCount > 0 ? <RouteLayers route={route} focus={focus} /> : null}

@@ -101,6 +101,8 @@ client/src/
 ไม่มี route `/sessions`, `/recordings`, `/devices`, `/devices/:id`, `/teams`, `/depots`, `/integration`, `/booking-jobs` และหน้าแผนก (DL53 — ตัดทั้งเมนูและโค้ด) · `/work-orders` เป็นหน้ารายการจริงแล้ว ไม่ redirect ไป `/evidence` (แก้ DL52) · การค้นวิดีโอรายกล้องอยู่ที่ `/evidence` ไม่ใช่ `/recordings` (DL59)
 
 - ทุก route `lazy` + `HydrateFallback = LoadingSkeleton` (pattern เดิม) · `errorElement = RouteErrorPage`
+- การเลือกหน้าจากเมนู/breadcrumb/ลิงก์ภายในใช้ View Transition เฉพาะเนื้อหา (เข้า 180 ms, ออก 100 ms) โดยคง shell เดิม; browser ที่ไม่รองรับใช้ CSS entrance และ reduced motion แสดงหน้าปลายทางทันที ครอบคลุมหน้าแผนที่และภาพสดโดยคง layout เต็มพื้นที่
+- ระหว่างโหลดใช้ skeleton ตามพื้นที่จริง: dashboard, ตาราง, แบบฟอร์ม, รายละเอียด, แผนที่/วิดีโอ และการเตรียม session/login; คง controls ที่มีอยู่และไม่แทนข้อมูลเดิมด้วย skeleton เมื่อ refetch เบื้องหลัง ตรวจซ้ำได้ด้วย `npm run verify:loading` และ `npm run verify:motion` ใน `client/` (Chrome และ Playwright ที่ติดตั้งไว้, ใช้ข้อมูลจำลอง)
 - **ใช้ path จริงสำหรับ detail** (`/work-orders/:id`) — แทน `?open=<id>` dialog ของ reference เพื่อให้ deep link จาก alert / การแจ้งเตือน / Booking app ใช้ได้
 - `RequirePermission` แสดงการ์ด "ไม่มีสิทธิ์" พร้อมรายชื่อ permission (พฤติกรรมเดิม)
 - เมนู / route: `SUPER_ADMIN` เห็นทุกอย่าง (bypass) · role อื่นตาม permission — `ADMIN` (DL51) จึงไม่เห็น ประวัติการใช้งาน และ ตั้งค่าระบบ (เห็น 10 จาก 11 เมนู) และเปิด URL ตรงได้การ์ด "ไม่มีสิทธิ์" · ตารางเมนู × role อยู่ใน [`docs/design/2026-11-17-paper-ui-brief.md`](../design/2026-11-17-paper-ui-brief.md) §4.2

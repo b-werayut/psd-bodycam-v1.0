@@ -152,7 +152,7 @@ The requested pass used `frontend-design` for visual direction and `ui-taste` fo
 - **Hierarchy:** One page `h1`, meaningful section headings, clear primary values and subordinate metadata. Shared panel titles render as `h2`. The page heading is 22px on compact screens and 28px from the small breakpoint; full-bleed workspace headings remain 18px.
 - **Whitespace:** Standard content uses 16/24/32px horizontal page insets and 24/28/32px vertical insets, with 24px between major regions. Related controls stay together with 12px toolbar gaps. Map and video workspaces keep their full-bleed layout.
 - **Surfaces:** Shared data panels and table frames use 12px corners. Related Entra metrics share one divided summary plate. Camera directories use quiet list rows, and empty states avoid a redundant inner dashed border.
-- **Actions and motion:** Routine view, edit and link tools use quiet navy icons with 8px corners, a 36px fine-pointer target and a 44px default/coarse-pointer target. Page changes display content immediately; routine fade-and-slide page entrances are removed while interaction feedback and reduced-motion support remain.
+- **Actions and motion:** Routine view, edit and link tools use quiet navy icons with 8px corners, a 36px fine-pointer target and a 44px default/coarse-pointer target. Page selection uses a content-only View Transition (180ms entrance, 100ms exit, 4px arrival); the shell stays anchored. A CSS entrance covers browsers without the native API. Content renders immediately and reduced motion removes the route animation.
 - **Home:** Show real workspace destinations grouped by Operations, Users & access and System, filtered by the existing permission rules. Do not add placeholder metrics or links to unavailable modules.
 - **Preserved identity:** Keep the white active branch in expanded navigation, the neutral selected well when collapsed, the existing PSD logo assets, Noto Sans Thai and the previously selected Prism Glass login. The login's glass treatment and media-stage vignette are intentional exceptions to the restrained operational surfaces.
 
@@ -476,7 +476,7 @@ setting descriptions lead their technical keys, and visible labels focus their c
 - Selection, severity, validation, and availability never rely on color alone. Pair color with text, icon, shape, or state attributes.
 - Focus rings remain visible in light and dark themes and are not clipped by `overflow: hidden` containers.
 - Motion communicates a change of state, generally within 150–200ms. Honor reduced motion by removing nonessential animation while preserving the state change.
-- Frequent page navigation renders content immediately; do not reintroduce a fade-and-slide entrance on every route. Preserve route remount behavior and full-bleed layout when changing presentation.
+- Frequent page navigation renders content immediately with a short content-only transition. Preserve route remount behavior, full-bleed map/video layout, keyboard focus and interrupted navigation; reduced motion shows the destination immediately.
 - Test at 320, 375, 768, 1024, 1280, and 1440px reference widths, plus 200% zoom. Test both pointer modes where control density differs.
 - Test real Thai and English content, long names, large numbers, empty values, validation messages, loading, permissions, and network failure.
 - Local truncation must expose the full meaningful value through a title, tooltip, expansion, or detail view. Primary actions and recovery actions must never be clipped or unreachable.
@@ -490,7 +490,7 @@ setting descriptions lead their technical keys, and visible labels focus their c
 - Use quiet rounded-square row tools. Circles remain appropriate for the existing avatar, status dots and pill controls.
 - Do not add decorative eyebrows, all-caps labels, arbitrary section numbering, emoji icons, gradient headings, glow effects or ornamental charts.
 - Do not add invented KPIs, sample customer claims or unsupported product capabilities. Empty, filtered-empty, loading, error and recovery states remain real product states.
-- Keep routine route changes immediate. Motion must explain an interaction or state change and honor reduced motion.
+- Keep routine route changes responsive. The shared content transition preserves orientation without delaying rendering and honors reduced motion.
 - Preserve deliberate exceptions: the approved Prism Glass login, white branched navigation and dark video stages. Anti-slop rules do not authorize replacing those established choices.
 - Review actual rendered screens in both themes and Thai/English, including long values and compact widths. A clean build or a subjective “less slop” score is not visual evidence.
 
