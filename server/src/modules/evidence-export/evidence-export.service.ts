@@ -133,12 +133,12 @@ export class EvidenceExportService {
     return toView(row);
   }
 
-  async issueTicket(user: AuthUser, id: bigint): Promise<{ url: string; fileName: string }> {
+  async issueTicket(user: AuthUser, id: bigint, fileName: string): Promise<{ url: string; fileName: string }> {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
     if (!row) throw notFound();
-    const file = await this.readyFile(row);
-    const ticket = sealDownloadTicket({ exportId: row.Id, userId: user.id }, this.key);
-    return { url: `/api/evidence-exports/download?ticket=${encodeURIComponent(ticket)}`, fileName: file.fileName };
+    await this.readyFile(row);
+    const ticket = sealDownloadTicket({ exportId: row.Id, userId: user.id, fileName }, this.key);
+    return { url: `/api/evidence-exports/download?ticket=${encodeURIComponent(ticket)}`, fileName };
   }
 
   async openDownload(ticket: string): Promise<{ absolutePath: string; fileName: string; size: number }> {
@@ -149,7 +149,7 @@ export class EvidenceExportService {
     }
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, opened.exportId));
     if (!row) throw notFound();
-    return this.readyFile(row);
+    return { ...await this.readyFile(row), fileName: opened.fileName };
   }
 
   private async readyFile(row: ExportRow): Promise<{ absolutePath: string; fileName: string; size: number }> {

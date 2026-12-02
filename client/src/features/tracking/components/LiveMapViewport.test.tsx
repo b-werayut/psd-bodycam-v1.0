@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
 import { LiveMapViewport } from './LiveMapViewport';
 
-const map = vi.hoisted(() => ({ fitBounds: vi.fn(), flyToBounds: vi.fn(), getSize: () => ({ x: 728, y: 664 }) }));
+const map = vi.hoisted(() => ({
+  fitBounds: vi.fn(), flyToBounds: vi.fn(), getSize: () => ({ x: 728, y: 664 }),
+  getZoom: vi.fn(() => 13), getMaxZoom: () => 18,
+  latLngToContainerPoint: vi.fn(() => ({ x: 100, y: 100 })),
+}));
 vi.mock('react-leaflet', () => ({ useMap: () => map }));
 
 const markers: ClusterMarker[] = [{
@@ -15,9 +19,30 @@ const markers: ClusterMarker[] = [{
 describe('LiveMapViewport selection requests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    map.getZoom.mockReturnValue(13);
+    map.latLngToContainerPoint.mockReturnValue({ x: 100, y: 100 });
     vi.spyOn(window, 'matchMedia').mockReturnValue({ ...window.matchMedia(''), matches: false });
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it('keeps the view still when a repeat request is already framed, including subpixel rounding', () => {
+    map.getZoom.mockReturnValue(15);
+    map.latLngToContainerPoint.mockReturnValue({ x: 364.4, y: 497.6 });
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId="1" focusRequest={1} />);
+    rerender(<LiveMapViewport markers={markers} selectedId="1" focusRequest={2} />);
+    expect(map.flyToBounds).not.toHaveBeenCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+  });
+
+  it('can return to the same camera after a manual pan', () => {
+    map.getZoom.mockReturnValue(15);
+    map.latLngToContainerPoint.mockReturnValue({ x: 364, y: 498 });
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId="1" focusRequest={1} />);
+    vi.clearAllMocks();
+    map.latLngToContainerPoint.mockReturnValue({ x: 150, y: 200 });
+    rerender(<LiveMapViewport markers={markers} selectedId="1" focusRequest={2} />);
+    expect(map.flyToBounds).toHaveBeenCalledOnce();
+  });
 
   it('honors reduced motion when focusing a camera', () => {
     vi.mocked(window.matchMedia).mockReturnValue({ ...window.matchMedia(''), matches: true });

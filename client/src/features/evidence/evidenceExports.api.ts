@@ -29,6 +29,6 @@ export const evidenceExportsApi = {
   request: (payload: EvidenceExportRequest) =>
     api.post<EvidenceExportView>('/evidence-exports', payload).then((r) => r.data),
   get: (id: string) => api.get<EvidenceExportView>(`/evidence-exports/${id}`).then((r) => r.data),
-  ticket: (id: string) =>
-    api.post<DownloadTicket>(`/evidence-exports/${id}/download-ticket`).then((r) => r.data),
+  ticket: (id: string, fileName: string) =>
+    api.post<DownloadTicket>(`/evidence-exports/${id}/download-ticket`, { fileName }).then((r) => r.data),
 };

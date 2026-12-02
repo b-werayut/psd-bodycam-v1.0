@@ -23,6 +23,7 @@ vi.mock('./evidenceExports.api', async (importOriginal) => {
 });
 
 const DAY = shiftDay(bangkokDateOf(new Date()), -1);
+const DOWNLOAD_LABEL = `ดาวน์โหลด ${DAY}.mp4 (310 MB)`;
 const view = (status: number, extra: Partial<EvidenceExportView> = {}): EvidenceExportView => ({
   id: '7',
   status,
@@ -229,7 +230,7 @@ describe('EvidencePage download', () => {
       .mockResolvedValueOnce(READY);
     vi.mocked(evidenceExportsApi.ticket).mockResolvedValue({
       url: '/api/evidence-exports/download?ticket=abc',
-      fileName: 'evidence_CAM-1_20261125-100000.mp4',
+      fileName: `${DAY}.mp4`,
     });
     await renderPage();
     await screen.findByText('ดาวน์โหลดได้ครั้งละไม่เกิน 120 นาที');
@@ -243,15 +244,16 @@ describe('EvidencePage download', () => {
     expect(await within(status).findByText('กำลังแปลงไฟล์ 42%')).toBeInTheDocument();
     await tick();
     expect(await within(status).findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
-    const download = screen.getByRole('button', { name: /evidence_CAM-1_20261125-100000\.mp4/ });
+    const download = screen.getByRole('button', { name: DOWNLOAD_LABEL });
     expect(download).toHaveTextContent('310 MB');
     await tick(6000);
     expect(evidenceExportsApi.get).toHaveBeenCalledTimes(2);
     await userEvent.click(download);
     await waitFor(() => expect(clicked).toHaveLength(1));
+    expect(evidenceExportsApi.ticket).toHaveBeenCalledWith('7', `${DAY}.mp4`);
     expect(clicked[0]).toEqual({
       href: '/api/evidence-exports/download?ticket=abc',
-      download: 'evidence_CAM-1_20261125-100000.mp4',
+      download: `${DAY}.mp4`,
     });
   });
 
@@ -276,7 +278,7 @@ describe('EvidencePage download', () => {
     fireEvent.click(exportButton()!);
     confirmExport();
     expect(await screen.findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /evidence_CAM-1/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: DOWNLOAD_LABEL })).toBeNull();
     expect(screen.getByText('ไม่มีสิทธิ์ดาวน์โหลดไฟล์')).toBeInTheDocument();
   });
 
@@ -318,7 +320,7 @@ describe('EvidencePage download', () => {
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
     confirmExport();
-    await userEvent.click(await screen.findByRole('button', { name: /evidence_CAM-1/ }));
+    await userEvent.click(await screen.findByRole('button', { name: DOWNLOAD_LABEL }));
     expect(await screen.findByText('หมดอายุ')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'ส่งออกอีกครั้ง' }));
     confirmExport();
@@ -336,7 +338,7 @@ describe('EvidencePage download', () => {
     setRange('10:00:00', '10:30:00');
     fireEvent.click(exportButton()!);
     confirmExport();
-    await userEvent.click(await screen.findByRole('button', { name: /evidence_CAM-1/ }));
+    await userEvent.click(await screen.findByRole('button', { name: DOWNLOAD_LABEL }));
     await tick();
     expect(await screen.findByText('ไฟล์ยังไม่พร้อมดาวน์โหลด')).toBeInTheDocument();
     expect(screen.getByText('พร้อมดาวน์โหลด')).toBeInTheDocument();

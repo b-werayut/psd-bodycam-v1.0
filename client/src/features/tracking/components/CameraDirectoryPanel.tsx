@@ -100,7 +100,6 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
                     </button>
                     {selected && props.unlocatedDetails ? <div className="p-2">{props.unlocatedDetails}</div> : null}
                   </div>
-                  {device.platformState === 'offline' ? <p className="mt-2 text-xs leading-5 text-muted-foreground">{t('tracking.directory.offlineHint')}</p> : null}
                 </li>
               );
             })}

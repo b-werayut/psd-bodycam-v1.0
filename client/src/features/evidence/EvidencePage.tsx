@@ -32,8 +32,9 @@ import {
   type EvidenceRange,
 } from './evidenceRange';
 import { recordingClock } from './recordingPresentation';
-import { loadCameraWorkOrders, workOrderRangeWithin } from './evidenceWorkOrders';
+import { loadCameraWorkOrders, segmentWorkOrders, workOrderRangeWithin } from './evidenceWorkOrders';
 import { evidenceExportsApi } from './evidenceExports.api';
+import { downloadFileName } from './evidenceDownload';
 import { useEvidenceDownload } from './useEvidenceDownload';
 import './evidence.css';
 
@@ -160,7 +161,14 @@ export function EvidencePage() {
     refetchOnWindowFocus: false,
   });
   const maxMinutes = exportPolicy.data?.maxMinutes ?? null;
-  const download = useEvidenceDownload();
+  const downloadRange = exportRange ? { startAt: exportRange.from, endAt: exportRange.to } : null;
+  const downloadWorkOrders = selectedWorkOrder ? [selectedWorkOrder]
+    : downloadRange && availableWorkOrders ? segmentWorkOrders(downloadRange, availableWorkOrders) : [];
+  const downloadName = downloadRange ? downloadFileName({
+    title: downloadWorkOrders.map((order) => order.title.trim() || order.workOrderNo).join(' · '),
+    startAt: downloadRange.startAt,
+  }) : '';
+  const download = useEvidenceDownload(downloadName);
   const resetDownload = download.reset;
   useEffect(() => {
     resetDownload();
@@ -279,7 +287,7 @@ export function EvidencePage() {
             </div>
             <Can permission="evidence:export">
               {exportRange ? <p className="mt-2 text-caption tabular-nums text-muted-foreground">{t('evidence.download.chosenRange', { range: recordingClock({ startAt: exportRange.from, endAt: exportRange.to }, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
-              <EvidenceDownloadStatus download={download} blocked={exportBlocked} onRequest={() => setExportOpen(true)} />
+              <EvidenceDownloadStatus download={download} name={downloadName} blocked={exportBlocked} onRequest={() => setExportOpen(true)} />
               {maxMinutes !== null ? <p className="mt-2 text-caption text-muted-foreground">{t('evidence.download.cap', { n: maxMinutes })}</p> : null}
               {exportOpen && selection ? (
                 <EvidenceExportDialog segment={selection} initialRange={exportRange}

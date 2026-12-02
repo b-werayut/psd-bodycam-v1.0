@@ -9,6 +9,7 @@ import { RequirePermission } from '../../common/auth/require-permission.decorato
 import { ParseBigIntPipe } from '../../common/pipes/parse-bigint.pipe';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorator';
 import { RequestExportDto } from './dto/request-export.dto';
+import { DownloadTicketDto } from './dto/download-ticket.dto';
 import { EvidenceExportService } from './evidence-export.service';
 
 @Controller('evidence-exports')
@@ -29,6 +30,7 @@ export class EvidenceExportController {
   async download(@Query('ticket') ticket: string | undefined, @Res() res: Response): Promise<void> {
     if (!ticket) throw new BadRequestException('ลิงก์ดาวน์โหลดไม่ครบ');
     const file = await this.exports.openDownload(ticket);
+    res.attachment(file.fileName);
     await new Promise<void>((resolve) => {
       res.sendFile(
         file.absolutePath,
@@ -37,7 +39,6 @@ export class EvidenceExportController {
           cacheControl: false,
           headers: {
             'Content-Type': 'video/mp4',
-            'Content-Disposition': `attachment; filename="${file.fileName}"`,
             'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff',
           },
@@ -81,7 +82,7 @@ export class EvidenceExportController {
   @Post(':id/download-ticket')
   @RequirePermission('evidence:download')
   @Audit('DOWNLOAD_EVIDENCE_EXPORT', 'EvidenceExports')
-  ticket(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
-    return this.exports.issueTicket(user, id);
+  ticket(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() dto: DownloadTicketDto) {
+    return this.exports.issueTicket(user, id, dto.fileName);
   }
 }

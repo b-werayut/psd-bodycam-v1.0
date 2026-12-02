@@ -26,7 +26,7 @@ const errorCode = (e: unknown): string | null =>
     : null;
 const errorStatus = (e: unknown): number | null => (e instanceof AxiosError ? (e.response?.status ?? null) : null);
 
-export function useEvidenceDownload() {
+export function useEvidenceDownload(fileName: string) {
   const { t } = useLanguage();
   const [view, setView] = useState<EvidenceExportView | null>(null);
   const [state, setState] = useState<DownloadState>('idle');
@@ -119,7 +119,7 @@ export function useEvidenceDownload() {
     setDownloading(true);
     setError(null);
     evidenceExportsApi
-      .ticket(view.id)
+      .ticket(view.id, fileName)
       .then((ticket) => {
         if (epoch.current !== mine) return;
         triggerBrowserDownload(resolveDownloadUrl(ticket.url, API_BASE), ticket.fileName);
@@ -138,7 +138,7 @@ export function useEvidenceDownload() {
       .finally(() => {
         if (epoch.current === mine) setDownloading(false);
       });
-  }, [view, state, t]);
+  }, [view, state, fileName, t]);
 
   return {
     state,

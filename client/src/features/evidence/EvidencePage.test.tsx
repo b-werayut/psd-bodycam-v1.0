@@ -94,15 +94,10 @@ const chooseWorkOrder = async (no: string) => {
 };
 const chooseDay = async (day: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
-  const label = new Intl.DateTimeFormat('th-TH-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    .format(new Date(`${day}T12:00:00`));
-  const name = new RegExp(`^${label}`);
-  const calendar = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
-  if (!within(calendar).queryByRole('button', { name })) {
-    await userEvent.click(within(calendar).getByRole('button', { name: 'ไปเดือนก่อนหน้า' }));
-  }
-  await userEvent.click(within(calendar).getByRole('button', { name }));
-  await userEvent.click(within(calendar).getByRole('button', { name: 'ใช้ช่วงวันที่' }));
+  const picker = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
+  await userEvent.selectOptions(within(picker).getByRole('combobox', { name: 'วันเริ่มต้น' }), day);
+  await userEvent.selectOptions(within(picker).getByRole('combobox', { name: 'วันสิ้นสุด' }), day);
+  await userEvent.click(within(picker).getByRole('button', { name: 'ใช้ช่วงวันที่' }));
 };
 
 describe('EvidencePage daily segments', () => {
@@ -324,7 +319,7 @@ describe('EvidencePage daily segments', () => {
     signIn(['playback:view', 'devices:read', 'work-orders:read', 'evidence:export', 'evidence:download']);
     vi.spyOn(evidenceExportsApi, 'policy').mockResolvedValue({ maxMinutes: 120 });
     const request = vi.spyOn(evidenceExportsApi, 'request').mockResolvedValue({
-      id: 'export-1', status: 1, progress: 0, fileName: null, fileSizeBytes: null,
+      id: 'export-1', status: 3, progress: 100, fileName: 'evidence_CAM-1.mp4', fileSizeBytes: '15728640',
       startAt: at('00:36'), endAt: at('00:37'), expiresAt: null, errorMessage: null,
     });
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('TARGET', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
@@ -344,7 +339,7 @@ describe('EvidencePage daily segments', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ยืนยันดาวน์โหลด' }));
     expect(request).toHaveBeenCalledExactlyOnceWith({ deviceCode: 'CAM-1', startAt: at('00:36'), endAt: at('00:37') });
     expect(screen.queryByTestId('player')).toBeNull();
-    await screen.findByText('รอคิว');
+    expect(await screen.findByRole('button', { name: `ดาวน์โหลด ตรวจพื้นที่_${NOW_DAY}.mp4 (15 MB)` })).toBeInTheDocument();
     await userEvent.click(fileButtons()[0]!);
     expect(screen.queryByRole('region', { name: 'สถานะดาวน์โหลด MP4' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด MP4' }));

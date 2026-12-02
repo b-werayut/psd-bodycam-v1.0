@@ -88,8 +88,8 @@ describe('LiveMapPage', () => {
     renderPage();
     const card = within(screen.getByRole('list', { name: 'รายการกล้อง' })).getByRole('button', { name: 'แสดง SIM-0002 บนแผนที่' });
     expect(within(card).getByText('ออฟไลน์')).toBeInTheDocument();
-    expect(screen.getByText('กล้องออฟไลน์ ตำแหน่งอาจไม่เป็นปัจจุบัน')).toBeInTheDocument();
-    await user.click(within(card).getByText('ดูข้อมูลกล้อง'));
+    expect(screen.queryByText('กล้องออฟไลน์ ตำแหน่งอาจไม่เป็นปัจจุบัน')).not.toBeInTheDocument();
+    await user.click(within(card).getByText('คลิก เพื่อดูข้อมูลกล้อง'));
     expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
   });
 

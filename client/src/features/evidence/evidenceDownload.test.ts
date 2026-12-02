@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { formatFileSize, isPending, resolveDownloadUrl, stateOfStatus, triggerBrowserDownload } from './evidenceDownload';
+import { downloadFileName, formatFileSize, isPending, resolveDownloadUrl, stateOfStatus, triggerBrowserDownload } from './evidenceDownload';
 
 describe('evidenceDownload helpers', () => {
+  it('names files with the work-order title and Bangkok calendar date', () => {
+    expect(downloadFileName({ title: 'ตรวจพื้นที่', startAt: '2026-11-30T18:00:00Z' }))
+      .toBe('ตรวจพื้นที่_2026-12-01.mp4');
+    expect(downloadFileName({ title: '', startAt: '2026-11-30T18:00:00Z' }))
+      .toBe('2026-12-01.mp4');
+    expect(downloadFileName({ title: 'งาน/ตรวจ:พื้นที่', startAt: '2026-11-30T18:00:00Z' }))
+      .toBe('งาน-ตรวจ-พื้นที่_2026-12-01.mp4');
+  });
+
   it('maps statuses to states, unknown = queued', () => {
     expect([1, 2, 3, 4, 5].map(stateOfStatus)).toEqual(['queued', 'processing', 'ready', 'failed', 'expired']);
     expect(stateOfStatus(99)).toBe('queued');

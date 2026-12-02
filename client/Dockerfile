@@ -9,7 +9,7 @@ ARG VITE_API_BASE
 RUN npm run build
 
 # Stage name "runner" = the buildTarget used by the platform pipeline templates (as in psd-bwc-frontend).
-FROM nginx:1.30.6-alpine3.24 AS runner
+FROM nginx:1.30.7-alpine3.24 AS runner
 RUN apk upgrade --no-cache && rm -rf /usr/share/nginx/html/*
 # Rendered by the image entrypoint (envsubst) into /etc/nginx/conf.d/default.conf at start
 COPY nginx.conf /etc/nginx/templates/default.conf.template

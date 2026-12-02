@@ -35,7 +35,8 @@ const insertReady = async (overrides: { expired?: boolean; withFile?: boolean } 
     returning "Id"`;
   return String(row.Id);
 };
-const ticketFor = (id: string) => ctx.http.post(`/api/evidence-exports/${id}/download-ticket`).set('Authorization', operator);
+const FILE_NAME = '2026-11-25.mp4';
+const ticketFor = (id: string, fileName = FILE_NAME) => ctx.http.post(`/api/evidence-exports/${id}/download-ticket`).set('Authorization', operator).send({ fileName });
 
 const withoutDownloadGrant = async (fn: () => Promise<void>) => {
   const [grant] = await ctx.sql`
@@ -82,17 +83,36 @@ afterAll(async () => {
 });
 
 describe('download ticket and file', () => {
+  it('keeps the Thai work-order filename in the ticket and the downloaded attachment', async () => {
+    const id = await insertReady();
+    const fileName = 'ตรวจพื้นที่_2026-11-25.mp4';
+    const named = await ticketFor(id, fileName);
+    const dated = await ticketFor(id);
+    expect(named.status).toBe(201);
+    expect(named.body.fileName).toBe(fileName);
+    expect(dated.body.fileName).toBe(FILE_NAME);
+    const response = await ctx.http.get(named.body.url).buffer(true).parse(bytes);
+    expect(response.status).toBe(200);
+    expect(response.headers['content-disposition']).toContain(`filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    expect(Buffer.compare(response.body as Buffer, FILE)).toBe(0);
+  });
+
+  it.each(['../file.mp4', 'bad\r\nname.mp4', 'bad:name.mp4', 'name.txt', `${'ก'.repeat(90)}.mp4`])('rejects an invalid download filename %j', async (fileName) => {
+    const id = await insertReady();
+    expect((await ticketFor(id, fileName)).status).toBe(400);
+  });
+
   it('Ready export with a file: ticket then 200 with headers and bytes, Range gives 206, audited', async () => {
     const id = await insertReady();
     const t = await ticketFor(id);
     expect(t.status).toBe(201);
-    expect(t.body.fileName).toBe('evidence_TEST_20261125-170630.mp4');
+    expect(t.body.fileName).toBe(FILE_NAME);
     expect(t.body.url).toMatch(/^\/api\/evidence-exports\/download\?ticket=/);
 
     const full = await ctx.http.get(t.body.url).buffer(true).parse(bytes);
     expect(full.status).toBe(200);
     expect(full.headers['content-type']).toContain('video/mp4');
-    expect(full.headers['content-disposition']).toBe('attachment; filename="evidence_TEST_20261125-170630.mp4"');
+    expect(full.headers['content-disposition']).toBe(`attachment; filename="${FILE_NAME}"`);
     expect(Buffer.compare(full.body as Buffer, FILE)).toBe(0);
 
     const part = await ctx.http.get(t.body.url).set('Range', 'bytes=0-9').buffer(true).parse(bytes);
@@ -146,7 +166,7 @@ describe('download ticket and file', () => {
 
   it('a ticket older than 60 s is 404', async () => {
     const id = await insertReady();
-    const old = sealDownloadTicket({ exportId: BigInt(id), userId: operatorId }, streamUrlKey(), new Date(Date.now() - 61_000));
+    const old = sealDownloadTicket({ exportId: BigInt(id), userId: operatorId, fileName: FILE_NAME }, streamUrlKey(), new Date(Date.now() - 61_000));
     const res = await ctx.http.get(`/api/evidence-exports/download?ticket=${encodeURIComponent(old)}`);
     expect(res.status).toBe(404);
   });

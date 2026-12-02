@@ -26,12 +26,20 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomP
     const points = selected ? [selected] : markers;
     if (points.length === 0) return;
     const bounds = L.latLngBounds(points.map((point) => [point.lat, point.lng]));
+    initialized.current = true;
     if (selected) {
-      const popupSpace = Math.min(380, Math.max(topPadding, map.getSize().y - bottomPadding - 64));
+      const size = map.getSize();
+      const popupSpace = Math.min(380, Math.max(topPadding, size.y - bottomPadding - 64));
+      const anchor = map.latLngToContainerPoint([selected.lat, selected.lng]);
+      const targetZoom = Math.min(15, map.getMaxZoom());
+      const alreadyFramed = Math.abs(anchor.x - size.x / 2) < 1
+        && Math.abs(anchor.y - (size.y + popupSpace - bottomPadding) / 2) < 1
+        && Math.abs(map.getZoom() - targetZoom) < 0.000001;
+      if (alreadyFramed) return;
       map.flyToBounds(bounds, {
         paddingTopLeft: [32, popupSpace],
         paddingBottomRight: [32, bottomPadding],
-        maxZoom: 15,
+        maxZoom: targetZoom,
         animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         duration: 0.85,
       });
@@ -43,7 +51,6 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomP
         animate: false,
       });
     }
-    initialized.current = true;
   }, [map, markers, selectedId, focusRequest, bottomPadding, topPadding]);
 
   return null;

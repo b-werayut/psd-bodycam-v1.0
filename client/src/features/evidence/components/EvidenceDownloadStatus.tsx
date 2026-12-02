@@ -6,8 +6,9 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { formatFileSize } from '../evidenceDownload';
 import type { useEvidenceDownload } from '../useEvidenceDownload';
 
-export function EvidenceDownloadStatus({ download, blocked, onRequest }: {
+export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
   download: ReturnType<typeof useEvidenceDownload>;
+  name: string;
   blocked: boolean;
   onRequest: () => void;
 }) {
@@ -42,8 +43,8 @@ export function EvidenceDownloadStatus({ download, blocked, onRequest }: {
               <Button type="button" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
                 onClick={download.download} disabled={download.downloading}>
                 <Download aria-hidden="true" className="size-4 shrink-0" />
-                <span className="min-w-0 break-all">
-                  {t('evidence.download.file', { name: download.view?.fileName ?? 'MP4' })}
+                <span className="min-w-0 break-words">
+                  {t('evidence.download.file', { name })}
                   {fileSize ? ` (${fileSize})` : ''}
                 </span>
               </Button>

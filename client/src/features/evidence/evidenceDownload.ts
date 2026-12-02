@@ -1,3 +1,4 @@
+import { bangkokDateOf } from '@/features/tracking-history/historyRange';
 import { EVIDENCE_EXPORT_STATUS } from './evidenceExports.api';
 
 export type DownloadState = 'idle' | 'queued' | 'processing' | 'ready' | 'failed' | 'expired';
@@ -15,6 +16,18 @@ export function stateOfStatus(status: number): DownloadState {
 }
 
 export const isPending = (state: DownloadState): boolean => state === 'queued' || state === 'processing';
+
+export function downloadFileName({ title, startAt }: { title: string; startAt: string }): string {
+  const date = bangkokDateOf(new Date(startAt));
+  const cleaned = title.normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}]/gu, '-').trim();
+  const encoder = new TextEncoder();
+  let prefix = '';
+  for (const character of cleaned) {
+    if (encoder.encode(prefix + character).length > 240) break;
+    prefix += character;
+  }
+  return `${prefix ? `${prefix}_` : ''}${date}.mp4`;
+}
 
 export function formatFileSize(bytes: string | null): string | null {
   if (bytes === null) return null;
