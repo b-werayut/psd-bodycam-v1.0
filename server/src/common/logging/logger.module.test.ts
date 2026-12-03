@@ -76,3 +76,16 @@ it('redacts the Booking inbound secrets (x-api-key, x-booking-signature) and kee
   expect(JSON.stringify(entry)).not.toContain('shared-secret-value');
   expect(JSON.stringify(entry)).not.toContain('deadbeef');
 });
+
+it('redacts the mobile refresh token header', async () => {
+  const id = 'logtest-refresh01';
+  await request(app.getHttpServer())
+    .get('/api/health')
+    .set('X-Correlation-Id', id)
+    .set('X-Refresh-Token', 'mobile-refresh-secret');
+  await new Promise((r2) => setTimeout(r2, 50));
+  const entry = logged(id);
+  expect(entry).toBeDefined();
+  expect(entry.req.headers['x-refresh-token']).toBe('[Redacted]');
+  expect(JSON.stringify(entry)).not.toContain('mobile-refresh-secret');
+});

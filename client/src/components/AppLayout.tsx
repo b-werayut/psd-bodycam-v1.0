@@ -20,7 +20,6 @@ import {
 const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall']);
 
 function AppLayoutContent() {
-  const [collapsed, setCollapsed] = useState(false);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -54,13 +53,10 @@ function AppLayoutContent() {
         {t('app.skipToMain')}
       </a>
       {canViewAlerts ? <AlertRealtimeBridge /> : null}
-      <AppSidebar collapsed={collapsed} />
+      <AppSidebar />
       <Dialog open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <AppHeader
-            collapsed={collapsed}
-            onToggleSidebar={() => setCollapsed((value) => !value)}
-          />
+          <AppHeader />
           <main
             id="main-content"
             ref={mainRef}
@@ -82,7 +78,6 @@ function AppLayoutContent() {
             <DialogTitle>{t('navigation.primary')}</DialogTitle>
           </DialogHeader>
           <AppSidebar
-            collapsed={false}
             variant="drawer"
             onNavigate={() => setMobileNavigationOpen(false)}
           />

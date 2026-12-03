@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, Play, TriangleAlert, VideoOff } from 'lucide-react';
+import { Download, Play, TriangleAlert, VideoOff, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -157,7 +157,6 @@ export function EvidencePage() {
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const maxMinutes = exportPolicy.data?.maxMinutes ?? null;
   const downloadRange = exportRange ? { startAt: exportRange.from, endAt: exportRange.to } : null;
   const downloadWorkOrders = selectedWorkOrder ? [selectedWorkOrder]
     : downloadRange && availableWorkOrders ? segmentWorkOrders(downloadRange, availableWorkOrders) : [];
@@ -199,7 +198,14 @@ export function EvidencePage() {
           ) : device && playingSegment ? (
             <StreamPlayer key={`${device.deviceCode}|${playingSegment.startAt}|${playingSegment.endAt}`}
               device={{ deviceCode: device.deviceCode, deviceName: device.name }}
-              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint hideAuditNotice errorFeedback="toast" />
+              playback={{ startAt: playingSegment.startAt, endAt: playingSegment.endAt }} hideIdleHint hideAuditNotice errorFeedback="toast"
+              metadataAction={<Button type="button" variant="outline" size="sm" className="ml-auto shrink-0"
+                onClick={() => {
+                  setPlayingSegment(null);
+                  actionFooterRef.current?.focus({ preventScroll: true });
+                }}>
+                <X data-icon="inline-start" aria-hidden="true" />{t('evidence.player.close')}
+              </Button>} />
           ) : (
             <Empty role="status" aria-label={t('evidence.player.stage')} className="stream-stage aspect-video w-full gap-0 rounded-none">
               <EmptyHeader className="max-w-lg">
@@ -268,7 +274,6 @@ export function EvidencePage() {
             selectedWorkOrderId={selectedWorkOrder?.id ?? null} onSelect={selectFile}
             onSelectWorkOrder={(workOrderId) => setSegmentChoice({ kind: 'work-order', workOrderId })} onRetry={retryRecordings} />
           <div ref={actionFooterRef} tabIndex={-1} className="evidence-inspector-section evidence-action-footer shrink-0 border-t border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {selection && selectedWorkOrder ? <p aria-live="polite" className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.workOrder.selectedSegmentRange', { no: selectedWorkOrder.workOrderNo, range: recordingClock(selection, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             {playbackTooLong ? <p role="status" className="mb-2 text-caption text-destructive">{t('evidence.workOrder.playbackTooLong')}</p> : null}
             <div className="evidence-action-buttons grid gap-2">
               <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playable ? () => setPlayingSegment(playable) : undefined} disabled={!playable}>
@@ -283,7 +288,6 @@ export function EvidencePage() {
             <Can permission="evidence:export">
               {exportRange ? <p className="mt-2 text-caption tabular-nums text-muted-foreground">{t('evidence.download.chosenRange', { range: recordingClock({ startAt: exportRange.from, endAt: exportRange.to }, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
               <EvidenceDownloadStatus download={download} name={downloadName} blocked={exportBlocked} onRequest={() => setExportOpen(true)} />
-              {maxMinutes !== null ? <p className="mt-2 text-caption text-muted-foreground">{t('evidence.download.cap', { n: maxMinutes })}</p> : null}
               {exportOpen && selection && device ? (
                 <EvidenceExportDialog segment={selection} initialRange={exportRange}
                   policy={exportPolicy.data ? { kind: 'ready', maxMinutes: exportPolicy.data.maxMinutes } : exportPolicy.isError ? { kind: 'error' } : { kind: 'loading' }}

@@ -12,6 +12,14 @@ const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toStr
 
 const tokenResponse = () => new Response(JSON.stringify({ access_token: 'oauth-token', expires_in: 3600 }), { status: 200 });
 
+const fcmErrorCode = (errorCode: string) => ({ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode });
+const badRequest = (field: string) => ({
+  '@type': 'type.googleapis.com/google.rpc.BadRequest',
+  fieldViolations: [{ field, description: 'Invalid value' }],
+});
+const fcmError = (code: number, status: string, text: string, details: object[]) =>
+  new Response(JSON.stringify({ error: { code, message: text, status, details } }), { status: code });
+
 function stubFetch(send: (token: string) => Response) {
   const calls: { url: string; body: string }[] = [];
   const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
@@ -71,15 +79,40 @@ describe('FcmPushProvider', () => {
   it('invalid token is reported', async () => {
     stubFetch((token) =>
       token === 'gone'
-        ? new Response('{"error":{"status":"NOT_FOUND"}}', { status: 404 })
+        ? fcmError(404, 'NOT_FOUND', 'Requested entity was not found.', [fcmErrorCode('UNREGISTERED')])
         : token === 'bad'
-          ? new Response('{"error":{"status":"INVALID_ARGUMENT"}}', { status: 400 })
-          : new Response('{}', { status: 200 }),
+          ? fcmError(400, 'INVALID_ARGUMENT', 'The registration token is not a valid FCM registration token', [fcmErrorCode('INVALID_ARGUMENT')])
+          : token === 'bad-field'
+            ? fcmError(400, 'INVALID_ARGUMENT', 'Request contains an invalid argument.', [
+                fcmErrorCode('INVALID_ARGUMENT'),
+                badRequest('message.token'),
+              ])
+            : new Response('{}', { status: 200 }),
     );
-    expect(await new FcmPushProvider(env).send(['ok', 'gone', 'bad'], message)).toEqual({
+    expect(await new FcmPushProvider(env).send(['ok', 'gone', 'bad', 'bad-field'], message)).toEqual({
       sent: 1,
-      failed: 2,
-      invalidTokens: ['gone', 'bad'],
+      failed: 3,
+      invalidTokens: ['gone', 'bad', 'bad-field'],
+    });
+  });
+
+  it('payload or project errors are failures and keep the token', async () => {
+    stubFetch((token) =>
+      token === 'payload'
+        ? fcmError(400, 'INVALID_ARGUMENT', 'Invalid value at message.data[0].value', [
+            fcmErrorCode('INVALID_ARGUMENT'),
+            badRequest('message.data[0].value'),
+          ])
+        : token === 'project'
+          ? fcmError(404, 'NOT_FOUND', 'Requested entity was not found.', [])
+          : token === 'sender'
+            ? fcmError(403, 'PERMISSION_DENIED', 'SenderId mismatch', [fcmErrorCode('SENDER_ID_MISMATCH')])
+            : new Response('Not Found', { status: 404 }),
+    );
+    expect(await new FcmPushProvider(env).send(['payload', 'project', 'sender', 'html'], message)).toEqual({
+      sent: 0,
+      failed: 4,
+      invalidTokens: [],
     });
   });
 

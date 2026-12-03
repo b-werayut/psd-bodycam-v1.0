@@ -7,14 +7,11 @@ import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
 export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomPadding = 48, topPadding = 48 }: { markers: readonly ClusterMarker[]; selectedId: string | null; focusRequest?: number; bottomPadding?: number; topPadding?: number }) {
   const map = useMap();
   const initialized = useRef(false);
-  const previousSelection = useRef<string | null>(null);
   const previousFocusRequest = useRef(focusRequest);
   const previousPadding = useRef(bottomPadding);
   const previousTopPadding = useRef(topPadding);
 
   useLayoutEffect(() => {
-    const selectionChanged = selectedId !== previousSelection.current;
-    previousSelection.current = selectedId;
     const focusRequested = focusRequest !== previousFocusRequest.current;
     previousFocusRequest.current = focusRequest;
     const paddingChanged = previousPadding.current !== bottomPadding;
@@ -22,7 +19,7 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomP
     const topPaddingChanged = previousTopPadding.current !== topPadding;
     previousTopPadding.current = topPadding;
     const selected = selectedId ? markers.find((marker) => marker.id === selectedId) : undefined;
-    if (initialized.current && !topPaddingChanged && (!selected || (!selectionChanged && !paddingChanged && !focusRequested))) return;
+    if (initialized.current && !topPaddingChanged && (!selected || (!paddingChanged && !focusRequested))) return;
     const points = selected ? [selected] : markers;
     if (points.length === 0) return;
     const bounds = L.latLngBounds(points.map((point) => [point.lat, point.lng]));

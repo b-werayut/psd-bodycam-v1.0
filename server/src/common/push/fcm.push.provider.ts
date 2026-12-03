@@ -8,7 +8,10 @@ const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const RENEW_MARGIN_MS = 5 * 60_000;
 const BATCH_SIZE = 10;
 const DEFAULT_TIMEOUT_MS = 10_000;
-const INVALID_TOKEN_STATUS = /UNREGISTERED|INVALID_ARGUMENT/i;
+const FCM_ERROR_TYPE = 'type.googleapis.com/google.firebase.fcm.v1.FcmError';
+const BAD_REQUEST_TYPE = 'type.googleapis.com/google.rpc.BadRequest';
+const TOKEN_FIELD = 'message.token';
+const INVALID_TOKEN_MESSAGE = /registration token/i;
 
 type SendOutcome = 'ok' | 'invalid' | 'error';
 
@@ -60,12 +63,12 @@ export class FcmPushProvider implements PushProvider {
       });
       if (res.ok) return 'ok';
 
-      const text = (await res.text()).slice(0, 300);
-      if (res.status === 404 || INVALID_TOKEN_STATUS.test(text)) {
+      const text = await res.text();
+      if (isInvalidTokenError(text)) {
         this.logger.warn(`FCM rejected a token (${res.status}) - it will be revoked`);
         return 'invalid';
       }
-      this.logger.error(`FCM answered ${res.status}: ${text}`);
+      this.logger.error(`FCM answered ${res.status}: ${text.slice(0, 300)}`);
       return 'error';
     } catch (error) {
       this.logger.error(`Sending push failed: ${(error as Error).message}`);
@@ -104,6 +107,34 @@ export class FcmPushProvider implements PushProvider {
   private timeoutMs(): number {
     const value = Number(this.env.FCM_TIMEOUT_MS);
     return Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS;
+  }
+}
+
+type FcmErrorDetail = { '@type'?: string; errorCode?: string; fieldViolations?: { field?: string }[] };
+type FcmErrorBody = { error?: { message?: string; details?: FcmErrorDetail[] } };
+
+export function isInvalidTokenError(body: string): boolean {
+  const error = parseErrorBody(body);
+  if (!error) return false;
+  const details = error.details ?? [];
+  const errorCode = details.find((d) => d['@type'] === FCM_ERROR_TYPE)?.errorCode;
+  if (errorCode === 'UNREGISTERED') return true;
+  if (errorCode !== 'INVALID_ARGUMENT') return false;
+
+  const fields = details
+    .filter((d) => d['@type'] === BAD_REQUEST_TYPE)
+    .flatMap((d) => d.fieldViolations ?? [])
+    .map((v) => v.field);
+  if (fields.length > 0) return fields.every((field) => field === TOKEN_FIELD);
+  return INVALID_TOKEN_MESSAGE.test(error.message ?? '');
+}
+
+function parseErrorBody(body: string): FcmErrorBody['error'] | null {
+  try {
+    const parsed = JSON.parse(body) as FcmErrorBody;
+    return parsed && typeof parsed.error === 'object' ? parsed.error : null;
+  } catch {
+    return null;
   }
 }
 

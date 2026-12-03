@@ -1,16 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { isNavItemActive, type NavGroupId, type NavItem } from '@/app/nav';
-import {
-  BRANCH_INDENT,
-  branchGeometry,
-  readFoldedGroups,
-  toggleFolded,
-  writeFoldedGroups,
-} from './branchedNavRules';
+import { BRANCH_INDENT, branchGeometry } from './branchedNavRules';
 
 export type BranchedNavGroup = { id: NavGroupId; labelKey: TranslationKey; items: NavItem[] };
 
@@ -27,10 +21,8 @@ export function BranchedNav({
 }) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
-  const baseId = useId();
-  const [folded, setFolded] = useState(readFoldedGroups);
   const rootRef = useRef<HTMLDivElement>(null);
-  const headRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const headRefs = useRef<Array<HTMLHeadingElement | null>>([]);
   const markerRef = useRef<HTMLSpanElement>(null);
   const previousActiveGroupRef = useRef<NavGroupId | null>(null);
 
@@ -38,16 +30,7 @@ export function BranchedNav({
     group.items.some((item) => isNavItemActive(item, pathname)),
   );
   const activeGroupId = activeIndex >= 0 ? groups[activeIndex].id : null;
-  const markerShown = activeGroupId !== null && !folded.has(activeGroupId);
-
-  useEffect(() => {
-    if (activeGroupId === null) return;
-    setFolded((prev) => (prev.has(activeGroupId) ? toggleFolded(prev, activeGroupId) : prev));
-  }, [activeGroupId]);
-
-  useEffect(() => {
-    writeFoldedGroups(folded);
-  }, [folded]);
+  const markerShown = activeGroupId !== null;
 
   useLayoutEffect(() => {
     const place = (glide: boolean) => {
@@ -87,60 +70,49 @@ export function BranchedNav({
     >
       <span ref={markerRef} className="branched-nav__marker" aria-hidden="true" />
       {groups.map((group, index) => {
-        const open = !folded.has(group.id);
         const geometry = branchGeometry(group.items.length, rowHeight);
         const activeRow = group.items.findIndex((item) => isNavItemActive(item, pathname));
-        const bodyId = `${baseId}-${group.id}`;
         return (
-          <div key={group.id} className="branched-nav__section" data-open={open ? '' : undefined}>
-            <button
+          <div key={group.id} className="branched-nav__section">
+            <h2
               ref={(node) => {
                 headRefs.current[index] = node;
               }}
-              type="button"
               className="branched-nav__head"
-              aria-expanded={open}
-              aria-controls={bodyId}
-              onClick={() => setFolded((prev) => toggleFolded(prev, group.id))}
             >
               <span className="text-caption font-semibold">{t(group.labelKey)}</span>
-            </button>
-            <div id={bodyId} className="branched-nav__body" aria-hidden={open ? undefined : true}>
-              <div className="branched-nav__fold">
-                <div className="branched-nav__tree" style={{ height: geometry.height }}>
-                  <svg
-                    className="branched-nav__lines"
-                    width={BRANCH_INDENT}
-                    height={geometry.height}
-                    aria-hidden="true"
-                  >
-                    <path className="branched-nav__base" d={geometry.trunk} />
-                    {geometry.branches.map((d, k) => (
-                      <path key={`base-${group.items[k].labelKey}`} className="branched-nav__base" d={d} />
-                    ))}
-                    {geometry.reaches.map((d, k) => (
-                      <path
-                        key={`reach-${group.items[k].labelKey}`}
-                        className="branched-nav__reach"
-                        data-active={k === activeRow ? '' : undefined}
-                        d={d}
-                        style={{
-                          strokeDasharray: geometry.lengths[k],
-                          strokeDashoffset: k === activeRow ? 0 : geometry.lengths[k],
-                        }}
-                      />
-                    ))}
-                  </svg>
-                  {group.items.map((item) => (
-                    <BranchedNavRow
-                      key={item.labelKey}
-                      item={item}
-                      focusable={open}
-                      onNavigate={onNavigate}
-                    />
-                  ))}
-                </div>
-              </div>
+            </h2>
+            <div className="branched-nav__tree" style={{ height: geometry.height }}>
+              <svg
+                className="branched-nav__lines"
+                width={BRANCH_INDENT}
+                height={geometry.height}
+                aria-hidden="true"
+              >
+                <path className="branched-nav__base" d={geometry.trunk} />
+                {geometry.branches.map((d, k) => (
+                  <path key={`base-${group.items[k].labelKey}`} className="branched-nav__base" d={d} />
+                ))}
+                {geometry.reaches.map((d, k) => (
+                  <path
+                    key={`reach-${group.items[k].labelKey}`}
+                    className="branched-nav__reach"
+                    data-active={k === activeRow ? '' : undefined}
+                    d={d}
+                    style={{
+                      strokeDasharray: geometry.lengths[k],
+                      strokeDashoffset: k === activeRow ? 0 : geometry.lengths[k],
+                    }}
+                  />
+                ))}
+              </svg>
+              {group.items.map((item) => (
+                <BranchedNavRow
+                  key={item.labelKey}
+                  item={item}
+                  onNavigate={onNavigate}
+                />
+              ))}
             </div>
           </div>
         );
@@ -151,11 +123,9 @@ export function BranchedNav({
 
 function BranchedNavRow({
   item,
-  focusable,
   onNavigate,
 }: {
   item: NavItem;
-  focusable: boolean;
   onNavigate?: () => void;
 }) {
   const { t } = useLanguage();
@@ -183,7 +153,6 @@ function BranchedNavRow({
       to={item.to}
       end={item.end}
       aria-label={label}
-      tabIndex={focusable ? undefined : -1}
       onClick={onNavigate}
       className="branched-nav__item"
     >

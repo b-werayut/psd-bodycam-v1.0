@@ -166,7 +166,7 @@ describe('download ticket and file', () => {
 
   it('a ticket older than 60 s is 404', async () => {
     const id = await insertReady();
-    const old = sealDownloadTicket({ exportId: BigInt(id), userId: operatorId, fileName: FILE_NAME }, streamUrlKey(), new Date(Date.now() - 61_000));
+    const old = sealDownloadTicket({ kind: 'evidence-export', exportId: BigInt(id), userId: operatorId, fileName: FILE_NAME }, streamUrlKey(), new Date(Date.now() - 61_000));
     const res = await ctx.http.get(`/api/evidence-exports/download?ticket=${encodeURIComponent(old)}`);
     expect(res.status).toBe(404);
   });

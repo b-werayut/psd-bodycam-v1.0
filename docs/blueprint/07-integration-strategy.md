@@ -426,7 +426,7 @@ https://{host}/work-orders/by-booking/{externalJobId}
 
 - SPA เรียก `GET /api/work-orders/by-booking/:externalJobId` → ได้ `{ id }` แล้ว redirect ไป `/work-orders/:id` (Part 5 §5.2, Part 6 §6.3)
 - ใช้กับผู้ใช้ **เว็บ** เท่านั้น: ผู้เปิดต้อง login ด้วยบัญชี `SUPER_ADMIN` / `ADMIN` / `OPERATOR` / `VIEWER` + data scope ตามปกติ · ไม่พบหรือนอก scope = 404
-- `TEAM_LEADER` ไม่มี web UI (login เว็บแล้วเห็นหน้า "ใช้งานผ่านแอปมือถือ" — DL47) · หัวหน้าทีมดูรายละเอียดใบงานในแอปมือถือแทน (`/mobile/jobs/:workOrderId`)
+- `TEAM_LEADER` ไม่มี web UI (login เว็บแล้วเห็นหน้า "ใช้งานผ่านแอปมือถือ" — DL47) · หัวหน้าทีมดูรายละเอียดใบงานในแอปมือถือแทน (`/mobile/jobs/:id`)
 - deep link ไม่ต้องให้ระบบเรารู้ URL ของ Booking หรือเก็บ token ขาออก
 
 ---

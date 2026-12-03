@@ -31,6 +31,7 @@ export const RETENTION_TABLES = [
   'TalkSessions',
   'StreamingSessions',
   'EvidenceExports',
+  'GpsExports',
   'WorkOrders',
   'TrackingSessions',
   'GpsLocations',
@@ -105,6 +106,10 @@ const BATCH_TABLES: Record<BatchTable, { due: Due; guard?: (t: SQLWrapper) => SQ
   EvidenceExports: {
     due: (t, c) =>
       sql`${t}."RequestedAt" < ${at(c.evidenceExports)} and ${t}."Status" in (${EXPORT_FAILED}, ${EXPORT_EXPIRED})`,
+  },
+  GpsExports: {
+    due: (t, c) =>
+      sql`${t}."RequestedAt" < ${at(c.gpsExports)} and ${t}."Status" in (${EXPORT_FAILED}, ${EXPORT_EXPIRED})`,
   },
 };
 

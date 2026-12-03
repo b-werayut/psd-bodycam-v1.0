@@ -43,11 +43,12 @@ const cell = (code: string, role: string) =>
   screen.getByRole('checkbox', { name: t('users.roles.cell', { permission: code, role }) });
 
 describe('PERMISSION_CATALOG', () => {
-  it('is exactly the 24 codes of the reduced menu, in matrix order', () => {
+  it('is exactly the 25 codes of the reduced menu, in matrix order', () => {
     expect(PERMISSION_CATALOG).toEqual([
       'dashboard:view',
       'tracking:view',
       'tracking:history',
+      'tracking:export',
       'work-orders:read',
       'work-orders:edit-note',
       'booking:read',

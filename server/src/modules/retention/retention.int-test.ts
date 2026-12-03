@@ -26,6 +26,7 @@ const TABLE_ORDER = [
   'TalkSessions',
   'StreamingSessions',
   'EvidenceExports',
+  'GpsExports',
   'WorkOrders',
   'TrackingSessions',
   'GpsLocations',
@@ -192,6 +193,14 @@ const addExport = async (
   return row.Id as bigint;
 };
 
+const addGpsExport = async (deviceId: bigint, requested: string, status: number): Promise<bigint> => {
+  const [row] = await sql`
+    insert into "GpsExports" ("DeviceIds", "FromDate", "ToDate", "StartAt", "EndAt", "Status", "RequestedBy", "RequestedAt")
+    values (${[deviceId.toString()]}::bigint[], ${'2026-01-01'}, ${'2026-01-01'}, ${ago(requested)}, ${ago(requested)}, ${status}, ${userId}, ${ago(requested)})
+    returning "Id"`;
+  return row.Id as bigint;
+};
+
 const addInbox = async (received: string, status: number): Promise<bigint> => {
   const [row] = await sql`
     insert into "IntegrationInbox" ("Source", "ExternalEventId", "Payload", "Status", "ReceivedAt")
@@ -263,6 +272,7 @@ const cleanup = async () => {
   await sql`delete from "Alerts" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "Notifications" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "EvidenceExports" where "DeviceId" in (${devices}) or "RequestedBy" = ${userId}`;
+  await sql`delete from "GpsExports" where "RequestedBy" = ${userId}`;
   await sql`delete from "WorkOrderEvents" where "WorkOrderId" in (${workOrders}) or "BookingJobId" in (${jobs})`;
   await sql`delete from "TrackingSessions" where "DeviceId" in (${devices}) or "WorkOrderId" in (${workOrders})`;
   await sql`delete from "WorkOrders" where "BookingJobId" in (${jobs})`;
@@ -305,6 +315,7 @@ const seedOldAndNew = async (): Promise<{ ids: Seeded; gps: { old: number; kept:
     },
     StreamingSessions: { old: streamOld, kept: streamNew },
     EvidenceExports: { old: await addExport(device, OLD_12M, 4), kept: await addExport(device, NEW_12M, 4) },
+    GpsExports: { old: await addGpsExport(device, OLD_12M, 4), kept: await addGpsExport(device, NEW_12M, 4) },
     WorkOrders: { old: woOld.id, kept: woNew.id },
     BookingJobs: { old: woOld.jobId, kept: woNew.jobId },
     TrackingSessions: {
@@ -411,6 +422,25 @@ describe('RetentionService', () => {
     }
     expect(await gpsPartitionOf(gps.old)).toBeNull();
     expect(await gpsPartitionOf(gps.kept)).not.toBeNull();
+  });
+
+  it('deletes Failed and Expired GpsExports older than 12 months, keeps Ready and recent rows', async () => {
+    const device = await addDevice();
+    const oldFailed = await addGpsExport(device, OLD_12M, 4);
+    const oldExpired = await addGpsExport(device, OLD_12M, 5);
+    const oldReady = await addGpsExport(device, OLD_12M, 3);
+    const oldQueued = await addGpsExport(device, OLD_12M, 1);
+    const recentFailed = await addGpsExport(device, NEW_12M, 4);
+
+    const plan = await service.plan();
+    const applied = await service.apply();
+
+    expect(tableOf(applied, 'GpsExports').rows).toBe(tableOf(plan, 'GpsExports').rows);
+    expect(await exists('GpsExports', oldFailed)).toBe(false);
+    expect(await exists('GpsExports', oldExpired)).toBe(false);
+    expect(await exists('GpsExports', oldReady)).toBe(true);
+    expect(await exists('GpsExports', oldQueued)).toBe(true);
+    expect(await exists('GpsExports', recentFailed)).toBe(true);
   });
 
   it('deletes notifications older than 90 days and keeps newer', async () => {

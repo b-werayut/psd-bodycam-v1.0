@@ -263,22 +263,50 @@ describe('push tokens', () => {
     expect((await get('/api/notifications/push-tokens', a.bearer)).body.data).toEqual([]);
   });
 
-  it('delete own token', async () => {
+  it('delete own token by id keeps the token out of the audit log', async () => {
     const a = await mobileLogin(leadA);
     const token = pushToken();
-    await ctx.http.post('/api/notifications/push-tokens').set('Authorization', a.bearer).send({ token, platform: 1, installationId: a.installationId });
-    const r = await ctx.http.delete(`/api/notifications/push-tokens/${encodeURIComponent(token)}`).set('Authorization', a.bearer);
+    const registered = await ctx.http
+      .post('/api/notifications/push-tokens')
+      .set('Authorization', a.bearer)
+      .send({ token, platform: 1, installationId: a.installationId });
+    const [{ last }] = await ctx.sql`select coalesce(max("Id"), 0) as last from "AuditLogs"`;
+
+    const r = await ctx.http.delete(`/api/notifications/push-tokens/${registered.body.id}`).set('Authorization', a.bearer);
     expect(r.status).toBe(204);
     const [row] = await ctx.sql`select "IsRevoked" from "PushTokens" where "Token" = ${token}`;
     expect(row.IsRevoked).toBe(true);
+    await vi.waitFor(async () => {
+      const [audit] = await ctx.sql`
+        select "RequestPath", "ResourceId" from "AuditLogs"
+        where "Id" > ${last} and "Action" = 'REVOKE_PUSH_TOKEN' and "ActorUsername" = ${leadA}`;
+      expect(audit).toEqual({ RequestPath: `/api/notifications/push-tokens/${registered.body.id}`, ResourceId: BigInt(registered.body.id) });
+    });
   });
 
   it("delete other's token is 404", async () => {
     const a = await mobileLogin(leadA);
     const token = pushToken();
-    await ctx.http.post('/api/notifications/push-tokens').set('Authorization', a.bearer).send({ token, platform: 1, installationId: a.installationId });
-    const r = await ctx.http.delete(`/api/notifications/push-tokens/${encodeURIComponent(token)}`).set('Authorization', tokenB);
+    const registered = await ctx.http
+      .post('/api/notifications/push-tokens')
+      .set('Authorization', a.bearer)
+      .send({ token, platform: 1, installationId: a.installationId });
+    const r = await ctx.http.delete(`/api/notifications/push-tokens/${registered.body.id}`).set('Authorization', tokenB);
     expect([r.status, r.body.code]).toEqual([404, 'PUSH_TOKEN_NOT_FOUND']);
+    const [row] = await ctx.sql`select "IsRevoked" from "PushTokens" where "Token" = ${token}`;
+    expect(row.IsRevoked).toBe(false);
+  });
+
+  it('delete with a token string or a bad id is 404', async () => {
+    const a = await mobileLogin(leadA);
+    const token = pushToken();
+    await ctx.http.post('/api/notifications/push-tokens').set('Authorization', a.bearer).send({ token, platform: 1, installationId: a.installationId });
+    for (const id of [encodeURIComponent(token), 'abc', '99999999999999999999']) {
+      const r = await ctx.http.delete(`/api/notifications/push-tokens/${id}`).set('Authorization', a.bearer);
+      expect({ id, status: r.status, code: r.body.code }).toEqual({ id, status: 404, code: 'PUSH_TOKEN_NOT_FOUND' });
+    }
+    const [row] = await ctx.sql`select "IsRevoked" from "PushTokens" where "Token" = ${token}`;
+    expect(row.IsRevoked).toBe(false);
   });
 
   it('list shows tokenTail only', async () => {

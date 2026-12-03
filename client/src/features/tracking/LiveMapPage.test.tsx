@@ -9,6 +9,12 @@ import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { LiveMapPage } from './LiveMapPage';
 import type { LiveDevice } from './liveMerge';
 
+const map = vi.hoisted(() => ({
+  fitBounds: vi.fn(), flyToBounds: vi.fn(), getSize: () => ({ x: 728, y: 664 }),
+  getZoom: () => 13, getMaxZoom: () => 18,
+  latLngToContainerPoint: () => ({ x: 100, y: 100 }),
+}));
+
 vi.mock('@/components/map/MapCanvas', () => ({
   MapCanvas: ({ children }: { children: ReactNode }) => <div data-testid="map">{children}</div>,
 }));
@@ -38,10 +44,9 @@ vi.mock('react-leaflet', async () => {
       },
     ),
     useMapEvent: () => null,
-    useMap: () => null,
+    useMap: () => map,
   };
 });
-vi.mock('./components/LiveMapViewport', () => ({ LiveMapViewport: () => null }));
 vi.mock('@/features/streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({ device }: { device: { deviceCode: string } }) => <div data-testid="player">{device.deviceCode}</div>,
 }));
@@ -75,6 +80,8 @@ const renderPage = () =>
 
 describe('LiveMapPage', () => {
   beforeEach(() => {
+    map.fitBounds.mockClear();
+    map.flyToBounds.mockClear();
     live.isPending = false;
     live.isError = false;
     live.refetch.mockClear();
@@ -150,6 +157,27 @@ describe('LiveMapPage', () => {
     expect(screen.queryByRole('region', { name: 'SIM-0001' })).not.toBeInTheDocument();
     const href = within(card).getByRole('link', { name: /ดูเส้นทางวันนี้/ }).getAttribute('href') ?? '';
     expect(href).toMatch(/^\/tracking\?view=history&deviceId=1&from=.+&to=.+$/);
+  });
+
+  it('opens marker details without moving the map, including after focusing from the list', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(map.fitBounds).toHaveBeenCalledOnce();
+    map.fitBounds.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'marker SIM-0001' }));
+    expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0001' })).toBeInTheDocument();
+    expect(map.flyToBounds).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'แสดง SIM-0001 บนแผนที่' }));
+    expect(map.flyToBounds).toHaveBeenCalledOnce();
+    expect(map.flyToBounds.mock.calls[0][1]).toMatchObject({ maxZoom: 15 });
+    map.flyToBounds.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'marker SIM-0003' }));
+    expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0003' })).toBeInTheDocument();
+    expect(map.flyToBounds).not.toHaveBeenCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
   it('a click on a marker opens the same card; no history link without tracking:history', async () => {

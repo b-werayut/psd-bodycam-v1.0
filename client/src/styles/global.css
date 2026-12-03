@@ -141,7 +141,6 @@ body {
   --bn-indent: 40px;
   --bn-line-w: 1.5;
   --bn-draw: 400ms;
-  --bn-fold: 300ms;
   --bn-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --bn-ink: oklch(var(--sidebar-hover-foreground));
   --bn-muted: oklch(var(--sidebar-icon));
@@ -199,43 +198,14 @@ body {
   border: 0;
   border-radius: 6px;
   background: none;
-  color: oklch(var(--sidebar-group));
+  color: var(--bn-ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: color 200ms ease;
 }
 
-.branched-nav__section[data-open] .branched-nav__head {
-  color: var(--bn-ink);
-}
-
-.branched-nav__head:focus-visible,
 .branched-nav__item:focus-visible {
   outline: 2px solid oklch(var(--ring));
   outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .branched-nav__head:hover {
-    color: var(--bn-ink);
-  }
-}
-
-.branched-nav__body {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--bn-fold) var(--bn-ease-out);
-}
-
-.branched-nav__section[data-open] .branched-nav__body {
-  grid-template-rows: 1fr;
-}
-
-.branched-nav__fold {
-  min-height: 0;
-  overflow: hidden;
 }
 
 .branched-nav__tree {
@@ -249,14 +219,7 @@ body {
   top: 0;
   left: 0;
   overflow: visible;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease;
-}
-
-.branched-nav__section[data-open] .branched-nav__lines {
-  opacity: 1;
-  transition: opacity 250ms ease 100ms;
 }
 
 .branched-nav__base,

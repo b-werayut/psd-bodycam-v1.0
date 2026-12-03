@@ -41,7 +41,7 @@ function signIn(permissions: string[]) {
   });
 }
 
-function renderSidebar(props: AppSidebarProps, path = '/tracking') {
+function renderSidebar(props: AppSidebarProps = {}, path = '/tracking') {
   const view = render(
     <LanguageProvider>
       <MemoryRouter initialEntries={[path]}>
@@ -57,32 +57,23 @@ afterEach(() => {
 });
 
 describe('AppSidebar', () => {
-  it('collapsed desktop shows icon links grouped, with titles, the active link highlighted and a small brand', () => {
+  it('shows labelled links in permanent groups, highlights the active link and supports navigation', () => {
     signIn(['dashboard:view', 'tracking:view', 'future:view']);
     const onNavigate = vi.fn();
-    const { nav, container } = renderSidebar({ collapsed: true, onNavigate });
+    const { nav } = renderSidebar({ onNavigate });
 
-    expect(container.querySelector('aside')).toHaveClass('lg:w-[72px]');
-    expect(screen.getByRole('img', { name: 'PSD Body worn camera' })).toHaveClass('max-h-7');
-    expect(within(nav).queryAllByRole('button', { name: th['navigation.group.overview'] })).toHaveLength(0);
+    expect(within(nav).getAllByRole('heading')).toHaveLength(3);
+    expect(within(nav).queryByRole('button')).not.toBeInTheDocument();
 
     const tracking = within(nav).getByRole('link', { name: th['navigation.tracking'] });
     const dashboard = within(nav).getByRole('link', { name: th['navigation.dashboard'] });
-    expect(tracking).toHaveAttribute('title', th['navigation.tracking']);
-    expect(tracking).toHaveClass('bg-sidebar-active');
-    expect(tracking.querySelector('svg')).toHaveClass('text-sidebar-indicator');
-    expect(dashboard).not.toHaveClass('bg-sidebar-active');
-    expect(dashboard.querySelector('svg')).toHaveClass('text-sidebar-icon');
+    expect(tracking).toHaveAttribute('aria-current', 'page');
+    expect(dashboard).not.toHaveAttribute('aria-current');
 
-    const groupBlocks = nav.querySelectorAll(':scope > div');
-    expect(groupBlocks).toHaveLength(3);
-    expect(groupBlocks[0]).not.toHaveClass('mt-2');
-    expect(groupBlocks[1]).toHaveClass('mt-2');
-
-    const unavailable = within(nav).getByRole('button', {
+    const unavailable = within(nav).getByRole('link', {
       name: translate('th', 'navigation.itemUnavailable', { label: th['navigation.playback'] }),
     });
-    expect(unavailable).toBeDisabled();
+    expect(unavailable).toHaveAttribute('aria-disabled', 'true');
     expect(unavailable).toHaveAttribute('title', th['navigation.unavailable']);
 
     fireEvent.click(dashboard);
@@ -91,15 +82,15 @@ describe('AppSidebar', () => {
 
   it('expanded desktop shows the branched menu with wide labels', () => {
     signIn(['dashboard:view', 'tracking:view']);
-    const { nav, container } = renderSidebar({ collapsed: false });
+    const { nav, container } = renderSidebar();
     expect(container.querySelector('aside')).toHaveClass('lg:w-[232px]');
     expect(screen.getByRole('img', { name: 'PSD Body worn camera' })).toHaveClass('max-h-9');
     expect(nav.querySelector('.branched-nav')).toHaveStyle({ '--bn-row': '40px' });
   });
 
-  it('the drawer never collapses and uses taller rows', () => {
+  it('the drawer shows the full menu with touch-sized rows', () => {
     signIn(['dashboard:view']);
-    const { nav, container } = renderSidebar({ collapsed: true, variant: 'drawer' });
+    const { nav, container } = renderSidebar({ variant: 'drawer' });
     const aside = container.querySelector('aside');
     expect(aside).toHaveAttribute('data-variant', 'drawer');
     expect(aside).not.toHaveClass('lg:w-[72px]');
@@ -108,7 +99,7 @@ describe('AppSidebar', () => {
 
   it('renders an empty menu when nothing is visible', () => {
     signIn([]);
-    const { nav } = renderSidebar({ collapsed: false });
+    const { nav } = renderSidebar();
     expect(nav).toBeEmptyDOMElement();
   });
 });

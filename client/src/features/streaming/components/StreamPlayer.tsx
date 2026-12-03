@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type HlsType from 'hls.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
@@ -38,6 +38,7 @@ export function StreamPlayer({
   fill = false,
   hideIdleHint = false,
   hideAuditNotice = false,
+  metadataAction,
   quietErrors = false,
   errorFeedback = 'inline',
 }: {
@@ -50,6 +51,7 @@ export function StreamPlayer({
   fill?: boolean;
   hideIdleHint?: boolean;
   hideAuditNotice?: boolean;
+  metadataAction?: ReactNode;
   quietErrors?: boolean;
   errorFeedback?: 'inline' | 'toast';
 }) {
@@ -439,6 +441,7 @@ export function StreamPlayer({
             <ShieldAlert aria-hidden="true" size={15} strokeWidth={1.5} />
             {t('streaming.auditNotice')}
           </span>}
+          {metadataAction}
         </div>
       )}
 

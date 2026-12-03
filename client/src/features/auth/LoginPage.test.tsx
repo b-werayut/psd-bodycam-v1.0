@@ -201,7 +201,7 @@ describe('LoginPage', () => {
       screen.getByRole('heading', { level: 1, name: 'Body Worn Camera' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('ระบบบริหารกล้องบันทึกภาพภายในองค์กร'),
+      screen.getByText('ระบบบริหารกล้องติดตัวสำหรับใช้งานภายในองค์กร'),
     ).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'PSD' })).toBeInTheDocument();
     expect(screen.queryByText(/Sentinel/)).not.toBeInTheDocument();
@@ -245,7 +245,7 @@ describe('LoginPage', () => {
     });
     expect(productDescriptor).toHaveClass('auth-login-title');
     expect(
-      screen.getByText('ระบบบริหารกล้องบันทึกภาพภายในองค์กร'),
+      screen.getByText('ระบบบริหารกล้องติดตัวสำหรับใช้งานภายในองค์กร'),
     ).toHaveClass('auth-login-description', 'text-balance');
     expect(productDescriptor).not.toHaveClass('uppercase');
     expect(productDescriptor).not.toHaveClass('tracking-[0.14em]');

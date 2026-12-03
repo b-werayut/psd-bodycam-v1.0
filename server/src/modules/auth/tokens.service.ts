@@ -8,6 +8,7 @@ import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { RefreshTokens, UserDevices } from '../../db/schema';
 import { refreshTokenState } from './refresh-reuse';
 
+export const deviceRevoked = () => new AppException(401, 'DEVICE_REVOKED', 'เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่');
 const invalid = (message = 'session หมดอายุหรือถูกยกเลิก ให้เข้าสู่ระบบใหม่') =>
   new AppException(401, 'REFRESH_INVALID', message);
 
@@ -85,7 +86,7 @@ export class TokensService {
       case 'rotated':
         return { userId: outcome.userId, newRaw: outcome.newRaw, userDeviceId: outcome.userDeviceId };
       case 'deviceRevoked':
-        throw new AppException(401, 'DEVICE_REVOKED', 'เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่');
+        throw deviceRevoked();
       case 'race':
         throw new AppException(401, 'REFRESH_RACE', 'session ถูกต่ออายุจากอีกแท็บพร้อมกัน ลองใหม่');
       case 'reuse':

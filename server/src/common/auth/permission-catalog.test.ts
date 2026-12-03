@@ -10,11 +10,19 @@ import {
 } from './permission-catalog';
 
 describe('permission catalog', () => {
-  it('has exactly 24 unique codes in Part 5 §5.7 order', () => {
-    expect(PERMISSION_CODES).toHaveLength(24);
-    expect(new Set(PERMISSION_CODES).size).toBe(24);
+  it('has exactly 25 unique codes in Part 5 §5.7 order', () => {
+    expect(PERMISSION_CODES).toHaveLength(25);
+    expect(new Set(PERMISSION_CODES).size).toBe(25);
     expect(PERMISSION_CODES[0]).toBe('dashboard:view');
-    expect(PERMISSION_CODES[23]).toBe('settings:manage');
+    expect(PERMISSION_CODES[24]).toBe('settings:manage');
+  });
+
+  it('tracking:export is granted to SUPER_ADMIN, ADMIN, OPERATOR only', () => {
+    expect(ROLE_PERMISSIONS.SUPER_ADMIN).toContain('tracking:export');
+    expect(ROLE_PERMISSIONS.ADMIN).toContain('tracking:export');
+    expect(ROLE_PERMISSIONS.OPERATOR).toContain('tracking:export');
+    expect(ROLE_PERMISSIONS.VIEWER).not.toContain('tracking:export');
+    expect(ROLE_PERMISSIONS.TEAM_LEADER).not.toContain('tracking:export');
   });
 
   it('every code is resource:action', () => {
@@ -36,9 +44,9 @@ describe('permission catalog', () => {
     expect(ROLE_PERMISSIONS.SUPER_ADMIN).toEqual(PERMISSION_CODES);
   });
 
-  it('OPERATOR has 18, ADMIN = OPERATOR + org/users manage (21), VIEWER has 9', () => {
-    expect(ROLE_PERMISSIONS.OPERATOR).toHaveLength(18);
-    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(21);
+  it('OPERATOR has 19, ADMIN = OPERATOR + org/users manage (22), VIEWER has 9', () => {
+    expect(ROLE_PERMISSIONS.OPERATOR).toHaveLength(19);
+    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(22);
     expect(ROLE_PERMISSIONS.ADMIN).toEqual(
       expect.arrayContaining([...ROLE_PERMISSIONS.OPERATOR, 'org:manage', 'users:read', 'users:manage']),
     );

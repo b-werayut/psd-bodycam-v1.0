@@ -12,7 +12,7 @@ export function setupSwagger(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('PSD Body Worn Camera API')
     .setDescription(
-      'REST API ของระบบกล้องบันทึกภาพ (Bodycam) — กด Authorize แล้วใส่ access token จาก POST /api/auth/login · ทีมแอป mobile (หัวหน้าทีม) ใช้ tag auth, mobile, streams และ notifications · คู่มือภาษาไทยอยู่ที่ docs/mobile/',
+      'REST API ของระบบกล้องบันทึกภาพ (Bodycam) — กด Authorize แล้วใส่ access token จาก POST /api/auth/login',
     )
     .setVersion('0.0.1')
     .addBearerAuth()

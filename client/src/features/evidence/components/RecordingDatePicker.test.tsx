@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderPage';
@@ -14,8 +14,24 @@ describe('RecordingDatePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
     const dialog = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
     expect(dialog.querySelector('input')).toBeNull();
-    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'วันเริ่มต้น' }), '2026-11-22');
-    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'วันสิ้นสุด' }), '2026-11-24');
+    const from = within(dialog).getByRole('combobox', { name: 'วันเริ่มต้น' });
+    const to = within(dialog).getByRole('combobox', { name: 'วันสิ้นสุด' });
+    const apply = within(dialog).getByRole('button', { name: 'ใช้ช่วงวันที่' });
+    expect(from).toHaveValue('');
+    expect(to).toBeDisabled();
+    expect(apply).toBeDisabled();
+    fireEvent.submit(apply);
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.selectOptions(from, '2026-11-22');
+    expect(to).toBeEnabled();
+    expect(apply).toBeDisabled();
+    expect(within(to).getByRole('option', { name: '21 พ.ย. 2569' })).toBeDisabled();
+    fireEvent.change(to, { target: { value: '2026-11-21' } });
+    expect(from).toHaveValue('2026-11-22');
+    expect(apply).toBeDisabled();
+    fireEvent.submit(apply);
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.selectOptions(to, '2026-11-24');
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'ใช้ช่วงวันที่' }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ fromDay: '2026-11-22', toDay: '2026-11-24' });
@@ -30,9 +46,17 @@ describe('RecordingDatePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ยกเลิก' }));
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
-    expect(screen.getByRole('combobox', { name: 'วันเริ่มต้น' })).toHaveValue('2026-11-25');
+    expect(screen.getByRole('combobox', { name: 'วันเริ่มต้น' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'วันสิ้นสุด' })).toBeDisabled();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'วันเริ่มต้น' }), '2026-11-26');
-    expect(screen.getByRole('combobox', { name: 'วันสิ้นสุด' })).toHaveValue('2026-11-26');
+    expect(screen.getByRole('combobox', { name: 'วันสิ้นสุด' })).toHaveValue('');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'วันสิ้นสุด' }), '2026-11-24');
+    expect(screen.getByRole('combobox', { name: 'วันเริ่มต้น' })).toHaveValue('2026-11-26');
+    expect(screen.getByRole('button', { name: 'ใช้ช่วงวันที่' })).toBeDisabled();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'วันสิ้นสุด' }), '2026-11-26');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'วันเริ่มต้น' }), '2026-11-24');
+    expect(screen.getByRole('combobox', { name: 'วันสิ้นสุด' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'ใช้ช่วงวันที่' })).toBeDisabled();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'วันสิ้นสุด' }), '2026-11-24');
     expect(screen.getByRole('combobox', { name: 'วันเริ่มต้น' })).toHaveValue('2026-11-24');
     await userEvent.click(screen.getByRole('button', { name: 'ใช้ช่วงวันที่' }));
@@ -47,10 +71,10 @@ describe('RecordingDatePicker', () => {
     const from = within(dialog).getByRole('combobox', { name: 'วันเริ่มต้น' });
     const to = within(dialog).getByRole('combobox', { name: 'วันสิ้นสุด' });
     for (const select of [from, to]) {
-      const options = within(select).getAllByRole('option');
+      const options = within(select).getAllByRole('option').filter((option) => option.getAttribute('value') !== '');
       expect(options).toHaveLength(30);
-      expect(options[0]).toHaveValue('2026-11-26');
-      expect(options[29]).toHaveValue('2026-10-28');
+      expect(options[0]).toHaveValue('2026-10-28');
+      expect(options[29]).toHaveValue('2026-11-26');
       expect(within(select).queryByRole('option', { name: '27 ต.ค. 2569' })).toBeNull();
       expect(within(select).queryByRole('option', { name: '27 พ.ย. 2569' })).toBeNull();
     }

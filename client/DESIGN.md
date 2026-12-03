@@ -79,13 +79,12 @@ touchTargets:
   fine-dense: "36-40px"
   adjacent-gap: "4-8px"
 components:
-  navigation-active-collapsed:
-    backgroundColor: "{colors.sidebar-active}"
+  navigation-active:
     textColor: "{colors.sidebar-active-foreground}"
     typography: "{typography.label}"
     rounded: "{rounded.medium}"
-    padding: "8px 10px"
-    height: "38px"
+    padding: "0 8px"
+    height: "40px"
   application-header:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-primary}"
@@ -265,7 +264,7 @@ Headings normally use a 1.2–1.3 line-height; labels, body copy, and Thai prose
 
 ## Layout
 
-The desktop shell uses a fixed graphite navy navigation rail that is 232px expanded and 72px collapsed. The solid card-surface application header is at least 56px high. Standard content routes use horizontal page insets of 16px, 24px from the small breakpoint and 32px from the extra-large breakpoint. Vertical insets are 24px, 28px and 32px at the same breakpoints. The usual content width is capped at 1600px; settings and direct work-order detail use 1200px. Major page regions are separated by 24px.
+The desktop shell uses a fixed graphite navy navigation rail that is 232px wide and always expanded. The solid card-surface application header is at least 56px high. Standard content routes use horizontal page insets of 16px, 24px from the small breakpoint and 32px from the extra-large breakpoint. Vertical insets are 24px, 28px and 32px at the same breakpoints. The usual content width is capped at 1600px; settings and direct work-order detail use 1200px. Major page regions are separated by 24px.
 
 The home route begins with the welcome title and signed-in user's name, followed by permitted workspace destinations. Groups reflow from one to two to three columns, with 32px between groups and a shared divided list inside each group. Routes without a destination are omitted. The home route has no fleet aggregates, GPS chart or invented activity totals.
 
@@ -371,10 +370,10 @@ All interactive components provide relevant default, hover, focus, active, selec
 
 ### Application Shell
 
-- **Rail:** Solid graphite, 232px expanded and 72px collapsed, with 12px horizontal navigation padding.
+- **Rail:** Solid graphite, fixed at 232px on desktop, with 12px horizontal navigation padding. Mobile navigation opens in a drawer.
 - **Brand/header rhythm:** The brand block and application header share a 56px minimum height and a separating hairline.
-- **Navigation:** Items are at least 44px tall for touch and 38px at desktop density. Preserve the white active branch and label in expanded navigation, and the neutral selected well when collapsed. Inactive items use quiet graphite foregrounds and a darker hover surface.
-- **Motion:** Width and label-opacity changes run for 150–200ms and are disabled by reduced-motion preferences.
+- **Navigation:** All groups stay expanded under non-interactive headings. Rows are 40px tall on desktop and 44px in the mobile drawer, with 14px labels, 16px icons and a 40px branch indent. Group headings use 12px semibold text. Preserve the white active branch and label; inactive items use quiet graphite foregrounds and a darker hover surface. The navigation scrolls on short viewports.
+- **Motion:** The active group marker and branch follow route changes and honor reduced-motion preferences.
 
 ### Operational Summaries
 
@@ -557,7 +556,7 @@ This baseline is intended for operational applications, dashboards and administr
 
 ### Do:
 
-- **Do** keep the graphite navy 232/72px rail, 56px minimum header rhythm and standard 16/24/32px horizontal page insets aligned across the shell.
+- **Do** keep the graphite navy 232px rail, 56px minimum header rhythm and standard 16/24/32px horizontal page insets aligned across the shell.
 - **Do** use the shared summary language for actual metrics and continuous plates for related counts.
 - **Do** preserve content-driven responsive reflow and all loading, empty, error, retry, keyboard and permission behavior.
 - **Do** pair semantic status color with text or an icon and use tabular numerals for changing operational data.

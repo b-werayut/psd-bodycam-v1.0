@@ -61,7 +61,7 @@ describe('roles API (SUPER_ADMIN)', () => {
 
   it('GET /roles/:id/permissions returns the grants in catalog order', async () => {
     const r = await http.get(`/api/roles/${roleId.OPERATOR}/permissions`).set('Authorization', admin);
-    expect(r.body).toEqual({ data: [...ROLE_PERMISSIONS.OPERATOR], total: 18 });
+    expect(r.body).toEqual({ data: [...ROLE_PERMISSIONS.OPERATOR], total: 19 });
     expect((await http.get('/api/roles/999999/permissions').set('Authorization', admin)).status).toBe(404);
   });
 

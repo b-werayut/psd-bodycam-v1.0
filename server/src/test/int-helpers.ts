@@ -104,6 +104,7 @@ export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<v
   await sql`delete from "RefreshTokens" where "UserId" in ${sql(ids)}`;
   await sql`delete from "UserDevices" where "UserId" in ${sql(ids)}`;
   await sql`delete from "EvidenceExports" where "RequestedBy" in ${sql(ids)}`;
+  await sql`delete from "GpsExports" where "RequestedBy" in ${sql(ids)}`;
   await sql`delete from "TalkSessions" where "UserId" in ${sql(ids)}`;
   await sql`delete from "StreamingSessions" where "UserId" in ${sql(ids)}`;
   await sql`update "Alerts" set "AcknowledgedBy" = null where "AcknowledgedBy" in ${sql(ids)}`;

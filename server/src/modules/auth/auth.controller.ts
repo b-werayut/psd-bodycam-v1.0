@@ -117,6 +117,7 @@ export class AuthController {
   @Audit('CHANGE_PASSWORD', 'Users')
   @HttpCode(204)
   @ApiBearerAuth()
+  @ApiHeader(REFRESH_HEADER_DOC)
   @ApiNoContentResponse()
   @ApiErrorResponses({ 400: 'PASSWORD_NOT_SET · INVALID_CURRENT_PASSWORD', 401: 'UNAUTHORIZED' })
   async changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto, @Req() req: Request) {

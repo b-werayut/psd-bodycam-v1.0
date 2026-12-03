@@ -9,6 +9,11 @@ describe('evidenceStorage', () => {
     expect(s.evidenceDir()).toBe(join(s.root, 'evidence'));
   });
 
+  it('gpsExportDir is under the root', () => {
+    const s = evidenceStorage({ STORAGE_LOCAL_DIR: resolve('/tmp/evi-root') });
+    expect(s.gpsExportDir()).toBe(join(s.root, 'gps-exports'));
+  });
+
   it('keeps an absolute root and defaults to ./storage', () => {
     const abs = resolve('/tmp/evi-root');
     expect(evidenceStorage({ STORAGE_LOCAL_DIR: abs }).root).toBe(abs);

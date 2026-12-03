@@ -570,12 +570,12 @@ export function LoginPage() {
             )}
           </div>
 
-          <footer className="auth-login-card-footer flex items-start gap-2 border-t px-6 sm:px-8">
-            <ShieldCheck
-              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
+          <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">
             <p className="text-caption font-medium leading-5 text-muted-foreground">
+              <ShieldCheck
+                className="mr-2 inline-block size-4 align-text-bottom"
+                aria-hidden="true"
+              />
               <span>{t('auth.auditScope')}</span>
               <span className="hidden sm:inline" aria-hidden="true">
                 {' · '}

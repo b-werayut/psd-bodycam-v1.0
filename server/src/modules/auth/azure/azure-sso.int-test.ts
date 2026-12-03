@@ -186,6 +186,7 @@ describe('POST /api/auth/azure', () => {
   });
 
   it('another role signing in from the app ⇒ 403 MOBILE_ROLE_NOT_ALLOWED, audited as LOGIN_SSO_DENIED', async () => {
+    const [{ last }] = await sql`select coalesce(max("Id"), 0) as last from "AuditLogs"`;
     const r = await http.post('/api/auth/azure').send({
       idToken: await signIdToken(),
       device: { installationId: '1c9a3d45-7b2f-4d3e-a011-6a4b8e2f3c55', platform: 1 },
@@ -195,7 +196,8 @@ describe('POST /api/auth/azure', () => {
     expect(r.body.code).toBe('MOBILE_ROLE_NOT_ALLOWED');
     const row = await eventually(async () => {
       const [audit] = await sql`
-        select "Changes" from "AuditLogs" where "Action" = 'LOGIN_SSO_DENIED' and "ActorUsername" = ${`${PREFIX}sso`}
+        select "Changes" from "AuditLogs"
+        where "Id" > ${last} and "Action" = 'LOGIN_SSO_DENIED' and "ActorUsername" = ${`${PREFIX}sso`}
         order by "Id" desc limit 1`;
       return audit;
     });

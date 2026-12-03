@@ -7,7 +7,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select } from '@/components/ui/select';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatDayMonthYear } from '@/lib/time';
-import { selectableDays, type RecordingDateRange } from '../evidenceRange';
+import { isSelectableRecordingDateRange, selectableDays, type RecordingDateRange } from '../evidenceRange';
+
+type DateRangeDraft =
+  | { kind: 'empty' }
+  | { kind: 'start-selected'; fromDay: string }
+  | { kind: 'complete'; range: RecordingDateRange };
 
 export function RecordingDatePicker({ value, now, onChange }: {
   value: RecordingDateRange;
@@ -31,47 +36,50 @@ export function RecordingDatePicker({ value, now, onChange }: {
         </Button>
       </PopoverTrigger>
       <PopoverContent role="dialog" aria-label={t('evidence.day')} side="bottom" align="end" className="w-80 p-0">
-        <RecordingDateRangeForm value={value} now={now} onCancel={() => setOpen(false)}
+        <RecordingDateRangeForm now={now} onCancel={() => setOpen(false)}
           onApply={(range) => { onChange(range); setOpen(false); }} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function RecordingDateRangeForm({ value, now, onApply, onCancel }: {
-  value: RecordingDateRange;
+function RecordingDateRangeForm({ now, onApply, onCancel }: {
   now: Date;
   onApply: (range: RecordingDateRange) => void;
   onCancel: () => void;
 }) {
   const { t, language } = useLanguage();
-  const [dates, setDates] = useState(value);
-  const days = selectableDays(now);
+  const [draft, setDraft] = useState<DateRangeDraft>({ kind: 'empty' });
+  const days = selectableDays(now).reverse();
+  const fromDay = draft.kind === 'complete' ? draft.range.fromDay : draft.kind === 'start-selected' ? draft.fromDay : '';
+  const toDay = draft.kind === 'complete' ? draft.range.toDay : '';
+  const validRange = draft.kind === 'complete' && isSelectableRecordingDateRange(draft.range, now) ? draft.range : null;
   return (
     <form onSubmit={(event) => {
       event.preventDefault();
-      onApply(dates);
+      if (validRange) onApply(validRange);
     }}>
       <div className="flex flex-col gap-4 p-4">
         <FieldGroup className="gap-4">
           <Field>
             <FieldLabel htmlFor="evidence-from-day">{t('evidence.day.from')}</FieldLabel>
-            <Select id="evidence-from-day" value={dates.fromDay} aria-describedby="evidence-date-range-hint"
+            <Select id="evidence-from-day" value={fromDay} aria-describedby="evidence-date-range-hint"
               onChange={(event) => {
-                const fromDay = event.target.value;
-                setDates((current) => ({ fromDay, toDay: fromDay > current.toDay ? fromDay : current.toDay }));
+                setDraft({ kind: 'start-selected', fromDay: event.target.value });
               }}>
+              <option value="" disabled>{t('evidence.day.chooseStart')}</option>
               {days.map((day) => <option key={day} value={day}>{formatDayMonthYear(`${day}T12:00:00+07:00`, language)}</option>)}
             </Select>
           </Field>
           <Field>
             <FieldLabel htmlFor="evidence-to-day">{t('evidence.day.to')}</FieldLabel>
-            <Select id="evidence-to-day" value={dates.toDay} aria-describedby="evidence-date-range-hint"
+            <Select id="evidence-to-day" value={toDay} disabled={draft.kind === 'empty'} aria-describedby="evidence-date-range-hint"
               onChange={(event) => {
-                const toDay = event.target.value;
-                setDates((current) => ({ fromDay: toDay < current.fromDay ? toDay : current.fromDay, toDay }));
+                if (draft.kind === 'empty') return;
+                setDraft({ kind: 'complete', range: { fromDay, toDay: event.target.value } });
               }}>
-              {days.map((day) => <option key={day} value={day}>{formatDayMonthYear(`${day}T12:00:00+07:00`, language)}</option>)}
+              <option value="" disabled>{t(draft.kind === 'empty' ? 'evidence.day.chooseStartFirst' : 'evidence.day.chooseEnd')}</option>
+              {days.map((day) => <option key={day} value={day} disabled={day < fromDay}>{formatDayMonthYear(`${day}T12:00:00+07:00`, language)}</option>)}
             </Select>
           </Field>
         </FieldGroup>
@@ -79,7 +87,7 @@ function RecordingDateRangeForm({ value, now, onApply, onCancel }: {
       </div>
       <div className="grid grid-cols-2 gap-2 border-t border-border p-3">
         <Button type="button" variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button type="submit">{t('evidence.day.apply')}</Button>
+        <Button type="submit" disabled={!validRange}>{t('evidence.day.apply')}</Button>
       </div>
     </form>
   );

@@ -20,6 +20,7 @@ describe('retention rules', () => {
     expect(iso(c.sessions)).toBe('2026-09-01T05:00:00.000Z');
     expect(iso(c.streams)).toBe('2025-12-01T05:00:00.000Z');
     expect(iso(c.evidenceExports)).toBe('2025-12-01T05:00:00.000Z');
+    expect(iso(c.gpsExports)).toBe('2025-12-01T05:00:00.000Z');
     expect(iso(c.alerts)).toBe('2026-09-02T05:00:00.000Z');
     expect(iso(c.inbox)).toBe('2026-11-01T05:00:00.000Z');
     expect(iso(c.callLogs)).toBe('2026-11-01T05:00:00.000Z');

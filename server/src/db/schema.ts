@@ -624,6 +624,40 @@ export const EvidenceExports = pgTable(
   ],
 );
 
+export const GpsExports = pgTable(
+  'GpsExports',
+  {
+    Id: pkId(),
+    Status: smallint('Status').notNull().default(1),
+    Progress: smallint('Progress').notNull().default(0),
+    DeviceIds: bigint('DeviceIds', { mode: 'bigint' }).array().notNull(),
+    FromDate: date('FromDate', { mode: 'string' }).notNull(),
+    ToDate: date('ToDate', { mode: 'string' }).notNull(),
+    StartAt: tstz('StartAt').notNull(),
+    EndAt: tstz('EndAt').notNull(),
+    RowCount: bigint('RowCount', { mode: 'bigint' }),
+    FilePath: varchar('FilePath', { length: 500 }),
+    FileName: varchar('FileName', { length: 200 }),
+    FileSizeBytes: bigint('FileSizeBytes', { mode: 'bigint' }),
+    Checksum: varchar('Checksum', { length: 64 }),
+    ErrorMessage: varchar('ErrorMessage', { length: 500 }),
+    RequestedBy: userRef('RequestedBy').notNull(),
+    RequestedAt: tstz('RequestedAt').notNull().defaultNow(),
+    StartedAt: tstz('StartedAt'),
+    CompletedAt: tstz('CompletedAt'),
+    ExpiresAt: tstz('ExpiresAt'),
+    CreatedAt: createdAt(),
+    UpdatedAt: updatedAt(),
+  },
+  (t) => [
+    index('IX_GpsExport_User').on(t.RequestedBy, t.RequestedAt),
+    index('IX_GpsExport_Status').on(t.Status, t.ExpiresAt),
+    check('CK_GpsExport_Range', sql`${t.FromDate} <= ${t.ToDate}`),
+    check('CK_GpsExport_Devices', sql`cardinality(${t.DeviceIds}) between 1 and 30`),
+    check('CK_GpsExport_Status', sql`${t.Status} in (1, 2, 3, 4, 5)`),
+  ],
+);
+
 export const TrackingSessions = pgTable(
   'TrackingSessions',
   {

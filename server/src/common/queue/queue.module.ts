@@ -22,17 +22,9 @@ const warnQueueError = (name: string) => (error: Error) =>
 
 @Injectable()
 class QueueLifecycle implements OnApplicationShutdown {
-  constructor(
-    @Inject(BOOKING_INBOX_QUEUE) private readonly queue: Queue<BookingInboxJob> | null,
-    @Inject(EVIDENCE_EXPORT_QUEUE) private readonly exportQueue: Queue<EvidenceExportJob> | null,
-    @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null,
-    @Inject(QUEUE_CONNECTION) private readonly connection: IORedis | null,
-  ) {}
+  constructor(@Inject(QUEUE_CONNECTION) private readonly connection: IORedis | null) {}
 
-  async onApplicationShutdown(): Promise<void> {
-    await this.queue?.close().catch(() => undefined);
-    await this.exportQueue?.close().catch(() => undefined);
-    await this.pushQueue?.close().catch(() => undefined);
+  onApplicationShutdown(): void {
     this.connection?.disconnect();
   }
 }

@@ -1,27 +1,28 @@
 # Mobile API สำหรับแอปหัวหน้าทีม
 
-สัญญา API ที่แอปมือถือ (role `TEAM_LEADER`) ใช้ · ตัวอย่าง JSON ทุกก้อนมาจากการเรียกจริงบนเครื่อง dev หรือจาก integration test (ตัด token ให้สั้นลงเท่านั้น) · รายละเอียด schema ครบทุกฟิลด์ดูใน Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams`, `notifications`
+เอกสารนี้อธิบาย API ที่แอปมือถือของหัวหน้าทีม (role `TEAM_LEADER`) เรียกใช้ ตัวอย่าง JSON ทุกตัวได้จากการเรียกจริงบนเครื่อง dev หรือจาก integration test โดยตัด token ให้สั้นลงอย่างเดียว schema ของทุกฟิลด์ดูได้ใน Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications`
 
 ## 1. พื้นฐาน
 
 | เรื่อง | ค่า |
 |---|---|
-| Base URL | `https://<host ของเว็บ>/api` · เครื่อง dev `http://<IP เครื่อง dev>:3000/api` |
-| Header | `Authorization: Bearer <accessToken>` ทุก endpoint ยกเว้น login / refresh / logout · `Content-Type: application/json` |
-| refresh token | ส่งทาง header `x-refresh-token` (หรือ body `{ "refreshToken": "…" }`) เฉพาะ `/auth/refresh`, `/auth/logout`, `/auth/change-password` · **ไม่มี cookie** ในแอป |
-| JSON | camelCase · UTF-8 |
-| id | ทุก id เป็น **string** (`"7"`, `"101"`) แม้เป็นตัวเลข — เก็บเป็น string ห้ามแปลงเป็น int |
-| เวลา | ISO-8601 UTC ลงท้าย `Z` · แอปแปลงเป็นเวลาไทย (Asia/Bangkok) ตอนแสดงเอง |
-| enum | ตัวเลข (ตารางในหัวข้อที่ใช้) |
-| รายการแบ่งหน้า | `{ "data": [...], "page": 1, "pageSize": 20, "total": 8 }` · `pageSize` สูงสุด 100 |
+| Base URL | `https://<host ของเว็บ>/api` บนเครื่อง dev ใช้ `http://<IP เครื่อง dev>:3000/api` |
+| Header | ส่ง `Authorization: Bearer <accessToken>` ทุก endpoint ยกเว้น login, refresh และ logout และส่ง `Content-Type: application/json` |
+| refresh token | ส่งทาง header `x-refresh-token` หรือ body `{ "refreshToken": "…" }` เฉพาะ `/auth/refresh`, `/auth/logout` และ `/auth/change-password` แอปไม่ใช้ cookie |
+| JSON | camelCase และ UTF-8 |
+| id | id ทุกตัวเป็น string เช่น `"7"`, `"101"` แม้ค่าจะเป็นตัวเลข ให้เก็บเป็น string อย่าแปลงเป็น int |
+| เวลา | ISO-8601 แบบ UTC ลงท้ายด้วย `Z` แอปแปลงเป็นเวลาไทย (Asia/Bangkok) เองตอนแสดง |
+| enum | เป็นตัวเลข ดูตารางในหัวข้อที่ใช้ค่านั้น |
+| รายการแบ่งหน้า | `{ "data": [...], "page": 1, "pageSize": 20, "total": 8 }` โดย `pageSize` สูงสุด 100 |
 | Error | `{ "statusCode", "code", "message", "details"?, "correlationId" }` |
 
-**การจัดการ error**
-- ตัดสินใจจาก `code` เสมอ ไม่ใช่จาก `message`
-- `message` เป็นภาษาไทยที่แสดงให้ผู้ใช้เห็นได้ตรง ๆ
-- เวลาแจ้งปัญหาให้ทีม backend แนบ `correlationId` มาด้วย (ค้น log ได้ทันที)
-- `400 VALIDATION_FAILED` = body / query ผิดรูป · `details.messages` เป็นรายการข้อความ (ภาษาอังกฤษ ใช้ debug ไม่ต้องแสดงผู้ใช้)
-- `429 TOO_MANY_REQUESTS` = ส่งถี่เกิน · `details.retryAfterSeconds` + header `Retry-After` · login 60 ครั้ง/นาที/IP, refresh 120 ครั้ง/นาที/IP
+### 1.1 การจัดการ error
+
+- ใช้ `code` ตัดสินใจเสมอ อย่าใช้ `message`
+- `message` เป็นภาษาไทย แสดงให้ผู้ใช้เห็นได้ทันที
+- เวลาแจ้งปัญหาให้ทีม backend ให้แนบ `correlationId` มาด้วย ทีม backend ใช้ค่านี้ค้น log ได้ทันที
+- `400 VALIDATION_FAILED` หมายถึง body หรือ query ผิดรูปแบบ `details.messages` เป็นรายการข้อความภาษาอังกฤษไว้ใช้ debug ไม่ต้องแสดงให้ผู้ใช้เห็น
+- `429 TOO_MANY_REQUESTS` หมายถึงส่งคำขอถี่เกินไป ให้รอตาม `details.retryAfterSeconds` หรือ header `Retry-After` ขีดจำกัดคือ login 60 ครั้งต่อนาทีต่อ IP และ refresh 120 ครั้งต่อนาทีต่อ IP
 
 ```json
 {
@@ -32,19 +33,21 @@
 }
 ```
 
-**ฟิลด์ที่ติดป้าย _อาจเปลี่ยน_** มาจากระบบ Booking ซึ่งยังไม่ส่ง spec จริง (ตอนนี้ใช้สัญญา v1 ของเราและข้อมูลจำลอง) · ชื่อฟิลด์ใน API ของเราจะคงเดิม แต่ความหมาย / รูปแบบค่าอาจเปลี่ยนเมื่อได้ spec · แอปไม่ควร parse ค่าพวกนี้ (แสดงตามที่ได้)
+### 1.2 ฟิลด์ที่ติดป้าย _อาจเปลี่ยน_
+
+ฟิลด์เหล่านี้มาจากระบบ Booking ซึ่งยังไม่ส่ง spec จริงมา ตอนนี้ระบบใช้รูปแบบข้อมูล v1 ของเราและข้อมูลจำลอง ชื่อฟิลด์ใน API ของเราจะไม่เปลี่ยน แต่ความหมายหรือรูปแบบค่าอาจเปลี่ยนเมื่อได้ spec แอปจึงไม่ควร parse ค่าเหล่านี้ ให้แสดงตามที่ได้รับ
 
 ## 2. เข้าสู่ระบบครั้งแรก
 
 ### 2.1 installationId
 
-- แอปสร้าง UUID v4 หนึ่งตัวตอนเปิดครั้งแรกหลังติดตั้ง แล้วเก็บไว้ถาวร (ไม่เปลี่ยนจนกว่าจะลบแอป)
+- ตอนเปิดแอปครั้งแรกหลังติดตั้ง แอปสร้าง UUID v4 หนึ่งตัวแล้วเก็บไว้ถาวร ค่านี้ไม่เปลี่ยนจนกว่าผู้ใช้จะลบแอป
 - ส่งค่าเดิมทุกครั้งที่ login และตอนลงทะเบียน push token
-- server ใช้ค่านี้ผูก "เครื่อง" (`/auth/devices`) · login ซ้ำบนเครื่องเดิมใช้แถวเดิม · login ใหม่บนเครื่องที่เคยถูกเพิกถอน = เปิดใช้เครื่องนั้นอีกครั้ง
+- server ใช้ค่านี้ระบุเครื่อง (`/auth/devices`) การ login ซ้ำบนเครื่องเดิมจะใช้แถวเดิม ถ้าเครื่องนั้นเคยถูกเพิกถอน การ login ใหม่จะเปิดใช้เครื่องนั้นอีกครั้ง
 
-### 2.2 ดูว่าเปิดวิธี login อะไรไว้
+### 2.2 ดูว่าเปิดวิธี login แบบไหนไว้
 
-`GET /auth/config` (ไม่ต้องมี token)
+`GET /auth/config` เรียกได้โดยไม่ต้องมี token
 
 ```json
 {
@@ -58,8 +61,8 @@
 }
 ```
 
-- `passwordLogin.enabled = false` ⇒ ซ่อนช่องรหัสผ่าน (เรียก `/auth/login` จะได้ 403 `PASSWORD_LOGIN_DISABLED`)
-- `sso.enabled = false` ⇒ ซ่อนปุ่ม Microsoft
+- ถ้า `passwordLogin.enabled` เป็น `false` ให้ซ่อนช่องรหัสผ่าน เพราะ `/auth/login` จะตอบ 403 `PASSWORD_LOGIN_DISABLED`
+- ถ้า `sso.enabled` เป็น `false` ให้ซ่อนปุ่ม Microsoft
 
 ### 2.3 Login ด้วยรหัสผ่าน
 
@@ -77,8 +80,8 @@
 }
 ```
 
-- `device` **ต้องส่งเสมอ** จากแอป · ไม่มี `device` = โหมดเว็บ (ได้ cookie ไม่ได้ `refreshToken`)
-- `platform`: 1 Android · 2 iOS · `deviceName` ไม่บังคับ ยาวไม่เกิน 100 (ไม่ส่ง = คงชื่อเดิม)
+- แอปต้องส่ง `device` ทุกครั้ง ถ้าไม่มี `device` server จะถือว่าเป็นการ login จากเว็บ ซึ่งตอบเป็น cookie และไม่ส่ง `refreshToken` มา
+- `platform` มีค่า 1 คือ Android และ 2 คือ iOS ส่วน `deviceName` ไม่บังคับ ยาวได้ไม่เกิน 100 ตัวอักษร ถ้าไม่ส่ง server จะใช้ชื่อเดิม
 
 ตอบ 200:
 
@@ -105,18 +108,18 @@
 
 | HTTP | code | แอปทำอะไร |
 |---|---|---|
-| 401 | `INVALID_CREDENTIALS` | แสดง `message` ("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง") · ผิด 3 ครั้งติดกันบัญชีถูกล็อก 15 นาที |
-| 401 | `ACCOUNT_LOCKED_TEMPORARY` | แสดง `message` · `details.retryAfterMinutes` |
-| 401 | `ACCOUNT_DISABLED` | แสดง `message` (ผู้ดูแลระงับบัญชี) |
-| 403 | `MOBILE_ROLE_NOT_ALLOWED` | บัญชีนี้ไม่ใช่หัวหน้าทีม — "แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ" |
-| 403 | `PASSWORD_LOGIN_DISABLED` | ระบบปิด login ด้วยรหัสผ่าน ให้ใช้ Microsoft |
-| 429 | `TOO_MANY_REQUESTS` | รอ `retryAfterSeconds` |
+| 401 | `INVALID_CREDENTIALS` | แสดง `message` ("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง") ถ้าใส่ผิด 3 ครั้งติดกัน บัญชีจะถูกล็อก 15 นาที |
+| 401 | `ACCOUNT_LOCKED_TEMPORARY` | แสดง `message` จำนวนนาทีที่ต้องรออยู่ใน `details.retryAfterMinutes` |
+| 401 | `ACCOUNT_DISABLED` | แสดง `message` ผู้ดูแลระงับบัญชีนี้ไว้ |
+| 403 | `MOBILE_ROLE_NOT_ALLOWED` | บัญชีนี้ไม่ใช่หัวหน้าทีม แสดง `message` ("แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ") |
+| 403 | `PASSWORD_LOGIN_DISABLED` | ระบบปิด login ด้วยรหัสผ่าน ให้ใช้ Microsoft แทน |
+| 429 | `TOO_MANY_REQUESTS` | รอตาม `retryAfterSeconds` |
 
 ### 2.4 Login ด้วย Microsoft (Entra SSO)
 
-1. ใช้ MSAL (Android / iOS) กับ `clientId` / `authority` จาก `/auth/config` — **app registration ตัวเดียวกับเว็บ**
-2. ขอ scope `openid profile email` แล้วเอา **id token** (ไม่ใช่ access token ของ Microsoft)
-3. `POST /auth/azure`
+1. ใช้ MSAL ของ Android หรือ iOS กับ `clientId` และ `authority` จาก `/auth/config` แอปใช้ app registration ตัวเดียวกับเว็บ
+2. ขอ scope `openid profile email` แล้วใช้ id token ที่ได้ อย่าใช้ access token ของ Microsoft
+3. เรียก `POST /auth/azure`
 
 ```json
 {
@@ -125,23 +128,23 @@
 }
 ```
 
-- ตอบ 200 รูปเดียวกับ `/auth/login` ทุกฟิลด์
-- บัญชีต้องถูกสร้างในระบบไว้ก่อน (ผู้ดูแลสร้างจากหน้า ผู้ใช้จาก Entra) · ไม่มีบัญชี ⇒ 401 `SSO_ACCOUNT_NOT_FOUND` · บัญชีถูกระงับ ⇒ 401 `ACCOUNT_DISABLED`
+- server ตอบ 200 ด้วยรูปแบบเดียวกับ `/auth/login` ทุกฟิลด์
+- ผู้ดูแลต้องสร้างบัญชีในระบบไว้ก่อนจากหน้า "ผู้ใช้จาก Entra" ถ้าไม่มีบัญชี server ตอบ 401 `SSO_ACCOUNT_NOT_FOUND` ถ้าบัญชีถูกระงับ server ตอบ 401 `ACCOUNT_DISABLED`
 - บัญชีที่ถูกล็อกเพราะใส่รหัสผ่านผิดยัง login ด้วย Microsoft ได้
-- id token ไม่ผ่าน (หมดอายุ / ผิด tenant / ผิด audience) ⇒ 401 `SSO_TOKEN_INVALID` · ระบบปิด SSO ⇒ 403 `SSO_DISABLED`
-- role ไม่ใช่หัวหน้าทีม ⇒ 403 `MOBILE_ROLE_NOT_ALLOWED`
+- ถ้า id token ไม่ผ่านการตรวจ เช่น หมดอายุ ผิด tenant หรือผิด audience server ตอบ 401 `SSO_TOKEN_INVALID` ถ้าระบบปิด SSO server ตอบ 403 `SSO_DISABLED`
+- ถ้า role ไม่ใช่หัวหน้าทีม server ตอบ 403 `MOBILE_ROLE_NOT_ALLOWED`
 
-**งานฝั่ง Azure (ผู้ดูแล app registration ทำ ไม่ใช่ทีม mobile)**: เปิด app registration ของเว็บ → Authentication → Add a platform
-- Android: package name + signature hash ของ keystore ที่ใช้ build (debug และ release คนละ hash)
-- iOS: bundle ID
-- MSAL จะได้ redirect URI รูป `msauth://<package>/<hash>` (Android) และ `msauth.<bundle id>://auth` (iOS) — ต้องตรงกับที่ลงไว้
+งานฝั่ง Azure เป็นหน้าที่ของผู้ดูแล app registration ไม่ใช่ทีม mobile ผู้ดูแลเปิด app registration ของเว็บ เข้าเมนู Authentication แล้วกด Add a platform:
+- Android: ใส่ package name และ signature hash ของ keystore ที่ใช้ build โดย debug กับ release ใช้ hash คนละตัว
+- iOS: ใส่ bundle ID
+- redirect URI ที่ MSAL ใช้คือ `msauth://<package>/<hash>` สำหรับ Android และ `msauth.<bundle id>://auth` สำหรับ iOS ค่าต้องตรงกับที่ลงทะเบียนไว้
 
 ### 2.5 หลัง login สำเร็จ
 
-1. เก็บ `refreshToken` ใน Android Keystore / iOS Keychain · เก็บ `accessToken` ในหน่วยความจำ
-2. ให้ผู้ใช้ตั้ง PIN / biometric (หัวข้อ 3.4)
+1. เก็บ `refreshToken` ใน Android Keystore หรือ iOS Keychain และเก็บ `accessToken` ไว้ในหน่วยความจำ
+2. ให้ผู้ใช้ตั้ง PIN หรือ biometric (หัวข้อ 3.4)
 3. ลงทะเบียน push token (หัวข้อ 8.1)
-4. `GET /mobile/me` แล้วเปิดหน้ารายการใบงาน
+4. เรียก `GET /mobile/me` แล้วเปิดหน้ารายการใบงาน
 5. ต่อ realtime (หัวข้อ 7)
 
 ## 3. Token
@@ -150,12 +153,12 @@
 
 | token | อายุ | หมายเหตุ |
 |---|---|---|
-| access token (JWT) | 15 นาที | ใช้กับทุก endpoint · มี claim `did` = id ของเครื่อง |
-| refresh token | 30 วัน | ตั้งได้ที่ server ด้วย env `REFRESH_TOKEN_TTL_HOURS_DEVICE` (ชั่วโมง) · **sliding**: refresh แต่ละครั้งได้ token ใหม่อายุเต็มอีกรอบ ⇒ ใช้แอปอย่างน้อยเดือนละครั้งก็ไม่ต้อง login ใหม่ |
+| access token (JWT) | 15 นาที | ใช้กับทุก endpoint มี claim `did` เป็น id ของเครื่อง |
+| refresh token | 30 วัน | ตั้งค่าที่ server ได้ด้วย env `REFRESH_TOKEN_TTL_HOURS_DEVICE` หน่วยเป็นชั่วโมง อายุเป็นแบบ sliding คือ refresh แต่ละครั้งได้ token ใหม่ที่อายุเต็มอีกรอบ ผู้ใช้ที่เปิดแอปอย่างน้อยเดือนละครั้งจึงไม่ต้อง login ใหม่ |
 
 ### 3.2 ต่ออายุ
 
-`POST /auth/refresh` + header `x-refresh-token: <refreshToken>` (ไม่มี body) ⇒ 200
+`POST /auth/refresh` ส่ง header `x-refresh-token: <refreshToken>` โดยไม่มี body แล้ว server ตอบ 200:
 
 ```json
 {
@@ -165,9 +168,9 @@
 }
 ```
 
-- refresh token **หมุนทุกครั้ง**: เขียนตัวใหม่ลง Keychain / Keystore ก่อนใช้ access token ใหม่ ตัวเก่าใช้ไม่ได้อีก
-- ส่ง refresh ทีละคำขอเท่านั้น (ใช้ lock / single-flight ในแอป) · คำขออื่นที่ได้ 401 ระหว่างนั้นรอผลแล้ว retry ด้วย access token ใหม่
-- ใช้ token เก่าซ้ำภายใน 10 วินาทีหลังหมุน ⇒ 401 `REFRESH_RACE` (ไม่เสียอะไร รอ refresh ที่กำลังทำอยู่)
+- refresh token เปลี่ยนเป็นตัวใหม่ทุกครั้งที่ refresh ให้เขียนตัวใหม่ลง Keychain หรือ Keystore ก่อนใช้ access token ใหม่ ตัวเก่าใช้ไม่ได้อีก
+- ส่งคำขอ refresh ทีละคำขอเท่านั้น โดยใช้ lock หรือ single-flight ในแอป คำขออื่นที่ได้ 401 ระหว่างนั้นให้รอผล แล้ว retry ด้วย access token ใหม่
+- ถ้าส่ง token เก่าซ้ำภายใน 10 วินาทีหลังเปลี่ยน server ตอบ 401 `REFRESH_RACE` กรณีนี้ไม่มีผลเสีย ให้รอผล refresh ที่กำลังทำอยู่
 
 ```json
 {
@@ -178,16 +181,16 @@
 }
 ```
 
-- ใช้ token เก่าซ้ำ **หลัง** 10 วินาที ⇒ server ถือว่า token รั่ว ยกเลิก session ทุกเครื่องของบัญชีนี้ ⇒ 401 `REFRESH_INVALID`
+- ถ้าส่ง token เก่าซ้ำหลัง 10 วินาที server จะถือว่า token รั่ว แล้วยกเลิก session ทุกเครื่องของบัญชีนี้และตอบ 401 `REFRESH_INVALID`
 
 ### 3.3 401 แต่ละแบบ
 
 | เกิดที่ | code | แอปทำอะไร |
 |---|---|---|
-| endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุ / ไม่มี ⇒ refresh หนึ่งครั้งแล้ว retry คำขอเดิม · refresh ไม่ผ่าน ⇒ ไปหน้า login |
-| `/auth/refresh` | `REFRESH_RACE` | มี refresh อื่นกำลังทำ ⇒ รอผลนั้น ไม่ต้องไปหน้า login |
-| `/auth/refresh` | `REFRESH_INVALID` | หมดอายุ / logout แล้ว / ถูกยกเลิก / ใช้ซ้ำ ⇒ ล้าง token แล้วไปหน้า login |
-| `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน ⇒ ล้าง token แสดง `message` แล้วไปหน้า login |
+| endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุหรือไม่ได้ส่งมา ให้ refresh หนึ่งครั้งแล้ว retry คำขอเดิม ถ้า refresh ไม่ผ่านให้ไปหน้า login |
+| `/auth/refresh` | `REFRESH_RACE` | มี refresh อื่นกำลังทำอยู่ ให้รอผลนั้น ไม่ต้องไปหน้า login |
+| `/auth/refresh` | `REFRESH_INVALID` | token หมดอายุ, logout ไปแล้ว, ถูกยกเลิก หรือถูกใช้ซ้ำ ให้ล้าง token แล้วไปหน้า login |
+| `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน หรือบัญชีไม่ได้เป็นหัวหน้าทีมแล้ว ให้ล้าง token แสดง `message` แล้วไปหน้า login |
 
 ```json
 {
@@ -200,19 +203,19 @@
 
 ### 3.4 PIN
 
-PIN อยู่ฝั่งแอปทั้งหมด server ไม่รู้เรื่อง PIN และไม่มี endpoint
-- ตั้ง PIN 6 หลัก (หรือ biometric) หลัง login ครั้งแรก · แอปเก็บและตรวจเอง (Keystore / Keychain) ใช้ปลดล็อก refresh token
-- ลืม PIN หรือใส่ผิดเกินที่แอปกำหนด ⇒ ล้าง token แล้วกลับหน้า login · ผู้ดูแลรีเซ็ต PIN ให้ไม่ได้
-- ปลด PIN แล้ว refresh ได้ 401 ⇒ ไปหน้า login ทันที ไม่วนกลับหน้า PIN
+PIN ทำงานในแอปทั้งหมด server ไม่เก็บ PIN และไม่มี endpoint สำหรับ PIN
+- หลัง login ครั้งแรกให้ผู้ใช้ตั้ง PIN 6 หลักหรือ biometric แอปเก็บและตรวจ PIN เองใน Keystore หรือ Keychain และใช้ PIN ปลดล็อก refresh token
+- ถ้าผู้ใช้ลืม PIN หรือใส่ผิดเกินจำนวนที่แอปกำหนด ให้ล้าง token แล้วกลับหน้า login ผู้ดูแลรีเซ็ต PIN ให้ไม่ได้
+- ถ้าปลด PIN แล้ว refresh ได้ 401 ให้ไปหน้า login ทันที ไม่วนกลับหน้า PIN
 
 ### 3.5 ออกจากระบบ
 
-`POST /auth/logout` + header `x-refresh-token` ⇒ 204 (ไม่มี body)
-- server ยกเลิก refresh token นั้น + push token ทุกตัวของเครื่องนี้ + ตัด socket ของเครื่องนี้ (แอปได้ `session:revoked` scope `device` ก่อนหลุด)
-- แอปล้าง token ในเครื่องเสมอ แม้เรียกไม่สำเร็จ (ไม่มีเน็ต)
-- access token ที่ออกไปแล้วยังเรียก REST ได้จนหมดอายุ (≤ 15 นาที) — แอปทิ้งเองเมื่อ logout
+`POST /auth/logout` ส่ง header `x-refresh-token` แล้ว server ตอบ 204 โดยไม่มี body
+- server ยกเลิก refresh token ตัวนั้น ยกเลิก push token ทุกตัวของเครื่องนี้ และตัด socket ของเครื่องนี้ แอปจะได้ `session:revoked` scope `device` ก่อน socket หลุด
+- แอปล้าง token ในเครื่องทุกครั้ง แม้เรียก logout ไม่สำเร็จ เช่น ตอนไม่มีเน็ต
+- access token ที่ออกไปแล้วยังเรียก REST ได้จนหมดอายุ ซึ่งไม่เกิน 15 นาที แอปต้องทิ้ง access token เองเมื่อ logout
 
-หลัง logout ใช้ refresh token เดิม:
+หลัง logout ถ้าส่ง refresh token เดิมจะได้:
 
 ```json
 {
@@ -225,17 +228,17 @@ PIN อยู่ฝั่งแอปทั้งหมด server ไม่ร�
 
 ### 3.6 เปลี่ยนรหัสผ่าน
 
-`POST /auth/change-password` + `Authorization` + header `x-refresh-token` · body `{ "oldPassword": "…", "newPassword": "…" }` ⇒ 204
-- เครื่องอื่นของบัญชีนี้หลุดทั้งหมด เครื่องนี้ใช้ต่อได้ (ต้องส่ง `x-refresh-token` ให้ server รู้ว่าเครื่องไหนคือเครื่องปัจจุบัน)
-- 400 `INVALID_CURRENT_PASSWORD` · 400 `PASSWORD_NOT_SET` (บัญชี Microsoft ไม่มีรหัสผ่าน ซ่อนเมนูนี้ได้เมื่อ login ผ่าน SSO)
+`POST /auth/change-password` ส่ง `Authorization` และ header `x-refresh-token` พร้อม body `{ "oldPassword": "…", "newPassword": "…" }` แล้ว server ตอบ 204
+- เครื่องอื่นของบัญชีนี้จะหลุดทั้งหมด เครื่องนี้ใช้งานต่อได้ แอปต้องส่ง `x-refresh-token` เพื่อให้ server รู้ว่าเครื่องไหนคือเครื่องปัจจุบัน
+- error ที่อาจได้คือ 400 `INVALID_CURRENT_PASSWORD` และ 400 `PASSWORD_NOT_SET` บัญชีที่ login ด้วย Microsoft ไม่มีรหัสผ่าน แอปจึงซ่อนเมนูนี้ได้เมื่อผู้ใช้ login ผ่าน SSO
 
 ### 3.7 ข้อมูลผู้ใช้ปัจจุบัน
 
-`GET /auth/me` ⇒ ก้อน `user` แบบเดียวกับตอน login
+`GET /auth/me` ตอบ object `user` แบบเดียวกับตอน login
 
 ## 4. ทะเบียนเครื่อง (`/auth/devices`)
 
-เครื่องที่บัญชีนี้เคย login จากแอป · ใช้ทำหน้า "อุปกรณ์ของฉัน" และปิด/เปิดแจ้งเตือนต่อเครื่อง · แอปรู้ว่าแถวไหนคือเครื่องตัวเองจาก `installationId`
+รายการเครื่องที่บัญชีนี้เคย login จากแอป ใช้ทำหน้า "อุปกรณ์ของฉัน" และเปิดหรือปิดแจ้งเตือนรายเครื่อง แอปหาแถวของเครื่องตัวเองได้จาก `installationId`
 
 `GET /auth/devices`
 
@@ -256,7 +259,7 @@ PIN อยู่ฝั่งแอปทั้งหมด server ไม่ร�
 }
 ```
 
-`PATCH /auth/devices/{id}` body `{ "deviceName"?: string ≤ 100, "pushEnabled"?: boolean }` ⇒ แถวที่แก้แล้ว
+`PATCH /auth/devices/{id}` ส่ง body `{ "deviceName"?: string ≤ 100, "pushEnabled"?: boolean }` แล้ว server ตอบแถวที่แก้แล้ว
 
 ```json
 {
@@ -271,26 +274,26 @@ PIN อยู่ฝั่งแอปทั้งหมด server ไม่ร�
 }
 ```
 
-- `pushEnabled: false` ⇒ เครื่องนี้ไม่ได้ push (กล่องข้อความยังได้รายการตามปกติ)
+- ถ้าตั้ง `pushEnabled: false` เครื่องนี้จะไม่ได้รับ push แต่กล่องข้อความยังได้รายการตามปกติ
 
-`DELETE /auth/devices/{id}` ⇒ เพิกถอนเครื่อง (เช่น ทำเครื่องหาย แล้วสั่งจากเครื่องใหม่)
+`DELETE /auth/devices/{id}` ใช้เพิกถอนเครื่อง เช่น ผู้ใช้ทำเครื่องหายแล้วสั่งจากเครื่องใหม่
 
 ```json
 { "id": "1", "revoked": true, "revokedSessions": 1, "revokedPushTokens": 1 }
 ```
 
-- เครื่องที่ถูกเพิกถอน: socket หลุดทันทีพร้อม `session:revoked` scope `device` · refresh ครั้งถัดไป ⇒ 401 `DEVICE_REVOKED` · ไม่ได้ push อีก
-- `{id}` ไม่ใช่เครื่องของตัวเอง ⇒ 404 `USER_DEVICE_NOT_FOUND`
+- เครื่องที่ถูกเพิกถอนจะหลุด socket ทันทีพร้อม `session:revoked` scope `device` การ refresh ครั้งถัดไปได้ 401 `DEVICE_REVOKED` และเครื่องนั้นจะไม่ได้รับ push อีก
+- ถ้า `{id}` ไม่ใช่เครื่องของตัวเอง server ตอบ 404 `USER_DEVICE_NOT_FOUND`
 
 ## 5. งานของหัวหน้าทีม (`/mobile/*`)
 
-ใช้ได้เฉพาะบัญชีหัวหน้าทีม (role อื่นได้ 403) · ทุกรายการเห็นเฉพาะของทีมตัวเอง
-- **ใบงานของฉัน** = ใบงานของทีมที่ผู้ใช้เป็นหัวหน้าอยู่ตอนนี้ หรือใบงานที่ Booking ระบุผู้ใช้เป็นหัวหน้าทีม (ผูกด้วยรหัสพนักงาน)
-- **กล้องของฉัน** = กล้องในใบงานของฉันที่ยังไม่ปิด (`Planned` / `Open`) · กล้องที่ทีมอื่นกำลังใช้อยู่ในใบงาน `Open` ไม่นับ แม้อยู่ในใบงาน `Planned` ของเรา
-- หัวหน้าทีมถูกย้ายเข้าทีมตอนใบงาน check-in · ก่อนนั้น `team` เป็น `null` แต่ยังเห็นใบงานที่ระบุชื่อตัวเองได้
-- ยังไม่มีทีม / ไม่มีใบงาน ⇒ รายการว่าง ไม่ error
+endpoint กลุ่มนี้ใช้ได้เฉพาะบัญชีหัวหน้าทีม role อื่นได้ 403 ทุกรายการแสดงเฉพาะข้อมูลของทีมตัวเอง
+- ใบงานของฉัน คือใบงานของทีมที่ผู้ใช้เป็นหัวหน้าอยู่ตอนนี้ และใบงานที่ Booking ระบุผู้ใช้เป็นหัวหน้าทีม ระบบจับคู่ผู้ใช้ผ่านรหัสพนักงาน
+- กล้องของฉัน คือกล้องในใบงานของฉันที่ยังไม่ปิด (`Planned` หรือ `Open`) ถ้าทีมอื่นกำลังใช้กล้องตัวนั้นในใบงาน `Open` ระบบไม่นับเป็นกล้องของเรา แม้กล้องจะอยู่ในใบงาน `Planned` ของเราด้วย
+- ระบบตั้งผู้ใช้เป็นหัวหน้าทีมตอนใบงาน check-in ก่อนหน้านั้น `team` เป็น `null` แต่ผู้ใช้ยังเห็นใบงานที่ระบุชื่อตัวเอง
+- ถ้ายังไม่มีทีมหรือไม่มีใบงาน server ตอบรายการว่าง ไม่ตอบ error
 
-**สถานะใบงาน (`status`)**
+ค่า `status` ของใบงาน:
 
 | ค่า | ความหมาย | แสดง |
 |---|---|---|
@@ -299,7 +302,7 @@ PIN อยู่ฝั่งแอปทั้งหมด server ไม่ร�
 | 2 | Closed (check-out แล้ว) | ปิดแล้ว |
 | 3 | Cancelled | ยกเลิก |
 
-UI ห้ามบอกแหล่งข้อมูล (ไม่เขียน "จาก Booking" ในสถานะ / หัวข้อ) · ใช้คำว่า "Booking" ได้เฉพาะป้ายเลขอ้างอิง เช่น "เลข Booking"
+UI ห้ามบอกแหล่งข้อมูล ไม่เขียนคำว่า "จาก Booking" ในสถานะหรือหัวข้อ ใช้คำว่า "Booking" ได้เฉพาะป้ายเลขอ้างอิง เช่น "เลข Booking"
 
 ### 5.1 `GET /mobile/me`
 
@@ -319,17 +322,17 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 }
 ```
 
-- `team` = `null` เมื่อยังไม่เป็นหัวหน้า active
-- `cameras` = กล้องของฉัน · `kind` 1 กล้องหลัก · 2 กล้องสำรอง · `deviceCode` ใช้ขอภาพสด
-- `employeeRef` = รหัสพนักงานที่ผู้ดูแลผูกไว้ (`null` = ยังไม่ผูก ⇒ ใบงานที่ระบุชื่อหัวหน้าจะไม่มาถึงบัญชีนี้ — แจ้งผู้ดูแล) · _อาจเปลี่ยน_
+- `team` เป็น `null` เมื่อผู้ใช้ยังไม่ได้เป็นหัวหน้าทีมที่ active
+- `cameras` คือกล้องของฉัน `kind` 1 คือกล้องหลัก และ 2 คือกล้องสำรอง ใช้ `deviceCode` ตอนขอภาพสด
+- `employeeRef` คือรหัสพนักงานที่ผู้ดูแลผูกไว้ ถ้าเป็น `null` แปลว่ายังไม่ผูก ใบงานที่ระบุชื่อหัวหน้าทีมจะไม่มาถึงบัญชีนี้ ให้ผู้ใช้แจ้งผู้ดูแล _อาจเปลี่ยน_
 
 ### 5.2 `GET /mobile/jobs?status=&page=&pageSize=`
 
-- `status` ไม่ส่ง = `planned` + `open` (open ก่อน) · `planned` · `open` · `recent` = ปิด / ยกเลิกภายใน 7 วัน
-- เรียง: planned ตามเวลาเริ่มตามแผน เก่า→ใหม่ · open ตามเวลา check-in ใหม่→เก่า · recent ตามเวลาปิด ใหม่→เก่า
-- ไม่บันทึก audit (เรียกบ่อยได้)
+- `status` มีค่า `planned`, `open` และ `recent` ถ้าไม่ส่ง server ตอบทั้ง `planned` และ `open` โดยเรียง `open` ไว้ก่อน ส่วน `recent` คือใบงานที่ปิดหรือยกเลิกภายใน 7 วัน
+- `planned` เรียงตามเวลาเริ่มตามแผนจากเก่าไปใหม่ `open` เรียงตามเวลา check-in จากใหม่ไปเก่า และ `recent` เรียงตามเวลาปิดจากใหม่ไปเก่า
+- endpoint นี้ไม่บันทึก audit แอปเรียกบ่อยได้
 
-`GET /mobile/jobs?page=1&pageSize=20` (ตัดเหลือ 2 แถวจาก 8)
+`GET /mobile/jobs?page=1&pageSize=20` ตัวอย่างนี้ตัดเหลือ 2 แถวจากทั้งหมด 8 แถว
 
 ```json
 {
@@ -400,16 +403,16 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 
 | ฟิลด์ | ความหมาย |
 |---|---|
-| `workOrderId` | id ใบงานในระบบนี้ ใช้เรียกรายละเอียด / deep link |
-| `workOrderNo` | เลขใบงานของระบบนี้ `WO-YYYYMM-NNNNN` |
-| `title`, `externalJobNo` (เลข Booking), `doNo`, `shNo`, `site` | _อาจเปลี่ยน_ · `site` เป็น `null` ได้ |
-| `plannedStartAt` / `plannedEndAt` | ช่วงเวลาตามแผน _อาจเปลี่ยน_ · เป็น `null` ได้ |
-| `checkInAt` / `checkOutAt` | เวลา check-in / check-out ที่ทำในแอป Booking |
+| `workOrderId` | id ใบงานในระบบนี้ ใช้เรียกรายละเอียดและทำ deep link |
+| `workOrderNo` | เลขใบงานของระบบนี้ รูปแบบ `WO-YYYYMM-NNNNN` |
+| `title`, `externalJobNo` (เลข Booking), `doNo`, `shNo`, `site` | _อาจเปลี่ยน_ และ `site` เป็น `null` ได้ |
+| `plannedStartAt`, `plannedEndAt` | ช่วงเวลาตามแผน _อาจเปลี่ยน_ และเป็น `null` ได้ |
+| `checkInAt`, `checkOutAt` | เวลา check-in และ check-out ที่ทำในแอป Booking |
 | `cameras` | กล้องที่ใบงานจองไว้และระบบรู้จัก |
 
 ### 5.3 `GET /mobile/jobs/{id}`
 
-`{id}` = `workOrderId` ของรายการ
+`{id}` คือ `workOrderId` จากรายการ
 
 ```json
 {
@@ -445,12 +448,12 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 }
 ```
 
-- ก้อน `booking` ทั้งก้อน _อาจเปลี่ยน_ · `booking.status`: 1 Planned · 2 Confirmed · 3 InProgress · 4 Completed · 5 Cancelled · 9 Unknown · `rawStatus` = ค่าดิบจาก Booking (อย่าใช้ตัดสินใจ ใช้ `status` ของใบงานแทน)
-- `cameras[].availableActions` มี `viewLive` ⇒ แสดงปุ่มดูภาพสด · ไม่มี = กล้องไม่อยู่ในความดูแลตอนนี้ / ปิดการดูภาพ / ระบบปิดภาพสด
-- แอปไม่แสดงสถานะออนไลน์ / ออฟไลน์ของกล้อง · กดดูภาพสดแล้วกล้องออฟไลน์จะได้ error ตอนขอภาพ (หัวข้อ 6)
-- `sessions` = ช่วงที่กล้องเปิดใช้ในใบงานนี้ (`deviceCode`, `startedAt`, `endedAt`) · **ตอนนี้ว่างเสมอ** จนกว่าระบบจับคู่ช่วงใช้กล้องกับใบงานจะเสร็จ
-- เรียกแต่ละครั้งบันทึก audit `VIEW_WORK_ORDER` (เรียกเมื่อผู้ใช้เปิดหน้า ไม่ต้อง poll)
-- นอก scope / ไม่มี / id ผิดรูป ⇒ 404
+- object `booking` ทั้งหมด _อาจเปลี่ยน_ ค่า `booking.status` มี 1 Planned, 2 Confirmed, 3 InProgress, 4 Completed, 5 Cancelled และ 9 Unknown ส่วน `rawStatus` เป็นค่าดิบจาก Booking อย่าใช้ค่านี้ตัดสินใจ ให้ใช้ `status` ของใบงานแทน
+- ถ้า `cameras[].availableActions` มี `viewLive` ให้แสดงปุ่มดูภาพสด ถ้าไม่มี แปลว่ากล้องไม่อยู่ในความดูแลของทีมตอนนี้ กล้องปิดการดูภาพ หรือระบบปิดภาพสดไว้
+- แอปไม่แสดงสถานะออนไลน์หรือออฟไลน์ของกล้อง ถ้ากล้องออฟไลน์ ผู้ใช้จะได้ error ตอนกดขอภาพ (หัวข้อ 6)
+- `sessions` คือช่วงที่กล้องเปิดใช้ในใบงานนี้ แต่ละรายการมี `deviceCode`, `startedAt` และ `endedAt` ตอนนี้ค่านี้ว่างเสมอ จนกว่าระบบจับคู่ช่วงใช้กล้องกับใบงานจะเสร็จ
+- การเรียกแต่ละครั้งบันทึก audit `VIEW_WORK_ORDER` ให้เรียกเมื่อผู้ใช้เปิดหน้า ไม่ต้อง poll
+- ถ้าใบงานอยู่นอก scope ไม่มีอยู่ หรือ id ผิดรูปแบบ server ตอบ 404
 
 ```json
 {
@@ -463,51 +466,51 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 
 ## 6. ภาพสด
 
-ลำดับ: ขอภาพ → เล่น HLS → ปิดเมื่อออกจากหน้า
+ขั้นตอนคือขอภาพ เล่น HLS แล้วปิดภาพเมื่อผู้ใช้ออกจากหน้า
 
 ### 6.1 ขอภาพ
 
-`POST /streams/live` body `{ "deviceCode": "1000027" }` (`channel` ไม่ต้องส่ง ค่าเริ่มต้น 1)
+`POST /streams/live` ส่ง body `{ "deviceCode": "1000027" }` ไม่ต้องส่ง `channel` เพราะค่าเริ่มต้นคือ 1
 
-ตอบ 200 (จาก integration test):
+server ตอบ 200 ตัวอย่างนี้มาจาก integration test:
 
 ```json
 {
-  "sessionToken": "st_7d1e…",
+  "sessionToken": "7d1eQx…",
   "protocol": 1,
   "device": { "id": "92476", "deviceCode": "TEST-LIVE-WALL", "deviceName": "Test live camera" },
   "channel": 1,
-  "playbackUrl": "/api/streams/st_7d1e…/playlist.m3u8?s=…",
+  "playbackUrl": "/api/streams/7d1eQx…/playlist.m3u8?s=…",
   "idleTimeoutSeconds": 180
 }
 ```
 
-- `playbackUrl` เป็น path — ต่อหน้าด้วย origin ของ server (`https://<host ของเว็บ>`) แล้วเปิดด้วย ExoPlayer / AVPlayer
-- URL นี้คือสิทธิ์ดูภาพ **ไม่ต้องใส่ `Authorization`** และห้าม log / แชร์
-- player ต้องดึง segment ต่อเนื่อง · ไม่ดึงนาน `idleTimeoutSeconds` วินาที server ปิด session เอง
+- `playbackUrl` เป็น path ให้ต่อหน้าด้วย origin ของ server (`https://<host ของเว็บ>`) แล้วเปิดด้วย ExoPlayer หรือ AVPlayer
+- URL นี้ใช้เป็นสิทธิ์ดูภาพในตัว ไม่ต้องใส่ `Authorization` และห้าม log หรือแชร์ URL นี้
+- player ต้องดึง segment ต่อเนื่อง ถ้าไม่ดึงเกิน `idleTimeoutSeconds` วินาที server จะปิด session เอง
 
 ### 6.2 ปิดภาพ
 
-`POST /streams/{sessionToken}/stop` ⇒ `{ "success": true }` · เรียกซ้ำได้ไม่ error · เรียกเมื่อออกจากหน้าภาพสด / แอปไป background
+`POST /streams/{sessionToken}/stop` ตอบ `{ "success": true }` เรียกซ้ำได้โดยไม่ error ให้เรียกเมื่อผู้ใช้ออกจากหน้าภาพสด หรือเมื่อแอปไป background
 
-`GET /streams/sessions` ⇒ session ภาพสดที่ยังเปิดอยู่ของตัวเอง (ใช้เก็บกวาดหลังแอป crash แล้วสั่ง stop)
+`GET /streams/sessions` ตอบ session ภาพสดของตัวเองที่ยังเปิดอยู่ ใช้เก็บกวาดหลังแอป crash แล้วสั่ง stop
 
 ```json
 { "data": [], "limit": 3 }
 ```
 
-- `limit` = จำนวนจอที่เปิดพร้อมกันได้ต่อผู้ใช้ (setting ของระบบ ค่าในตัวอย่างมาจาก test)
+- `limit` คือจำนวนจอที่ผู้ใช้หนึ่งคนเปิดพร้อมกันได้ ค่านี้เป็น setting ของระบบ ค่าในตัวอย่างมาจาก test
 
 ### 6.3 Error
 
-| HTTP | code | เมื่อไร / แอปทำอะไร |
+| HTTP | code | เมื่อไรและแอปทำอะไร |
 |---|---|---|
 | 404 | `DEVICE_NOT_FOUND` | ไม่มีกล้องนี้ หรือกล้องไม่อยู่ในความดูแลของทีมตอนนี้ |
 | 403 | `STREAMING_DISABLED` | ระบบปิดการดูภาพสดไว้ |
 | 403 | `DEVICE_STREAM_DISABLED` | กล้องนี้ไม่อนุญาตให้ดูภาพสด |
-| 429 | `STREAM_QUOTA_EXCEEDED` | เปิดจอเกินจำนวน · `details.limit` · ปิด session เก่าก่อน (ดู `GET /streams/sessions`) |
-| 502 | `STREAM_START_FAILED` | ขอภาพจากระบบกล้องไม่สำเร็จ (กล้องออฟไลน์ / ระบบกล้องขัดข้อง) ⇒ แสดง `message` ให้ลองใหม่ |
-| 404 (ตอนเล่น) | `STREAM_NOT_FOUND` | session ปิด / หมดอายุ / ทีมไม่ดูแลกล้องนี้แล้ว ⇒ แสดง "ภาพสดสิ้นสุดแล้ว" ให้กดขอใหม่ |
+| 429 | `STREAM_QUOTA_EXCEEDED` | เปิดจอเกินจำนวนที่ `details.limit` กำหนด ให้ปิด session เก่าก่อน ดูรายการได้จาก `GET /streams/sessions` |
+| 502 | `STREAM_START_FAILED` | ขอภาพจากระบบกล้องไม่สำเร็จ เช่น กล้องออฟไลน์หรือระบบกล้องขัดข้อง ให้แสดง `message` และให้ผู้ใช้ลองใหม่ |
+| 404 (ตอนเล่น) | `STREAM_NOT_FOUND` | session ปิดแล้ว หมดอายุ หรือทีมไม่ได้ดูแลกล้องนี้แล้ว ให้แสดง "ภาพสดสิ้นสุดแล้ว" และให้ผู้ใช้กดขอใหม่ |
 
 ```json
 {
@@ -527,32 +530,32 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 }
 ```
 
-- ทีมเปลี่ยนหัวหน้า / ใบงานปิด ⇒ server ตรวจสิทธิ์ซ้ำทุกประมาณ 15 วินาทีระหว่างเล่น ภาพที่เปิดค้างจะตัดเองภายใน ~15 วินาที
-- หัวหน้าทีมใช้ภาพย้อนหลัง / ดาวน์โหลด / พูดคุยผ่านกล้องไม่ได้ (403)
+- ถ้าทีมเปลี่ยนหัวหน้าหรือใบงานปิด ภาพที่เปิดค้างอยู่จะถูกตัดภายในประมาณ 15 วินาที เพราะ server ตรวจสิทธิ์ซ้ำทุก 15 วินาทีระหว่างเล่น
+- หัวหน้าทีมใช้ภาพย้อนหลัง ดาวน์โหลดวิดีโอ หรือพูดคุยผ่านกล้องไม่ได้ server ตอบ 403
 
 ## 7. Realtime (Socket.IO)
 
-- client Socket.IO v4 · host เดียวกับเว็บ · namespace `/realtime` · path `/socket.io` (ค่าเริ่มต้น)
-- ส่ง access token ใน `auth`: `io('https://<host ของเว็บ>/realtime', { auth: { token: accessToken }, transports: ['websocket'] })`
-- token ผิด / หมดอายุ ⇒ `connect_error` ข้อความ `unauthorized` ⇒ refresh ก่อนแล้วต่อใหม่ด้วย token ใหม่ (อัปเดต `auth.token` ก่อน reconnect ทุกครั้ง)
-- socket ที่ต่ออยู่แล้วไม่หลุดเมื่อ access token หมดอายุ · หลุดเมื่อ logout / เพิกถอนเครื่อง / ระงับบัญชี
-- room เข้าให้อัตโนมัติ: `org`, `user:{id}`, `team:{teamId}` (เมื่อเป็นหัวหน้า active), `device:{id เครื่อง}` · Booking ย้ายหัวหน้าทีม ⇒ server ย้าย room ให้เอง · กรณีอื่น (เช่น ผู้ดูแลแก้รหัสพนักงาน) room ใหม่มีผลเมื่อต่อใหม่
+- ใช้ client Socket.IO v4 ต่อที่ host เดียวกับเว็บ namespace `/realtime` และ path `/socket.io` ซึ่งเป็นค่าเริ่มต้น
+- ส่ง access token ใน `auth` เช่น `io('https://<host ของเว็บ>/realtime', { auth: { token: accessToken }, transports: ['websocket'] })`
+- ถ้า token ผิดหรือหมดอายุ แอปจะได้ `connect_error` ข้อความ `unauthorized` ให้ refresh ก่อนแล้วต่อใหม่ด้วย token ใหม่ ต้องอัปเดต `auth.token` ก่อน reconnect ทุกครั้ง
+- socket ที่ต่ออยู่แล้วไม่หลุดเมื่อ access token หมดอายุ แต่จะหลุดเมื่อ logout เพิกถอนเครื่อง หรือระงับบัญชี
+- server พาเข้า room ให้อัตโนมัติ ได้แก่ `org`, `user:{id}`, `team:{teamId}` (เมื่อเป็นหัวหน้าทีมที่ active) และ `device:{id เครื่อง}` ถ้า Booking ย้ายหัวหน้าทีม server ย้าย room ให้เอง ส่วนกรณีอื่น เช่น ผู้ดูแลแก้รหัสพนักงาน room ใหม่จะมีผลเมื่อแอปต่อ socket ใหม่
 
 | event | payload | แอปทำอะไร |
 |---|---|---|
-| `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` · `change` = `created` / `statusChanged` / `updated` | refetch รายการ (และรายละเอียดถ้าเปิดใบนั้นอยู่) |
-| `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขกล่องข้อความ (`/notifications/unread-count`) |
+| `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` ค่า `change` เป็น `created`, `statusChanged` หรือ `updated` | โหลดรายการใหม่ และโหลดรายละเอียดใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
+| `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขของกล่องข้อความจาก `/notifications/unread-count` |
 | `session:revoked` | `{ scope: "account", reason }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login |
 
-- `scope: "account"` = ทั้งบัญชีถูกตัด (ผู้ดูแลระงับบัญชี / ลบ / ตั้งรหัสผ่านใหม่)
-- `scope: "device"` = เฉพาะเครื่องนี้ (เพิกถอนเครื่อง หรือ logout ของเครื่องนี้) · ตรวจ `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
-- เหตุการณ์ของเว็บอื่น (`gps:batch`, `alert:*`, `session:opened` ฯลฯ) ไม่ส่งมาที่แอป
+- `scope: "account"` หมายถึงทั้งบัญชีถูกตัด เช่น ผู้ดูแลระงับบัญชี ลบบัญชี หรือตั้งรหัสผ่านใหม่
+- `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว เกิดจากการเพิกถอนเครื่องหรือการ logout ของเครื่องนั้น ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
+- event อื่นของเว็บ เช่น `gps:batch`, `alert:*` และ `session:opened` ไม่ส่งมาที่แอป
 
 ## 8. Push notification
 
 ### 8.1 ลงทะเบียน token
 
-หลัง login และทุกครั้งที่ FCM ให้ token ใหม่ (`onNewToken`):
+ลงทะเบียนหลัง login และทุกครั้งที่ FCM ให้ token ใหม่ (`onNewToken`)
 
 `POST /notifications/push-tokens`
 
@@ -566,11 +569,11 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 { "id": "1", "platform": 1, "userDeviceId": "1", "createdAt": "2026-12-02T14:05:26.890Z" }
 ```
 
-- `token` ยาว 20–512 · `installationId` ต้องเป็นเครื่องที่ login อยู่และยังไม่ถูกเพิกถอน (ไม่ใช่ ⇒ 404 `USER_DEVICE_NOT_FOUND`)
-- token ที่เคยลงไว้ (บัญชีอื่น / เครื่องอื่น) ⇒ ย้ายมาเป็นของบัญชีนี้ + เครื่องนี้ · ลงซ้ำได้ไม่ error
-- iOS ใช้ FCM token (ผ่าน Firebase SDK) ไม่ใช่ APNs token ตรง
+- `token` ยาว 20 ถึง 512 ตัวอักษร `installationId` ต้องเป็นเครื่องที่ login อยู่และยังไม่ถูกเพิกถอน ถ้าไม่ใช่ server ตอบ 404 `USER_DEVICE_NOT_FOUND`
+- ถ้า token นี้เคยลงทะเบียนไว้กับบัญชีอื่นหรือเครื่องอื่น server จะย้ายมาเป็นของบัญชีและเครื่องนี้ ลงทะเบียนซ้ำได้โดยไม่ error
+- iOS ใช้ FCM token ที่ได้จาก Firebase SDK ไม่ใช้ APNs token ตรง
 
-`GET /notifications/push-tokens` ⇒ token ของตัวเอง (แสดง 12 ตัวท้าย)
+`GET /notifications/push-tokens` ตอบ token ของตัวเอง โดยแสดงเฉพาะ 12 ตัวท้าย
 
 ```json
 {
@@ -580,14 +583,14 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 }
 ```
 
-`DELETE /notifications/push-tokens/{token}` (URL-encode token) ⇒ 204 · ไม่ใช่ของตัวเอง ⇒ 404 `PUSH_TOKEN_NOT_FOUND` · logout ลบให้อัตโนมัติ ไม่ต้องเรียกเอง
+`DELETE /notifications/push-tokens/{id}` ใช้ `id` ที่ได้จาก `POST` หรือ `GET` ด้านบน ไม่ต้องใส่ตัว token ใน URL server ตอบ 204 ถ้าไม่ใช่ของตัวเองหรือไม่พบ server ตอบ 404 `PUSH_TOKEN_NOT_FOUND` ตอน logout server ลบ token ของเครื่องให้เอง แอปไม่ต้องเรียก endpoint นี้
 
-### 8.2 เมื่อไรถึงได้ push
+### 8.2 เมื่อไรจะได้ push
 
-- มีใบงานใหม่ของทีม (สร้างครั้งแรกในสถานะรอเริ่มงาน / กำลังดำเนินการ) · ผู้รับ = หัวหน้าทีมที่ active + หัวหน้าที่ใบงานระบุ
-- ส่งเฉพาะเครื่องที่ `pushEnabled = true`, ไม่ถูกเพิกถอน และยังมี refresh token ใช้ได้ (logout / หมดอายุ 30 วัน / เปลี่ยนรหัสผ่านจากเครื่องอื่น ⇒ ไม่ได้ push)
-- ส่งไม่สำเร็จ server ลองใหม่สูงสุด 5 ครั้ง · ค้างเกิน 24 ชม. ไม่ส่ง (แต่ยังอยู่ในกล่องข้อความ)
-- token ที่ FCM บอกว่าใช้ไม่ได้แล้ว server ยกเลิกเอง
+- ทีมมีใบงานใหม่ที่สร้างครั้งแรกในสถานะรอเริ่มงานหรือกำลังดำเนินการ ผู้รับคือหัวหน้าทีมที่ active และหัวหน้าที่ใบงานระบุ
+- server ส่งเฉพาะเครื่องที่ `pushEnabled = true` ไม่ถูกเพิกถอน และยังมี refresh token ที่ใช้ได้ เครื่องที่ logout ไปแล้ว token หมดอายุครบ 30 วัน หรือถูกตัดเพราะเปลี่ยนรหัสผ่านจากเครื่องอื่น จะไม่ได้ push
+- ถ้าส่งไม่สำเร็จ server ลองใหม่สูงสุด 5 ครั้ง ถ้าค้างเกิน 24 ชั่วโมง server เลิกส่ง แต่รายการยังอยู่ในกล่องข้อความ
+- server ยกเลิก token ที่ FCM แจ้งว่าใช้ไม่ได้แล้วเอง
 
 ### 8.3 Payload
 
@@ -606,14 +609,14 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 ```
 
 - ค่าใน `data` เป็น string ทั้งหมด
-- กด notification ⇒ เปิด `GET /mobile/jobs/{data.workOrderId}` (deep link `bodycam://jobs/{workOrderId}`) แล้ว `PATCH /notifications/{notificationId}/read`
-- `body` ต่อท้าย " · เริ่ม dd/MM/yyyy HH:mm" (เวลาไทย) เมื่อใบงานมีเวลาเริ่ม
+- เมื่อผู้ใช้กด notification ให้เปิด `GET /mobile/jobs/{data.workOrderId}` (deep link `bodycam://jobs/{workOrderId}`) แล้วเรียก `PATCH /notifications/{notificationId}/read`
+- ถ้าใบงานมีเวลาเริ่ม `body` จะต่อท้ายด้วย " · เริ่ม dd/MM/yyyy HH:mm" เป็นเวลาไทย
 
 ## 9. กล่องข้อความ (`/notifications`)
 
-เก็บ 90 วัน · เห็นเฉพาะของตัวเอง
+ระบบเก็บรายการไว้ 90 วัน ผู้ใช้เห็นเฉพาะรายการของตัวเอง
 
-`GET /notifications?unreadOnly=&page=&pageSize=` (ใหม่→เก่า · `unreadOnly=true` = เฉพาะยังไม่อ่าน)
+`GET /notifications?unreadOnly=&page=&pageSize=` เรียงจากใหม่ไปเก่า ส่ง `unreadOnly=true` เพื่อดูเฉพาะรายการที่ยังไม่อ่าน
 
 ```json
 {
@@ -646,25 +649,25 @@ UI ห้ามบอกแหล่งข้อมูล (ไม่เขีย
 | endpoint | ตอบ |
 |---|---|
 | `GET /notifications/unread-count` | `{ "count": 2 }` |
-| `PATCH /notifications/{id}/read` | `{ "id": "2", "readAt": "2026-12-02T14:05:41.982Z" }` · อ่านซ้ำได้ (คืน `readAt` ครั้งแรก) · ไม่ใช่ของตัวเอง ⇒ 404 `NOTIFICATION_NOT_FOUND` |
-| `POST /notifications/read-all` | `{ "updated": 1 }` (จำนวนที่เพิ่งถูกอ่าน) |
+| `PATCH /notifications/{id}/read` | `{ "id": "2", "readAt": "2026-12-02T14:05:41.982Z" }` เรียกซ้ำได้และจะได้ `readAt` ของครั้งแรก ถ้าไม่ใช่ของตัวเอง server ตอบ 404 `NOTIFICATION_NOT_FOUND` |
+| `POST /notifications/read-all` | `{ "updated": 1 }` คือจำนวนรายการที่เพิ่งเปลี่ยนเป็นอ่านแล้ว |
 
-- `type` ตอนนี้มีค่าเดียว `team-job-created` · แอปควรข้าม type ที่ไม่รู้จัก (แสดง `title` / `body` ได้ แต่ไม่ต้องทำ deep link)
-- ใบงานที่ `data.workOrderId` ชี้อาจถูกลบไปแล้ว (เก็บ 3 เดือนหลังปิด) ⇒ เปิดแล้วได้ 404 ให้แสดง "ไม่พบใบงาน"
+- ตอนนี้ `type` มีค่าเดียวคือ `team-job-created` แอปควรข้าม type ที่ไม่รู้จัก แสดง `title` และ `body` ได้ แต่ไม่ต้องทำ deep link
+- ใบงานที่ `data.workOrderId` ชี้ไปอาจถูกลบแล้ว เพราะระบบเก็บใบงานไว้ 3 เดือนหลังปิด ถ้าเปิดแล้วได้ 404 ให้แสดง "ไม่พบใบงาน"
 
 ## 10. Endpoint ที่แอปเรียกได้
 
-ทั้งหมดที่บัญชีหัวหน้าทีมเรียกได้:
+บัญชีหัวหน้าทีมเรียกได้เฉพาะ endpoint ในตารางนี้
 
 | กลุ่ม | endpoint |
 |---|---|
-| auth | `GET /auth/config` · `POST /auth/login` · `POST /auth/azure` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/me` · `POST /auth/change-password` |
-| เครื่อง | `GET /auth/devices` · `PATCH /auth/devices/{id}` · `DELETE /auth/devices/{id}` |
-| งาน | `GET /mobile/me` · `GET /mobile/jobs` · `GET /mobile/jobs/{id}` |
-| ภาพสด | `POST /streams/live` · `POST /streams/{sessionToken}/stop` · `GET /streams/sessions` · media ของ `playbackUrl` |
-| แจ้งเตือน | `GET /notifications` · `GET /notifications/unread-count` · `PATCH /notifications/{id}/read` · `POST /notifications/read-all` · `POST/GET /notifications/push-tokens` · `DELETE /notifications/push-tokens/{token}` |
+| auth | `GET /auth/config`, `POST /auth/login`, `POST /auth/azure`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
+| เครื่อง | `GET /auth/devices`, `PATCH /auth/devices/{id}`, `DELETE /auth/devices/{id}` |
+| งาน | `GET /mobile/me`, `GET /mobile/jobs`, `GET /mobile/jobs/{id}` |
+| ภาพสด | `POST /streams/live`, `POST /streams/{sessionToken}/stop`, `GET /streams/sessions` และ media ของ `playbackUrl` |
+| แจ้งเตือน | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all`, `POST /notifications/push-tokens`, `GET /notifications/push-tokens`, `DELETE /notifications/push-tokens/{id}` |
 
-endpoint อื่นทุกตัวของเว็บ (แดชบอร์ด, แผนที่, ใบงานของเว็บ `/work-orders`, ภาพย้อนหลัง, ผู้ใช้ ฯลฯ) ⇒ 403 แม้จะมีสิทธิ์ตรงกัน:
+endpoint อื่นของเว็บทุกตัว เช่น แดชบอร์ด แผนที่ ใบงานของเว็บ (`/work-orders`) ภาพย้อนหลัง และผู้ใช้ จะตอบ 403 แม้ role จะมีสิทธิ์ที่ตรงกัน:
 
 ```json
 {
@@ -675,28 +678,29 @@ endpoint อื่นทุกตัวของเว็บ (แดชบอร
 }
 ```
 
-ต้องการข้อมูลเพิ่ม ⇒ ขอทีม backend เพิ่ม endpoint ใต้ `/api/mobile/*` (และสิทธิ์ของหัวหน้าทีมผ่าน data migration) ไม่เรียก endpoint ของเว็บตรง
+ถ้าต้องการข้อมูลเพิ่ม ให้ขอทีม backend เพิ่ม endpoint ใต้ `/api/mobile/*` และเพิ่มสิทธิ์ของหัวหน้าทีมผ่าน data migration อย่าเรียก endpoint ของเว็บตรง
 
 ## 11. ตาราง error code ที่แอปต้องรู้จัก
 
 | HTTP | code | ที่ไหน |
 |---|---|---|
-| 400 | `VALIDATION_FAILED` | ทุก endpoint ที่รับ body / query |
-| 400 | `INVALID_CURRENT_PASSWORD` · `PASSWORD_NOT_SET` | `/auth/change-password` |
+| 400 | `VALIDATION_FAILED` | ทุก endpoint ที่รับ body หรือ query |
+| 400 | `INVALID_CURRENT_PASSWORD`, `PASSWORD_NOT_SET` | `/auth/change-password` |
 | 401 | `UNAUTHORIZED` | ทุก endpoint ที่ต้อง login |
-| 401 | `INVALID_CREDENTIALS` · `ACCOUNT_LOCKED_TEMPORARY` · `ACCOUNT_DISABLED` | `/auth/login` (`ACCOUNT_DISABLED` เกิดกับ `/auth/azure` ได้) |
-| 401 | `SSO_TOKEN_INVALID` · `SSO_ACCOUNT_NOT_FOUND` | `/auth/azure` |
-| 401 | `REFRESH_INVALID` · `REFRESH_RACE` · `DEVICE_REVOKED` | `/auth/refresh` |
+| 401 | `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED_TEMPORARY`, `ACCOUNT_DISABLED` | `/auth/login` และ `ACCOUNT_DISABLED` เกิดที่ `/auth/azure` ได้ด้วย |
+| 401 | `SSO_TOKEN_INVALID`, `SSO_ACCOUNT_NOT_FOUND` | `/auth/azure` |
+| 401 | `REFRESH_INVALID`, `REFRESH_RACE`, `DEVICE_REVOKED` | `/auth/refresh` |
 | 403 | `MOBILE_ROLE_NOT_ALLOWED` | `/auth/login`, `/auth/azure` |
-| 403 | `PASSWORD_LOGIN_DISABLED` · `SSO_DISABLED` | `/auth/login` · `/auth/azure` |
+| 403 | `PASSWORD_LOGIN_DISABLED` | `/auth/login` |
+| 403 | `SSO_DISABLED` | `/auth/azure` |
 | 403 | `FORBIDDEN` | endpoint ที่หัวหน้าทีมใช้ไม่ได้ |
-| 403 | `STREAMING_DISABLED` · `DEVICE_STREAM_DISABLED` | `/streams/live` |
+| 403 | `STREAMING_DISABLED`, `DEVICE_STREAM_DISABLED` | `/streams/live` |
 | 404 | `NOT_FOUND` | `/mobile/jobs/{id}` |
 | 404 | `DEVICE_NOT_FOUND` | `/streams/live` |
-| 404 | `STREAM_NOT_FOUND` | `/streams/{token}/stop` ของคนอื่น · media ของ session ที่ปิดแล้ว |
-| 404 | `USER_DEVICE_NOT_FOUND` | `/auth/devices/{id}` · `POST /notifications/push-tokens` |
+| 404 | `STREAM_NOT_FOUND` | `/streams/{token}/stop` ของ session คนอื่น และ media ของ session ที่ปิดแล้ว |
+| 404 | `USER_DEVICE_NOT_FOUND` | `/auth/devices/{id}`, `POST /notifications/push-tokens` |
 | 404 | `NOTIFICATION_NOT_FOUND` | `PATCH /notifications/{id}/read` |
-| 404 | `PUSH_TOKEN_NOT_FOUND` | `DELETE /notifications/push-tokens/{token}` |
+| 404 | `PUSH_TOKEN_NOT_FOUND` | `DELETE /notifications/push-tokens/{id}` |
 | 429 | `TOO_MANY_REQUESTS` | `/auth/login`, `/auth/azure`, `/auth/refresh` |
 | 429 | `STREAM_QUOTA_EXCEEDED` | `/streams/live` |
 | 502 | `STREAM_START_FAILED` | `/streams/live` |

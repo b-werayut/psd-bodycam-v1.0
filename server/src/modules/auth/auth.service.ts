@@ -14,7 +14,7 @@ import { EntraTokenVerifier } from './azure/entra-token.verifier';
 import { toAuthUserView, type AuthUserView, type UserWithRole } from './auth.mapper';
 import { USER_STATUS, checkLoginGate, decideFailure, lockedMessage } from './lockout';
 import type { MobileDeviceDto } from './dto/mobile-device.dto';
-import { TokensService } from './tokens.service';
+import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 
@@ -193,6 +193,10 @@ export class AuthService {
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
       throw disabled();
+    }
+    if (userDeviceId && !isMobileRole(user.RoleCode)) {
+      await this.devices.revoke(userId, userDeviceId.toString());
+      throw deviceRevoked();
     }
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
     return {

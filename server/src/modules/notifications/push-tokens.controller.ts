@@ -33,12 +33,12 @@ export class PushTokensController {
     return this.tokens.list(user.id);
   }
 
-  @Delete(':token')
+  @Delete(':id')
   @HttpCode(204)
   @Audit('REVOKE_PUSH_TOKEN', 'PushTokens')
   @ApiNoContentResponse()
   @ApiErrorResponses({ 404: 'PUSH_TOKEN_NOT_FOUND' })
-  async revoke(@CurrentUser() user: AuthUser, @Param('token') token: string): Promise<void> {
-    await this.tokens.revoke(user.id, token);
+  async revoke(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<void> {
+    await this.tokens.revoke(user.id, id);
   }
 }

@@ -25,6 +25,8 @@ const cookieOf = (res: supertest.Response) =>
 const tokenRow = (raw: string) =>
   ctx.sql`select "RevokedAt", "UserDeviceId", "ExpiresAt", "CreatedAt" from "RefreshTokens"
           where "TokenHash" = encode(sha256(convert_to(${raw}, 'UTF8')), 'hex')`.then(([r]) => r);
+const setRole = (code: string) =>
+  ctx.sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = ${code}) where "Id" = ${leaderId}`;
 
 beforeAll(async () => {
   ctx = await bootHttpContext();
@@ -169,6 +171,33 @@ describe('mobile refresh', () => {
     expect(r.status).toBe(401);
     expect(r.body.code).toBe('DEVICE_REVOKED');
     expect((await tokenRow(login.body.refreshToken)).RevokedAt).not.toBeNull();
+  });
+
+  it('device session of a user who is no longer a team leader is revoked on refresh', async () => {
+    const login = await mobileLogin(leader);
+    await setRole('OPERATOR');
+    try {
+      const r = await refreshHeader(login.body.refreshToken);
+      expect(r.status).toBe(401);
+      expect(r.body.code).toBe('DEVICE_REVOKED');
+      const [dev] = await ctx.sql`select "IsRevoked" from "UserDevices" where "Id" = ${login.body.device.id}`;
+      expect(dev.IsRevoked).toBe(true);
+      const [open] = await ctx.sql`
+        select count(*)::int as n from "RefreshTokens" where "UserDeviceId" = ${login.body.device.id} and "RevokedAt" is null`;
+      expect(open.n).toBe(0);
+    } finally {
+      await setRole('TEAM_LEADER');
+    }
+  });
+
+  it('web session of a former team leader still refreshes', async () => {
+    const web = await http.post('/api/auth/login').send({ username: leader, password: PASSWORD });
+    await setRole('OPERATOR');
+    try {
+      expect((await http.post('/api/auth/refresh').set('Cookie', cookieOf(web)!.split(';')[0])).status).toBe(200);
+    } finally {
+      await setRole('TEAM_LEADER');
+    }
   });
 });
 

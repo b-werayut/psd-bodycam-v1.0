@@ -95,7 +95,7 @@ describe('POST /api/auth/login', () => {
       roleName: 'ผู้ดูแลระบบสูงสุด',
     });
     expect(typeof r.body.user.id).toBe('string');
-    expect(r.body.user.permissions).toHaveLength(24);
+    expect(r.body.user.permissions).toHaveLength(25);
     const cookie = ([] as string[]).concat(r.headers['set-cookie']).find((c) => c.startsWith('refresh_token='));
     expect(cookie).toMatch(/Path=\/api\/auth/);
     expect(cookie).toMatch(/HttpOnly/);
@@ -167,7 +167,7 @@ describe('POST /api/auth/login', () => {
     try {
       const r = await login('t4a_company');
       expect(r.status).toBe(200);
-      expect(r.body.user.permissions).toHaveLength(21);
+      expect(r.body.user.permissions).toHaveLength(22);
       expect(r.body.user.permissions).not.toContain('audit:view');
     } finally {
       await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'ADMIN')
@@ -210,7 +210,7 @@ describe('GET /api/auth/config and /api/auth/me', () => {
     const me = await http.get('/api/auth/me').set('Authorization', `Bearer ${body.accessToken}`);
     expect(me.status).toBe(200);
     expect(me.body).toEqual(body.user);
-    expect(me.body.permissions).toHaveLength(18);
+    expect(me.body.permissions).toHaveLength(19);
 
     const anonymous = await http.get('/api/auth/me');
     expect(anonymous.status).toBe(401);

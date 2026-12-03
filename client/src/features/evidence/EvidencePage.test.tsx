@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,11 +16,13 @@ vi.mock('../streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({
     device,
     playback,
+    metadataAction,
   }: {
     device: { deviceCode: string };
     playback?: { startAt: string; endAt: string };
+    metadataAction?: ReactNode;
   }) => (
-    <div data-testid="player" data-device={device.deviceCode} data-start={playback?.startAt} data-end={playback?.endAt} />
+    <div data-testid="player" data-device={device.deviceCode} data-start={playback?.startAt} data-end={playback?.endAt}>{metadataAction}</div>
   ),
 }));
 vi.mock('../streaming/streaming.api', async (importOriginal) => {
@@ -134,6 +137,23 @@ describe('EvidencePage daily segments', () => {
     expect(screen.queryByTestId('player')).toBeNull();
     await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
+  });
+
+  it('closes playback while keeping the selected recording available to reopen', async () => {
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    expect(screen.queryByRole('button', { name: 'ปิดวิดีโอ' })).toBeNull();
+    await userEvent.click(fileButtons()[0]!);
+    await watch();
+    expect(await screen.findByTestId('player')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'ปิดวิดีโอ' }));
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'ปิดวิดีโอ' })).toBeNull();
+    expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeEnabled();
+    await watch();
+    expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:30'));
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
   it('requires a camera before loading recordings or work orders', async () => {

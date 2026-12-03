@@ -28,7 +28,7 @@ vi.mock('@/i18n/useLanguage', async (importOriginal) => {
 });
 vi.mock('@/features/auth/auth.api', () => ({ authApi: { logout: vi.fn() } }));
 
-function renderHeader({ collapsed = false, onToggleSidebar = vi.fn() } = {}) {
+function renderHeader() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -36,7 +36,7 @@ function renderHeader({ collapsed = false, onToggleSidebar = vi.fn() } = {}) {
         <ThemeProvider>
           <MemoryRouter>
             <Dialog>
-              <AppHeader collapsed={collapsed} onToggleSidebar={onToggleSidebar} />
+              <AppHeader />
             </Dialog>
           </MemoryRouter>
         </ThemeProvider>
@@ -100,15 +100,11 @@ describe('AppHeader', () => {
     expect(within(userMenuButton()).getByText('?')).toBeInTheDocument();
   });
 
-  it('labels the sidebar toggle by its state and calls back on click', () => {
-    const onToggleSidebar = vi.fn();
-    const { unmount } = renderHeader({ collapsed: true, onToggleSidebar });
-    fireEvent.click(screen.getByRole('button', { name: th['header.expandSidebar'] }));
-    expect(onToggleSidebar).toHaveBeenCalledTimes(1);
-    unmount();
-
-    renderHeader({ collapsed: false });
-    expect(screen.getByRole('button', { name: th['header.collapseSidebar'] })).toBeInTheDocument();
+  it('only offers a mobile navigation trigger, without desktop collapse controls', () => {
+    renderHeader();
+    expect(screen.getByRole('button', { name: th['header.openMenu'] })).toHaveClass('lg:hidden');
+    expect(screen.queryByRole('button', { name: th['header.expandSidebar'] })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: th['header.collapseSidebar'] })).not.toBeInTheDocument();
   });
 
   it('the clock ticks every 30 seconds, refreshes on focus and stops on unmount', () => {

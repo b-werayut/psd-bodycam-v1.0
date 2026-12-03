@@ -72,9 +72,14 @@ describe('health, docs and security headers (normal app)', () => {
     expect(doc.components.schemas.AuthTokensDto.properties.refreshToken).toBeDefined();
     expect(doc.components.schemas.ErrorResponseDto.properties.correlationId).toBeDefined();
     expect(doc.components.schemas.LiveSessionDto.properties.playbackUrl).toBeDefined();
-    expect(doc.paths['/api/auth/refresh'].post.parameters).toEqual(
-      expect.arrayContaining([expect.objectContaining({ in: 'header', name: 'x-refresh-token' })]),
-    );
+    for (const path of ['/api/auth/refresh', '/api/auth/logout', '/api/auth/change-password']) {
+      expect({ path, parameters: doc.paths[path].post.parameters }).toEqual({
+        path,
+        parameters: expect.arrayContaining([expect.objectContaining({ in: 'header', name: 'x-refresh-token' })]),
+      });
+    }
+    expect(doc.paths['/api/notifications/push-tokens/{id}'].delete).toBeDefined();
+    expect(doc.paths['/api/notifications/push-tokens/{token}']).toBeUndefined();
     expect(doc.paths['/api/mobile/me'].get.tags).toEqual(['mobile']);
     expect(doc.paths['/api/auth/devices'].get.tags).toEqual(['auth']);
     expect(doc.paths['/api/streams/live'].post.tags).toEqual(['streams']);
@@ -84,7 +89,9 @@ describe('health, docs and security headers (normal app)', () => {
     expect(doc.paths['/api/mobile/jobs/{id}'].get.responses['404'].content['application/json'].schema.$ref).toBe(
       '#/components/schemas/ErrorResponseDto',
     );
-    expect(doc.info.description).toMatch(/mobile/);
+    expect(doc.info.description).toBe(
+      'REST API ของระบบกล้องบันทึกภาพ (Bodycam) — กด Authorize แล้วใส่ access token จาก POST /api/auth/login',
+    );
   });
 });
 

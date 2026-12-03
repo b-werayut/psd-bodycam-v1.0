@@ -30,6 +30,11 @@ export function selectableDays(now: Date = new Date()): string[] {
   return Array.from({ length: RECORDING_MAX_DAYS_BACK }, (_, i) => shiftDay(today, -i));
 }
 
+export function isSelectableRecordingDateRange(dates: RecordingDateRange, now: Date): boolean {
+  const days = selectableDays(now);
+  return dates.fromDay <= dates.toDay && days.includes(dates.fromDay) && days.includes(dates.toDay);
+}
+
 export function dayRange(dateYmd: string, now: Date = new Date()): { from: string; to: string } {
   const window = dayWindowOf(dateYmd);
   return Date.parse(window.to) > now.getTime() ? { from: window.from, to: now.toISOString() } : window;
@@ -64,8 +69,7 @@ export function recordingDatesFromParams(params: URLSearchParams, now: Date): Re
       toDay = Number.isFinite(to) ? bangkokDateOf(new Date(to - 1)) : fromDay;
     }
   }
-  const days = selectableDays(now);
-  return fromDay <= toDay && days.includes(fromDay) && days.includes(toDay) ? { fromDay, toDay } : fallback;
+  return isSelectableRecordingDateRange({ fromDay, toDay }, now) ? { fromDay, toDay } : fallback;
 }
 
 export function recordingDateRange(dates: RecordingDateRange, now: Date): EvidenceRange {

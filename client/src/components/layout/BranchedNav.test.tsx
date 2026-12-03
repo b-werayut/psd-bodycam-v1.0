@@ -7,7 +7,6 @@ import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
 import { translate } from '@/i18n/translate';
 import { BranchedNav, type BranchedNavGroup } from './BranchedNav';
-import { FOLDED_GROUPS_STORAGE_KEY } from './branchedNavRules';
 
 const groups: BranchedNavGroup[] = [
   {
@@ -39,7 +38,7 @@ function renderNav(path: string, onNavigate = vi.fn()) {
 }
 
 function head(labelKey: 'navigation.group.overview' | 'navigation.group.operations') {
-  return screen.getByRole('button', { name: th[labelKey] });
+  return screen.getByRole('heading', { name: th[labelKey] });
 }
 
 afterEach(() => {
@@ -56,28 +55,26 @@ describe('BranchedNav', () => {
     expect(disabled).toHaveAttribute('title', th['navigation.unavailable']);
   });
 
-  it('folds and unfolds a group, remembering it and taking its links out of the tab order', () => {
+  it('keeps menu groups visible and links focusable when their headings are clicked', () => {
     renderNav('/');
     const operations = head('navigation.group.operations');
     const tracking = screen.getByRole('link', { name: th['navigation.tracking'] });
 
     fireEvent.click(operations);
-    expect(operations).toHaveAttribute('aria-expanded', 'false');
-    expect(tracking).toHaveAttribute('tabindex', '-1');
-    expect(JSON.parse(window.localStorage.getItem(FOLDED_GROUPS_STORAGE_KEY) ?? '[]')).toEqual(['operations']);
-
-    fireEvent.click(operations);
-    expect(operations).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('button', { name: th['navigation.group.operations'] })).not.toBeInTheDocument();
+    expect(operations).not.toHaveAttribute('aria-expanded');
+    expect(tracking).toBeVisible();
     expect(tracking).not.toHaveAttribute('tabindex');
   });
 
-  it('unfolds the active group even when it was stored as folded', () => {
-    window.localStorage.setItem(FOLDED_GROUPS_STORAGE_KEY, '["operations"]');
-    renderNav('/tracking');
-    expect(head('navigation.group.operations')).toHaveAttribute('aria-expanded', 'true');
+  it('shows every group even when old preferences stored inactive groups as folded', () => {
+    window.localStorage.setItem('bodycam.nav.folded', '["operations"]');
+    renderNav('/');
+    expect(head('navigation.group.operations')).toBeVisible();
+    expect(screen.getByRole('link', { name: th['navigation.tracking'] })).toBeVisible();
   });
 
-  it('shows the marker next to the active group, moves it on navigation and hides it when folded', () => {
+  it('keeps the active marker visible after navigation and heading clicks', () => {
     const onNavigate = vi.fn();
     const { marker } = renderNav('/tracking', onNavigate);
     expect(marker).toHaveAttribute('data-on');
@@ -88,7 +85,7 @@ describe('BranchedNav', () => {
     expect(marker).toHaveAttribute('data-on');
 
     fireEvent.click(head('navigation.group.overview'));
-    expect(marker).not.toHaveAttribute('data-on');
+    expect(marker).toHaveAttribute('data-on');
   });
 
   it('hides the marker when no group is active', () => {

@@ -2,6 +2,7 @@ export const PERMISSION_CATALOG = [
   'dashboard:view',
   'tracking:view',
   'tracking:history',
+  'tracking:export',
   'work-orders:read',
   'work-orders:edit-note',
   'booking:read',

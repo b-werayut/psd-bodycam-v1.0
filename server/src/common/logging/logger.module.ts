@@ -19,6 +19,7 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
         'req.headers.cookie',
         'req.headers["x-api-key"]',
         'req.headers["x-booking-signature"]',
+        'req.headers["x-refresh-token"]',
       ],
       censor: '[Redacted]',
     },

@@ -137,12 +137,12 @@ export class EvidenceExportService {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
     if (!row) throw notFound();
     await this.readyFile(row);
-    const ticket = sealDownloadTicket({ exportId: row.Id, userId: user.id, fileName }, this.key);
+    const ticket = sealDownloadTicket({ kind: 'evidence-export', exportId: row.Id, userId: user.id, fileName }, this.key);
     return { url: `/api/evidence-exports/download?ticket=${encodeURIComponent(ticket)}`, fileName };
   }
 
   async openDownload(ticket: string): Promise<{ absolutePath: string; fileName: string; size: number }> {
-    const opened = ticket.length > 2048 ? null : openDownloadTicket(ticket, this.key);
+    const opened = ticket.length > 2048 ? null : openDownloadTicket(ticket, 'evidence-export', this.key);
     if (!opened) throw notFound();
     if (!(await this.canDownload(opened.userId))) {
       throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดาวน์โหลดวิดีโอ');

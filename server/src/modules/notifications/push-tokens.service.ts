@@ -8,6 +8,7 @@ import type { PushTokenListDto, RegisteredPushTokenDto } from './dto/notificatio
 import type { RegisterPushTokenDto } from './dto/register-push-token.dto';
 
 const TOKEN_TAIL = 12;
+const ID_PATTERN = /^\d{1,18}$/;
 
 const deviceNotFound = () => new AppException(404, 'USER_DEVICE_NOT_FOUND', 'ไม่พบเครื่องนี้');
 const tokenNotFound = () => new AppException(404, 'PUSH_TOKEN_NOT_FOUND', 'ไม่พบ push token นี้');
@@ -65,11 +66,12 @@ export class PushTokensService {
     };
   }
 
-  async revoke(userId: bigint, token: string): Promise<void> {
+  async revoke(userId: bigint, id: string): Promise<void> {
+    if (!ID_PATTERN.test(id)) throw tokenNotFound();
     const rows = await this.db
       .update(PushTokens)
       .set({ IsRevoked: true })
-      .where(and(eq(PushTokens.Token, token), eq(PushTokens.UserId, userId)))
+      .where(and(eq(PushTokens.Id, BigInt(id)), eq(PushTokens.UserId, userId)))
       .returning({ id: PushTokens.Id });
     if (!rows.length) throw tokenNotFound();
   }

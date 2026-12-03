@@ -233,6 +233,7 @@ export const users = {
   'users.permission.dashboard:view': 'ดูภาพรวม',
   'users.permission.tracking:view': 'ดูตำแหน่งปัจจุบัน',
   'users.permission.tracking:history': 'ดูประวัติเส้นทาง',
+  'users.permission.tracking:export': 'Export ประวัติเส้นทาง (Excel)',
   'users.permission.work-orders:read': 'ดูใบงาน',
   'users.permission.work-orders:edit-note': 'แก้ไขหมายเหตุใบงาน',
   'users.permission.booking:read': 'ดูรายละเอียดงานจาก Booking',

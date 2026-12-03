@@ -28,11 +28,6 @@ import { Breadcrumb } from './Breadcrumb';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
-export type AppHeaderProps = {
-  collapsed: boolean;
-  onToggleSidebar: () => void;
-};
-
 function HeaderClock() {
   const { language } = useLanguage();
   const [now, setNow] = useState(() => new Date());
@@ -63,10 +58,7 @@ function HeaderClock() {
   );
 }
 
-export function AppHeader({
-  collapsed,
-  onToggleSidebar,
-}: AppHeaderProps) {
+export function AppHeader() {
   const user = useAuthStore((state) => state.user);
   const { t } = useLanguage();
   const roleName = user?.roleName || user?.roleCode || '';
@@ -89,15 +81,6 @@ export function AppHeader({
           <Menu data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
         </Button>
       </DialogTrigger>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={t(collapsed ? 'header.expandSidebar' : 'header.collapseSidebar')}
-        onClick={onToggleSidebar}
-        className="hidden size-10 lg:inline-flex [@media(pointer:coarse)]:size-11"
-      >
-        <Menu data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
-      </Button>
       <Breadcrumb />
       <div className="flex-1" />
       <div className="flex shrink-0 items-center gap-1.5">

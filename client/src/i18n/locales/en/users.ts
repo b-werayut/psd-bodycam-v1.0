@@ -233,6 +233,7 @@ export const users = {
   'users.permission.dashboard:view': 'View dashboard',
   'users.permission.tracking:view': 'View current positions',
   'users.permission.tracking:history': 'View route history',
+  'users.permission.tracking:export': 'Export route history (Excel)',
   'users.permission.work-orders:read': 'View work orders',
   'users.permission.work-orders:edit-note': 'Edit work-order notes',
   'users.permission.booking:read': 'View Booking details',

@@ -77,7 +77,7 @@ describe('LiveMapViewport selection requests', () => {
     expect(map.flyToBounds).not.toHaveBeenCalled();
   });
 
-  it('sets the initial overview immediately and animates subsequent marker selections', () => {
+  it('sets the initial overview immediately and keeps it when marker selection changes', () => {
     const overview = [...markers, { ...markers[0], id: '2', lat: 14.2 }];
     const { rerender } = render(<LiveMapViewport markers={overview} selectedId={null} />);
     expect(map.fitBounds).toHaveBeenCalledOnce();
@@ -86,6 +86,6 @@ describe('LiveMapViewport selection requests', () => {
     rerender(<LiveMapViewport markers={overview} selectedId="1" />);
     rerender(<LiveMapViewport markers={overview} selectedId="2" />);
     expect(map.fitBounds).not.toHaveBeenCalled();
-    expect(map.flyToBounds).toHaveBeenCalledTimes(2);
+    expect(map.flyToBounds).not.toHaveBeenCalled();
   });
 });

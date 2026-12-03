@@ -1,5 +1,3 @@
-import { NAV_GROUPS, type NavGroupId } from '@/app/nav';
-
 export const TREE_PAD = 6;
 export const TRUNK_X = 14;
 export const BRANCH_INDENT = 40;
@@ -28,39 +26,4 @@ export function branchGeometry(count: number, rowHeight: number): BranchGeometry
     reaches: rows.map((k) => `M ${TRUNK_X} 0 V ${rowY(k) - r} ${curve(k)}`),
     lengths: rows.map((k) => rowY(k) - r + (Math.PI * r) / 2 + (endX - TRUNK_X - r)),
   };
-}
-
-export const FOLDED_GROUPS_STORAGE_KEY = 'bodycam.nav.folded';
-
-const KNOWN_GROUPS = new Set<string>(NAV_GROUPS.map((group) => group.id));
-
-export function readFoldedGroups(): Set<NavGroupId> {
-  try {
-    const raw = window.localStorage.getItem(FOLDED_GROUPS_STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(
-      parsed.filter((id): id is NavGroupId => typeof id === 'string' && KNOWN_GROUPS.has(id)),
-    );
-  } catch {
-    return new Set();
-  }
-}
-
-export function writeFoldedGroups(folded: ReadonlySet<NavGroupId>): void {
-  try {
-    window.localStorage.setItem(FOLDED_GROUPS_STORAGE_KEY, JSON.stringify([...folded]));
-  } catch {
-    return undefined;
-  }
-}
-
-export function toggleFolded(
-  folded: ReadonlySet<NavGroupId>,
-  id: NavGroupId,
-): Set<NavGroupId> {
-  const next = new Set(folded);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
 }

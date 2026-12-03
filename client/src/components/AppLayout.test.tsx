@@ -211,7 +211,7 @@ describe('AppLayout', () => {
   it('shows the visible items under their menu groups and drops empty groups', () => {
     render(<AppLayoutHarness />);
     const nav = screen.getByRole('navigation', { name: t('navigation.label') });
-    expect(within(nav).getAllByRole('button').map((head) => head.textContent)).toEqual([
+    expect(within(nav).getAllByRole('heading').map((head) => head.textContent)).toEqual([
       t('navigation.group.overview'),
       t('navigation.group.operations'),
     ]);
@@ -221,7 +221,7 @@ describe('AppLayout', () => {
     useAuthStore.setState({ user: { ...operator, roleCode: 'SUPER_ADMIN', permissions: [] } });
     render(<AppLayoutHarness />);
     const nav = screen.getByRole('navigation', { name: t('navigation.label') });
-    expect(within(nav).getAllByRole('button').map((head) => head.textContent)).toEqual([
+    expect(within(nav).getAllByRole('heading').map((head) => head.textContent)).toEqual([
       t('navigation.group.overview'),
       t('navigation.group.operations'),
       t('navigation.group.people'),
@@ -359,17 +359,17 @@ describe('AppLayout', () => {
     expect(screen.getByRole('main')).not.toHaveClass('p-0');
   });
 
-  it('collapses and expands the desktop sidebar from the header', async () => {
+  it('keeps the desktop sidebar expanded without collapse controls after navigation', async () => {
     const user = userEvent.setup();
     render(<AppLayoutHarness />);
-    const aside = screen.getByRole('navigation', { name: t('navigation.label') }).closest('aside');
-    expect(aside).toHaveClass('lg:w-[232px]');
+    const nav = screen.getByRole('navigation', { name: t('navigation.label') });
+    expect(screen.queryByRole('button', { name: t('header.collapseSidebar') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('header.expandSidebar') })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: t('header.collapseSidebar') }));
-    expect(aside).toHaveClass('lg:w-[72px]');
+    await user.click(within(nav).getByRole('link', { name: t('navigation.tracking') }));
 
-    await user.click(screen.getByRole('button', { name: t('header.expandSidebar') }));
-    expect(aside).toHaveClass('lg:w-[232px]');
+    expect(screen.getByRole('main')).toHaveTextContent('Tracking content');
+    expect(within(nav).getByRole('link', { name: t('navigation.dashboard') })).toBeVisible();
   });
 
   it('renders full-bleed routes edge to edge', () => {

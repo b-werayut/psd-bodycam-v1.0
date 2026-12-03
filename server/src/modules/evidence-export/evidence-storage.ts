@@ -4,6 +4,7 @@ export type EvidenceStorage = {
   root: string;
   absolute(relativePath: string): string;
   evidenceDir(): string;
+  gpsExportDir(): string;
 };
 
 export function evidenceStorage(env: Record<string, string | undefined> = process.env): EvidenceStorage {
@@ -20,5 +21,6 @@ export function evidenceStorage(env: Record<string, string | undefined> = proces
       return target;
     },
     evidenceDir: () => join(root, 'evidence'),
+    gpsExportDir: () => join(root, 'gps-exports'),
   };
 }

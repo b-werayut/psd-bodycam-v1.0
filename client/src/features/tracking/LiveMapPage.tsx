@@ -38,7 +38,7 @@ export function LiveMapPage() {
   const [watching, setWatching] = useState<LiveDevice | null>(null);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-  const selectCamera = useCallback((id: string) => {
+  const focusCamera = useCallback((id: string) => {
     setSelectedId(id);
     setFocusRequest((request) => request + 1);
     const device = devices.find((item) => item.id === id);
@@ -71,11 +71,11 @@ export function LiveMapPage() {
                   stale: isStaleFix(d.lastFixAt, fixActiveSeconds, now),
                   selected: d.id === selectedId,
                 }),
-                onClick: () => selectCamera(d.id),
+                onClick: () => setSelectedId(d.id),
               },
             ],
       ),
-    [filtered, fixActiveSeconds, selectedId, now, selectCamera],
+    [filtered, fixActiveSeconds, selectedId, now],
   );
 
   const counts = { all: devices.length, online: 0, offline: 0, unknown: 0 };
@@ -87,7 +87,7 @@ export function LiveMapPage() {
     <CameraDirectoryPanel devices={filtered} total={devices.length} counts={counts} search={search}
       onSearch={(value) => { setSearch(value); setSelectedId(null); }}
       state={state} onState={(value) => { setState(value); setSelectedId(null); }}
-      selectedId={selectedId} onSelect={selectCamera}
+      selectedId={selectedId} onSelect={focusCamera}
       isPending={isPending} unlocatedDetails={selectedDevice && !hasSelectedPosition ? (
         <section aria-label={t('tracking.popup.label', { code: selectedDevice.deviceCode })} className="rounded-lg border border-border bg-card p-3">
           <CameraPopupContent device={selectedDevice} now={now} fixActiveSeconds={fixActiveSeconds}
