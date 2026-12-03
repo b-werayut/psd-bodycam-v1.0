@@ -31,7 +31,7 @@
 | Booking job มี identifier ของทีม/หัวหน้าทีม/รถ | [Assumption] — **ความเสี่ยงอันดับ 1** | ถ้าไม่มี matching อัตโนมัติทำไม่ได้ ⇒ session ค้าง `AwaitingMatch` / `NoTeam` (ไม่มี manual link — DL33) |
 | ทีม / หัวหน้าทีมในระบบเรามาจาก `teamRef` + `leaderRef` ของใบงาน (Booking ส่งมากับทุกใบ) | [Assumption] (DL53 · หัวหน้าเปลี่ยนเฉพาะตอนเข้างาน — DL85) | ไม่มีหน้าจัดการทีม · inbox processor สร้าง/อัปเดต `Teams` / `TeamMembers` (§7.5.2) · ไม่ส่ง ⇒ ไม่มีทีม — matching เหลือ `DeviceRefs` อย่างเดียว และหัวหน้าทีมไม่เห็นใบงานในแอป |
 | Booking job มีเวลาเริ่ม/จบตามแผน | [Assumption] | ไม่มี ⇒ ใช้ทั้งวันของ `ScheduledDate` (confidence ลดเป็น MEDIUM) |
-| หัวหน้าทีมดูใบงานของทีมในแอปมือถือของระบบนี้ | **[Confirmed]** requirement ฉบับ 2026-11-12 (DL47) | scope `team` อาศัย `BookingJobs.TeamId` / `LeaderUserId` ที่ resolve จาก `teamRef` / `leaderRef` ⇒ `leaderRef` ที่ map เป็นพนักงานไม่ได้ (`Users.BookingEmployeeRef`) = ทีมไม่มีหัวหน้า หัวหน้าทีมไม่เห็นใบงานนั้น (`MappingIssues` 2) |
+| หัวหน้าทีมดูใบงานของทีมในแอปมือถือของระบบนี้ | **[Confirmed]** requirement ฉบับ 2026-11-12 (DL47) | scope `team` อาศัย `WorkOrders.TeamId` / `LeaderUserId` (ตรงกับ `BookingJobs` ที่ resolve จาก `teamRef` / `leaderRef`) ⇒ `leaderRef` ที่ map เป็นบัญชีไม่ได้ (`Users.BookingEmployeeRef`) = ทีมไม่มีหัวหน้า หัวหน้าทีมไม่เห็นใบงานนั้น (`MappingIssues` 2) จนกว่าผู้ดูแลใส่รหัสพนักงานที่หน้า ผู้ใช้ระบบ (DL105) |
 | Booking app เปิดดูหลักฐานของใบงานผ่าน deep link | [Assumption] (DL31 · คงเดิม) | §7.9 · ผู้เปิดต้องมีบัญชีเว็บ (`SUPER_ADMIN` / `ADMIN` / `OPERATOR` / `VIEWER`) |
 | Auth ขาเข้า (Booking → เรา) | [Assumption] — ตกลงกับ Booking | HMAC-SHA256 (default) หรือ API key · §7.4 |
 | Auth ขาออก (เรา → Booking เฉพาะ read API) | [Assumption] | OAuth2 client credentials / API key / mTLS |
@@ -377,7 +377,7 @@ RETURNING "Id", (xmax = 0) AS inserted;
 - **ใบงาน**: ทุกแถว `BookingJobs` มี `WorkOrders` 1 แถว (upsert ใน processor §7.5.2) · ไม่มีใบงานที่ไม่ผูก Booking (DL33)
 - **check-in / check-out / ยกเลิก**: upsert แล้ว apply สถานะใบงานทันทีใน inbox processor (ยังไม่ check-in ⇒ Planned (DL37), check-in ⇒ Open, check-out / Completed ⇒ Closed `BookingCheckout`, check-in หลังปิด ⇒ reopen, Booking ยกเลิก ⇒ Cancelled) — ไม่ต้องรอ sweep
 - **Matching key คือ ref ดิบ** (`BookingJobs.BookingTeamRef`, `BookingLeaderRef`) — matcher เทียบกับ `Teams.BookingTeamRef` และ `Users.BookingEmployeeRef` ของหัวหน้าทีม **ณ เวลาเริ่ม session** (Part 3 §3.3.1) · `BookingJobs.TeamId` / `LeaderUserId` เป็น cache สำหรับแสดงผลและ data scope `team` ของ `TEAM_LEADER` (DL47)
-- admin แก้ `BookingEmployeeRef` ของพนักงาน (หน้า พนักงาน) หรือ processor เปลี่ยนทีม / หัวหน้าทีม ⇒ job `re-resolve` อัปเดต cache + ล้าง `MappingIssues` ที่แก้แล้ว + enqueue re-match ของทีมนั้น + คืนแถว inbox `Dead` อายุ ≤ 7 วันไปประมวลผลใหม่ (DL54) (ไม่ต้องรอ `PayloadHash` เปลี่ยน)
+- admin แก้ `BookingEmployeeRef` (ช่อง รหัสพนักงาน ในหน้า ผู้ใช้ระบบ) ⇒ ตอนนี้ `reassignLeaderRef` ผูก / ปลด `LeaderUserId` ของใบงานทันทีใน transaction เดียวกับการแก้บัญชี และปิดการเป็นหัวหน้า active ของบัญชีนั้น (DL105) · ส่วนที่เหลือรอ P3b: admin แก้ ref หรือ processor เปลี่ยนทีม / หัวหน้าทีม ⇒ job `re-resolve` อัปเดต cache + ล้าง `MappingIssues` ที่แก้แล้ว + enqueue re-match ของทีมนั้น + คืนแถว inbox `Dead` อายุ ≤ 7 วันไปประมวลผลใหม่ (DL54) (ไม่ต้องรอ `PayloadHash` เปลี่ยน)
 - ถ้า Booking ใช้ "ทะเบียนรถ" เป็นตัวระบุทีม (หัวหน้าทีม = คนขับ) ⇒ `teamRef` = ทะเบียนรถ แล้ว processor สร้างทีมตามทะเบียนรถเอง โดยไม่ต้องมีตารางรถ (DL53)
 
 ---
@@ -409,7 +409,7 @@ RETURNING "Id", (xmax = 0) AS inserted;
 | ข้อมูลที่ดึงมา (reconcile / refresh — optional) และ CSV import | `UQ_Inbox_Event (Source, ExternalEventId)` |
 | อัปเดต projection | version guard (`ExternalUpdatedAt`) + `PayloadHash` |
 | สร้าง/อัปเดต WO จาก Booking job | `UQ_WO_BookingJob` (unique ธรรมดา · `BookingJobId` NOT NULL) + `INSERT … ON CONFLICT ("BookingJobId") DO UPDATE SET … RETURNING "Id"` ใน inbox processor เท่านั้น (DL33) |
-| Push FCM | `Notifications` เขียนใน transaction แล้ว enqueue `notification-push` หลัง commit · enqueue ล้มเหลว ⇒ `Notifications.Status = Pending` และ sweep ส่งซ้ำ (pattern reference) |
+| Push FCM | `Notifications` เขียนใน transaction แล้ว enqueue `notification-push` หลัง commit · enqueue ล้มเหลว ⇒ `Notifications.PushStatus` คง 1 Pending และ `PushSweep` (ทุก 60 วินาที · worker `integration`) ส่งแทน (DL105) |
 | Session | `UQ_TS_OpenPerDevice` + `EX_TS_NoOverlap` + compare-and-set ตอนปิด |
 | Rematch job | BullMQ `jobId` deterministic (`team:{id}:{date}`) |
 | คำสั่งจากผู้ใช้ | `If-Match: RowVersion` (412 เมื่อชน) · `Idempotency-Key` header สำหรับ POST ที่เปลี่ยนสถานะ (เก็บผลใน Redis 24 ชม.) — ไม่ใช้กับ POST ขาเข้าของ Booking |

@@ -358,4 +358,37 @@ describe('AppLayout', () => {
     );
     expect(screen.getByRole('main')).not.toHaveClass('p-0');
   });
+
+  it('collapses and expands the desktop sidebar from the header', async () => {
+    const user = userEvent.setup();
+    render(<AppLayoutHarness />);
+    const aside = screen.getByRole('navigation', { name: t('navigation.label') }).closest('aside');
+    expect(aside).toHaveClass('lg:w-[232px]');
+
+    await user.click(screen.getByRole('button', { name: t('header.collapseSidebar') }));
+    expect(aside).toHaveClass('lg:w-[72px]');
+
+    await user.click(screen.getByRole('button', { name: t('header.expandSidebar') }));
+    expect(aside).toHaveClass('lg:w-[232px]');
+  });
+
+  it('renders full-bleed routes edge to edge', () => {
+    render(<AppLayoutHarness initialEntry="/tracking" />);
+    expect(screen.getByRole('main')).toHaveClass('p-0');
+    expect(screen.getByRole('main')).toHaveTextContent('Tracking content');
+  });
+
+  it('shows no toast when the notice was already taken elsewhere', async () => {
+    const toastError = vi.spyOn(actionToast, 'error');
+    const consumeNotice = vi.fn(() => null);
+    const original = useAuthStore.getState().consumeNotice;
+    useAuthStore.setState({ notice: { key: 'auth.sessionExpired' }, consumeNotice });
+    try {
+      render(<AppLayoutHarness />);
+      await waitFor(() => expect(consumeNotice).toHaveBeenCalled());
+      expect(toastError).not.toHaveBeenCalled();
+    } finally {
+      useAuthStore.setState({ consumeNotice: original });
+    }
+  });
 });

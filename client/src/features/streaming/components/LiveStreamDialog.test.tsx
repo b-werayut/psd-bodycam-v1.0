@@ -297,3 +297,28 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     expect(streamingApi.stopLive).toHaveBeenCalledWith('tok-live');
   });
 });
+
+describe('LiveStreamDialog — camera identity', () => {
+  it('titles an unnamed camera by its code and says it has no name', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LanguageProvider>
+          <LiveStreamDialog device={{ deviceCode: 'BC-009', deviceName: '  ' }} onClose={() => undefined} />
+        </LanguageProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByLabelText('ภาพสดจากกล้อง');
+
+    expect(screen.getByRole('heading', { name: 'BC-009' })).toBeInTheDocument();
+    expect(screen.getByText('กล้องไม่มีชื่อ')).toBeInTheDocument();
+  });
+
+  it('shows the code under a named camera title', async () => {
+    renderDialog();
+    await screen.findByLabelText('ภาพสดจากกล้อง');
+
+    expect(screen.getByRole('heading', { name: 'หน่วยลาดตระเวน 1' })).toBeInTheDocument();
+    expect(screen.getByText('BC-001')).toBeInTheDocument();
+  });
+});

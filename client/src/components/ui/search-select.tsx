@@ -76,9 +76,7 @@ export function SearchSelect({
   }, [open]);
 
   const measure = useCallback(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    setAnchor(anchorFor(el.getBoundingClientRect(), window.innerHeight));
+    setAnchor(anchorFor(inputRef.current!.getBoundingClientRect(), window.innerHeight));
   }, []);
 
   useLayoutEffect(() => {

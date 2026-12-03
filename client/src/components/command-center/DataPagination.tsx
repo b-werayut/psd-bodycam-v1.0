@@ -10,9 +10,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 
 type PaginationItem = number | 'gap';
 
-function paginationItems(page: number, pageCount: number): PaginationItem[] {
-  const total = Math.max(1, Math.floor(pageCount));
-  const current = Math.min(Math.max(Math.floor(page) || 1, 1), total);
+function paginationItems(current: number, total: number): PaginationItem[] {
   const range = (from: number, to: number): number[] =>
     Array.from({ length: to - from + 1 }, (_, index) => from + index);
 

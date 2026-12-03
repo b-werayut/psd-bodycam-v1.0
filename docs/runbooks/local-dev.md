@@ -159,6 +159,7 @@ cd client; npm run dev
 | `companyadmin1` | ผู้ดูแลบริษัท | `SEED_DEMO_PASSWORD` (ไม่ตั้ง = `Demo@12345`) |
 | `operator1` | ผู้ปฏิบัติการ | เหมือนข้างบน |
 | `viewer1` | ผู้ดูข้อมูล | เหมือนข้างบน |
+| `teamleader1` | หัวหน้าทีม (รหัสพนักงาน `BK-EMP-0002`) · ใช้กับแอปมือถือ · login เว็บจะเห็นหน้า "ใช้งานผ่านแอปมือถือ" | เหมือนข้างบน |
 
 ใส่รหัสผ่านผิด 3 ครั้งบัญชีจะถูกล็อก 15 นาที (DL65 · ปรับได้ที่หน้า ตั้งค่าระบบ ด้วยบัญชี `admin`)
 
@@ -278,6 +279,13 @@ npm run retention:report
 - `--apply` ไม่ถือ lock ของ job · **อย่ารันช่วง 03:30** (ซ้อนกับ job)
 - backup แบบ `pg_dump` ที่คร่อมช่วง 03:30 ถือ lock ทุกตารางไว้ตลอดการ dump ⇒ DETACH partition ล็อกไม่ได้ภายใน 3 วินาที (`lock_timeout`) จึงรายงาน error แล้ว partition เก่ารอรอบวันถัดไป (การลบแถวของตารางอื่นไม่ติด) · backup แบบ snapshot (ระดับ disk / managed service) ไม่กระทบ
 - ถ้า `localhost` ชี้ `::1` แล้วมีโปรเซสอื่นถือพอร์ต 6379 อยู่ ให้ตั้ง `REDIS_URL=redis://127.0.0.1:6379` แล้วรีสตาร์ท api + worker (ดูข้อ 11)
+
+## 9.4 แอปมือถือหัวหน้าทีม (P5)
+
+ทีม mobile ต่อแอปกับ backend บนเครื่องนี้ตาม [docs/mobile/local-testing.md](../mobile/local-testing.md) (Base URL, บัญชี `teamleader1`, ใบงานจำลอง, push, Swagger) · สัญญา API อยู่ที่ [docs/mobile/mobile-api.md](../mobile/mobile-api.md)
+
+- push: `PUSH_PROVIDER_DRIVER=mock` (ค่าเริ่มต้น) ไม่ส่งจริง · worker (role `integration`) log `Mock push to N token(s): …` · ส่งจริงตั้ง `PUSH_PROVIDER_DRIVER=fcm` + `FCM_SERVICE_ACCOUNT_FILE` ใน `server/.env` (ไฟล์ service account ห้าม commit)
+- refresh token ของแอปอายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` ชั่วโมง (ไม่ตั้ง = 720 = 30 วัน)
 
 ## 10. ทดสอบ
 

@@ -61,7 +61,7 @@ export function WorkOrderDetailDialog({ workOrder, onClose, returnFocusRef, onWa
   const { t } = useLanguage();
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <Dialog open={workOrder !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open={workOrder !== null} onOpenChange={onClose}>
       <DialogContent closeLabel={t('common.close')}
         className="h-[92dvh] gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-3rem)] sm:max-h-[56rem] sm:w-[calc(100vw-3rem)] sm:max-w-6xl"
         onOpenAutoFocus={(event) => {

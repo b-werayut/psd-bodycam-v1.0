@@ -463,3 +463,43 @@ describe('WorkOrdersPage live dialog', () => {
     expect(player.unmounts).toBe(0);
   }, 10000);
 });
+
+describe('WorkOrdersPage list states', () => {
+  it('clearing the search box removes ?q= after a pause', async () => {
+    renderPage('/work-orders?q=abc');
+    await screen.findByRole('table');
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/work-orders$/));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 }));
+  });
+
+  it('retries a list that failed to load', async () => {
+    list.mockRejectedValueOnce(apiError(500, { code: 'INTERNAL_ERROR', message: 'x' }));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the plain empty state without filters', async () => {
+    list.mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    renderPage();
+    expect(await screen.findByText('ยังไม่มีใบงาน')).toBeInTheDocument();
+  });
+
+  it('shows a review badge and no team, leader or reference numbers when they are missing', async () => {
+    list.mockResolvedValue({
+      data: [row({
+        needsReview: true, team: null, leader: null,
+        booking: { ...row().booking, externalJobNo: null, doNo: null, shNo: null },
+      })],
+      page: 1, pageSize: 20, total: 1,
+    });
+    renderPage();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('ควรตรวจสอบ')).toBeInTheDocument();
+    expect(within(table).getByText('ยังไม่ระบุทีม')).toBeInTheDocument();
+    expect(within(table).queryByText(/สมชาย/)).not.toBeInTheDocument();
+    expect(within(table).queryByText(/BK-77|DO-1|SH-1/)).not.toBeInTheDocument();
+  });
+});

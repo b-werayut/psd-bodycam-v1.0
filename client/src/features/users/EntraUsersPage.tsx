@@ -395,7 +395,7 @@ export function EntraUsersPage() {
               if (!row.linkTo) return;
               link.mutate({ userId: row.linkTo.userId, username: row.linkTo.username, oid: row.id });
             }}
-            linkPendingUserId={link.isPending ? (link.variables?.userId ?? null) : null}
+            linkPendingUserId={(link.isPending && link.variables?.userId) || null}
           />
         )}
       </DataTableFrame>

@@ -128,7 +128,7 @@ flowchart LR
   - **Dahua DSS Platform** (VM Windows · `xxx.xxx.x.xx`) อยู่คนละเครื่อง
   - PSD Server เป็น single point of failure (Part 9 R17) ⇒ backup PostgreSQL ต้องเก็บนอกเครื่อง
   - นอก on-prem: ผู้ใช้ (browser / mobile), Microsoft Entra ID, FCM, Smart Booking (ตำแหน่ง **[Assumption]**) และกล้องที่ต่อเข้ามาทาง 4G
-  - firewall ขาออกจาก cluster ต้องเปิด: Entra ID (JWKS / OIDC), FCM HTTP v1 · read API ของ Booking เฉพาะเมื่อใช้ (optional — DL46) · ขาเข้า: HTTPS ที่ ingress **รวมจาก egress IP ของ Smart Booking** (DL46)
+  - firewall ขาออกจาก cluster ต้องเปิด: Entra ID (JWKS / OIDC), FCM HTTP v1 (`fcm.googleapis.com` + `oauth2.googleapis.com` สำหรับ token ของ service account — จาก worker `integration` · DL105) · read API ของ Booking เฉพาะเมื่อใช้ (optional — DL46) · ขาเข้า: HTTPS ที่ ingress **รวมจาก egress IP ของ Smart Booking** (DL46)
 - DSS middleware (`psd-bwc-dss-services`, FastAPI) รันเป็น systemd บน **PSD Server** เครื่องเดียวกับ K8s (นอก cluster) ได้ instance เดียว (`WORKERS=1`, state อยู่ใน memory) — API และ worker เรียกผ่าน HTTP ภายในเครื่อง (`xxx.xxx.x.xx:3004`, ไม่ออก network) แล้ว middleware เรียก Dahua DSS Platform อีกเครื่องต่อ (§2.2) · ถ้าแยก middleware ไปเครื่องอื่นภายหลัง talk ต้องเข้ารหัส (TLS / VPN) · diagram infra ดู `docs/diagrams/infrastructure.drawio`
   - **env ที่ต่อ DSS middleware** (DL75 · `server/src/common/dss/dss-config.ts` อ่านตอน boot · ค่าผิด ⇒ process หยุดพร้อมชื่อ env): `DSS_DRIVER` = `mock` (ค่าเริ่มต้น — simulator ในตัว DL68) | `dss` (ของจริง) · `DSS_BASE_URL` = host:port ของ `psd-bwc-dss-services` (ไม่ต้องมี `/api/v1` — client ต่อ `/api/v1/location`, `/api/v1/devices` เอง) · `DSS_API_KEY` = `API_SECRET_KEY` ของ middleware · `DSS_TIMEOUT_MS` (default 10000 · 1000–60000 · ครอบทั้งการรอ header และการอ่าน body ของคำตอบ — DSS ที่ส่ง header แล้วค้างถูกตัดที่ค่านี้ ไม่ถือรอบ poll ไว้ · `dssRequest` ใน `server/src/common/dss/dss-auth.ts`) · `DSS_MOCK_DEVICES` (default 100 · 1–1000) · `GPS_POLL_ENABLED` (default true · `false` / `0` / `no` = ปิด) · `GPS_POLL_CONCURRENCY` (default 8 · 1–32) · `DSS_DRIVER=dss` ต้องมีทั้ง URL และ key · `prod:check` ไม่ผ่านถ้าไม่ใช่ `DSS_DRIVER=dss` ที่มี URL + key
   - **simulator (DL68)** = `DSS_DRIVER=mock` (`server/src/common/dss/dss-mock.client.ts`): กล้อง `SIM-0001`… จำนวน `DSS_MOCK_DEVICES` · vendorType `MPT` / รุ่น `DH-MPT230` · แต่ละตัววนรัศมีราว 110 m รอบจุดของตัวเองแถวกรุงเทพ · ลำดับที่หาร 10 ลงตัว offline (ไม่มีตำแหน่ง) · ลำดับที่หาร 7 ลงตัวในที่เหลือ online แต่ไม่มี GPS fix (เหมือนอยู่ในอาคาร) · ใช้ทั้ง device list และ `/location` · dev ต่อ DSS จริงผ่าน VPN ได้ด้วย `DSS_DRIVER=dss` (DL63)
@@ -157,14 +157,15 @@ flowchart TB
     WO["work-orders<br/>WO จาก Booking + matching อัตโนมัติ"]
     BKG["booking-integration<br/>inbound · inbox · mapper · projection<br/>read API optional"]
     MEDIA["streaming + evidence + talk"]
-    NOTI["notifications + alerts"]
+    NOTI["notifications + alerts<br/>กล่องข้อความ + push มือถือ"]
+    MOB["mobile<br/>scope team · /mobile/*"]
     DASH["dashboard"]
   end
   subgraph Common["common (global)"]
     C1["db · scope · settings · lock · queue · rate-limit"]
     C2["audit · context · storage · push · realtime-bus · vendor clients"]
   end
-  REST --> AUTH & USERS & ORG & DEV & TRK & WO & BKG & MEDIA & NOTI & DASH
+  REST --> AUTH & USERS & ORG & DEV & TRK & WO & BKG & MEDIA & NOTI & MOB & DASH
   INB -- "เขียน IntegrationInbox เท่านั้น" --> BKG
   BKG -- "upsert ทีม + หัวหน้าทีม จาก ref ของใบงาน" --> TEAMS
   DSTAT --> DEV
@@ -176,6 +177,12 @@ flowchart TB
   BKG -. "queue: matching.rematch" .-> WO
   WO --> NOTI
   SES --> NOTI
+  BKG -- "TeamJobNotifier ใน tx เดียวกัน" --> NOTI
+  USERS -- "reassignLeaderRef" --> BKG
+  MOB -. "อ่าน WorkOrders + BookingJobs" .-> WO
+  MOB --> TEAMS & DEV
+  MEDIA -- "TeamScopeService" --> MOB
+  GW -. "ทีมของหัวหน้าตอน handshake" .-> MOB
   Domain --> Common
   GW --> Common
 ```
@@ -184,30 +191,32 @@ flowchart TB
 
 | Module | Responsibility | Reuse จาก reference |
 |---|---|---|
-| `auth` | login password + Entra SSO, refresh rotation, lockout, ทะเบียนเครื่องมือถือ (PIN อยู่บนเครื่องเท่านั้น server ไม่เก็บ — DL61) | `modules/auth` เกือบทั้งหมด |
-| `users` | ผู้ใช้, role, role-permission matrix, ระงับบัญชี (`cutAllSessions`) · ผู้ใช้จาก Entra (`GET /users/entra-directory`, `POST /users/sync-entra` ผ่าน Microsoft Graph — DL53) · บัญชี `TEAM_LEADER` ต้องผูก employee (`TeamMembers.UserId`) — ตรวจใน service (DL47) | `modules/users` (ตัด company · รวม `entra-user-sync.*`, `graph-users.client.ts`) |
+| `auth` | login password + Entra SSO, refresh rotation, lockout, ทะเบียนเครื่องมือถือ (PIN อยู่บนเครื่องเท่านั้น server ไม่เก็บ — DL61) · **โหมดมือถือ (DL105)**: `device` ใน body ของ login (เฉพาะ `TEAM_LEADER`), upsert `UserDevices`, claim `did`, refresh token ผูกเครื่อง อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` อ่านจาก header `x-refresh-token` / body, `/auth/devices` (`UserDevicesService` — เพิกถอนเครื่อง + `session:revoked` scope `device`) | `modules/auth` เกือบทั้งหมด |
+| `users` | ผู้ใช้, role, role-permission matrix, ระงับบัญชี (`cutAllSessions`) · ผู้ใช้จาก Entra (`GET /users/entra-directory`, `POST /users/sync-entra` ผ่าน Microsoft Graph — DL53) · รหัสพนักงาน `bookingEmployeeRef` ของบัญชี (ไม่บังคับ · ซ้ำ ⇒ 409 `EMPLOYEE_REF_TAKEN` · เปลี่ยนแล้วเรียก `reassignLeaderRef` — DL105) | `modules/users` (ตัด company · รวม `entra-user-sync.*`, `graph-users.client.ts`) |
 | `org` | employees, link employee ↔ user, `BookingEmployeeRef` · ไม่มีแผนก (DL53) | `employees` |
 | `teams` | ทีม + หัวหน้าทีม (ประวัติใน `TeamMembers`) — สร้าง/อัปเดตโดย inbox processor จาก `teamRef` / leader ref ของใบงาน **[Assumption]** · ไม่มีหน้าจัดการทีม (DL53) · `BookingTeamRef` | ใหม่ |
 | `devices` | ทะเบียน bodycam — job `DeviceSync` ใน worker sync จาก DSS device list ตามรอบ (`device-sync.plan.ts` · ไม่มีหน้าแก้ไข / sync ด้วยมือ / ปลดระวาง — DL53) · `Depots` (ไม่มีหน้าจัดการ ⇒ ตารางว่าง — DL53) · การผูกกล้อง → ทีม **มาจากข้อมูล Booking เท่านั้น** (ไม่มีหน้าจอผูกเอง — Q20) · สถานะกล้องที่แสดงบนหน้าจอ `api` ถาม DSS middleware ตอน request (DL35) ผ่าน cache Redis (DL45, DL69 — `device-status-display.service.ts`) · `GET /devices` | `devices`, `device-assignments` (refactor เป็น read-only projection) |
 | `device-status` | **Device Event Processing**: รับ observation จาก GpsPoll (`/location` ให้ทั้ง GPS และ online/offline — DL32) → `DeviceState` (แถวสร้างโดย `DeviceSync` — DL67) + `DeviceStatusHistory` ให้ session engine ใช้ภายใน · ไม่ push สถานะขึ้นหน้าจอ (ไม่มี `device:status` — DL35) · ไม่มี business logic | แยกจาก `GpsPoll.applyVendorStatuses` (ไม่ port `brms-mq.service.ts` — DL30) |
 | `tracking` | GpsPoll + GPS ingestion pipeline (`gps-ingest.service.ts` — Part 3 §3.1), positions snapshot (`GET /tracking/positions`), route history (`GET /tracking/devices/:id/history` — `route-builder.ts`), `PartitionMaintenance` | `modules/tracking` (ตัด road-match / OSRM) |
 | `sessions` | **Session engine** (sweep, pure `decide()`, open/close/split) · เป็น writer เดียวของ lifecycle session · ไม่สร้างใบงาน — match ไม่ได้ ⇒ session ค้าง `AwaitingMatch` / `NoTeam` · กล้องชาร์จที่ฐาน ⇒ ระบบตั้ง `Classified` + `IdleOrCharging` · recording index | ใหม่ (แทน `camera-session.service.ts`) |
-| `work-orders` | WO **1:1 กับ `BookingJobs`** สร้าง/อัปเดตจากข้อมูลที่ Smart Booking ส่งเข้ามาเท่านั้น (inbox processor เรียก writer ของ module นี้ — DL33, DL46) · สถานะตาม Booking (check-in / check-out / ยกเลิก) · **matching อัตโนมัติ** attach session เข้า WO ของ Booking job (อ่าน `BookingJobs`) · read model ใบงาน (หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด) · read model ของ mobile (`/mobile/jobs` scope `team` — DL47) · ไม่มี link / unlink / merge / void / คิวตรวจสอบ (DL33) | ใหม่ |
+| `work-orders` | WO **1:1 กับ `BookingJobs`** สร้าง/อัปเดตจากข้อมูลที่ Smart Booking ส่งเข้ามาเท่านั้น (inbox processor เรียก writer ของ module นี้ — DL33, DL46) · สถานะตาม Booking (check-in / check-out / ยกเลิก) · **matching อัตโนมัติ** attach session เข้า WO ของ Booking job (อ่าน `BookingJobs`) · read model ใบงาน (หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด · `selectWorkOrderRecords` / `work-order.view.ts` ที่ module `mobile` ใช้ร่วม) · ไม่มี link / unlink / merge / void / คิวตรวจสอบ (DL33) | ใหม่ |
+| `mobile` | **ทำแล้ว (DL105)**: `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id` (เฉพาะผู้ใช้ scope `team`) · `TeamScopeService` = กติกา scope `team` ที่เดียว (ทีม / ใบงาน / กล้องในความดูแล · อ่านสดทุกคำขอ) export ให้ `streaming` ใช้ตรวจ live และ `realtime` ใช้หาทีมตอน handshake (`activeLeaderTeam`) · อ่าน `WorkOrders` + `BookingJobs` ผ่าน query / view ของ `work-orders` และ `resolveDeviceRefs` ของ `devices` | ใหม่ |
 | `booking-integration` | **inbound endpoint** `POST /api/integration/booking/jobs` (รันใน `api`: auth `BookingInboundAuthGuard` + validate + insert `IntegrationInbox` แล้ว enqueue `booking-inbox` — DL46) · **inbox processor** ใน worker `integration` (`BookingInboundMapper` → upsert `BookingJobs` + `WorkOrders` 1:1 ใน transaction เดียว) · `BookingProvider` port (read API optional: `none` / `mock` / `http`) สำหรับ refresh รายใบ / full reconcile · CSV import (ระยะแรกยังไม่มีหน้า upload — DL53) · circuit breaker (เฉพาะ read API) · mapping · upsert ทีม / หัวหน้าทีมจาก ref ของใบงาน (DL53) · ไม่มี endpoint / หน้า monitoring (DL53 — แจ้งด้วย alert ถึง `SUPER_ADMIN`) | ใหม่ (ใช้ pattern provider/driver ของ reference) |
-| `streaming` / `evidence` / `talk` | live, playback, recording search, MP4 export (ไฟล์บน Local disk PVC — DL34 · ช่วงเดิมที่ยังใช้ได้ ⇒ reuse job เดิม — DL36), two-way talk, quota, role/device access | port ทั้งหมด |
-| `notifications` | alert engine (dedupe), in-app inbox, FCM push via BullMQ — push ถึงหัวหน้าทีมเมื่อมีใบงานใหม่ของทีม · alert ไม่ push ขึ้นมือถือ (DL47) · ทำแล้วใน `server/src/modules/alerts/`: ตัวเขียน alert (`alert-writer.service.ts`: insert ตาม `DedupeKey` + resolve เอง — DL66) · `AlertPublisher` ส่ง `alert:new` / `alert:changed` ตามกลุ่มผู้รับ (`ALERT_AUDIENCE`: Admin ⇒ `user:{id}` ของ `SUPER_ADMIN` · Operator ⇒ room `alerts`) · `AlertsService` + `/alerts` API ของหน้า แจ้งเตือน (DL101) · inbox `Notifications` + FCM มาใน P5 (DL101) | port + alert types ใหม่ |
+| `streaming` / `evidence` / `talk` | live, playback, recording search, MP4 export (ไฟล์บน Local disk PVC — DL34 · ช่วงเดิมที่ยังใช้ได้ ⇒ reuse job เดิม — DL36), two-way talk, quota, role/device access · live ของผู้ใช้ scope `team` ตรวจกล้องด้วย `TeamScopeService` ตอนขอและทุก ~15 วินาทีระหว่างเล่น (DL105) | port ทั้งหมด |
+| `notifications` | alert engine (dedupe), in-app inbox, FCM push via BullMQ — push ถึงหัวหน้าทีมเมื่อมีใบงานใหม่ของทีม · alert ไม่ push ขึ้นมือถือ (DL47) · **กล่องข้อความ + push ทำแล้ว (DL105)** ใน `server/src/modules/notifications/`: `TeamJobNotifier` (เขียน `Notifications` ใน transaction ของ inbox processor — `NotificationsWriterModule`), `/notifications*` + push tokens (api), `NotificationPushWorkerModule` (worker `integration`: worker ของ queue `notification-push` + `PushSweep`) · provider อยู่ที่ `common/push` (`PushProvider`: `mock` / `fcm` ตาม `PUSH_PROVIDER_DRIVER`) · ทำแล้วใน `server/src/modules/alerts/`: ตัวเขียน alert (`alert-writer.service.ts`: insert ตาม `DedupeKey` + resolve เอง — DL66) · `AlertPublisher` ส่ง `alert:new` / `alert:changed` ตามกลุ่มผู้รับ (`ALERT_AUDIENCE`: Admin ⇒ `user:{id}` ของ `SUPER_ADMIN` · Operator ⇒ room `alerts`) · `AlertsService` + `/alerts` API ของหน้า แจ้งเตือน (DL101) | port + alert types ใหม่ |
 | `dashboard` | overview cards | refactor |
-| `realtime` | Socket.IO gateway, rooms (รวม `team:{id}` สำหรับ `TEAM_LEADER` — DL47), auth, emitter จาก worker · join `tracking` / `alerts` ตามสิทธิ์ของ role ที่อ่านจาก DB ตอน handshake (Part 5 §5.5) | port |
+| `realtime` | Socket.IO gateway, rooms (รวม `team:{id}` สำหรับ `TEAM_LEADER` — DL47 · `device:{id}` สำหรับ token ที่มี `did` — DL105), auth, emitter จาก worker · join `tracking` / `alerts` ตามสิทธิ์ของ role ที่อ่านจาก DB ตอน handshake (Part 5 §5.5) · `moveTeamRoom` ย้าย socket ออก / เข้า `team:{id}` หลังย้ายหัวหน้า · `revokeDeviceSessions` ตัด socket ของเครื่องเดียว | port |
 | `audit-logs`, `settings`, `health` | ตาม reference + health ของ Redis/integration | port + ขยาย |
 
 ### กติกา dependency (บังคับด้วย lint rule `no-restricted-imports` หรือ dependency-cruiser)
 
-1. `booking-integration` **ห้าม import** `sessions` และ matcher ของ `work-orders` — ส่งงาน match ต่อผ่าน BullMQ queue `matching` เท่านั้น · ข้อยกเว้น (ตามโค้ด P3a): inbox processor เรียก writer ของ `work-orders` เพื่อ upsert `WorkOrders` 1:1 กับ `BookingJobs` (+ สถานะตาม Booking) ใน transaction เดียวกับ projection — writer นี้ lock แค่แถว `WorkOrders` ไม่แตะ session / `DeviceState` (DL33) · การ upsert `Teams` / `TeamMembers` จาก ref ของใบงาน (DL53) เรียก writer ของ `teams` ได้ (ไม่ขัดกติกานี้) และทำก่อน resolve `BookingJobs.TeamId` ใน transaction เดียวกัน · **ย้ายหัวหน้าทีมเฉพาะตอนเข้างาน** (มี check-in ยังไม่ check-out — DL85 · Q55) · **import ที่อนุญาตเพิ่ม**: `booking-integration` import ฟังก์ชันกฎล้วน ๆ ของ `work-orders` (เช่น `isCheckedIn`) และ `devices/resolveDeviceRefs` ได้ — ยังห้าม import `sessions` และ matcher · **ลำดับ lock ของ inbox processor**: `BookingJobs` → `Teams` → `TeamMembers` → `WorkOrders` → `WorkOrderCounters` (แถว `Teams` / `WorkOrders` ใช้ `FOR NO KEY UPDATE`)
+1. `booking-integration` **ห้าม import** `sessions` และ matcher ของ `work-orders` — ส่งงาน match ต่อผ่าน BullMQ queue `matching` เท่านั้น · ข้อยกเว้น (ตามโค้ด P3a): inbox processor เรียก writer ของ `work-orders` เพื่อ upsert `WorkOrders` 1:1 กับ `BookingJobs` (+ สถานะตาม Booking) ใน transaction เดียวกับ projection — writer นี้ lock แค่แถว `WorkOrders` ไม่แตะ session / `DeviceState` (DL33) · การ upsert `Teams` / `TeamMembers` จาก ref ของใบงาน (DL53) เรียก writer ของ `teams` ได้ (ไม่ขัดกติกานี้) และทำก่อน resolve `BookingJobs.TeamId` ใน transaction เดียวกัน · **ย้ายหัวหน้าทีมเฉพาะตอนเข้างาน** (มี check-in ยังไม่ check-out — DL85 · Q55) · **import ที่อนุญาตเพิ่ม**: `booking-integration` import ฟังก์ชันกฎล้วน ๆ ของ `work-orders` (เช่น `isCheckedIn`) และ `devices/resolveDeviceRefs` ได้ — ยังห้าม import `sessions` และ matcher · **ลำดับ lock ของ inbox processor**: `BookingJobs` → `Teams` → `TeamMembers` → `WorkOrders` → `WorkOrderCounters` (แถว `Teams` / `WorkOrders` ใช้ `FOR NO KEY UPDATE`) · **ข้อยกเว้นของ P5 (DL105)**: inbox processor เรียก `TeamJobNotifier.record(tx, change)` ของ `notifications` ใน transaction เดียวกัน (ใบงานที่ถูกสร้างใน Planned / Open ⇒ แถว `Notifications` ของหัวหน้า) — insert อย่างเดียว ไม่ lock แถวของ module อื่น · enqueue `notification-push` + `notification:new` หลัง commit
 2. `work-orders` อ่าน `BookingJobs` ผ่าน `BookingReadModel` (read-only repository ของ `work-orders` เอง — ไม่ import `booking-integration` จึงไม่เกิด import วน) — ไม่เรียก Booking API
 3. `tracking` / `device-status` / `sessions` **ห้ามเรียกระบบภายนอกที่ไม่ใช่ vendor กล้อง** — real-time path ไม่ขึ้นกับ Booking
 4. ทุก write ที่แตะ session ของอุปกรณ์ต้องถือ row lock `DeviceState` ของอุปกรณ์นั้น (lock order: `DeviceId` จากน้อยไปมาก → `WorkOrders` → `TrackingSessions`)
 5. Worker-only modules (`scheduler` timers, BullMQ processors) ห้าม import เข้า `AppModule` (กติกาเดิมของ reference)
 6. inbound endpoint ของ Booking ใน `api` เขียนแค่ `IntegrationInbox` (+ `IntegrationSyncState.LastReceivedAt`, `IntegrationCallLogs`) แล้ว enqueue — **ไม่ map และไม่แตะ `BookingJobs` / `WorkOrders`** (DL46)
+7. **ข้อยกเว้นของ P5 (DL105)**: `users` เรียก `reassignLeaderRef` (`booking-integration/projection/leader-ref-reassign.ts`) ใน transaction เดียวกับ INSERT / UPDATE ผู้ใช้ เมื่อ `bookingEmployeeRef` ถูกตั้ง / เปลี่ยน / ล้าง — ผูก `BookingJobs.LeaderUserId` / `WorkOrders.LeaderUserId` ของใบงานที่ `BookingLeaderRef` = ค่าใหม่ ปลดใบที่ ref ไม่ตรงแล้ว และปิดการเป็นหัวหน้า active ของผู้ใช้นั้นใน `TeamMembers` (ไม่ตั้งเป็นหัวหน้าทีมเอง — รอ check-in ถัดไป DL85) · ลำดับ lock `BookingJobs` → `TeamMembers` → `WorkOrders` (ตามลำดับของ inbox processor กัน deadlock) · ไม่ย้าย room realtime (มีผลเมื่อ reconnect) · `streaming` และ `realtime` import `TeamScopeService` / `activeLeaderTeam` ของ `mobile` ได้ (กติกา scope `team` อยู่ที่เดียว)
 
 ---
 
@@ -263,7 +272,14 @@ flowchart LR
   PROC -- "upsert 1:1 + สถานะตาม Booking<br/>transaction เดียวกัน" --> WO[("WorkOrders")]
   PROC -- "enqueue rematch" --> Q["queue: matching"]
   Q --> WOM["work-orders matcher<br/>attach session"]
+  PROC -- "ใบงานใหม่ Planned / Open<br/>TeamJobNotifier · transaction เดียวกัน" --> NT[("Notifications")]
+  PROC -- "หลัง commit" --> QN["queue: notification-push"]
+  QN --> PW["push worker + PushSweep 60s<br/>worker integration"]
+  NT -.-> PW
+  PW -- "FCM HTTP v1" --> FCM["Firebase Cloud Messaging<br/>แอปหัวหน้าทีม"]
 ```
+
+- **ใบงานใหม่ของทีม (DL105)**: ใบงานที่ถูกสร้างในสถานะ Planned / Open ⇒ แถว `Notifications` ของหัวหน้า active ของทีม ∪ `LeaderUserId` (role `TEAM_LEADER`) ใน transaction เดียวกับ projection · หลัง commit: enqueue `notification-push` + `notification:new` ไป `user:{id}` · queue ล่มไม่เสียงาน (`PushSweep` หยิบแถว Pending) · ประมวลผลซ้ำไม่แจ้งซ้ำ (`UQ_Notif_TeamJob`) · ย้ายหัวหน้าทีม ⇒ ย้าย socket ออก / เข้า room `team:{id}` หลัง commit
 
 - `api` ตอบ 202 `accepted` / 200 `duplicate` ทันทีหลัง insert inbox — ไม่รอ processor · ไม่ map และไม่แตะ `BookingJobs` / `WorkOrders` · enqueue ไม่ได้ก็ยังตอบ 202 แล้ว retry sweep เก็บ (Part 7 §7.5.1)
 - เส้นประ = read API ขาออก **optional** (`BOOKING_PROVIDER_DRIVER=none` ⇒ ไม่มี) · CSV import ของ admin เข้า inbox เดียวกัน (`Channel = 3 CsvImport`)
@@ -304,13 +320,14 @@ Evidence (DL36, DL53, DL59, DL87): (ก) หน้า วิดีโอย้�
 | integration | inbox retry sweep (`Failed` + `Pending` ที่เก่ากว่า 1 นาที → enqueue `booking-inbox` ซ้ำ · ครบ 10 ครั้ง ⇒ `Dead`) | BullMQ repeatable | 5 นาที | concurrency 1 |
 | integration | `booking-sync` full reconcile — **เฉพาะเมื่อมี read API** (`BOOKING_PROVIDER_DRIVER` ≠ `none` — DL46) | BullMQ repeatable | รายคืน 02:00 + ทันทีที่ breaker ปิด | concurrency 1 · ข้ามเมื่อ breaker เปิด |
 | integration | `matching` (rematch session → WO อัตโนมัติ) | BullMQ `jobId` dedupe ต่อทีม+ช่วงเวลา | ทันที | concurrency 2 |
-| integration | `notification-push` | BullMQ | ทันที | port |
+| integration | `notification-push` (**ทำแล้ว — DL105** · `NotificationPushWorkerModule`: ส่ง push ของแถว `Notifications` ผ่าน `PushProvider` `mock` / `fcm` · token ใช้ไม่ได้ ⇒ revoke · ล้มชั่วคราว ⇒ ลองใหม่ ครบ 5 ครั้ง ⇒ Failed · Pending เก่ากว่า 24 ชม. ⇒ Failed ไม่ส่ง) | BullMQ · inbox processor enqueue หลัง commit (job id `notification-push-{Id}`) | ทันที | concurrency 4 · claim แถวด้วย `FOR UPDATE SKIP LOCKED` ถือ lock ข้ามการเรียก provider ⇒ ไม่ส่งซ้ำ |
+| integration | `PushSweep` (แถว `Notifications` ที่ยัง Pending และเก่ากว่า 1 นาที — กันกรณี enqueue ไม่สำเร็จ / Redis ล่ม · DL105) | timer | ทุก 60s (รอบแรก 60s หลัง worker start) | ไม่ใช้ Redis lock — claim ด้วย `SKIP LOCKED` เดียวกับ queue · ครั้งละ ≤ 200 แถว |
 | media | `evidence-export` | BullMQ | ทันที | concurrency `EVIDENCE_EXPORT_CONCURRENCY` (default 1, ≤ 8 — DL39) · ffmpeg · เขียนไฟล์ลง Local disk PVC (DL34) · **ทำแล้ว (DL88)**: job id `evidence-export-{Id}` · ตอน worker เริ่ม enqueue แถว Queued ใหม่ + ตั้ง Failed ให้ Processing ที่เก่ากว่า timeout · ปิดแบบสุภาพ ⇒ Failed "ระบบหยุดทำงานระหว่างแปลงไฟล์" |
 | media | `recording-index` | BullMQ repeatable | session เปิด: ทุก 30 นาที · ปิดแล้ว: 30 นาทีหลังจบ | concurrency 2 |
 | media | `StreamIdle` / `EvidenceCleanup` | timer | 60s | port · `EvidenceCleanup` ทำแล้ว (DL88): ลบไฟล์ Ready ที่หมดอายุ + `.part` เก่ากว่า 1 ชม. และตั้ง Failed ให้แถว Processing ที่ `StartedAt` เก่ากว่า timeout + 5 นาที |
 | api | `TalkIdle` (อยู่ใน `TalkService` — รันในทุก process ที่โหลด `AppModule` คือ `api` และ `worker` (worker import `AppModule` ด้วย ไม่ได้เจาะจงเฉพาะ worker `media`) ปลอดภัยเพราะ UPDATE ปิดเฉพาะแถวที่ยังเปิดอยู่ — ปิด `TalkSessions` ที่ `Requested` / `Active` และเงียบเกิน 60 วินาที แล้วสั่ง middleware ปิดสาย · worker ไม่เปิด WS) | timer (`setInterval`) | 30s | DL86 |
 | tracking | `PartitionMaintenance` (P1 · สร้าง partition เดือนปัจจุบัน + 2 เดือนถัดไปของ `GpsLocations` และ `AuditLogs` · `_default` มีแถวของเดือนนั้นแล้ว ⇒ ไม่สร้าง + log error — Part 4 §4.9) | timer | ตอน worker start + ทุก 24 ชม. | lock `partition:maintenance` TTL 300s |
-| tracking | `Retention` (ทำแล้ว — DL92 · GPS 3 เดือน, `DeviceStatusHistory` 3 เดือน, ใบงาน 3 เดือน, audit 12 เดือน, แถว `EvidenceExports` / สตรีม 12 เดือน, `Alerts` 90 วัน, inbox / call logs 30 วัน · ไม่มี archive · Part 4 §4.5) | timer (ไม่ใช่ BullMQ) | ทุกวัน 03:30 Asia/Bangkok · ไม่รันตอน worker start | lock `retention:daily` TTL 1800s · env `RETENTION_ENABLED` (false = ปิด) · CLI `npm run retention:report` |
+| tracking | `Retention` (ทำแล้ว — DL92 · GPS 3 เดือน, `DeviceStatusHistory` 3 เดือน, ใบงาน 3 เดือน, audit 12 เดือน, แถว `EvidenceExports` / สตรีม 12 เดือน, `Alerts` 90 วัน, `Notifications` 90 วัน (DL105), inbox / call logs 30 วัน · ไม่มี archive · Part 4 §4.5) | timer (ไม่ใช่ BullMQ) | ทุกวัน 03:30 Asia/Bangkok · ไม่รันตอน worker start | lock `retention:daily` TTL 1800s · env `RETENTION_ENABLED` (false = ปิด) · CLI `npm run retention:report` |
 
 หลักคิด: งานความถี่สูงที่ level-triggered (poll/sweep) ใช้ timer + Redis lock (แบบ reference — ง่าย, self-healing) · งานที่ต้อง retry/durable ใช้ BullMQ
 
@@ -318,7 +335,7 @@ Evidence (DL36, DL53, DL59, DL87): (ก) หน้า วิดีโอย้�
 
 ## 2.8 Authentication / Authorization Layer
 
-- **Guard chain** (port): `JwtAuthGuard` → `RateLimitGuard` → `PermissionsGuard` + `AuditInterceptor` · secure by default (`@Public()` เท่านั้นที่เปิด) · ข้อยกเว้นเดียวที่ไม่ใช่ผู้ใช้: inbound endpoint ของ Booking ใช้ `@Public()` + `BookingInboundAuthGuard` (§2.9 · DL46)
+- **Guard chain** (port): `JwtAuthGuard` → `RateLimitGuard` → `PermissionsGuard` + `AuditInterceptor` · secure by default (`@Public()` เท่านั้นที่เปิด) · ข้อยกเว้นเดียวที่ไม่ใช่ผู้ใช้: inbound endpoint ของ Booking ใช้ `@Public()` + `BookingInboundAuthGuard` (§2.9 · DL46) · **allowlist ของ scope `team` (DL105)**: ใน `PermissionsGuard` หลังตรวจ `@Public` และว่ามีผู้ใช้ — role ที่ `ROLE_SCOPE` = `team` บน route ที่ไม่ติด `@TeamScoped()` (handler หรือ controller) ⇒ 403 `FORBIDDEN` + audit `ACCESS_DENIED` (`deniedReason: 'team-scope'`) ก่อนตรวจ `@LoginOnly` / permission ⇒ route ใหม่ปิดสำหรับหัวหน้าทีมโดยค่าเริ่มต้น
 - **Roles** (บริษัทเดียว):
 
 | Role | Data scope | ใช้ทำอะไร |
@@ -335,13 +352,13 @@ Evidence (DL36, DL53, DL59, DL87): (ก) หน้า วิดีโอย้�
 - Data scope ตาม role code: `SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `VIEWER` = `all` · `TEAM_LEADER` = `team` · ไม่มี scope `department` (ไม่มีแผนก — DL53)
 - **ไม่มีการสร้าง/ปิด/reopen/void ใบงานโดยคนในระบบนี้** — ใบงานทุกใบมาจาก Booking และเปลี่ยนสถานะตาม check-in / check-out / ยกเลิกของ Booking (หัวหน้าทีม/แอดมินทำฝั่ง Booking) **[Confirmed — DL13, DL15, DL33]**
 - **หัวหน้าทีมใช้แอปมือถือของระบบนี้** (role `TEAM_LEADER`) — check-in / check-out ยังทำใน Smart Booking app **[Confirmed — requirement ฉบับ 2026-11-12 · DL47 แทน DL4 / DL16]**
-  - บัญชีสร้างโดย `SUPER_ADMIN` หรือ `ADMIN` (DL51) ใน User Management และต้องผูก employee (`TeamMembers.UserId`) · login ได้ทั้ง Entra SSO (มีบัญชี Entra) และ username/password แบบ reference (ไม่มี Entra) **[Confirmed — DL49]**
+  - บัญชีสร้างโดย `SUPER_ADMIN` หรือ `ADMIN` (DL51) ในหน้า ผู้ใช้ระบบ พร้อมรหัสพนักงาน `bookingEmployeeRef` (ไม่บังคับ — ใช้จับ `leaderRef` ของใบงาน · DL105) · login ได้ทั้ง Entra SSO (มีบัญชี Entra) และ username/password แบบ reference (ไม่มี Entra) **[Confirmed — DL49]** · login จากแอปส่ง `device` ⇒ refresh token ผูกเครื่อง อายุ 30 วัน (`REFRESH_TOKEN_TTL_HOURS_DEVICE`) · role อื่น login จากแอป ⇒ 403 `MOBILE_ROLE_NOT_ALLOWED` (Part 5 §5.4)
 
 - **Scope** port `server/src/common/scope/*` แล้วเปลี่ยน level เป็น `all` / `team` (DL53 ตัด `department`) · นอก scope = 404 (กติกาเดิม)
   - `all` = ไม่เติมเงื่อนไข scope (ทุก role web)
-  - `team` (DL47) = ทีมที่ employee ของผู้ใช้ (`TeamMembers.UserId = me`) เป็นหัวหน้าที่ active (`TeamMembers.Role = 1 Leader`) · เปลี่ยนหัวหน้ามีผลทันที (DL22)
-    - ใบงาน: `BookingJobs.TeamId = myTeam` หรือ `BookingJobs.LeaderUserId = myEmployee`
-    - อุปกรณ์: `DeviceAssignments` ที่ active ของทีม + อุปกรณ์ใน `DeviceRefs` ของใบงานที่ `Planned` / `Open`
+  - `team` (DL47 · ทำแล้วใน `TeamScopeService` ของ module `mobile` — DL105) = ทีมที่ผู้ใช้ (`TeamMembers.UserId = me`) เป็นหัวหน้าที่ active (`TeamMembers.Role = 1 Leader`, `ValidTo IS NULL`) · เปลี่ยนหัวหน้ามีผลทันที (DL22) · ใช้ได้เฉพาะ route ที่ติด `@TeamScoped()` (allowlist ข้างบน)
+    - ใบงาน: `WorkOrders.TeamId = myTeam` หรือ `WorkOrders.LeaderUserId = me` (writer เขียนตรงกับ `BookingJobs`)
+    - อุปกรณ์: อุปกรณ์ใน `DeviceRefs` ของใบงานใน scope ที่ `Planned` / `Open` (ไม่รวมที่ถูกลบ และที่อยู่ในใบงาน `Open` นอก scope) · `DeviceAssignments` ที่ active ของทีมเพิ่มเมื่อมีตาราง (P3c)
     - ไม่มีทีม / ไม่ได้เป็นหัวหน้า ⇒ รายการว่าง (ไม่ error) · หัวหน้าทีมเปลี่ยนตาม leader ref ของใบงานที่ Booking POST มา **เฉพาะตอนงานอยู่ในสถานะเข้างาน** (DL53 · DL85)
 - Permission catalog ดู [05-api-design.md §5.7](05-api-design.md#57-permission-catalog)
 - **Service-to-service**:

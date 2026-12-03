@@ -25,7 +25,9 @@ import {
   bulkSummary,
   canSubmitBulk,
   planBulkCreate,
+  type BulkCandidate,
   type BulkOutcome,
+  type BulkSkipReason,
 } from '../entraBulk';
 import type { EntraDirectoryRow } from '../entraSync';
 import { usersApi } from '../users.api';
@@ -52,7 +54,9 @@ export function EntraBulkCreateDialog({
   const roles = useAssignableRoles();
 
   const creatable = bulkCreatable(plan);
-  const skipped = plan.filter((candidate) => candidate.skip);
+  const skipped = plan.filter(
+    (candidate): candidate is BulkCandidate & { skip: BulkSkipReason } => Boolean(candidate.skip),
+  );
   const summary = done ? bulkSummary(done) : null;
   const tooMany = creatable.length > BULK_MAX;
 
@@ -182,7 +186,7 @@ export function EntraBulkCreateDialog({
               <ul className={`${listClassName} text-muted-foreground`}>
                 {skipped.map((candidate) => (
                   <li key={candidate.oid}>
-                    {candidate.upn}: {candidate.skip ? t(bulkSkipKey(candidate.skip)) : null}
+                    {candidate.upn}: {t(bulkSkipKey(candidate.skip))}
                   </li>
                 ))}
               </ul>

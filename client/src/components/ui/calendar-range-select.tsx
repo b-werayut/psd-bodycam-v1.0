@@ -93,7 +93,7 @@ export function DateRangePicker({
               return;
             }
             onChange(nextRange);
-            if (nextRange?.from && nextRange.to) setOpen(false);
+            setOpen(false);
           }}
           locale={locale}
           numberOfMonths={1}

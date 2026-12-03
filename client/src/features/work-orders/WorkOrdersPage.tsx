@@ -278,8 +278,10 @@ export function WorkOrdersPage() {
                       <div className="flex flex-col items-end justify-end gap-1 sm:flex-row sm:items-start sm:gap-2">
                         {canWatchLive && row.cameras.length > 0 ? (
                           <div className="flex flex-col gap-1">
-                            {row.cameras.map((camera) => (
-                              <ToolButton
+                            {row.cameras.map((camera) => {
+                              const watchable = camera.deviceId && camera.deviceCode && camera.platformState === 'online'
+                                ? { ...camera, deviceCode: camera.deviceCode } : null;
+                              return <ToolButton
                                 key={camera.deviceRef}
                                 type="button"
                                 tone="view"
@@ -287,16 +289,12 @@ export function WorkOrdersPage() {
                                 aria-haspopup="dialog"
                                 aria-label={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
                                 title={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
-                                disabled={!camera.deviceId || !camera.deviceCode || camera.platformState !== 'online'}
-                                onClick={(event) => {
-                                  if (camera.deviceId && camera.deviceCode && camera.platformState === 'online') {
-                                    onWatch({ ...camera, deviceCode: camera.deviceCode }, event.currentTarget);
-                                  }
-                                }}
+                                disabled={!watchable}
+                                onClick={watchable ? (event) => onWatch(watchable, event.currentTarget) : undefined}
                               >
                                 <Video aria-hidden="true" />
-                              </ToolButton>
-                            ))}
+                              </ToolButton>;
+                            })}
                           </div>
                         ) : null}
                         <ToolButton type="button" tone="view" aria-haspopup="dialog"

@@ -55,13 +55,13 @@ production รัน worker 2 Deployment (DL98 · แทน 3 Deployment ขอ�
 
 | Deployment | `WORKER_ROLES` | งานที่รันตอนนี้ | replicas | PVC | resources (requests → limits) |
 |---|---|---|---|---|---|
-| worker เดิม | `tracking,integration` | tracking: DeviceSync, GpsPoll, CameraStatusRefresh, SessionSweep, PartitionMaintenance, Retention · integration: consumer ของ queue `booking-inbox` (4 งานพร้อมกันต่อ pod), InboxRetry ทุก 5 นาที | **1** · งาน tracking ทุกตัวอยู่ใต้ Redis lock ⇒ pod ที่ 2 ไม่ได้ช่วยอะไร | ไม่ต้อง | CPU 100m → 1 · memory 256Mi → 1Gi |
+| worker เดิม | `tracking,integration` | tracking: DeviceSync, GpsPoll, CameraStatusRefresh, SessionSweep, PartitionMaintenance, Retention · integration: consumer ของ queue `booking-inbox` (4 งานพร้อมกันต่อ pod), InboxRetry ทุก 5 นาที, consumer ของ queue `notification-push` (4 งานพร้อมกันต่อ pod · ส่ง push แอปมือถือ — P5), PushSweep ทุก 60 วินาที | **1** · งาน tracking ทุกตัวอยู่ใต้ Redis lock ⇒ pod ที่ 2 ไม่ได้ช่วยอะไร | ไม่ต้อง · mount secret `service_account.json` ของ Firebase ที่ `FCM_SERVICE_ACCOUNT_FILE` (เฉพาะ worker ที่มี role `integration`) | CPU 100m → 1 · memory 256Mi → 1Gi |
 | `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod), EvidenceCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 256Mi → 1Gi (DL39) |
 
 - worker เดิมคงชื่อเดิมไว้ (pipeline รู้จักชื่อนี้อยู่แล้ว)
 - แยก `integration` ออกเป็น Deployment ของตัวเองภายหลังได้โดยไม่แก้ code: worker เดิมเปลี่ยนเป็น `tracking` แล้วเพิ่ม Deployment ที่ `WORKER_ROLES=integration`
 - memory: worker แต่ละ role ใช้ RSS ราว 120 MB ตอนว่าง และสูงสุดราว 200–220 MB ตอน boot (วัดบน dev 2026-12-02) · tracking โตตามจำนวนกล้อง · media นับ ffmpeg ที่เป็น process ลูกด้วย
-- งานใน diagram ที่ยังไม่มีใน code (มาพร้อม P3b / P3c): AlertSweep, recording-index, matching, reconcile, notification-push · StreamIdle / TalkIdle ไม่ได้ผูกกับ role ใด รันทุก 30 วินาทีในทุก process (api และ worker ทุกตัว) ซ้ำกันได้
+- งานใน diagram ที่ยังไม่มีใน code (มาพร้อม P3b / P3c): AlertSweep, recording-index, matching, reconcile · StreamIdle / TalkIdle ไม่ได้ผูกกับ role ใด รันทุก 30 วินาทีในทุก process (api และ worker ทุกตัว) ซ้ำกันได้
 
 **`WORKER_ROLES` ต้องต่างกันต่อ Deployment** ⇒ ห้ามใส่ในชุด env กลางที่ api และ worker ทุกตัวใช้ร่วม (ทุก worker จะได้ค่าเดียวกัน แล้ว role ที่เหลือไม่มีใครรัน) · ใส่เป็น `env` ใน manifest ของแต่ละ worker แทน (Kubernetes ให้ `env` ชนะ `envFrom` เมื่อชื่อซ้ำ) · ถ้า env ตั้งแยกต่อ Deployment ได้อยู่แล้ว ตั้งตรงนั้นได้เลย
 
@@ -161,12 +161,21 @@ worker เดิม: เพิ่ม `env` ใน manifest
 
 `NODE_ENV=production`, `PORT=3000`, `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_MS`, `JWT_ACCESS_SECRET`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_HOURS`, `REFRESH_TOKEN_TTL_HOURS_DEVICE`, `COOKIE_SECURE=true`, `CORS_ORIGINS`, `AUTH_PASSWORD_LOGIN_ENABLED`, `AUTH_LOGIN_RATE_LIMIT_PER_MIN`, `AUTH_SSO_RATE_LIMIT_PER_MIN`, `AUTH_REFRESH_RATE_LIMIT_PER_MIN`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_ALLOWED_EMAIL_DOMAINS`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_ALLOWED_DOMAINS`, `GRAPH_DOMAIN_FIELD`, `GRAPH_INCLUDE_ALL`, `DSS_API_KEY`, `GPS_POLL_ENABLED`, `GPS_POLL_CONCURRENCY`, `STORAGE_LOCAL_DIR`, `EVIDENCE_EXPORT_CONCURRENCY`, `EVIDENCE_EXPORT_TIMEOUT_MINUTES`, `EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR`, `EVIDENCE_DOWNLOAD_RATE_LIMIT_PER_MIN`, `FFMPEG_PATH` (ไม่ตั้ง = `ffmpeg` ใน PATH ของ image), `STREAM_URL_SECRET`, `STREAM_API_URL` (ไม่ตั้ง = `DSS_BASE_URL/api/v1/stream`), `STREAM_ALLOWED_HOSTS` (ไม่ตั้ง = host ของ `DSS_BASE_URL` / `STREAM_API_URL`)
 
+ค่าที่ต้องดูเป็นพิเศษ (แอปมือถือ — P5):
+
+| env | ค่า |
+|---|---|
+| `REFRESH_TOKEN_TTL_HOURS_DEVICE` | อายุ refresh token ของแอปมือถือ (ชั่วโมง · sliding) · ไม่ตั้ง / ค่าว่าง = `720` (30 วัน) · ระบบเดิมอาจตั้งว่างไว้ ⇒ ได้ 30 วันโดยไม่ต้องแก้ · เว็บยังใช้ `REFRESH_TOKEN_TTL_HOURS` |
+| `PUSH_PROVIDER_DRIVER` | `fcm` (ระบบเดิมอาจเป็น `mock` ⇒ เปลี่ยน) · ไม่ตั้ง = `mock` ไม่ส่ง push จริง (`prod:check` เตือน) |
+| `FCM_SERVICE_ACCOUNT_FILE` | path ของ `service_account.json` ของ Firebase project ของแอป (มีอยู่แล้วบน prod) · ต้องมีใน pod ของ worker ที่รัน role `integration` (worker เดิม) · api / `worker-media` ไม่อ่านไฟล์นี้ · แทนได้ด้วย `FCM_SERVICE_ACCOUNT_JSON` หรือ `FCM_PROJECT_ID` + `FCM_CLIENT_EMAIL` + `FCM_PRIVATE_KEY` · อ่าน credential ไม่ได้ ⇒ `prod:check` fail และ push เป็น Pending แล้ว Failed (worker log บอกสาเหตุ) |
+| `FCM_TIMEOUT_MS` | ไม่บังคับ (ค่าเริ่มต้น 10000) |
+
 ### ลบ (ระบบนี้ไม่อ่านแล้ว)
 
 - BRMS: `BRMS_*` ทั้งหมด (DL30)
 - driver / URL เดิมของ DSS: `LOCATION_PROVIDER_DRIVER`, `LOCATION_API_URL`, `DEVICE_INVENTORY_DRIVER`, `DEVICE_LIST_API_URL`, `DEVICE_LIST_TIMEOUT_MS`, `LOGIN_API_URL`, `USER_DSS`, `PWD_DSS`, `MOCK_API_BASE`
 - stream / playback / talk เดิม: `STREAM_PROVIDER_DRIVER`, `STREAM_API_METHOD`, `STREAM_API_SESSION_PATH`, `STREAM_API_STOP_URL`, `STREAM_API_TIMEOUT_MS`, `STREAM_API_TOKEN`, `STREAM_API_URL_PATH`, `STREAM_DEFAULT_CHANNEL`, `STREAM_MOCK_URL`, `STREAM_RATE_LIMIT_PER_MIN`, `PLAYBACK_*`, `RECORDING_SEARCH_API_URL`, `TALK_PROVIDER_DRIVER`, `TALK_API_URL`
-- ไม่มี road matching / MinIO / push / webhook เดิม: `OSRM_*`, `ROAD_MATCH_DRIVER`, `MINIO_*`, `FCM_*`, `PUSH_PROVIDER_DRIVER`, `INTEGRATION_WEBHOOK_SECRET`, `INTEGRATION_WEBHOOK_TOKEN`, `WEBHOOK_RATE_LIMIT_PER_MIN`, `UPLOAD_RATE_LIMIT_PER_HOUR`, `MAX_IMAGE_UPLOAD_MB`
+- ไม่มี road matching / MinIO / webhook เดิม: `OSRM_*`, `ROAD_MATCH_DRIVER`, `MINIO_*`, `INTEGRATION_WEBHOOK_SECRET`, `INTEGRATION_WEBHOOK_TOKEN`, `WEBHOOK_RATE_LIMIT_PER_MIN`, `UPLOAD_RATE_LIMIT_PER_HOUR`, `MAX_IMAGE_UPLOAD_MB`
 - อื่น ๆ: `STORAGE_DRIVER` (มีแต่ local disk · ไม่อ่านแล้ว), `GPS_POLL_MAX_DEVICES`, `GPS_POLL_TIMEOUT_MS`, `EVIDENCE_EXPORT_WORKER_ENABLED`, `QUEUE_PREFIX`, `LOCK_PREFIX` (ระบบนี้ตั้ง prefix จากชื่อ DB เอง), `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `DATABASE_URL_TEST`
 
 ตรวจชุดค่าก่อน apply ได้บนเครื่อง dev: ใส่ค่าลง shell (ไม่ใช่ไฟล์ที่ commit) แล้วรัน `npm run prod:check` ใน `server/`
@@ -232,3 +241,5 @@ $pw = Read-Host 'password' -AsSecureString; [System.Net.NetworkCredential]::new(
 - drop DB ของระบบเดิมเมื่อมั่นใจว่าไม่ rollback แล้ว (ย้าย `REQUEST_LOG_DATABASE_URL` ของ DSS middleware ก่อน — §2 ข้อ 3)
 - tile ของแผนที่: production ใช้ tile สาธารณะของ OpenStreetMap ไปก่อน (DL102 · ผู้ใช้ประมาณ 500 คน · ไม่ต้องมี `client/.env.production`) · ถ้า OSM บล็อก (หน้าแผนที่ขึ้น "โหลดแผนที่พื้นหลังไม่ได้") หรือผู้ใช้เพิ่มมาก ส่ง [tile-server-request.md](tile-server-request.md) ให้ DevOps · เมื่อ DevOps ตรวจผ่าน ให้สร้าง `client/.env.production` จาก `client/.env.production.example` โดยตั้ง `VITE_MAP_TILE_URL=/tile/{z}/{x}/{y}.png` (path แบบ relative ใช้ได้ทั้ง dev และ uat) commit แล้ว build frontend ใหม่
 - Entra SSO: app registration ต้องมี Redirect URI แบบ SPA ของโดเมนจริง (มีอยู่แล้วจากระบบเดิม)
+- แอปมือถือ (P5): login ด้วย Microsoft ใช้ app registration ตัวเดียวกับเว็บ ⇒ เพิ่ม platform Android (package name + signature hash ของ keystore release) และ iOS (bundle ID) ที่ Authentication ของ registration นั้น (รายละเอียด [docs/mobile/mobile-api.md](../mobile/mobile-api.md) ข้อ 2.4) · ยังไม่เพิ่ม = หัวหน้าทีม login ได้เฉพาะรหัสผ่าน
+- บัญชีหัวหน้าทีม: ผู้ดูแลต้องใส่ "รหัสพนักงาน" (= รหัสหัวหน้าทีมที่ Booking ส่งมา) ให้แต่ละบัญชีที่หน้า ผู้ใช้ระบบ ไม่งั้นใบงานไม่มาถึงแอป

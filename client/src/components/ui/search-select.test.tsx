@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { Dialog, DialogContent, DialogTitle } from './dialog';
 import { SearchSelect } from './search-select';
@@ -185,5 +185,111 @@ describe('SearchSelect — ใช้ใน Dialog', () => {
     fireEvent(list, wheel);
 
     expect(wheel.defaultPrevented).toBe(false);
+  });
+});
+
+describe('SearchSelect — keyboard and placement edges', () => {
+  it('opens with the arrow key after Escape and ignores Escape and Enter that have nothing to act on', async () => {
+    render(<Harness />);
+    const combobox = screen.getByLabelText('บริษัทที่จะผูก');
+
+    await userEvent.click(combobox);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getByTestId('picked')).toHaveTextContent('');
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(combobox).toHaveAttribute('aria-activedescendant', screen.getAllByRole('option')[0].id);
+  });
+
+  it('does not commit a disabled option that became active under the pointer', async () => {
+    render(<Harness />);
+
+    await userEvent.click(screen.getByLabelText('บริษัทที่จะผูก'));
+    const disabled = screen.getByRole('option', { name: 'ปิดไว้' });
+    fireEvent.mouseEnter(disabled);
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.getByTestId('picked')).toHaveTextContent('');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(disabled.parentElement).not.toHaveClass('text-accent-foreground');
+  });
+
+  it('skips a disabled option that moved under the active index when the options change', async () => {
+    const onChange = vi.fn();
+    const enabled = [
+      { value: '1', label: 'หนึ่ง' },
+      { value: '2', label: 'สอง' },
+    ];
+    const { rerender } = render(
+      <SearchSelect id="swap" ariaLabel="สลับ" value="" onChange={onChange} options={enabled} emptyText="ไม่พบ" clearLabel="ล้าง" />,
+    );
+    await userEvent.click(screen.getByLabelText('สลับ'));
+    await userEvent.keyboard('{ArrowDown}');
+
+    rerender(
+      <SearchSelect
+        id="swap"
+        ariaLabel="สลับ"
+        value=""
+        onChange={onChange}
+        options={[{ value: '1', label: 'หนึ่ง', disabled: true }, enabled[1]]}
+        emptyText="ไม่พบ"
+        clearLabel="ล้าง"
+      />,
+    );
+    await userEvent.keyboard('{Enter}');
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('lets ordinary typing filter without treating it as a command', async () => {
+    render(<Harness />);
+    await userEvent.type(screen.getByLabelText('บริษัทที่จะผูก'), 'ACC');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(screen.getByTestId('picked')).toHaveTextContent('');
+  });
+
+  it('shows the empty text when nothing matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByLabelText('บริษัทที่จะผูก'));
+    await user.paste('ไม่มีทางเจอ');
+
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    expect(screen.getByRole('listbox')).toHaveTextContent('ไม่พบรายการ');
+  });
+
+  it('opens upward near the bottom of the window and wraps long labels', async () => {
+    render(
+      <SearchSelect
+        id="up"
+        ariaLabel="ล่างสุด"
+        value=""
+        onChange={() => {}}
+        options={[{ value: '1', label: 'ชื่อยาวมาก' }]}
+        emptyText="ไม่พบรายการ"
+        clearLabel="ล้างค่า"
+        wrapOptions
+      />,
+    );
+    const combobox = screen.getByLabelText('ล่างสุด');
+    combobox.getBoundingClientRect = () =>
+      ({ top: window.innerHeight - 50, bottom: window.innerHeight - 10, left: 10, width: 200 }) as DOMRect;
+
+    await userEvent.click(combobox);
+
+    const list = screen.getByRole('listbox');
+    expect(list).toHaveClass('-mt-1');
+    expect(list.style.transform).toBe('translateY(-100%)');
+    expect(screen.getByText('ชื่อยาวมาก')).toHaveClass('whitespace-normal');
   });
 });

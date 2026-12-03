@@ -63,10 +63,10 @@ function parseAbsoluteUrl(value: string): URL | null {
 
 export function talkWsUrlFor(
   wsUrl: string,
-  apiBase: string | undefined = API_BASE,
+  apiBase: string = API_BASE,
   page: Pick<Location, 'protocol' | 'host'> = window.location,
 ): string {
-  const base = (apiBase ?? '').trim();
+  const base = apiBase.trim();
   const source = (base && !base.startsWith('/') ? parseAbsoluteUrl(base) : null) ?? page;
   return `${source.protocol === 'https:' ? 'wss:' : 'ws:'}//${source.host}${wsUrl}`;
 }

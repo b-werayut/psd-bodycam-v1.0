@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { th } from '@/i18n/locales/th';
 import { translate } from '@/i18n/translate';
 import type { Translate } from '@/i18n/LanguageProvider';
-import { apiErrorOf, isClientError } from './apiError';
+import { apiErrorOf, backendMessage, isClientError } from './apiError';
 
 const t: Translate = (key, params) => translate('th', key, params);
 
@@ -76,5 +76,46 @@ describe('isClientError', () => {
     expect(isClientError(axiosError(503, {}))).toBe(false);
     expect(isClientError(networkError())).toBe(false);
     expect(isClientError(new Error('x'))).toBe(false);
+  });
+});
+
+describe('apiErrorOf with a validation message array', () => {
+  it('joins the string entries and drops the rest', () => {
+    const info = apiErrorOf(axiosError(400, { message: ['ต้องกรอกชื่อ', 7, 'ต้องกรอกอีเมล'] }), t);
+    expect(info.message).toBe('ต้องกรอกชื่อ · ต้องกรอกอีเมล');
+    expect(info.status).toBe(400);
+    expect(info.code).toBeNull();
+    expect(info.correlationId).toBeNull();
+    expect(info.details).toBeNull();
+  });
+
+  it('falls back to the generic message for an array with no strings', () => {
+    expect(apiErrorOf(axiosError(400, { message: [1, null] }), t).message).toBe(
+      th['common.error.generic'],
+    );
+  });
+});
+
+describe('backendMessage', () => {
+  it('reads a plain string message', () => {
+    expect(backendMessage(axiosError(409, { message: 'ซ้ำ' }))).toBe('ซ้ำ');
+  });
+
+  it('joins the string entries of an array message', () => {
+    expect(backendMessage(axiosError(400, { message: ['a', 2, 'b'] }))).toBe('a · b');
+  });
+
+  it('is null for an array with no strings', () => {
+    expect(backendMessage(axiosError(400, { message: [1] }))).toBeNull();
+  });
+
+  it('is null for an empty or missing message', () => {
+    expect(backendMessage(axiosError(400, { message: '' }))).toBeNull();
+    expect(backendMessage(axiosError(400, {}))).toBeNull();
+    expect(backendMessage(networkError())).toBeNull();
+  });
+
+  it('is null for a non-axios error', () => {
+    expect(backendMessage(new Error('x'))).toBeNull();
   });
 });

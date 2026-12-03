@@ -102,6 +102,27 @@ describe('useLivePositions', () => {
     expect(renders.count - before).toBe(1);
   });
 
+  it('ignores a gps:batch without a points list', async () => {
+    const { result } = renderHook(() => useLivePositions(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.devices).toHaveLength(1));
+    const before = result.current.devices;
+    act(() => {
+      emit('gps:batch', undefined);
+      emit('gps:batch', { points: 'nope' });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.devices).toBe(before);
+  });
+
+  it('uses the default fix window until the snapshot arrives', () => {
+    vi.mocked(trackingApi.positions).mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useLivePositions(), { wrapper: wrapper() });
+    expect(result.current.isPending).toBe(true);
+    expect(result.current.fixActiveSeconds).toBe(150);
+  });
+
   it('refetches the snapshot every 60 s even while connected, and at once on a reconnect (review #7)', async () => {
     const { result, rerender } = renderHook(() => useLivePositions(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.devices).toHaveLength(1));

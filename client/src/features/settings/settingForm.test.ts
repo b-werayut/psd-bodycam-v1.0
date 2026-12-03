@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CATEGORY_LABEL_KEY, validateSettingInput } from './settingForm';
+import { CATEGORY_LABEL_KEY, boundHint, validateSettingInput } from './settingForm';
 import type { SettingItem } from './settings.api';
 
 const maxFailed: SettingItem = {
@@ -43,5 +43,15 @@ describe('CATEGORY_LABEL_KEY', () => {
 
   it('labels the camera usage session group', () => {
     expect(CATEGORY_LABEL_KEY.session).toBe('settings.category.session');
+  });
+});
+
+describe('boundHint', () => {
+  it('describes whichever int bounds are set and nothing for other types', () => {
+    expect(boundHint(maxFailed)).toBe('settings.hint.range');
+    expect(boundHint({ ...maxFailed, max: null })).toBe('settings.hint.min');
+    expect(boundHint({ ...maxFailed, min: null })).toBe('settings.hint.max');
+    expect(boundHint({ ...maxFailed, min: null, max: null })).toBeNull();
+    expect(boundHint({ ...maxFailed, valueType: 1 })).toBeNull();
   });
 });

@@ -44,9 +44,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
+    if (typeof window.matchMedia !== 'function') return;
 
     const mediaQuery = window.matchMedia(THEME_MEDIA_QUERY);
     const onSystemThemeChange = (event: MediaQueryListEvent) => {
@@ -58,8 +56,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-
     const onStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY) return;
 

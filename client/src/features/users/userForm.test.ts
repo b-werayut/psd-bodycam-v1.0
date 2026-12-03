@@ -207,3 +207,37 @@ describe('employee ref', () => {
     expect(validateUserForm({ ...valid, employeeRef: 'x'.repeat(64) }).employeeRef).toBeUndefined();
   });
 });
+
+describe('validateUserForm length limits', () => {
+  it('rejects names and phone numbers longer than the limits', () => {
+    const errors = validateUserForm({
+      ...valid,
+      firstName: 'ก'.repeat(201),
+      lastName: 'ข'.repeat(201),
+      phone: '0'.repeat(31),
+    });
+    expect(errors).toMatchObject({
+      firstName: 'users.form.errorNameLong',
+      lastName: 'users.form.errorNameLong',
+      phone: 'users.form.errorPhoneLong',
+    });
+  });
+});
+
+describe('userFormFromEntra with half a structured name', () => {
+  const source = { upn: 'somchai.j@psd.co.th', displayName: 'สมชาย ใจดี', mail: null };
+
+  it('falls back to the UPN local part when only a surname is given', () => {
+    expect(userFormFromEntra({ ...source, givenName: ' ', surname: 'Watson' })).toMatchObject({
+      firstName: 'somchai.j',
+      lastName: 'Watson',
+    });
+  });
+
+  it('leaves the last name empty when only a given name is given', () => {
+    expect(userFormFromEntra({ ...source, givenName: 'Mary', surname: null })).toMatchObject({
+      firstName: 'Mary',
+      lastName: '',
+    });
+  });
+});

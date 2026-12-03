@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/authStore';
 import {
   TALK_CLOSE_CODE,
   TALK_START_TIMEOUT_MS,
+  openTalkSocket,
   talkApi,
   talkWsUrlFor,
   type TalkStartResponse,
@@ -65,6 +66,24 @@ describe('talkApi', () => {
     });
   });
 
+  it('stopOnUnload falls back to /api without a token when axios has no baseURL', () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    const baseURL = api.defaults.baseURL;
+    api.defaults.baseURL = undefined;
+    try {
+      talkApi.stopOnUnload('78');
+    } finally {
+      api.defaults.baseURL = baseURL;
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/talk/sessions/78/stop', {
+      method: 'POST',
+      keepalive: true,
+      headers: {},
+    });
+  });
+
   it('stopOnUnload ล้มเงียบ ๆ — ทำให้ดีที่สุดเท่านั้น', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
@@ -108,6 +127,25 @@ describe('talkWsUrlFor', () => {
         host: 'localhost:5173',
       }),
     ).toBe('ws://localhost:5173/api/talk/ws?ticket=abc');
+  });
+});
+
+describe('openTalkSocket', () => {
+  it('opens a binary WebSocket on the API origin', () => {
+    const opened: { url: string }[] = [];
+    class RecordingSocket {
+      binaryType = 'blob';
+      constructor(readonly url: string) {
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal('WebSocket', RecordingSocket);
+
+    const socket = openTalkSocket('/api/talk/ws?ticket=xyz');
+
+    expect(opened).toHaveLength(1);
+    expect(socket.url).toBe(talkWsUrlFor('/api/talk/ws?ticket=xyz'));
+    expect(socket.binaryType).toBe('arraybuffer');
   });
 });
 

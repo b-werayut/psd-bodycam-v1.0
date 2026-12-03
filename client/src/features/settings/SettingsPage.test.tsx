@@ -172,4 +172,52 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
     expect(await authPanel()).toBeInTheDocument();
   });
+
+  it('shows the empty state when the server has no settings', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { groups: [], total: 0 } });
+    renderWithProviders(<SettingsPage />);
+    expect(await screen.findByText(t('settings.empty'))).toBeInTheDocument();
+  });
+
+  it('labels a setting by its key when it has no description and an empty value has no placeholder', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        groups: [{ category: 'matching', items: [{ key: 'matching.note', value: '', valueType: 1, description: '' }] }],
+        total: 1,
+      },
+    });
+    renderWithProviders(<SettingsPage />);
+    await matchingPanel();
+    expect(screen.getByText('matching.note', { selector: 'label' })).toBeInTheDocument();
+    expect(input('matching.note')).not.toHaveAttribute('placeholder');
+  });
+
+  it('reset puts the server value back and hides the save buttons', async () => {
+    renderWithProviders(<SettingsPage />);
+    await authPanel();
+    const field = input('auth.max-failed-logins');
+    await userEvent.clear(field);
+    await userEvent.type(field, '99');
+    expect(saveBtn('auth.max-failed-logins')).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: t('settings.reset', { key: 'auth.max-failed-logins' }) }));
+
+    expect(field).toHaveValue('5');
+    expect(screen.queryByRole('button', { name: t('settings.save', { key: 'auth.max-failed-logins' }) })).toBeNull();
+  });
+
+  it('bool: unchecking saves "false"', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { groups: [{ category: 'matching', items: [{ ...BOOL_ITEM, value: 'true' }] }], total: 1 },
+    });
+    vi.mocked(api.patch).mockResolvedValue({ data: { ...BOOL_ITEM, value: 'false' } });
+    renderWithProviders(<SettingsPage />);
+    await matchingPanel();
+
+    await userEvent.click(toggle(BOOL_ITEM.key));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.patch).mock.calls[0][1]).toEqual({ value: 'false' });
+    expect(toggle(BOOL_ITEM.key)).not.toBeChecked();
+  });
 });

@@ -192,3 +192,43 @@ describe('RolePermissionsPanel', () => {
     expect(screen.getByText(t('users.permissions.readOnlyHint'))).toBeInTheDocument();
   });
 });
+
+describe('RolePermissionsPanel failures', () => {
+  it('shows the server message when saving fails', async () => {
+    vi.mocked(api.put).mockRejectedValue(new Error('network down'));
+    renderWithProviders(<RolePermissionsPanel readOnly={false} />);
+    await screen.findByRole('checkbox', {
+      name: t('users.roles.cell', { permission: 'dashboard:view', role: 'เจ้าหน้าที่' }),
+    });
+
+    await userEvent.click(cell('alerts:view', 'เจ้าหน้าที่'));
+    await userEvent.click(screen.getByRole('button', { name: t('users.roles.save') }));
+
+    const title = (await screen.findAllByText(t('users.roles.saveFailed'))).find((node) =>
+      node.closest('[role="alert"][data-feedback-scope="page"]'),
+    );
+    expect(title).toBeDefined();
+    expect(cell('alerts:view', 'เจ้าหน้าที่')).toBeChecked();
+  });
+
+  it('shows a load error and retries every query', async () => {
+    const roles = vi.mocked(api.get).getMockImplementation()!;
+    let failPermissions = true;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/roles/2/permissions' && failPermissions) {
+        failPermissions = false;
+        return Promise.reject(new Error('boom'));
+      }
+      return roles(url);
+    });
+    renderWithProviders(<RolePermissionsPanel readOnly={false} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: t('common.retry') }));
+    expect(
+      await screen.findByRole('checkbox', {
+        name: t('users.roles.cell', { permission: 'dashboard:view', role: 'เจ้าหน้าที่' }),
+      }),
+    ).toBeChecked();
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/roles').length).toBeGreaterThan(1);
+  });
+});

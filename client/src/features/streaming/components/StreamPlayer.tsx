@@ -260,11 +260,12 @@ export function StreamPlayer({
   const connectingText = t(playback ? 'evidence.player.connecting' : 'streaming.connecting');
 
   useEffect(() => {
-    if (errorFeedback !== 'toast' || quietErrors || (!error && !playbackError)) return;
+    const detail = error || playbackError;
+    if (errorFeedback !== 'toast' || quietErrors || !detail) return;
     const title = error
       ? t(isPlayback ? 'evidence.error.playback' : 'streaming.startFailed')
       : t('streaming.playbackFailed');
-    const toastId = actionToast.error(title, error ?? playbackError ?? undefined);
+    const toastId = actionToast.error(title, detail);
     return () => { toast.dismiss(toastId); };
   }, [errorFeedback, quietErrors, error, playbackError, isPlayback, t]);
 

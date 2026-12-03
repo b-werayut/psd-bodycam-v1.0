@@ -105,13 +105,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     order.cameras.some((camera) => camera.deviceId === query.deviceId) && rangeForOrder(order) !== null);
   const chooseWorkOrder = (id: string) => {
     if (!id) {
-      if (workOrderChoice) setDraft(workOrderChoice.searchFields);
+      setDraft(workOrderChoice!.searchFields);
       setWorkOrderChoice(null);
       return;
     }
-    const order = availableWorkOrders.find((item) => item.id === id);
-    const period = order ? rangeForOrder(order) : null;
-    if (!period) return;
+    const period = rangeForOrder(availableWorkOrders.find((item) => item.id === id)!)!;
     const range = { from: period.startAt, to: period.endAt };
     setWorkOrderChoice({ id, searchFields: workOrderChoice?.searchFields ?? draft, range });
     setDraft(rangeFieldsOf(range));
@@ -141,10 +139,9 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const pending =
     problem === null && draftWindow !== null && (!hasLoadedRange || draftWindow.from !== query.from || draftWindow.to !== query.to);
   const show = () => {
-    if (!hasCamera || !draftWindow) return;
     if (pending) return go({ window: draftWindow });
     setFocus(null);
-    if (query.deviceId) void history.refetch();
+    void history.refetch();
   };
   const canClear = Boolean(query.deviceId || hasLoadedRange || draft.startDate || draft.endDate || workOrderChoice);
   const clear = () => {

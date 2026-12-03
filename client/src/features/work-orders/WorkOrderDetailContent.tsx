@@ -113,7 +113,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
       <div className={cn('min-w-0 space-y-5 p-5 sm:p-6', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
           <dl className="space-y-1.5">
-            <Field label={t('workOrders.detail.field.site')}>{full ? full.site.name ?? none : booking.detail ? none : booking.siteName ?? none}</Field>
+            <Field label={t('workOrders.detail.field.site')}>{(booking.detail ? booking.site.name : booking.siteName) ?? none}</Field>
             {full ? <Field label={t('workOrders.detail.field.address')}>{full.site.address ?? none}</Field> : null}
             <Field label={t('workOrders.detail.field.team')}>
               {wo.team?.name ?? t('workOrders.noTeam')}

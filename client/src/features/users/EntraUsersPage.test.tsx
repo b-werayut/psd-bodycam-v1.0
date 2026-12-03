@@ -6,6 +6,7 @@ import { api } from '@/lib/apiClient';
 import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { EntraUsersPage } from './EntraUsersPage';
+import { deferred } from '@/test/deferred';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { EntraDirectoryUser, EntraSyncResult } from './users.api';
 
@@ -557,5 +558,176 @@ describe('EntraUsersPage', () => {
 
     expect(await screen.findByText(t('users.entraSync.empty'))).toBeInTheDocument();
     expect(screen.getByText(t('users.entraSync.emptyHint'))).toBeInTheDocument();
+  });
+});
+
+const linkable = () =>
+  directory({
+    updates: [
+      {
+        userId: '25',
+        username: 'devmeen',
+        upn: 'somsri@psd.co.th',
+        patch: { AzureObjectId: 'oid-somsri' },
+        keptLocal: [],
+      },
+    ],
+  });
+
+describe('EntraUsersPage selection, apply and errors', () => {
+  it('shows the server message when applying the sync fails', async () => {
+    const user = userEvent.setup();
+    mockGets(linkable());
+    vi.mocked(api.post).mockRejectedValue(
+      apiError(500, { statusCode: 500, code: 'GRAPH_FAILED', message: 'เชื่อม Graph ไม่ได้' }),
+    );
+    renderWithProviders(<EntraUsersPage />);
+
+    await screen.findByText('somsri@psd.co.th');
+    await user.click(screen.getByRole('button', { name: t('users.entraSync.apply', { count: 1 }) }));
+    const confirm = screen.getByRole('dialog', { name: t('users.entraSync.applyConfirmTitle') });
+    await user.click(
+      within(confirm).getByRole('button', {
+        name: t('users.entraSync.applyConfirmLabel', { count: 1 }),
+      }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(t('users.entraSync.applyFailed'));
+    expect(alert).toHaveTextContent('เชื่อม Graph ไม่ได้');
+  });
+
+  it('lists the rows the apply skipped because their email was taken', async () => {
+    const user = userEvent.setup();
+    const planned = linkable();
+    mockGets(planned);
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...planned,
+        dryRun: false,
+        applied: 0,
+        unchanged: 1,
+        conflicts: [
+          ...planned.conflicts,
+          { upn: 'somsri@psd.co.th', username: 'devmeen', reason: 'emailTakenOnApply', detail: '' },
+        ],
+      },
+    });
+    renderWithProviders(<EntraUsersPage />);
+
+    await screen.findByText('somsri@psd.co.th');
+    await user.click(screen.getByRole('button', { name: t('users.entraSync.apply', { count: 1 }) }));
+    await user.click(
+      within(
+        screen.getByRole('dialog', { name: t('users.entraSync.applyConfirmTitle') }),
+      ).getByRole('button', { name: t('users.entraSync.applyConfirmLabel', { count: 1 }) }),
+    );
+
+    const skipped = await screen.findByText(t('users.entraSync.appliedSkipped', { count: 1 }));
+    const item = within(skipped.closest('[role="alert"]') as HTMLElement).getByRole('listitem');
+    expect(item).toHaveTextContent(
+      `somsri@psd.co.th · ${t('users.entraSync.conflict.emailTakenOnApply')}`,
+    );
+  });
+
+  it('selects and unselects single rows and clears the selection', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<EntraUsersPage />);
+    await screen.findByText('somsri@psd.co.th');
+
+    const somchai = screen.getByRole('checkbox', {
+      name: t('users.entraSync.bulk.selectRow', { upn: 'somchai@psd.co.th' }),
+    });
+    const somkid = screen.getByRole('checkbox', {
+      name: t('users.entraSync.bulk.selectRow', { upn: 'somkid@psd.co.th' }),
+    });
+    const clear = screen.getByRole('button', { name: t('users.entraSync.bulk.clearSelection') });
+    expect(clear).toBeDisabled();
+
+    await user.click(somchai);
+    await user.click(somkid);
+    expect(screen.getByText(t('users.entraSync.bulk.selectedCount', { count: 2 }))).toBeInTheDocument();
+    await user.click(somchai);
+    expect(somchai).not.toBeChecked();
+    expect(screen.getByText(t('users.entraSync.bulk.selectedCount', { count: 1 }))).toBeInTheDocument();
+
+    await user.click(clear);
+    expect(somkid).not.toBeChecked();
+    expect(screen.getByText(t('users.entraSync.bulk.selectedCount', { count: 0 }))).toBeInTheDocument();
+  });
+
+  it('clears the selection when the bulk dialog closes', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<EntraUsersPage />);
+
+    const dialog = await openBulkForAllMissing(user);
+    await user.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: t('users.entraSync.bulk.title') })).toBeNull(),
+    );
+    expect(screen.getByText(t('users.entraSync.bulk.selectedCount', { count: 0 }))).toBeInTheDocument();
+  });
+
+  it('blocks opening the bulk dialog when more rows are selected than one batch allows', async () => {
+    const user = userEvent.setup();
+    const users = Array.from({ length: 60 }, (_, index) =>
+      entraUser(`user${String(index).padStart(2, '0')}@psd.co.th`),
+    );
+    mockGets(
+      directory({
+        entraTotal: 60,
+        conflicts: [],
+        missingInSystem: users.map((u) => ({
+          upn: u.userPrincipalName,
+          displayName: u.displayName,
+          oid: u.id,
+        })),
+        entraUsers: users,
+      }),
+    );
+    renderWithProviders(<EntraUsersPage />);
+
+    await screen.findByText('user00@psd.co.th');
+    await user.click(screen.getByRole('checkbox', { name: t('users.entraSync.bulk.selectPage') }));
+    await user.click(
+      screen.getByRole('button', {
+        name: t('common.pagination.goToPage', { page: 2, label: t('users.entraSync.tableCaption') }),
+      }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: t('users.entraSync.bulk.selectPage') }));
+
+    expect(screen.getByText(t('users.entraSync.bulk.tooMany', { max: 50 }))).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: t('users.entraSync.bulk.open', { count: 60 }) }),
+    ).toBeDisabled();
+  });
+
+  it('retries loading the directory after an error', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get)
+      .mockRejectedValueOnce(apiError(500, { statusCode: 500, code: 'X', message: 'โหลดไม่ได้' }))
+      .mockResolvedValue({ data: directory() });
+    renderWithProviders(<EntraUsersPage />);
+
+    await user.click(await screen.findByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText('somsri@psd.co.th')).toBeInTheDocument();
+  });
+
+  it('disables the link button of the account being linked until the request ends', async () => {
+    const user = userEvent.setup();
+    mockGets(linkable());
+    const pending = deferred<{ data: object }>();
+    vi.mocked(api.patch).mockReturnValue(pending.promise);
+    renderWithProviders(<EntraUsersPage />);
+
+    const button = await screen.findByRole('button', {
+      name: t('users.entraSync.linkUserFor', { upn: 'somsri@psd.co.th', username: 'devmeen' }),
+    });
+    await user.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+
+    pending.resolve({ data: {} });
+    await waitFor(() => expect(button).toBeEnabled());
   });
 });

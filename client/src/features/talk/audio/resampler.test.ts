@@ -73,6 +73,17 @@ describe('LinearResampler', () => {
     expect(Array.from(resampler.process(ramp(13)))).toEqual([0, 6]);
   });
 
+  it('a single-sample chunk yields nothing yet and is interpolated from on the next chunk', () => {
+    const resampler = new LinearResampler(8000, 8000);
+
+    expect(resampler.process(Float32Array.from([0.1]))).toHaveLength(0);
+    const output = Array.from(resampler.process(Float32Array.from([0.2, 0.3])));
+
+    expect(output).toHaveLength(2);
+    expect(output[0]).toBeCloseTo(0.1, 6);
+    expect(output[1]).toBeCloseTo(0.2, 6);
+  });
+
   it('sample rate ไม่ถูกต้อง -> RangeError', () => {
     expect(() => new LinearResampler(0, 8000)).toThrow(RangeError);
     expect(() => new LinearResampler(48000, Number.NaN)).toThrow(RangeError);

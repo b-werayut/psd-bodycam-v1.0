@@ -358,3 +358,176 @@ describe('UsersPage', () => {
     expect(await screen.findByRole('tab', { name: t('users.tab.roles') })).toBeInTheDocument();
   });
 });
+
+function mockUsers(users: UserRow[]) {
+  vi.mocked(api.get).mockImplementation((url: string) => {
+    if (url === '/users')
+      return Promise.resolve({ data: { data: users, page: 1, pageSize: 50, total: users.length } });
+    if (url === '/roles')
+      return Promise.resolve({ data: { data: ROLES, total: 2, reservedPermissions: RESERVED } });
+    return Promise.reject(new Error(`unmocked GET ${url}`));
+  });
+}
+
+async function openMenuItem(name: TranslationKey, username = 'field1') {
+  await screen.findByText(username);
+  await userEvent.click(
+    screen.getByRole('button', { name: t('users.moreActions', { name: username }) }),
+  );
+  await userEvent.click(await screen.findByRole('menuitem', { name: t(name, { name: username }) }));
+  return screen.findByRole('dialog');
+}
+
+describe('UsersPage row details and actions', () => {
+  it('renders fallbacks for missing email, unknown status and a linked Microsoft account', async () => {
+    signIn(['users:read']);
+    mockUsers([row({ email: null, status: 9, azureLinked: true, availableActions: undefined })]);
+    renderWithProviders(<UsersPage />);
+
+    const tr = (await screen.findByText('field1')).closest('tr')!;
+    expect(within(tr).getAllByText('—')).toHaveLength(2);
+    expect(within(tr).getByText('9').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral');
+    expect(within(tr).getByText(t('users.azure.linked')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    );
+  });
+
+  it('offers the delete menu without an access action and the access menu without delete', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([
+      row({ availableActions: ['delete'] }),
+      row({ id: '8', username: 'field2', availableActions: ['suspend'] }),
+    ]);
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('field1');
+    expect(screen.queryByRole('button', { name: t('users.editUser', { name: 'field1' }) })).toBeNull();
+    await userEvent.click(
+      screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }),
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: t('users.deleteUser', { name: 'field1' }) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: t('users.suspendUser', { name: 'field1' }) })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: t('users.moreActions', { name: 'field2' }) }),
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: t('users.suspendUser', { name: 'field2' }) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: t('users.deleteUser', { name: 'field2' }) })).toBeNull();
+  });
+
+  it('restores a suspended user after confirmation', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([row({ status: 2, availableActions: ['restore'] })]);
+    vi.mocked(api.patch).mockResolvedValue({ data: {} });
+    renderWithProviders(<UsersPage />);
+
+    const dialog = await openMenuItem('users.restoreUser');
+    expect(within(dialog).getByText(t('users.restoreConfirmTitle'))).toBeInTheDocument();
+    expect(within(dialog).getByText(t('users.restoreConfirmBody', { name: 'field1' }))).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: t('users.restoreConfirmLabel') }),
+    );
+
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/users/7/access', { enabled: true }),
+    );
+    expect(await screen.findByText(t('users.restoredToast'))).toBeInTheDocument();
+  });
+
+  it('shows the server message on the page when changing access fails', async () => {
+    signIn(['users:read', 'users:manage']);
+    vi.mocked(api.patch).mockRejectedValue(
+      apiError(409, { statusCode: 409, code: 'CONFLICT', message: 'ระงับไม่ได้', correlationId: 'c4' }),
+    );
+    renderWithProviders(<UsersPage />);
+
+    const dialog = await openMenuItem('users.suspendUser');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: t('users.suspendConfirmLabel') }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(t('users.accessFailed'))).toBeInTheDocument();
+    expect(within(alert).getByText('ระงับไม่ได้')).toBeInTheDocument();
+  });
+
+  it('deletes a user after confirmation and clears an earlier error', async () => {
+    signIn(['users:read', 'users:manage']);
+    vi.mocked(api.delete)
+      .mockRejectedValueOnce(
+        apiError(409, { statusCode: 409, code: 'CONFLICT', message: 'ลบไม่ได้', correlationId: 'c5' }),
+      )
+      .mockResolvedValueOnce({ data: {} });
+    renderWithProviders(<UsersPage />);
+
+    let dialog = await openMenuItem('users.deleteUser');
+    expect(within(dialog).getByText(t('users.deleteConfirm', { name: 'field1' }))).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: t('common.delete') }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(t('users.deleteFailed'))).toBeInTheDocument();
+    expect(within(alert).getByText('ลบไม่ได้')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    dialog = await openMenuItem('users.deleteUser');
+    await userEvent.click(within(dialog).getByRole('button', { name: t('common.delete') }));
+    await waitFor(() => expect(api.delete).toHaveBeenLastCalledWith('/users/7'));
+    expect(await screen.findByText(t('users.deletedToast'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('opens the edit dialog with the row values', async () => {
+    signIn(['users:read', 'users:manage']);
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('field1');
+    await userEvent.click(
+      screen.getByRole('button', { name: t('users.editUser', { name: 'field1' }) }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: t('users.form.editTitle') });
+    expect(within(dialog).getByLabelText(t('users.form.username'))).toHaveValue('field1');
+  });
+
+  it('searches after typing, back to page 1, and shows the filtered empty state', async () => {
+    signIn(['users:read']);
+    vi.mocked(api.get).mockImplementation((_url, config) => {
+      const params = config?.params as { q?: string; page: number };
+      return params.q
+        ? Promise.resolve({ data: { data: [], page: 1, pageSize: 50, total: 0 } })
+        : Promise.resolve({ data: { data: ROWS, page: params.page, pageSize: 50, total: 120 } });
+    });
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('field1');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: t('common.pagination.nextPage', { label: t('users.tableCaption') }),
+      }),
+    );
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 2, pageSize: 50 } }),
+    );
+    await userEvent.type(screen.getByLabelText(t('users.search')), '  nobody ');
+
+    expect(await screen.findByText(t('users.filteredEmpty'))).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/users', {
+      params: { page: 1, pageSize: 50, q: 'nobody' },
+    });
+  });
+
+  it('retries loading the list from the error state', async () => {
+    signIn(['users:read']);
+    vi.mocked(api.get)
+      .mockRejectedValueOnce(apiError(500, { statusCode: 500, code: 'X', message: 'พัง', correlationId: 'c6' }))
+      .mockResolvedValue({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
+    renderWithProviders(<UsersPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText('field1')).toBeInTheDocument();
+  });
+});

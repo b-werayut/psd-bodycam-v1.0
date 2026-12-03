@@ -26,11 +26,14 @@ vi.mock('@/components/map/MarkerClusterLayer', () => ({
   ),
 }));
 vi.mock('react-leaflet', async () => {
-  const { forwardRef } = await import('react');
+  const { forwardRef, useEffect, useRef } = await import('react');
   return {
-    Popup: forwardRef<HTMLDivElement, { children: ReactNode; position: [number, number]; autoPan?: boolean }>(
-      ({ children, position, autoPan }, ref) => {
+    Popup: forwardRef<HTMLDivElement, { children: ReactNode; position: [number, number]; autoPan?: boolean; eventHandlers?: { remove?: () => void } }>(
+      ({ children, position, autoPan, eventHandlers }, ref) => {
         void ref;
+        const latest = useRef(eventHandlers);
+        latest.current = eventHandlers;
+        useEffect(() => () => latest.current?.remove?.(), []);
         return <div data-testid="camera-popup" data-position={JSON.stringify(position)} data-auto-pan={String(autoPan)}>{children}</div>;
       },
     ),
@@ -43,9 +46,9 @@ vi.mock('@/features/streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({ device }: { device: { deviceCode: string } }) => <div data-testid="player">{device.deviceCode}</div>,
 }));
 
-const live = vi.hoisted(() => ({ devices: [] as LiveDevice[], isPending: false, isError: false }));
+const live = vi.hoisted(() => ({ devices: [] as LiveDevice[], isPending: false, isError: false, refetch: vi.fn() }));
 vi.mock('./useLivePositions', () => ({
-  useLivePositions: () => ({ ...live, fixActiveSeconds: 150, refetch: vi.fn() }),
+  useLivePositions: () => ({ ...live, fixActiveSeconds: 150 }),
 }));
 
 const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
@@ -74,6 +77,7 @@ describe('LiveMapPage', () => {
   beforeEach(() => {
     live.isPending = false;
     live.isError = false;
+    live.refetch.mockClear();
     live.devices = [
       device('1'),
       device('2', { platformState: 'offline', lat: null, lng: null, lastFixAt: null }),
@@ -272,5 +276,43 @@ describe('LiveMapPage', () => {
     act(() => signIn(['tracking:view']));
     expect(screen.queryByRole('button', { name: 'ดูภาพสด' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /ดูเส้นทางวันนี้/ })).not.toBeInTheDocument();
+  });
+
+  it('a failed snapshot shows an error with a retry', async () => {
+    live.isError = true;
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByText('โหลดตำแหน่งกล้องไม่สำเร็จ')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    expect(live.refetch).toHaveBeenCalledOnce();
+  });
+
+  it('watches an online camera that has no position from its details in the list', async () => {
+    live.devices = [device('4', { lat: null, lng: null, lastFixAt: null })];
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'แสดง SIM-0004 บนแผนที่' }));
+    const card = screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0004' });
+    await user.click(within(card).getByRole('button', { name: 'ดูภาพสด' }));
+    const dialog = await screen.findByRole('dialog', { name: /กล้องจำลอง 4/ });
+    expect(within(dialog).getByTestId('player')).toHaveTextContent('SIM-0004');
+  });
+
+  it('searches names too, skipping cameras that have none', async () => {
+    live.devices = [device('1'), device('5', { name: null })];
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('ค้นหากล้อง'), 'จำลอง');
+    const list = screen.getByRole('list', { name: 'รายการกล้อง' });
+    expect(within(list).getAllByRole('button', { name: /แสดง .* บนแผนที่/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['แสดง SIM-0001 บนแผนที่']);
+  });
+
+  it('the replaced popup closing late does not clear the newly selected camera', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'marker SIM-0001' }));
+    await user.click(screen.getByRole('button', { name: 'marker SIM-0003' }));
+    expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0003' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'marker SIM-0003' }).dataset.html).toContain('data-selected');
   });
 });

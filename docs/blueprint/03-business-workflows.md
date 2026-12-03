@@ -502,10 +502,10 @@ sequenceDiagram
   SYS->>FCM: push ใบงานใหม่ของทีม พร้อม deep link ไปหน้ารายละเอียดใบงาน
   FCM-->>APP: แจ้งเตือน
   APP->>SYS: login แล้ว GET /mobile/me
-  SYS-->>APP: user, employee, team และกล้องของฉัน
+  SYS-->>APP: user พร้อม employeeRef, team และกล้องของฉัน
   APP->>SYS: GET /mobile/jobs?status=planned
   SYS-->>APP: งานของฉัน เฉพาะ scope team
-  APP->>SYS: GET /mobile/jobs/:workOrderId
+  APP->>SYS: GET /mobile/jobs/:id
   SYS-->>APP: เลขใบงาน DO SH เวลาแผน check-in check-out สถานที่ กล้อง และ availableActions
   APP->>SYS: POST /streams/live กล้องของฉัน
   SYS->>DSS: ขอ live HLS
@@ -518,7 +518,7 @@ User flow (DL47):
 3. แตะกล้อง → **Live กล้องของฉัน** (player เต็มจอ ผ่าน `POST /streams/live` ใน scope `team`) · ปุ่ม live แสดงตาม `availableActions`
 
 กติกา:
-- **Scope `team`**: ทีม = ทีมที่พนักงานของฉัน (`TeamMembers.UserId = me`) เป็นหัวหน้า active (`TeamMembers.Role = 1`) · ใบงาน = `BookingJobs.TeamId` = ทีมของฉัน หรือ `BookingJobs.LeaderUserId` = ฉัน · กล้อง = `DeviceAssignments` active ของทีม + กล้องใน `DeviceRefs` ของใบงาน `Planned` / `Open` ของฉัน · นอก scope = 404 · ไม่มีทีม / ไม่ใช่หัวหน้า ⇒ รายการว่าง (ไม่ error) · เปลี่ยนหัวหน้ามีผลทันที (DL22)
+- **Scope `team`** (`TeamScopeService` · DL105): ทีม = ทีมที่ฉัน (`TeamMembers.UserId = me`) เป็นหัวหน้า active (`TeamMembers.Role = 1`) · ใบงาน = `WorkOrders.TeamId` = ทีมของฉัน หรือ `WorkOrders.LeaderUserId` = ฉัน (writer เขียนตรงกับ `BookingJobs`) · กล้อง = กล้องใน `DeviceRefs` ของใบงาน `Planned` / `Open` ของฉัน ยกเว้นกล้องที่อยู่ในใบงาน `Open` นอก scope ของฉัน (`DeviceAssignments` ยังไม่มี — P3c) · นอก scope = 404 · ไม่มีทีม / ไม่ใช่หัวหน้า ⇒ รายการว่าง (ไม่ error) · เปลี่ยนหัวหน้ามีผลทันที (DL22)
 - **Push (FCM)** ถึงหัวหน้าทีมเฉพาะ "ใบงานใหม่ของทีม" เมื่อ WO ของทีมถูกสร้าง (deep link `bodycam://jobs/{workOrderId}`) · ใบงานที่ ref ทีม/หัวหน้ายัง map ไม่ได้จะไม่มี push · **alert ไม่ push ไปมือถือแล้ว** (ผู้ใช้ web เห็นที่กระดิ่งบน web)
 - Realtime: `TEAM_LEADER` เข้า room `team:{id}` รับ `workorder:changed` ของทีม · ไม่มี `gps:batch`
 - **ไม่มีในแอป (web เท่านั้น)**: playback / หลักฐาน, GPS / แผนที่, สถานะกล้อง (monitoring), live wall, talk, alerts, user management (requirement §4.3 · DL48) · `TEAM_LEADER` เข้า web ⇒ หน้า "ใช้งานผ่านแอปมือถือ" ไม่มีเมนู

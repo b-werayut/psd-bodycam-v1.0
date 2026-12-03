@@ -36,20 +36,21 @@ const timeOf = (iso: string | null) => {
 };
 
 export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly GpsPoint[]): LiveDevice[] {
-  const newest = new Map<string, GpsPoint>();
+  const newest = new Map<string, { point: GpsPoint; at: number }>();
   for (const point of points) {
     const at = timeOf(point.recordedAt);
     if (at === null) continue;
     const seen = newest.get(point.deviceId);
-    if (!seen || at > (timeOf(seen.recordedAt) ?? 0)) newest.set(point.deviceId, point);
+    if (!seen || at > seen.at) newest.set(point.deviceId, { point, at });
   }
 
   let changed = false;
   const next = devices.map((device) => {
-    const point = newest.get(device.id);
-    if (!point) return device;
+    const latest = newest.get(device.id);
+    if (!latest) return device;
     const current = timeOf(device.lastFixAt);
-    if (current !== null && (timeOf(point.recordedAt) ?? 0) <= current) return device;
+    if (current !== null && latest.at <= current) return device;
+    const { point } = latest;
     changed = true;
     return {
       ...device,

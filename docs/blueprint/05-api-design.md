@@ -24,9 +24,9 @@
 | Code | ใช้เมื่อ |
 |---|---|
 | 400 | validation / ค่าไม่ถูกต้องตามกติกาธุรกิจ (เช่น ขอ playback ช่วงเกิน 36 ชม.) · **`INVALID_RANGE`** = ช่วง `from` / `to` ของประวัติเส้นทางใช้ไม่ได้ (§5.2 Tracking) · **`SETTING_OUT_OF_RANGE`** = ค่า setting นอกช่วง หรือผิดเงื่อนไขระหว่าง key (เช่น `status.unknown-after-seconds` < 2 × `gps.poll-interval-seconds` หรือ `session.unknown-max-minutes` × 60 < `status.unknown-after-seconds`) · `VALIDATION_FAILED` เมื่อ body ที่ Smart Booking POST มาขาด field บังคับ (DL46) · **`PERMISSION_RESERVED_FOR_SUPER_ADMIN`** = ให้ permission สงวนของ `SUPER_ADMIN` กับ role อื่น (DL51 · §5.7) |
-| 401 / 403 | ไม่ได้ login / ไม่มี permission · **`INBOUND_AUTH_FAILED` (401)** = ลายเซ็น HMAC / api-key / IP ของ Smart Booking ไม่ผ่านที่ `POST /integration/booking/jobs` (DL46) · **`SUPER_ADMIN_ACCOUNT_PROTECTED` (403)** = ผู้ใช้ที่ไม่ใช่ `SUPER_ADMIN` กำหนด role `SUPER_ADMIN` (สร้าง / แก้ผู้ใช้ / สร้างจาก Entra — DL51) · บัญชี `SUPER_ADMIN` เองถูกซ่อนจากผู้ใช้ที่ไม่ใช่ `SUPER_ADMIN` ⇒ 404 (DL55) |
+| 401 / 403 | ไม่ได้ login / ไม่มี permission · **`INBOUND_AUTH_FAILED` (401)** = ลายเซ็น HMAC / api-key / IP ของ Smart Booking ไม่ผ่านที่ `POST /integration/booking/jobs` (DL46) · **`SUPER_ADMIN_ACCOUNT_PROTECTED` (403)** = ผู้ใช้ที่ไม่ใช่ `SUPER_ADMIN` กำหนด role `SUPER_ADMIN` (สร้าง / แก้ผู้ใช้ / สร้างจาก Entra — DL51) · บัญชี `SUPER_ADMIN` เองถูกซ่อนจากผู้ใช้ที่ไม่ใช่ `SUPER_ADMIN` ⇒ 404 (DL55) · **`FORBIDDEN` (403)** ยังใช้เมื่อผู้ใช้ scope `team` เรียก route ที่ไม่ติด `@TeamScoped()` (DL105) · **`MOBILE_ROLE_NOT_ALLOWED` (403)** / **`DEVICE_REVOKED` (401)** = auth แบบมือถือ (§5.4) |
 | **404** | ไม่พบ **หรืออยู่นอก data scope** (ไม่ยืนยันว่ามี record — กติกาเดิม) |
-| 409 | สถานะหรือข้อมูลขัดกัน · ใบงานไม่มี action เปลี่ยนสถานะ เพราะสถานะตาม Booking เท่านั้น (DL33) · **`INTEGRATION_READ_API_DISABLED`** = เรียก refresh รายใบ / full reconcile ขณะไม่มี read API (`BOOKING_PROVIDER_DRIVER=none` — DL46) |
+| 409 | สถานะหรือข้อมูลขัดกัน · ใบงานไม่มี action เปลี่ยนสถานะ เพราะสถานะตาม Booking เท่านั้น (DL33) · **`INTEGRATION_READ_API_DISABLED`** = เรียก refresh รายใบ / full reconcile ขณะไม่มี read API (`BOOKING_PROVIDER_DRIVER=none` — DL46) · **`EMPLOYEE_REF_TAKEN`** = `bookingEmployeeRef` ซ้ำกับบัญชีอื่น (DL105) |
 | 412 | `If-Match` ไม่ตรง `RowVersion` |
 | 413 / 415 | body ใหญ่เกิน (inbound จาก Smart Booking ≤ 256 KB) / `Content-Type` ไม่ใช่ `application/json` (DL46) |
 | 429 | rate limit / เกินโควตาสตรีม (มี `Retry-After`) |
@@ -36,26 +36,28 @@
 
 ## 5.2 Endpoint Catalog
 
-> คอลัมน์ Permission = ต้องมีทุกตัวที่ระบุ · ทุก endpoint ใช้ data scope ตาม role — `all` (ทุก role web: `SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `VIEWER` — ไม่มีแผนก DL53) / `team` (`TEAM_LEADER` — DL47) (Part 2 §2.8) · ✱ = port จาก reference · endpoint ที่ไม่มีหน้าจอเรียกแล้วตัดออกตาม DL53 (แผนก, ทีม, ฐาน, แก้ไข / sync กล้อง, tracking sessions, หน้า integration, `/booking-jobs`)
+> คอลัมน์ Permission = ต้องมีทุกตัวที่ระบุ · ทุก endpoint ใช้ data scope ตาม role — `all` (ทุก role web: `SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `VIEWER` — ไม่มีแผนก DL53) / `team` (`TEAM_LEADER` — DL47) (Part 2 §2.8) · ผู้ใช้ scope `team` เรียกได้เฉพาะ endpoint ที่ติด `@TeamScoped()` (คอลัมน์ Permission เขียน "+ `@TeamScoped`") — endpoint อื่น 403 `FORBIDDEN` แม้ role มี permission นั้น (DL105) · ✱ = port จาก reference · endpoint ที่ไม่มีหน้าจอเรียกแล้วตัดออกตาม DL53 (แผนก, ทีม, ฐาน, แก้ไข / sync กล้อง, tracking sessions, หน้า integration, `/booking-jobs`)
 
 ### Auth & Account ✱
 
 | Method | Path | Permission | หมายเหตุ |
 |---|---|---|---|
 | GET | `/auth/config` | Public | flags SSO/password |
-| POST | `/auth/login` | Public | `{ username, password }` · rate limit |
-| POST | `/auth/azure` | Public | `{ idToken }` |
-| POST | `/auth/refresh` | Public | cookie (web) หรือ body (mobile) |
-| POST | `/auth/logout` | Public | ใช้ refresh token |
-| GET | `/auth/me` | login | user + role + permissions · web เห็น role `TEAM_LEADER` ⇒ เปิดหน้า "ใช้งานผ่านแอปมือถือ" (DL47) |
-| POST | `/auth/change-password` | login | |
-| GET / PATCH / DELETE | `/auth/devices[/:id]` | login | ทะเบียนเครื่องของตัวเอง (`deviceName`, `pushEnabled`) — **ไม่มี PIN ฝั่ง server** (PIN อยู่บนเครื่อง — DL61) |
+| POST | `/auth/login` | Public | `{ username, password, device? }` · rate limit · มี `device` = โหมดมือถือ (§5.4 · DL105) |
+| POST | `/auth/azure` | Public | `{ idToken, device? }` · rate limit |
+| POST | `/auth/refresh` | Public | refresh token จาก header `x-refresh-token` หรือ body `refreshToken` (mobile ⇒ ตอบใน body) · ไม่มีทั้งสอง ⇒ cookie (web ไม่เปลี่ยน) · rate limit |
+| POST | `/auth/logout` | Public | ใช้ refresh token (header / body / cookie) · token ของเครื่อง ⇒ revoke push token ของเครื่อง + ตัด socket ของเครื่อง (DL105) |
+| GET | `/auth/me` | login + `@TeamScoped` | user + role + permissions · web เห็น role `TEAM_LEADER` ⇒ แสดงหน้า "ใช้งานผ่านแอปมือถือ" (DL47) |
+| POST | `/auth/change-password` | login + `@TeamScoped` | audit `CHANGE_PASSWORD` · เครื่อง / แท็บอื่นหลุด ยกเว้น token ปัจจุบัน (cookie หรือ header / body) |
+| GET / PATCH / DELETE | `/auth/devices[/:id]` | login + `@TeamScoped` | ทะเบียนเครื่องของตัวเอง (`deviceName`, `pushEnabled`) — **ไม่มี PIN ฝั่ง server** (PIN อยู่บนเครื่อง — DL61) · รายละเอียด §5.4 |
 
 ### Users, Roles
 
 `PATCH /users/:id` รับ `username` สำหรับบัญชีที่ยังไม่เชื่อม Microsoft (`AzureObjectId` ว่าง) แม้มีอีเมลแล้ว · trim + lowercase, ยาว 3–50 ตัวอักษรและใช้เฉพาะ a–z, 0–9, `. _ @ -` เช่นเดียวกับตอนสร้าง · ชื่อซ้ำคืน `409 USERNAME_TAKEN` · บัญชีที่เชื่อม Microsoft เปลี่ยนชื่อผู้ใช้ไม่ได้ (`409 MICROSOFT_USERNAME_READ_ONLY`) รวมการส่งคำขอยกเลิกการเชื่อมพร้อมเปลี่ยนชื่อ · ID และการอ้างอิงผู้ใช้คงเดิม · response ผู้ใช้มี `phone` สำหรับแสดงคอลัมน์เบอร์โทร (DL83)
 
-Role IDs และ code (DL81): `1 SUPER_ADMIN`, `2 ADMIN`, `3 OPERATOR`, `4 VIEWER`, `5 TEAM_LEADER` · `SUPER_ADMIN` เท่านั้นที่ bypass permission และถือสิทธิ์ audit/settings/roles · `ADMIN` จัดการบัญชีทั่วไปแต่ไม่เห็นหรือแก้บัญชี `SUPER_ADMIN` · `TEAM_LEADER` scope `team` (เริ่มด้วย `streaming:view-live`; mobile API ตาม P5)
+Role IDs และ code (DL81): `1 SUPER_ADMIN`, `2 ADMIN`, `3 OPERATOR`, `4 VIEWER`, `5 TEAM_LEADER` · `SUPER_ADMIN` เท่านั้นที่ bypass permission และถือสิทธิ์ audit/settings/roles · `ADMIN` จัดการบัญชีทั่วไปแต่ไม่เห็นหรือแก้บัญชี `SUPER_ADMIN` · `TEAM_LEADER` scope `team` (permission 5 ตัวตาม §5.7 · ใช้ได้เฉพาะ endpoint ที่ติด `@TeamScoped` — DL105)
+
+`POST /users` / `PATCH /users/:id` รับ `bookingEmployeeRef` (รหัสพนักงานของ Booking → `Users.BookingEmployeeRef` · trim ยาว 1–64 · `null` = ล้างค่า · ไม่บังคับ) · `GET /users` / `/users/:id` คืนฟิลด์นี้ · ซ้ำกับบัญชีอื่นที่ยังไม่ถูกลบ ⇒ `409 EMPLOYEE_REF_TAKEN` "รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว" · ตั้ง / เปลี่ยน / ล้างค่า (ตอนสร้างหรือแก้) ⇒ ใน transaction เดียวกัน `reassignLeaderRef` ผูก `BookingJobs.LeaderUserId` / `WorkOrders.LeaderUserId` ของใบงานที่ `BookingLeaderRef` = ค่าใหม่ ปลดใบที่ ref ไม่ตรงแล้ว และปิดการเป็นหัวหน้า active ของบัญชีนั้นใน `TeamMembers` (หัวหน้าทีมย้ายอีกครั้งตอนใบงานถัดไป check-in — DL85) **[Assumption: Booking มีรหัสอ้างอิงบุคคล]** (DL105)
 
 ชื่อของผู้ใช้ระบบใน auth response และ Users CRUD ใช้ `firstName` / `lastName` แยกกัน (สูงสุดช่องละ 200 ตัวอักษร · `lastName` เป็นค่าว่างได้) · PATCH เปลี่ยนแต่ละช่องแยกกันได้ · ค้นชื่อ นามสกุล หรือชื่อ-นามสกุลรวมได้ · Entra ใช้ `givenName` / `surname` (DL78) · บัญชีที่มีอีเมลหรือเชื่อม Microsoft แล้วล็อกชื่อ นามสกุล และอีเมลในฟอร์มและ Users PATCH (`409 MICROSOFT_PROFILE_READ_ONLY` เมื่อพยายามเปลี่ยน) · การซิงก์อัปเดตข้อมูลเหล่านี้จาก Microsoft รวมค่าที่มีอยู่แล้ว · บัญชี local ที่ไม่มีอีเมลยังแก้ได้ และการเปลี่ยนบทบาทยังทำได้ (DL79)
 
@@ -123,10 +125,10 @@ read API ของ Smart Booking (`fetchJob` / `fetchWindow`) มีหรือ
 
 | Method | Path | Permission |
 |---|---|---|
-| POST | `/streams/live` `{ deviceCode }` | `streaming:view-live` (อย่างเดียว — ไม่ต้องมี `streaming:live-wall` · หน้า `/live-wall` ฝั่ง client ยังต้องมี `streaming:live-wall` · DL86) |
+| POST | `/streams/live` `{ deviceCode }` | `streaming:view-live` + `@TeamScoped` (อย่างเดียว — ไม่ต้องมี `streaming:live-wall` · หน้า `/live-wall` ฝั่ง client ยังต้องมี `streaming:live-wall` · DL86) · ผู้ใช้ scope `team`: กล้องต้องอยู่ใน scope (`TeamScopeService.canViewDevice`) ไม่งั้น 404 `DEVICE_NOT_FOUND` · media ของ session นั้นตรวจ scope ซ้ำ (cache ต่อ session 15 วินาที) — DL105 |
 | POST | `/streams/playback` `{ deviceCode, startAt, endAt, channel: 1 }` (≤ 36 ชม.) | `playback:view` (audit `START_PLAYBACK` · สร้าง `StreamingSessions` `SessionType = 2` + `PlaybackStartAt/EndAt` · ตอบเหมือน `/streams/live` · HLS proxy, lock ต่อผู้ใช้, โควตา `streaming.max-concurrent-per-user` (นับ live + playback) และ idle expiry (`streaming.url-ttl-seconds`) ร่วมกับ live · กล้อง retire เล่นย้อนหลังได้ · DL87) |
 | GET | `/streams/:token/playlist.m3u8`, `/streams/:token/segment` | Public (sealed token) |
-| POST | `/streams/:token/stop` · GET `/streams/sessions` | `@LoginOnly` (เจ้าของแถวเท่านั้น — session ของคนอื่น ⇒ 404 · แถวมี `sessionType` · DL87) |
+| POST | `/streams/:token/stop` · GET `/streams/sessions` | `@LoginOnly` + `@TeamScoped` (เจ้าของแถวเท่านั้น — session ของคนอื่น ⇒ 404 · แถวมี `sessionType` · DL87) |
 | GET | `/streams/recordings?deviceId&from&to` · `?workOrderId=` | `playback:view` (audit `SEARCH_RECORDINGS` / `Devices`) · `?deviceId&from&to` (เลือกช่วงข้ามวันได้ภายใน 30 วันล่าสุด) = หน้า วิดีโอย้อนหลัง รายกล้อง: ค้น DSS middleware `/api/v1/recording/search` สดทุกครั้ง (`daysBack = min(30, ceil((now − from)/1 วัน) + 1)` แล้วกรองไฟล์ที่ทับ [from, to)) → `{ data: [{ startAt, endAt, durationSeconds, workOrder }], from, to }` · `workOrder` เป็น `null` ทุกแถวจนกว่า P2 จะมี `RecordingSegments` + recording index ที่ติดป้ายใบงาน (รูปแบบ `{ id, workOrderNo }` ของ session กล้องเดียวกันที่ทับช่วงไฟล์และผูกแล้ว — DL59, DL87) · `from` ย้อนได้ถึง 00:00 Bangkok ของวันที่ 29 วันก่อนวันนี้ (DL87) · `?workOrderId=` = dialog ดูวิดีโอของใบงาน: เฉพาะไฟล์ที่ทับ `workWindow` ของกล้องในใบงาน (sessions + `DeviceRefs`) · ใบที่ยังไม่ check-in ⇒ รายการว่าง |
 | GET / PATCH | `/streams/role-access` | `roles:manage` |
 | GET | `/evidence-exports/policy` | `evidence:export` · ตอบ `{ maxMinutes }` จาก `streaming.download-max-minutes` (DL88) |
@@ -147,14 +149,14 @@ read API ของ Smart Booking (`fetchJob` / `fetchWindow`) มีหรือ
 
 **Playback / recordings error codes (DL87)**: 400 `INVALID_RANGE` (ช่วง playback เกิน 36 ชม. · `from` ก่อน 00:00 Bangkok ของวันที่ 29 วันก่อนวันนี้ · อนาคตเกิน 5 นาที) · 403 `STREAMING_DISABLED` · 403 `DEVICE_STREAM_DISABLED` · 404 `DEVICE_NOT_FOUND` (กล้องถูกลบ · retire ยังค้น/เล่นได้) · 404 `RECORDING_NOT_FOUND` (ไม่พบไฟล์บันทึกในช่วงเวลานี้) · 429 `STREAM_QUOTA_EXCEEDED` · 502 `RECORDING_SEARCH_FAILED` · 502 `PLAYBACK_START_FAILED` (ข้อความไทยเท่านั้น ไม่ส่งข้อความของ middleware) · media ของ session `SessionType` 2 ต้องมี `playback:view` อย่างเดียว ส่วน `SessionType` 1 ยังต้องมี `streaming:view-live` · `TEAM_LEADER` ถูกปฏิเสธทั้งสอง endpoint
 
-`TEAM_LEADER` ใช้ได้เฉพาะ `POST /streams/live` (+ `/streams/:token/stop` ของตัวเอง) กับกล้องใน scope `team` — ไม่มี playback / export / talk / live wall (DL47 · §5.4)
+`TEAM_LEADER` ใช้ได้เฉพาะ `POST /streams/live` (+ `/streams/:token/stop`, `GET /streams/sessions` ของตัวเอง) กับกล้องใน scope `team` — ไม่มี playback / recordings / export / talk / live wall (DL47 · §5.4) · endpoint เหล่านั้นไม่ติด `@TeamScoped` จึงถูก guard ปฏิเสธ 403 `FORBIDDEN` ก่อนถึง service (DL105)
 
 ### Notifications, Dashboard, System
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/notifications`, `/notifications/unread-count` · PATCH `/notifications/:id/read` · POST `/notifications/read-all` | `notifications:read` ✱ — **P5** (กล่องส่วนตัว ยังไม่สร้างตาราง `Notifications` — DL101) · หน้า web แจ้งเตือน `/notifications` ใช้ `/alerts` ด้านล่าง |
-| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` ✱ — **P5** |
+| GET | `/notifications`, `/notifications/unread-count` · PATCH `/notifications/:id/read` · POST `/notifications/read-all` | `notifications:read` + `@TeamScoped` ✱ — **ทำแล้ว P5 (DL105)**: กล่องข้อความของแอปมือถือ (ตาราง `Notifications`) · เห็นเฉพาะแถวของตัวเอง · รายละเอียด §5.4 · หน้า web แจ้งเตือน `/notifications` ใช้ `/alerts` ด้านล่าง (DL101) |
+| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` + `@TeamScoped` ✱ — **ทำแล้ว P5 (DL105)** · §5.4 |
 | GET | `/alerts?status=&page=&pageSize=` | `alerts:view` — **ทำแล้ว (DL101)** · **ไม่ `@Audit`** · `status` 1 New / 2 Acknowledged / 3 Resolved (อื่น ⇒ 400) · เรียง `OccurredAt` ใหม่ → เก่า แล้ว `Id` · เห็นเฉพาะชนิดตามกลุ่มผู้รับ (§5.6: ชนิด Admin เฉพาะ `SUPER_ADMIN` · ชนิด Operator ทุกคนที่มี `alerts:view` · ชนิดที่ไม่รู้จักนับเป็น Admin) · แถว `{ id, alertType, severity, status, title, message, device: { id, code, name } \| null, occurredAt, acknowledgedAt, acknowledgedBy: { name } \| null, resolvedAt, resolvedBy: { name } \| null, resolvedBySystem, availableActions: ('acknowledge' \| 'resolve')[] }` · ผู้กดที่เป็น `SUPER_ADMIN` แสดงชื่อ "ทีมผู้พัฒนาระบบ" ต่อผู้ใช้ role อื่น · `resolvedBySystem` = ระบบปิดเองเมื่อต้นเหตุหายไป |
 | GET | `/alerts/counts` | `alerts:view` — **ทำแล้ว (DL101)** · ไม่ `@Audit` · `{ new, acknowledged }` ตามชนิดที่ผู้ใช้เห็น (ระฆังบน header + ตัวเลขบนแท็บ) |
 | POST | `/alerts/:id/ack` · `/alerts/:id/resolve` | `alerts:manage` — **ทำแล้ว (DL101)** · audit `ACKNOWLEDGE_ALERT` / `RESOLVE_ALERT` · ตอบแถวเดียวกับ list · ack: New → Acknowledged · resolve: New / Acknowledged → Resolved (DL57) · UPDATE แบบมีเงื่อนไขสถานะ (กดพร้อมกัน ⇒ คนแรกได้ อีกคน 409) · ส่ง `alert:changed` หลังเขียน |
@@ -377,22 +379,35 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
 
 ผู้ใช้แอป = **หัวหน้าทีมภาคสนาม role `TEAM_LEADER` เท่านั้น** (requirement ฉบับ 2026-11-12 §4 · DL47 แทน DL4 / DL16) · ขอบเขต = **live กล้องของตัวเอง + รายละเอียดใบงานจาก Smart Booking** · ไม่มี playback, GPS (แผนที่ / ประวัติ), monitoring สถานะกล้อง, talk, alert, user management — ทั้งหมดอยู่บน web (requirement §4.3 · GPS history และ talk ยังเป็น Must บน web — DL48) · check-in / check-out ยังทำใน Booking app
 
+> **ทำแล้ว (P5 · DL105)** · contract ฉบับใช้งานของทีม mobile (ตัวอย่าง JSON จาก response จริง, error ที่แอปต้องรับมือ, ลำดับเปิดแอป) อยู่ที่ [`docs/mobile/mobile-api.md`](../mobile/mobile-api.md) — หัวข้อนี้สรุปกติกาฝั่ง server · Swagger tag `auth`, `mobile`, `streams`, `notifications`
+
 - port จาก `docs/MOBILE-API-CONTRACT.md` ของ reference เฉพาะ login/SSO/refresh body-mode, ทะเบียนเครื่อง, push token — **ตัด PIN ฝั่ง server (`/auth/devices/:id/pin`, ธง PIN ใน `UserDevices`), my-jobs (approval/delegation), attachments, sites** · `/mobile/jobs` เขียนใหม่ อ่านอย่างเดียว
+- **Allowlist (DL105)**: ผู้ใช้ที่ role scope = `team` เรียกได้เฉพาะ route ที่ติด `@TeamScoped()` (หรือ `@Public()`) — `PermissionsGuard` ปฏิเสธ route อื่นทั้งหมด ⇒ 403 `FORBIDDEN` "ไม่มีสิทธิ์ใช้งานส่วนนี้" + audit `ACCESS_DENIED` (`changes.deniedReason = 'team-scope'`) แม้ role มี permission (รวมกรณี `SUPER_ADMIN` grant สิทธิ์เพิ่มให้ `TEAM_LEADER`) · route ที่ติด: `GET /auth/me`, `POST /auth/change-password`, `/auth/devices*`, `/mobile/*`, `POST /streams/live`, `POST /streams/:token/stop`, `GET /streams/sessions`, `/notifications*` · `route-guard-coverage.int-test.ts` ตรึงรายการ handler ที่ติด ⇒ เพิ่ม route ให้แอปต้องจงใจแก้เทส
 - **PIN (DL61)**: แอปมีหน้า "ใส่รหัส PIN" (ตั้งหลัง login ครั้งแรก, 6 หลัก หรือ biometric) — แอปเก็บและตรวจเอง (Keystore / Keychain) เพื่อปลดล็อก refresh token ที่เก็บไว้ · server ไม่เก็บค่า / ธง PIN และไม่มี endpoint · ลืม PIN / ผิดเกินที่แอปกำหนด ⇒ ล้าง token กลับหน้า login · ปลด PIN แล้ว `/auth/refresh` ได้ 401 ⇒ ล้าง token ไปหน้า login ทันที ไม่วนหน้า PIN
-- **Login**: Entra SSO (`/auth/azure`) หรือ username/password (`/auth/login`) — ใช้ได้ทั้งสองแบบ: มีบัญชี Entra ⇒ SSO · ไม่มี ⇒ username/password แบบ reference (lockout ตาม Settings `auth.*`, refresh token แบบ body) **[Confirmed — DL49]** · `SUPER_ADMIN` หรือ `ADMIN` (DL51) สร้างบัญชีใน User Management และผูกกับพนักงาน (`TeamMembers.UserId`)
-- **Data scope `team`** (DL47): พนักงานของผู้ใช้ = `TeamMembers.UserId = me` · ทีม = ทีมที่พนักงานนั้นเป็นหัวหน้าอยู่ (`TeamMembers.Role = 1 Leader` ที่ active — เปลี่ยนหัวหน้ามีผลทันที DL22) · ใบงานใน scope = `BookingJobs.TeamId = ทีมของฉัน` หรือ `BookingJobs.LeaderUserId = พนักงานของฉัน` · กล้องใน scope = `DeviceAssignments` ที่ active ของทีม + กล้องใน `DeviceRefs` ของใบงานที่ `Planned` / `Open` · นอก scope = 404 · ไม่มีทีม / ไม่ได้เป็นหัวหน้า ⇒ list ว่าง ไม่ใช่ error
-- แอปเรียก endpoint เหล่านี้เท่านั้น (permission ตาม §5.7 คอลัมน์ `TEAM_LEADER`):
+- **Login**: Entra SSO (`/auth/azure`) หรือ username/password (`/auth/login`) — ใช้ได้ทั้งสองแบบ: มีบัญชี Entra ⇒ SSO · ไม่มี ⇒ username/password แบบ reference (lockout ตาม Settings `auth.*`, refresh token แบบ body) **[Confirmed — DL49]** · `SUPER_ADMIN` หรือ `ADMIN` (DL51) สร้างบัญชีในหน้า ผู้ใช้ระบบ และใส่รหัสพนักงาน `bookingEmployeeRef` (ไม่บังคับ · ไม่มีรหัส ⇒ ใบงานที่ Booking ระบุหัวหน้าไม่มาถึงบัญชีนี้ — §5.2 Users) · Entra บนแอปใช้ **app registration เดียวกับเว็บ** (ต้องเพิ่ม redirect URI แบบ Android / iOS ใน Azure)
+- **Auth แบบมือถือ (DL105)**: `POST /auth/login` / `/auth/azure` รับ `device { installationId: UUID, platform: 1 Android \| 2 iOS, deviceName?: ≤ 100 }` ⇒ โหมดมือถือ:
+  - เฉพาะ role scope `team` (`TEAM_LEADER`) · role อื่น ⇒ 403 `MOBILE_ROLE_NOT_ALLOWED` "แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ" (ตรวจหลังรหัสผ่าน / SSO ผ่าน · audit `LOGIN_FAILED` หรือ `LOGIN_SSO_DENIED` `reason: 'mobile-role'`)
+  - upsert `UserDevices (UserId, InstallationId)` (`Platform`, `DeviceName` — ไม่ส่ง = คงเดิม, `IsRevoked = false` ⇒ login ใหม่บนเครื่องที่เคยถูกเพิกถอน = เปิดใช้อีกครั้ง, `LastSeenAt`)
+  - access token มี claim `did` = `UserDevices.Id` (คงอยู่ทุกครั้งที่ refresh) · refresh token ผูก `RefreshTokens.UserDeviceId` อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` (ค่าเริ่มต้น 720 ชม. = 30 วัน · sliding ตาม rotation) · เว็บยัง `REFRESH_TOKEN_TTL_HOURS` (8 ชม.)
+  - ตอบ `{ accessToken, refreshToken, user, device: { id, installationId } }` · **ไม่ set cookie**
+  - `/auth/refresh`, `/auth/logout`, `/auth/change-password` อ่าน refresh token จาก header `x-refresh-token` หรือ body `refreshToken` ก่อน (ไม่มีทั้งสอง ⇒ cookie เหมือนเว็บ) · refresh แบบนี้ตอบ `{ accessToken, refreshToken, user }` · เครื่องถูกเพิกถอน ⇒ 401 `DEVICE_REVOKED` "เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่" · ใช้ token เก่าซ้ำ ⇒ `REFRESH_RACE` (≤ 10 วินาที) / revoke ทั้งหมด (กติกาเดิม)
+  - logout ด้วย token ของเครื่อง ⇒ revoke refresh token นั้น + push token ทั้งหมดของเครื่อง + `session:revoked { scope: 'device', userDeviceId, reason }` ไป room `device:{id}` แล้วตัด socket ของเครื่องนั้น (คงแถวเครื่องไว้)
+  - หลังเพิกถอน / logout access token ที่ออกไปแล้วยังใช้ REST ได้จนหมดอายุ (15 นาที) เท่าพฤติกรรมเว็บตอนระงับบัญชี · ระงับ / ลบบัญชี / admin รีเซ็ตรหัสผ่าน ใช้ `cutAllSessions` เดิม (refresh + push token ทุกเครื่อง + `session:revoked` scope `account`)
+- **Data scope `team`** (DL47 · ตามโค้ด `TeamScopeService` ใน module `mobile` — อ่านสดทุกคำขอ): ทีม = แถว `TeamMembers` ของผู้ใช้ที่ `Role = 1 Leader`, `ValidTo IS NULL`, `ValidFrom ≤ now()` และทีมไม่ถูกลบ (เปลี่ยนหัวหน้ามีผลทันที DL22 · หัวหน้าถูกย้ายเข้าทีมตอนใบงาน check-in — DL85) · ใบงานใน scope = `WorkOrders.TeamId = ทีมของฉัน` หรือ `WorkOrders.LeaderUserId = ฉัน` · กล้องใน scope = กล้องที่ resolve ได้จาก `BookingJobs.DeviceRefs` ของใบงานใน scope ที่สถานะ `Planned` (6) / `Open` (1) และไม่ถูกลบ · **กล้องที่อยู่ในใบงาน `Open` นอก scope ไม่นับ** แม้อยู่ในใบงาน `Planned` ของเรา (กล้องในใบงาน `Open` ของเรานับเสมอ) · `DeviceAssignments` ยังไม่มี (P3c) · นอก scope = 404 · ไม่มีทีมและไม่มีใบงานที่ `LeaderUserId = ฉัน` ⇒ list ว่าง ไม่ใช่ error
+- แอปเรียก endpoint เหล่านี้เท่านั้น (permission ตาม §5.7 คอลัมน์ `TEAM_LEADER` · ทุกตัวติด `@TeamScoped`):
 
 | Method | Path | Permission | Response หลัก |
 |---|---|---|---|
-| GET | `/mobile/me` | login (`TEAM_LEADER`) | `{ user, employee, team: { id, name } \| null, cameras: [{ deviceId, deviceCode, name, kind }] }` — หน้าแรก + ปุ่มลัด "กล้องของฉัน" |
-| GET | `/mobile/jobs?status=planned\|open\|recent` | `work-orders:read` | ใบงานของทีม (list envelope): `workOrderId, workOrderNo, status, externalJobNo, doNo, shNo, title, plannedStartAt, plannedEndAt, checkInAt, checkOutAt, site{name,address}, cameras[]` · `recent` = `Closed` / `Cancelled` ภายใน 7 วัน |
-| GET | `/mobile/jobs/:workOrderId` | `work-orders:read` + `booking:read` | Booking reference เต็ม (ไม่มี `raw`), กล้องที่ผูก, สรุป session (เริ่ม/จบเท่านั้น), ปุ่ม live ผ่าน `availableActions` |
-| POST | `/streams/live` `{ deviceCode }` (ตัวเดิม) | `streaming:view-live` | live HLS ของกล้องใน scope `team` · หยุดด้วย `/streams/:token/stop` |
-| GET / PATCH / DELETE | `/auth/devices[/:id]` | login | ทะเบียนเครื่อง (`deviceName`, `pushEnabled`) — ไม่มี PIN ฝั่ง server (DL61) |
-| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` | FCM token (เหมือนเดิม) |
+| GET | `/mobile/me` | `@LoginOnly` · เฉพาะผู้ใช้ scope `team` (role อื่นรวม `SUPER_ADMIN` ⇒ 403) | `{ user: { id, username, firstName, lastName, employeeRef }, team: { id, code, name } \| null, cameras: [{ deviceId, deviceCode, name, kind }] }` — หน้าแรก + ปุ่มลัด "กล้องของฉัน" · `cameras` = กล้องใน scope |
+| GET | `/mobile/jobs?status=planned\|open\|recent&page&pageSize` | `work-orders:read` · ไม่ audit | ใบงานใน scope (list envelope · `pageSize` ≤ 100): `workOrderId, workOrderNo, status, title, externalJobNo, doNo, shNo, plannedStartAt, plannedEndAt, checkInAt, checkOutAt, site: { name, address } \| null, cameras: [{ deviceId, deviceCode, name }]` · ไม่ส่ง `status` = planned + open (open ก่อน) · `recent` = `Closed` / `Cancelled` ที่ `ClosedAt` ภายใน 7 วัน · เรียง planned ตาม `PlannedStartAt` เก่า → ใหม่ · open ตาม check-in ใหม่ → เก่า · recent ตาม `ClosedAt` ใหม่ → เก่า (แล้ว `Id`) · `cameras` เฉพาะ ref ที่ resolve เป็นกล้องที่ไม่ถูกลบ กล้องละ 1 แถว · role อื่น ⇒ 403 |
+| GET | `/mobile/jobs/:id` (= `workOrderId`) | `work-orders:read` · audit `VIEW_WORK_ORDER` / `WorkOrders` · role อื่น ⇒ 403 | `booking` เต็ม (ไม่มี `raw`) เมื่อมี `booking:read` ไม่งั้นแบบสรุป (`detail: false` เหมือนเว็บ) · `team { id, code, name }`, `leader`, กล้อง + `availableActions`, `sessions` · นอก scope / ไม่มี / id ผิดรูป ⇒ 404 `NOT_FOUND` "ไม่พบใบงาน" |
+| POST | `/streams/live` `{ deviceCode }` (ตัวเดิม) · `/streams/:token/stop` · GET `/streams/sessions` | `streaming:view-live` / `@LoginOnly` | live HLS ของกล้องใน scope `team` (นอก scope ⇒ 404 `DEVICE_NOT_FOUND`) · media ตรวจ scope ซ้ำทุก ~15 วินาที ⇒ ย้ายหัวหน้า / ใบงานปิดแล้วภาพตัดภายใน ~15 วินาที (`STREAM_NOT_FOUND`) |
+| GET / PATCH / DELETE | `/auth/devices[/:id]` | `@LoginOnly` | GET `{ data: [{ id, installationId, platform, deviceName, pushEnabled, isRevoked, lastSeenAt, createdAt }] }` · PATCH `{ deviceName?, pushEnabled? }` ⇒ แถวที่แก้ (audit `UPDATE_USER_DEVICE`) · DELETE ⇒ `IsRevoked = true` + revoke refresh / push token ของเครื่อง ⇒ `{ id, revoked: true, revokedSessions, revokedPushTokens }` + `session:revoked` scope `device` แล้วตัด socket ของเครื่อง (audit `REVOKE_USER_DEVICE`) · ไม่ใช่เครื่องของตัวเอง / id ผิดรูป ⇒ 404 `USER_DEVICE_NOT_FOUND` · ไม่มี PIN ฝั่ง server (DL61) |
+| GET | `/notifications?unreadOnly=&page=&pageSize=` · `/notifications/unread-count` | `notifications:read` · ไม่ audit | กล่องข้อความ (ใหม่ → เก่า · `pageSize` ≤ 100): `{ id, type, title, body, data, readAt, createdAt }` (`type` = `team-job-created`, `data` = `{ workOrderId }`) · `{ count }` |
+| PATCH / POST | `/notifications/:id/read` · `/notifications/read-all` | `notifications:read` · audit `READ_NOTIFICATION` / `READ_ALL_NOTIFICATIONS` | `{ id, readAt }` (อ่านซ้ำคืน `readAt` ครั้งแรก · ของคนอื่น ⇒ 404 `NOTIFICATION_NOT_FOUND`) · `{ updated }` (ตอบ 200) |
+| POST / GET / DELETE | `/notifications/push-tokens[/:token]` | `notifications:read` · audit `REGISTER_PUSH_TOKEN` / `REVOKE_PUSH_TOKEN` | POST `{ token (20–512), platform: 1 \| 2, installationId }` — `installationId` ต้องเป็นเครื่องของตัวเองที่ไม่ถูกเพิกถอน (ไม่ใช่ ⇒ 404 `USER_DEVICE_NOT_FOUND`) · `Token` unique ทั้งระบบ ⇒ upsert ย้ายเจ้าของ / เครื่อง + `IsRevoked = false` ⇒ 201 `{ id, platform, userDeviceId, createdAt }` · GET ⇒ token ของตัวเอง (`tokenTail` 12 ตัวท้าย) · DELETE ⇒ 204 (ไม่ใช่ของตัวเอง ⇒ 404 `PUSH_TOKEN_NOT_FOUND`) |
 
-`GET /api/mobile/jobs/1042` ตัวอย่าง:
+`GET /api/mobile/jobs/1042` ตัวอย่าง (เมื่อมี `booking:read` · response จริงจาก dev อยู่ใน `docs/mobile/mobile-api.md` §5.3):
 
 ```json
 {
@@ -401,6 +416,8 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
   "status": 1,
   "title": "ติดตั้งระบบ ลูกค้า A",
   "booking": {
+    "id": "88",
+    "sourceSystem": "BOOKING",
     "externalJobId": "c1f0a9e2",
     "externalJobNo": "BK-2026-001234",
     "doNo": "DO-6911-0042",
@@ -412,10 +429,12 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
     "plannedEndAt": "2026-11-12T10:00:00.000Z",
     "checkInAt": "2026-11-12T01:05:12.000Z",
     "checkOutAt": null,
+    "deviceRefs": ["BWC-0031"],
     "site": { "name": "คลังสินค้า บางนา", "address": "…", "lat": 13.66, "lng": 100.63 },
-    "lastSyncedAt": "2026-11-12T01:05:20.000Z"
+    "lastSyncedAt": "2026-11-12T01:05:20.000Z",
+    "detail": true
   },
-  "team": { "id": "7", "name": "ทีมติดตั้ง 7" },
+  "team": { "id": "7", "code": "TEAM-07", "name": "ทีมติดตั้ง 7" },
   "leader": { "id": "315", "name": "สมชาย ใจดี" },
   "cameras": [
     { "deviceId": "31", "deviceCode": "BWC-0031", "name": "กล้องทีม 7", "kind": 1, "availableActions": ["viewLive"] }
@@ -426,18 +445,24 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
 }
 ```
 
-- `availableActions` อยู่ระดับกล้อง · `viewLive` = กล้องอยู่ใน scope `team` + `Devices.StreamingEnabled` + ผู้ใช้มี `streaming:view-live` · ไม่แสดงสถานะ online/offline ในแอป (monitoring สถานะกล้องอยู่บน web — requirement §4.3) · กล้อง offline ⇒ `/streams/live` ตอบ error ตามปกติและแอปแสดงข้อความ
-- **Push (FCM)**: "ใบงานใหม่ของทีม" เมื่อมีใบงานของทีมถูกสร้าง (หลัง commit ของ inbox processor) · deep link `bodycam://jobs/{workOrderId}` → หน้ารายละเอียดใบงาน · **ไม่ push alert เข้ามือถือแล้ว** (ผู้ใช้ web เห็น alert ที่กระดิ่งบน web) · `session:revoked` ⇒ logout
-- แอปมือถือพัฒนาโดยทีมเราเอง (DL49) — endpoint ข้างบนเป็นขอบเขตเริ่มต้น ทีมเพิ่ม / ลดฟังก์ชันได้ โดยเพิ่ม endpoint ใต้ `/api/mobile/*` + permission ของ `TEAM_LEADER` ผ่าน data migration · ทุก endpoint ใหม่ยังต้องมี `@RequirePermission` + `@Audit` + scope `team`
+- `availableActions` อยู่ระดับกล้อง · `viewLive` = กล้องอยู่ใน scope `team` ตอนนี้ + `Devices.StreamingEnabled` + ไม่ retire + ผู้ใช้มี `streaming:view-live` + setting `streaming.enabled` · ไม่แสดงสถานะ online/offline ในแอป (monitoring สถานะกล้องอยู่บน web — requirement §4.3) · กล้อง offline ⇒ `/streams/live` ตอบ error ตามปกติและแอปแสดงข้อความ
+- `sessions` = `TrackingSessions` ที่ `WorkOrderId` = ใบงานนี้ (`deviceCode, startedAt, endedAt`) — **ว่างเสมอจนกว่าจะมี matching (P3b)** · ฟิลด์ที่มาจาก Booking (`title`, `externalJobNo`, `doNo`, `shNo`, `site`, เวลาแผน, ก้อน `booking`) ตามสัญญา v1 ของเรา **[Assumption — อาจเปลี่ยนเมื่อได้ spec ของ Smart Booking]**
+- **Push (FCM) "ใบงานใหม่ของทีม"** (DL105): inbox processor ได้ใบงานที่ **ถูกสร้าง** (`change = 'created'`) ในสถานะ Planned / Open ⇒ ใน transaction เดียวกัน `TeamJobNotifier.record` เขียน `Notifications` 1 แถวต่อผู้รับ (`ON CONFLICT DO NOTHING` บน `UQ_Notif_TeamJob` กันแจ้งซ้ำเมื่อประมวลผลซ้ำ) · ผู้รับ = หัวหน้า active ของ `WorkOrders.TeamId` ∪ `WorkOrders.LeaderUserId` ที่ role `TEAM_LEADER`, active, ไม่ถูกลบ · title "ใบงานใหม่ของทีม" · body `{workOrderNo} · {title}` + " · เริ่ม dd/MM/yyyy HH:mm" (Bangkok — เมื่อมีเวลาเริ่มตามแผน · ไม่เอ่ยชื่อ Booking — DL64) · หลัง commit: งาน queue `notification-push` (job id `notification-push-{Id}`) + `notification:new` ไป `user:{id}`
+  - ส่งใน worker `integration` (`NotificationPushWorkerModule`: BullMQ concurrency 4 + `PushSweep` ทุก 60 วินาที หยิบแถว Pending ที่เก่ากว่า 1 นาที · claim `FOR UPDATE SKIP LOCKED` ถือ lock ข้ามการเรียก provider ⇒ ไม่ส่งซ้ำ) · token ที่ส่ง = `PushTokens` ไม่ถูก revoke ของเครื่องที่ไม่ถูกเพิกถอน + `PushEnabled` + ยังมี refresh token ที่ใช้ได้ · ไม่มี token ⇒ `Skipped` · ส่งได้ ≥ 1 ⇒ `Sent` · token ที่ FCM บอกว่าใช้ไม่ได้ ⇒ revoke (ไม่เหลือ token ⇒ `Failed`) · ล้มเหลวชั่วคราว ⇒ ลองใหม่ ครบ 5 ครั้ง ⇒ `Failed` · Pending เก่ากว่า 24 ชม. ⇒ `Failed` ไม่ส่ง (ยังอยู่ในกล่อง)
+  - payload: `notification { title, body }` · `data { type: 'team-job-created', notificationId, workOrderId, link: 'bodycam://jobs/{workOrderId}' }` (string ทั้งหมด) · `android.priority = high` · `apns-priority = 10` · `PushProvider` (`common/push`) เลือกด้วย `PUSH_PROVIDER_DRIVER` (`mock` ค่าเริ่มต้น — log อย่างเดียว · `fcm` = FCM HTTP v1 ด้วย service account จาก `FCM_SERVICE_ACCOUNT_FILE` / `FCM_SERVICE_ACCOUNT_JSON` / `FCM_PROJECT_ID` + `FCM_CLIENT_EMAIL` + `FCM_PRIVATE_KEY`) · `prod:check` warn เมื่อ production ไม่ใช่ `fcm` และ fail เมื่อ `fcm` แต่อ่าน credential ไม่ได้
+  - **ไม่ push alert เข้ามือถือ** (ผู้ใช้ web เห็น alert ที่ระฆังบน web) · `session:revoked` ⇒ logout
+- **Mobile error codes (DL105)**: 401 `DEVICE_REVOKED` · 403 `MOBILE_ROLE_NOT_ALLOWED` · 403 `FORBIDDEN` (route ไม่ติด `@TeamScoped` · `/mobile/*` ของ role อื่น) · 404 `NOT_FOUND` "ไม่พบใบงาน" (ใบงานนอก scope) · 404 `DEVICE_NOT_FOUND` (live กล้องนอก scope) · 404 `USER_DEVICE_NOT_FOUND` (ไม่ใช้ `DEVICE_NOT_FOUND` เพราะชนกับกล้อง) · 404 `NOTIFICATION_NOT_FOUND` · 404 `PUSH_TOKEN_NOT_FOUND` · 409 `EMPLOYEE_REF_TAKEN` (หน้า ผู้ใช้ระบบ) · ข้อความไทยทั้งหมด
+- แอปมือถือพัฒนาโดยทีมเราเอง (DL49) — endpoint ข้างบนเป็นขอบเขตเริ่มต้น ทีมเพิ่ม / ลดฟังก์ชันได้ โดยเพิ่ม endpoint ใต้ `/api/mobile/*` + permission ของ `TEAM_LEADER` ผ่าน data migration · ทุก endpoint ใหม่ยังต้องมี `@RequirePermission` (หรือ `@LoginOnly`) + `@Audit` (ตามแบบ endpoint เว็บ: list ไม่ audit, detail / เขียน audit) + scope `team` + **`@TeamScoped()`** (ไม่ติด = 403)
 
 ---
 
 ## 5.5 WebSocket (Socket.IO namespace `/realtime`)
 
 - Auth: `handshake.auth.token` = access token (ตรวจใน `server.use` middleware — port) · หมดอายุ ⇒ client reconnect ด้วย token ใหม่
-- Rooms (ตัด company · ไม่มีแผนก — DL53): `org` (ทุกคนที่ login) · `user:{id}` · `tracking` (ผู้ใช้ web ที่มี `tracking:view`) · `alerts` (ผู้ใช้ web ที่มี `alerts:view`) · **`team:{id}`** (DL47 — `TEAM_LEADER` ของทีมนั้น join · คำนวณทีมตอน connect) · ไม่มี room `dept:*`
+- Rooms (ตัด company · ไม่มีแผนก — DL53): `org` (ทุกคนที่ login) · `user:{id}` · `tracking` (ผู้ใช้ web ที่มี `tracking:view`) · `alerts` (ผู้ใช้ web ที่มี `alerts:view`) · **`team:{id}`** (DL47 — `TEAM_LEADER` ของทีมนั้น join · gateway คำนวณทีมจาก `TeamMembers` ตอน handshake) · **`device:{id}`** (DL105 — socket ที่ handshake ด้วย access token ที่มี claim `did` · ใช้ตัด socket ของเครื่องเดียว) · `work-orders` (ผู้มี `work-orders:read` ยกเว้น `TEAM_LEADER`) · ไม่มี room `dept:*`
+  - Booking ย้ายหัวหน้าทีม (inbox processor) ⇒ หลัง commit socket ของหัวหน้าเดิมออกจาก `team:{id}` และของหัวหน้าใหม่เข้า `team:{id}` (ออกจาก room ทีมเดิมของตัวเองด้วย) ผ่าน `socketsLeave` / `socketsJoin` · ทำไม่ได้ ⇒ log warn (แอป reconnect แล้วได้ room ใหม่) · ผู้ดูแลแก้รหัสพนักงานไม่ย้าย room — มีผลเมื่อ reconnect (DL105)
   - สิทธิ์ของ `tracking` / `alerts` อ่านจาก grants ของ role ใน DB ตอน handshake (ไม่ใช่จาก token) · role `SUPER_ADMIN` join ทั้งสอง room เสมอ (bypass) · `server/src/modules/realtime/realtime-rooms.ts`
-- `TEAM_LEADER` join เฉพาะ `org`, `user:{id}`, `team:{id}` — ไม่ join `tracking` / `alerts` จึงไม่ได้ `gps:batch` / `session:*` / `alert:new` (DL47)
+- `TEAM_LEADER` join เฉพาะ `org`, `user:{id}`, `team:{id}` (เมื่อเป็นหัวหน้า active) และ `device:{did}` — ไม่ join `tracking` / `alerts` / `work-orders` จึงไม่ได้ `gps:batch` / `session:*` / `alert:new` (DL47 · `realtime-rooms.ts`) · เว็บไม่เปิด socket ให้ `TEAM_LEADER` (Part 6 §6.3)
 - Worker emit ผ่าน `@socket.io/redis-emitter` (key `socket.io`, namespace `/realtime` ต้องตรงกันทั้งสองฝั่ง — กับดักเดิม)
 - **emit หลัง commit เท่านั้น**
 
@@ -446,14 +471,15 @@ Booking app ลิงก์มาที่ `https://{host}/work-orders/by-bookin
 | `gps:batch` ✱ | `tracking` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix: true }] }` — เฉพาะจุด valid · ส่งหลังเขียน `GpsLocations` + `DeviceState` เสร็จ | แผนที่ (throttle flush 1s ที่ client) |
 | `session:opened` | `tracking` | `{ sessionId, deviceId, teamId, workOrderId, startedAt }` · **ส่งจริงแล้ว (DL89)** หลัง commit ของ `SessionSweep` · id เป็น string · เวลาเป็น ISO · `teamId` / `workOrderId` เป็น null จนกว่า P3b จะมี matching | dashboard, แผนที่ (halo), หน้า ใบงาน |
 | `session:closed` | `tracking` | `{ sessionId, deviceId, workOrderId, endedAt, endReason }` · **ส่งจริงแล้ว (DL89)** · `workOrderId` เป็น null จนกว่า P3b · segment ว่างที่ถูกลบทิ้ง (discard) ก็ยังส่ง โดย `endedAt` = `StartedAt` ของมัน | |
-| `workorder:changed` | `tracking` + `team:{teamId}` ของใบงาน (DL47) | `{ workOrderId, status, needsReview, rowVersion, change: 'created'\|'statusChanged'\|'sessionAttached'\|... }` | หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด (invalidate query) · แอปหัวหน้าทีม (งานของฉัน / รายละเอียดใบงาน) |
+| `workorder:changed` | `tracking` + `team:{teamId}` + `user:{leaderUserId}` ของใบงาน (DL47 · DL105 — emit ครั้งเดียวต่อ room รวม ผู้ที่อยู่หลาย room ได้ครั้งเดียว · หัวหน้าที่ยังไม่มีทีมก็ได้) | `{ workOrderId, status, needsReview, rowVersion, change: 'created'\|'statusChanged'\|'sessionAttached'\|... }` | หน้า ใบงาน / วิดีโอย้อนหลัง / รายละเอียด (invalidate query) · แอปหัวหน้าทีม (งานของฉัน / รายละเอียดใบงาน) |
+| `notification:new` | `user:{id}` ของผู้รับ (DL105) | `{ notificationId, type: 'team-job-created', workOrderId }` · ส่งหลัง commit ของ inbox processor ทุกแถวที่สร้าง (แม้ queue `notification-push` ล่ม) | แอปหัวหน้าทีม: อัปเดตตัวเลขกล่องข้อความโดยไม่ต้องรอ push |
 | `workorder:camera-status-changed` | `work-orders` (`work-orders:read`) | ไม่มี payload · worker ตรวจสถานะจาก DSS device list ผ่าน cache ทุก 15 วินาที | รายการและรายละเอียดใบงานอ่านสถานะกล้องใหม่ |
 | `tracking:camera-status-changed` | `tracking` (`tracking:view`) | ไม่มี payload · ใช้ผลจากรอบตรวจ DSS เดียวกับหน้าใบงาน | แผนที่ติดตามและแผนที่ในหน้าต่างดูสดอ่าน `GET /tracking/positions` ใหม่ |
 | `alert:new` ✱ | ตามกลุ่มผู้รับของชนิด (§5.6): Admin ⇒ `user:{id}` ของ `SUPER_ADMIN` ที่ active ทุกคน · Operator ⇒ room `alerts` (DL101) | `{ alertId, alertType, severity, title, message, workOrderId?, deviceId? }` · ตอนนี้มีแค่ alert 13 (Admin) | toast (ปุ่ม "ดู" ไปแท็บ ใหม่) + ระฆัง + หน้า แจ้งเตือน (invalidate) |
 | `alert:changed` | ห้องเดียวกับ `alert:new` ของชนิดนั้น | `{ alertId, alertType, status }` (`status` 2 / 3) · ส่งหลังรับทราบ / ปิดเรื่อง และเมื่อระบบปิดเอง (DL101) | ระฆัง + หน้า แจ้งเตือน (invalidate debounce 500 ms) |
 | `stream:status` ✱ | `user:{id}` | `{ sessionToken, status, endReason }` | player |
 | `integration:status` | `org` (ทุกคน — payload ไม่มีข้อมูลอ่อนไหว) | `{ source: 'BOOKING', isStale, lastReceivedAt }` (DL46) · ไม่มีหน้ารายละเอียด integration (DL53) — ปัญหาการเชื่อมต่อแจ้ง `SUPER_ADMIN` ด้วย alert (§5.6) | banner "Booking data stale" ทุกหน้าที่แสดงข้อมูล Booking |
-| `session:revoked` ✱ | `user:{id}` | `{ scope: 'account' \| 'device', reason }` | logout ทันที |
+| `session:revoked` ✱ | `user:{id}` (scope `account`) · `device:{userDeviceId}` (scope `device` — DL105) | `{ scope: 'account', reason }` (ระงับ / ลบบัญชี / admin ตั้งรหัสผ่านใหม่) · `{ scope: 'device', userDeviceId, reason }` (เพิกถอนเครื่อง / logout ของเครื่องนั้น) · ส่งแล้วตัด socket ใน room นั้น | logout ทันที · web client ไม่สนใจ scope `device` |
 
 Client: queue + flush, REST snapshot เมื่อ reconnect (pattern `useLivePositions` / `liveMerge` ของ reference) · `workorder:changed` → `queryClient.invalidateQueries(['work-orders'])` (debounce 800ms)
 
@@ -508,9 +534,9 @@ Catalog มี **24 permission** (DL53) · ทุก role web ใช้ scope `a
 | `tracking:history` | ✓ | ✓ | ✓ | ✓ | | ประวัติเส้นทาง |
 | `work-orders:read` | ✓ | ✓ | ✓ | ✓ | ✓ | ใบงาน · รายละเอียดใบงาน · วิดีโอย้อนหลัง · `/mobile/jobs` |
 | `work-orders:edit-note` | ✓ | ✓ | ✓ | | | หมายเหตุใบงาน |
-| `booking:read` | ✓ | ✓ | ✓ | ✓ | ✓ | panel Booking ของใบงาน · `/mobile/jobs/:id` |
+| `booking:read` | ✓ | ✓ | ✓ | ✓ | ✓ | panel Booking ของใบงาน · ก้อน `booking` เต็มใน `/mobile/jobs/:id` (ไม่มี ⇒ แบบสรุป) |
 | `booking:refresh` | ✓ | ✓ | ✓ | | | ปุ่ม refresh (เฉพาะมี read API) |
-| `devices:read` | ✓ | ✓ | ✓ | ✓ | ✓ | `GET /devices` (ภาพสดหลายจอ, ประวัติเส้นทาง, มือถือ) |
+| `devices:read` | ✓ | ✓ | ✓ | ✓ | ✓ | `GET /devices` (ภาพสดหลายจอ, ประวัติเส้นทาง) · `TEAM_LEADER` ถือไว้ตาม DL47 แต่ `GET /devices` ไม่ติด `@TeamScoped` (403) — กล้องของแอปมาจาก `/mobile/me` (DL105) |
 | `org:read` | ✓ | ✓ | ✓ | ✓ | | พนักงาน |
 | `org:manage` | ✓ | ✓ | | | | แก้ไขพนักงาน |
 | `users:read` | ✓ | ✓ | | | | ผู้ใช้ระบบ (+ matrix สิทธิ์แบบอ่านอย่างเดียว) |
@@ -522,7 +548,7 @@ Catalog มี **24 permission** (DL53) · ทุก role web ใช้ scope `a
 | `playback:view` | ✓ | ✓ | ✓ | | | ปุ่ม ดูย้อนหลัง ของใบงาน · วิดีโอย้อนหลัง (รายกล้อง) · `/streams/recordings` · `/streams/playback` (DL87) |
 | `evidence:export` | ✓ | ✓ | ✓ | | | สร้างไฟล์ MP4 |
 | `evidence:download` | ✓ | ✓ | ✓ | | | ดาวน์โหลด MP4 |
-| `notifications:read` | ✓ | ✓ | ✓ | ✓ | ✓ | แจ้งเตือน · push token |
+| `notifications:read` | ✓ | ✓ | ✓ | ✓ | ✓ | กล่องข้อความ `/notifications*` + push token (ใช้จริงในแอปหัวหน้าทีม · หน้า แจ้งเตือน บนเว็บใช้ `alerts:view` — DL101, DL105) |
 | `alerts:view` | ✓ | ✓ | ✓ | ✓ | | แจ้งเตือน · room `alerts` |
 | `alerts:manage` | ✓ | ✓ | ✓ | | | รับทราบ / ปิด alert |
 | `audit:view` | ✓ | ✕ | | | | ประวัติการใช้งาน |
@@ -532,7 +558,7 @@ Catalog มี **24 permission** (DL53) · ทุก role web ใช้ scope `a
 - **ตัดตาม DL53** (ยังไม่มีโค้ด — ไม่ต้องสงวน code): `sessions:read`, `teams:read`, `teams:manage`, `devices:manage`, `devices:sync`, `integration:view`, `integration:manage`
 - **ไม่มี permission ปิด/reopen ใบงาน** — สถานะใบงานตาม check-in/check-out ของ Booking **[Confirmed — Q1, Q2, Q9]**
 - **ไม่มี permission link / void ใบงาน หรือ classify session** — ใบงานมาจาก Booking เท่านั้น และ session ผูกกับใบงานโดย matching อัตโนมัติ (DL33) · OPERATOR = monitor (แผนที่, ภาพสดหลายจอ, dialog ดูสด + talk — DL62), ดูย้อนหลัง/export หลักฐาน, รับทราบ alert · ไม่มีงานจัดการทีม (ทีมมาจาก Booking — DL53)
-- **role `TEAM_LEADER` (DL47)** — หัวหน้าทีมภาคสนาม ใช้ **แอปมือถือเท่านั้น** (live กล้องของตัวเอง + รายละเอียดใบงาน — §5.4) · ทุก permission ประเมินด้วย data scope **`team`** · **ไม่มี web UI** — login web แล้วเห็นหน้า "ใช้งานผ่านแอปมือถือ" (ไม่มีเมนู) · check-in/check-out ยังทำใน Booking app · role ใส่ผ่าน data migration · บัญชีต้องผูกพนักงาน (`TeamMembers.UserId` — ตรวจใน service)
+- **role `TEAM_LEADER` (DL47)** — หัวหน้าทีมภาคสนาม ใช้ **แอปมือถือเท่านั้น** (live กล้องของตัวเอง + รายละเอียดใบงาน — §5.4) · ทุก permission ประเมินด้วย data scope **`team`** · **ไม่มี web UI** — login web แล้วเห็นหน้า "ใช้งานผ่านแอปมือถือ" (ไม่มีเมนู) · check-in/check-out ยังทำใน Booking app · role ใส่ผ่าน data migration · grant 5 ตัวในคอลัมน์ `TEAM_LEADER` ใส่ใน `0018_p5_mobile` (DL105) · **ใช้ได้เฉพาะ endpoint ที่ติด `@TeamScoped()`** — permission ที่ถืออยู่ (หรือที่ `SUPER_ADMIN` grant เพิ่มภายหลัง) ไม่เปิด endpoint ของเว็บ (`/work-orders`, `/devices` ฯลฯ ⇒ 403) · ข้อมูลกรองด้วย `TeamScopeService` · รหัสพนักงาน (`bookingEmployeeRef`) ไม่บังคับ แต่ไม่มีแล้วใบงานที่ Booking ระบุหัวหน้าจะไม่มาถึงบัญชีนั้น
 - ชื่อ role ไม่เปลี่ยน (DL48): "แอดมินฝ่ายความปลอดภัย" ใน requirement = `ADMIN` (DL55 — `SUPER_ADMIN` เป็นบัญชี super admin ของฝั่ง dev ไม่ใช่บทบาทของลูกค้า) · "ผู้จัดการแผนก/ฝ่าย" = `OPERATOR` (scope `all` — ไม่มีแผนก DL53) · `VIEWER` คงไว้
 - **role `ADMIN` (DL51)** — ผู้ดูแลบริษัท (web, scope `all`) = ชุดของ `OPERATOR` + `org:manage` + `users:read` / `users:manage` · **ไม่ bypass** permission · ต่างจาก `SUPER_ADMIN` แค่ audit, settings, แก้ matrix สิทธิ์ และบัญชี `SUPER_ADMIN` (DL53) · ✕ = **permission สงวนของ `SUPER_ADMIN`** (`audit:view`, `settings:manage`, `roles:manage`) — ให้ role ที่ไม่ใช่ `SUPER_ADMIN` ไม่ได้ (`PUT /roles/:id/permissions` ⇒ 400 `PERMISSION_RESERVED_FOR_SUPER_ADMIN` · matrix ล็อกช่องตาม `reservedPermissions` จาก `GET /roles`) · จัดการบัญชีทุก role ยกเว้น `SUPER_ADMIN` — บัญชี `SUPER_ADMIN` ถูกซ่อน (⇒ 404) และกำหนด role `SUPER_ADMIN` ไม่ได้ (⇒ 403 `SUPER_ADMIN_ACCOUNT_PROTECTED` · §5.2 · DL55) · ดู matrix ได้อย่างเดียวผ่าน `users:read`
 - `POST /integration/booking/jobs` **ไม่ใช้ permission ของผู้ใช้** — ตรวจด้วย `BookingInboundAuthGuard` (HMAC / api-key ของ Smart Booking) แทน (DL46)

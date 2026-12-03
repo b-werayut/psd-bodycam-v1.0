@@ -71,4 +71,15 @@ describe('time helpers (Asia/Bangkok)', () => {
       expect(formatDayMonthYear(new Date(LATE_UTC), 'en')).toBe('5 Nov 2026');
     });
   });
+
+  describe('edge options', () => {
+    it('gives an empty string for an invalid Date object', () => {
+      expect(formatDateTime(new Date('nope'), 'en')).toBe('');
+    });
+
+    it('shows seconds when asked', () => {
+      expect(formatTime(new Date(LATE_UTC), 'en', { seconds: true })).toBe('00:30:05');
+      expect(formatTime(LATE_UTC, 'th', { seconds: true })).toBe('00:30:05');
+    });
+  });
 });

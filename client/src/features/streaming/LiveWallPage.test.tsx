@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TalkSession, TalkState } from '@/features/talk/useTalkSession';
 import { renderWithProviders, signIn } from '@/test/renderPage';
 import { LiveWallPage } from './LiveWallPage';
@@ -13,11 +13,15 @@ vi.mock('./streaming.api', async (original) => ({
   ...await original<typeof import('./streaming.api')>(),
   streamingApi: { devices: vi.fn(), mySessions: vi.fn() },
 }));
+const wallPlayer = vi.hoisted(() => ({ silent: new Set<string>(), sessions: new Map<string, unknown>() }));
 vi.mock('./components/StreamPlayer', () => ({
-  StreamPlayer: ({ device, onSessionChange }: { device: { deviceCode: string }; onSessionChange?: (session: unknown) => void }) => {
+  StreamPlayer: ({ device, onSessionChange, forceMuted }: { device: { deviceCode: string }; onSessionChange?: (session: unknown) => void; forceMuted?: boolean }) => {
     useEffect(() => {
-      onSessionChange?.({ sessionToken: `tok-${device.deviceCode}`, protocol: 1, device: { id: device.deviceCode, deviceCode: device.deviceCode, deviceName: null }, channel: 1, playbackUrl: '/x', idleTimeoutSeconds: 300 });
-    }, [device.deviceCode, onSessionChange]);
+      if (wallPlayer.silent.has(device.deviceCode)) return;
+      const session = wallPlayer.sessions.get(device.deviceCode) ?? { sessionToken: `tok-${device.deviceCode}`, protocol: 1, device: { id: device.deviceCode, deviceCode: device.deviceCode, deviceName: null }, channel: 1, playbackUrl: '/x', idleTimeoutSeconds: 300 };
+      wallPlayer.sessions.set(device.deviceCode, session);
+      onSessionChange?.(session);
+    }, [device.deviceCode, onSessionChange, forceMuted]);
     return <output>Playing {device.deviceCode}</output>;
   },
 }));
@@ -39,6 +43,8 @@ const camera = (id: string, platformState: WallDevice['platformState'] = 'online
 });
 const renderWall = (search = '') => renderWithProviders(<MemoryRouter initialEntries={[`/live-wall${search}`]}><LiveWallPage /></MemoryRouter>);
 beforeEach(() => {
+  wallPlayer.silent.clear();
+  wallPlayer.sessions.clear();
   talk.stateByToken.clear();
   talk.lastToken = null;
   talk.starts = 0;
@@ -169,5 +175,113 @@ describe('LiveWallPage — talk through the camera', () => {
     await within(tile(1)).findByText('กำลังคุย');
     fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดภาพจอ 1' }));
     await waitFor(() => expect(talk.lastToken).toBeNull());
+  });
+});
+
+describe('LiveWallPage — edge cases', () => {
+  const tile = (n: number) => screen.getByRole('region', { name: new RegExp(`^จอ ${n}(?![0-9])`) });
+
+  it('keeps the selection on a single full screen after placing a camera', async () => {
+    const user = userEvent.setup();
+    renderWall('?c=');
+    await user.click(await screen.findByRole('button', { name: /Camera 1.*CAM-1/ }));
+    expect(await within(tile(1)).findByText('Playing CAM-1')).toBeInTheDocument();
+    expect(tile(1)).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('ignores a drop of a camera that cannot play', async () => {
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    fireEvent.drop(tile(2), { dataTransfer: { getData: () => 'CAM-3', types: [WALL_CAMERA_MIME] } });
+    fireEvent.drop(tile(2), { dataTransfer: { getData: () => 'CAM-404', types: [WALL_CAMERA_MIME] } });
+    expect(tile(2)).not.toHaveAttribute('data-selected');
+    expect(within(tile(2)).getByText('ยังไม่ได้เลือกกล้อง')).toBeInTheDocument();
+  });
+
+  it('clears a screen whose player never reported a session', async () => {
+    wallPlayer.silent.add('CAM-1');
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeDisabled();
+    fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดภาพจอ 1' }));
+    await waitFor(() => expect(screen.queryByText('Playing CAM-1')).not.toBeInTheDocument());
+    expect(talk.lastToken).toBeNull();
+  });
+
+  it('shows the device and session load errors', async () => {
+    vi.mocked(streamingApi.devices).mockRejectedValue(new Error('down'));
+    vi.mocked(streamingApi.mySessions).mockRejectedValue(new Error('down'));
+    renderWall();
+    expect(await screen.findByText('โหลดรายชื่อกล้องไม่สำเร็จ')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2));
+    const calls = vi.mocked(streamingApi.devices).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    await waitFor(() => expect(vi.mocked(streamingApi.devices).mock.calls.length).toBe(calls + 1));
+  });
+
+  it('warns when the grid has more screens than the quota and shows a zero limit when none is sent', async () => {
+    vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 4 });
+    const { unmount } = renderWall();
+    expect(await screen.findByText(/บัญชีของคุณเปิดดูพร้อมกันได้ 4 จอ/)).toBeInTheDocument();
+    unmount();
+    vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [] } as unknown as { data: []; limit: number });
+    renderWall();
+    await waitFor(() => expect(screen.queryByText('—')).not.toBeInTheDocument());
+    expect(screen.queryByText(/บัญชีของคุณเปิดดูพร้อมกันได้/)).toBeNull();
+  });
+});
+
+describe('LiveWallPage — fullscreen', () => {
+  const restore: Array<() => void> = [];
+  const define = (target: object, key: string, value: unknown) => {
+    const own = Object.getOwnPropertyDescriptor(target, key);
+    Object.defineProperty(target, key, { configurable: true, writable: true, value });
+    restore.push(() => {
+      if (own) Object.defineProperty(target, key, own);
+      else Reflect.deleteProperty(target, key);
+    });
+  };
+  afterEach(() => {
+    restore.splice(0).reverse().forEach((undo) => undo());
+  });
+
+  it('hides the fullscreen button when the browser cannot go fullscreen', async () => {
+    define(document, 'fullscreenEnabled', false);
+    renderWall();
+    await screen.findByRole('button', { name: /Camera 1.*CAM-1/ });
+    expect(screen.queryByRole('button', { name: 'แสดงเต็มจอ' })).toBeNull();
+  });
+
+  it('enters and leaves fullscreen and follows fullscreenchange', async () => {
+    define(document, 'fullscreenEnabled', true);
+    define(document, 'fullscreenElement', null);
+    const requestFullscreen = vi.fn().mockRejectedValue(new Error('denied'));
+    define(HTMLElement.prototype, 'requestFullscreen', requestFullscreen);
+    const exitFullscreen = vi.fn().mockRejectedValue(new Error('not active'));
+    define(document, 'exitFullscreen', exitFullscreen);
+    renderWall();
+    const wall = screen.getByRole('region', { name: 'ภาพสดหลายจอ' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'แสดงเต็มจอ' }));
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(requestFullscreen.mock.contexts[0]).toBe(wall);
+
+    define(document, 'fullscreenElement', wall);
+    fireEvent(document, new Event('fullscreenchange'));
+    fireEvent.click(await screen.findByRole('button', { name: 'ออกจากเต็มจอ' }));
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+
+    define(document, 'fullscreenElement', null);
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(await screen.findByRole('button', { name: 'แสดงเต็มจอ' })).toBeInTheDocument();
+  });
+
+  it('does nothing when the wall cannot request fullscreen', async () => {
+    define(document, 'fullscreenEnabled', true);
+    define(document, 'fullscreenElement', null);
+    define(HTMLElement.prototype, 'requestFullscreen', undefined);
+    renderWall();
+    fireEvent.click(screen.getByRole('button', { name: 'แสดงเต็มจอ' }));
+    expect(screen.getByRole('button', { name: 'แสดงเต็มจอ' })).toBeInTheDocument();
   });
 });

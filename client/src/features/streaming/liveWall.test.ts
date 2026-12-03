@@ -58,3 +58,21 @@ describe('live wall camera availability', () => {
     expect(wallSlotState('A', undefined)).toEqual({ kind: 'loading', code: 'A' });
   });
 });
+
+describe('live wall placement and blocked screens', () => {
+  it('places a new camera or keeps one already on the target screen without swapping', () => {
+    expect(withCameraPlaced(['A', null], 1, 'C')).toEqual(['A', 'C']);
+    expect(withCameraPlaced(['A', 'B'], 0, 'A')).toEqual(['A', 'B']);
+  });
+
+  it('marks retired and streaming-disabled cameras as blocked with their reason', () => {
+    const retired = camera('A', { status: 4 });
+    expect(wallSlotState('A', [retired])).toEqual({ kind: 'blocked', code: 'A', device: retired, reason: 'streaming.blocked.retired' });
+    const disabled = camera('B', { streamingEnabled: false, platformState: 'offline' });
+    expect(wallSlotState('B', [disabled])).toEqual({ kind: 'blocked', code: 'B', device: disabled, reason: 'streaming.blocked.disabled' });
+  });
+
+  it('treats an empty slot as empty', () => {
+    expect(wallSlotState(null, [])).toEqual({ kind: 'empty' });
+  });
+});

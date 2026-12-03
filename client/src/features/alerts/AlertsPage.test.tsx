@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -264,5 +264,43 @@ describe('AlertsPage', () => {
 
     expect(await screen.findByText('โหลดการแจ้งเตือนไม่สำเร็จ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
+  });
+
+  it('moves between pages through the pagination and drops page 1 from the URL', async () => {
+    vi.mocked(alertsApi.list).mockImplementation((params) =>
+      Promise.resolve(paged([alertRow({ id: `p${params.page}` })], params.page, 40)),
+    );
+    renderAt('/notifications?status=1');
+    const nav = await screen.findByRole('navigation', { name: 'เลขหน้าของหน้ารายการแจ้งเตือน' });
+
+    await userEvent.click(within(nav).getByRole('button', { name: /^ไปหน้า 2 / }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
+
+    await userEvent.click(within(nav).getByRole('button', { name: /^ไปหน้า 1 / }));
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('page'));
+    expect(screen.getByTestId('location')).toHaveTextContent('status=1');
+  });
+
+  it('retries loading after an error', async () => {
+    vi.mocked(alertsApi.list).mockRejectedValueOnce(apiError(500, { message: 'ระบบขัดข้อง' }));
+    renderAt('/notifications');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
+
+    expect(await screen.findByText('กล้อง SIM-0007 หายจากรายการอุปกรณ์')).toBeInTheDocument();
+  });
+
+  it('ignores a second action on an alert whose first action is still running', async () => {
+    vi.mocked(alertsApi.acknowledge).mockReturnValue(new Promise<AlertRow>(() => {}));
+    renderAt('/notifications');
+    const acknowledge = await screen.findByRole('button', { name: 'รับทราบ' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'ปิดเรื่อง' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(acknowledge);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'ปิดเรื่อง' }));
+
+    expect(alertsApi.acknowledge).toHaveBeenCalledTimes(1);
+    expect(alertsApi.resolve).not.toHaveBeenCalled();
   });
 });

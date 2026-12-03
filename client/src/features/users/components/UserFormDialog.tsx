@@ -111,11 +111,14 @@ export function UserFormDialog({
   const save = () => {
     setTouched(true);
     if (hasErrors) {
-      const first = FIELD_ORDER.find(([key]) => errors[key]);
-      if (first) document.getElementById(first[1])?.focus();
+      for (const [key, id] of FIELD_ORDER) {
+        if (errors[key]) {
+          document.getElementById(id)?.focus();
+          break;
+        }
+      }
       return;
     }
-    if (unchanged) return;
     setError(null);
     setUsernameTaken(null);
     submit.mutate();

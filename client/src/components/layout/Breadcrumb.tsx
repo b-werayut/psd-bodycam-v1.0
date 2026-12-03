@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { useLanguage } from '@/i18n/useLanguage';
-import { NAV_ITEMS } from '@/app/nav';
+import { NAV_ITEMS, type NavItem } from '@/app/nav';
 
 export function Breadcrumb() {
   const { pathname } = useLocation();
@@ -9,11 +9,12 @@ export function Breadcrumb() {
 
   const home = { label: t('breadcrumb.home'), to: '/' };
   const match = NAV_ITEMS.filter(
-    (item) => item.to && item.to !== '/' && pathname.startsWith(item.to),
-  ).sort((a, b) => (b.to?.length ?? 0) - (a.to?.length ?? 0))[0];
+    (item): item is NavItem & { to: string } =>
+      !!item.to && item.to !== '/' && pathname.startsWith(item.to),
+  ).sort((a, b) => b.to.length - a.to.length)[0];
 
   const trail = match
-    ? [home, { label: t(match.labelKey), to: match.to as string }]
+    ? [home, { label: t(match.labelKey), to: match.to }]
     : [home];
 
   return (

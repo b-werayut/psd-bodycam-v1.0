@@ -146,4 +146,38 @@ describe('useWorkOrderLiveRefresh', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['work-orders', 'events', '11'] });
     expect(spy).not.toHaveBeenCalledWith({ queryKey: ['work-orders'] });
   });
+
+  it('refreshes the list after reconnecting when no single order is open', () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    realtime.connected = false;
+    const { rerender } = renderHook(() => useWorkOrderLiveRefresh(), { wrapper });
+    realtime.connected = true;
+    rerender();
+    expect(spy).toHaveBeenCalledExactlyOnceWith({ queryKey: ['work-orders', 'list'] });
+  });
+
+  it('coalesces camera status bursts into one list refresh', () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useWorkOrderLiveRefresh(), { wrapper });
+    act(() => {
+      emit('workorder:camera-status-changed');
+      vi.advanceTimersByTime(400);
+      emit('workorder:camera-status-changed');
+      vi.advanceTimersByTime(400);
+    });
+    expect(spy).toHaveBeenCalledExactlyOnceWith({ queryKey: ['work-orders', 'list'] });
+    act(() => {
+      emit('workorder:camera-status-changed');
+      vi.advanceTimersByTime(800);
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
 });

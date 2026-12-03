@@ -146,10 +146,7 @@ export function EvidencePage() {
   const selectFile = (file: RecordingFile) => setSegmentChoice({ kind: 'segment', sourceKey: `${file.startAt}|${file.endAt}` });
   const playbackTooLong = !!selection && selection.durationSeconds > PLAYBACK_MAX_RANGE_HOURS * 3600;
   const alreadyOpened = !!selection && playingSegment?.startAt === selection.startAt && playingSegment.endAt === selection.endAt;
-  const playSelection = () => {
-    if (!selection || alreadyOpened || playbackTooLong) return;
-    setPlayingSegment(selection);
-  };
+  const playable = selection && !alreadyOpened && !playbackTooLong ? selection : null;
 
   const canExport = usePermission('evidence:export');
   const exportPolicy = useQuery({
@@ -175,17 +172,14 @@ export function EvidencePage() {
     setExportOpen(false);
     setExportRange(null);
   }, [context, selectionKey, resetDownload]);
-  const requestExport = (range: EvidenceRange) => {
-    if (!device || !selection || !canExport || !exportPolicy.data) return;
+  const requestExport = (deviceCode: string, range: EvidenceRange) => {
     setExportRange(range);
     setExportOpen(false);
-    download.request({ deviceCode: device.deviceCode, startAt: range.from, endAt: range.to });
+    download.request({ deviceCode, startAt: range.from, endAt: range.to });
   };
   const exportBlocked = !selection || download.requesting;
 
-  const retryRecordings = () => {
-    if (device) void recordings.refetch();
-  };
+  const retryRecordings = () => { void recordings.refetch(); };
 
   const cameraOptions = (devices.data ?? []).map((d) => ({
     value: d.id,
@@ -277,7 +271,7 @@ export function EvidencePage() {
             {selection && selectedWorkOrder ? <p aria-live="polite" className="mb-2 text-caption tabular-nums text-muted-foreground">{t('evidence.workOrder.selectedSegmentRange', { no: selectedWorkOrder.workOrderNo, range: recordingClock(selection, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
             {playbackTooLong ? <p role="status" className="mb-2 text-caption text-destructive">{t('evidence.workOrder.playbackTooLong')}</p> : null}
             <div className="evidence-action-buttons grid gap-2">
-              <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playSelection} disabled={!selection || alreadyOpened || playbackTooLong}>
+              <Button type="button" className={canExport ? "min-h-11 w-full" : "col-span-full min-h-11 w-full"} onClick={playable ? () => setPlayingSegment(playable) : undefined} disabled={!playable}>
                 <Play data-icon="inline-start" aria-hidden="true" />{t('evidence.play')}
               </Button>
               <Can permission="evidence:export">
@@ -290,10 +284,10 @@ export function EvidencePage() {
               {exportRange ? <p className="mt-2 text-caption tabular-nums text-muted-foreground">{t('evidence.download.chosenRange', { range: recordingClock({ startAt: exportRange.from, endAt: exportRange.to }, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
               <EvidenceDownloadStatus download={download} name={downloadName} blocked={exportBlocked} onRequest={() => setExportOpen(true)} />
               {maxMinutes !== null ? <p className="mt-2 text-caption text-muted-foreground">{t('evidence.download.cap', { n: maxMinutes })}</p> : null}
-              {exportOpen && selection ? (
+              {exportOpen && selection && device ? (
                 <EvidenceExportDialog segment={selection} initialRange={exportRange}
                   policy={exportPolicy.data ? { kind: 'ready', maxMinutes: exportPolicy.data.maxMinutes } : exportPolicy.isError ? { kind: 'error' } : { kind: 'loading' }}
-                  onClose={() => setExportOpen(false)} onConfirm={requestExport} onRetryPolicy={() => void exportPolicy.refetch()}
+                  onClose={() => setExportOpen(false)} onConfirm={(range) => requestExport(device.deviceCode, range)} onRetryPolicy={() => void exportPolicy.refetch()}
                   onRestoreFocus={() => {
                     if (exportButtonRef.current && !exportButtonRef.current.disabled) exportButtonRef.current.focus();
                     else actionFooterRef.current?.focus();

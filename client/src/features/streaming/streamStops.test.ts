@@ -84,3 +84,35 @@ describe('stopStreamOnPageHide', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('stopStreamOnPageHide failures', () => {
+  it('swallows a rejected keepalive fetch', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('offline'));
+    vi.stubGlobal('fetch', fetchMock);
+    useAuthStore.setState({ accessToken: 'access-1' });
+
+    expect(stopStreamOnPageHide('tok-5')).toBeUndefined();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows a fetch that throws synchronously', () => {
+    const fetchMock = vi.fn(() => {
+      throw new TypeError('keepalive quota');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    useAuthStore.setState({ accessToken: 'access-1' });
+
+    expect(() => stopStreamOnPageHide('tok-6')).not.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when fetch is unavailable', () => {
+    vi.stubGlobal('fetch', undefined);
+    useAuthStore.setState({ accessToken: 'access-1' });
+
+    expect(() => stopStreamOnPageHide('tok-7')).not.toThrow();
+  });
+});

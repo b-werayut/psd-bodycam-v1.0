@@ -10,6 +10,6 @@ export function viewOf(params: URLSearchParams, fallback: TrackingView): Trackin
 }
 
 export function historyViewHref(deviceId: string, now?: Date): string {
-  const query = historyHref({ deviceId, now }).split('?')[1] ?? '';
+  const [, query] = historyHref({ deviceId, now }).split('?');
   return `/tracking?${VIEW_PARAM}=history&${query}`;
 }

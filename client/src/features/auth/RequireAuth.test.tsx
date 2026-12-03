@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
-import { refreshSession } from '@/lib/apiClient';
+import { refreshSession, type RefreshOutcome } from '@/lib/apiClient';
+import { deferred } from '@/test/deferred';
 import { useAuthStore } from '@/stores/authStore';
 import { RequireAuth } from './RequireAuth';
 
@@ -122,4 +123,29 @@ describe('RequireAuth', () => {
 
     expect(await screen.findByText(/^at:\/login/)).toHaveTextContent('{"from":"/users"}');
   });
+
+  it('a refresh that throws counts as unreachable', async () => {
+    vi.mocked(refreshSession).mockRejectedValueOnce(new Error('boom'));
+    renderAt('/users');
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(th['auth.bootUnreachable.title'])).toBeInTheDocument();
+  });
+
+  it('ignores a refresh that settles after unmount', async () => {
+    const pending = deferred<RefreshOutcome>();
+    vi.mocked(refreshSession).mockReturnValueOnce(pending.promise);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = renderAt('/users');
+
+    view.unmount();
+    pending.resolve({ kind: 'unreachable' });
+    await pending.promise;
+    await Promise.resolve();
+
+    expect(errors).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    errors.mockRestore();
+  });
 });
+

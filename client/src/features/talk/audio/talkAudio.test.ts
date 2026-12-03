@@ -151,6 +151,30 @@ describe('createTalkAudio', () => {
     expect(workletNamed('talk-capture')?.port.onmessage).toBeNull();
   });
 
+  it('does not resume a context that is already running', async () => {
+    const audio = createTalkAudio();
+    const context = FakeAudioContext.instances[0];
+    context.state = 'running';
+
+    await audio.connect(stream, config());
+
+    expect(context.resume).not.toHaveBeenCalled();
+    expect(workletNamed('talk-playback')?.connect).toHaveBeenCalledWith(context.destination);
+  });
+
+  it('play and close before connect are safe, and a failing context close is swallowed', async () => {
+    const audio = createTalkAudio();
+    const context = FakeAudioContext.instances[0];
+    context.close.mockRejectedValueOnce(new Error('already closed'));
+
+    expect(() => audio.play(new ArrayBuffer(640))).not.toThrow();
+    expect(() => audio.close()).not.toThrow();
+    await Promise.resolve();
+
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(FakeAudioWorkletNode.instances).toHaveLength(0);
+  });
+
   it('**close ระหว่างโหลด worklet -> ไม่สร้าง node ต่อ** (ผู้ใช้วางสาย/ปิดจอก่อนเสียงพร้อม)', async () => {
     const audio = createTalkAudio();
     const context = FakeAudioContext.instances[0];

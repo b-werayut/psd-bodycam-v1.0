@@ -32,9 +32,7 @@ export function HorizontalScrollRegion({
   const [scrollState, setScrollState] = React.useState(INITIAL_SCROLL_STATE);
 
   const updateScrollState = React.useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
+    const viewport = viewportRef.current!;
     const overflow = viewport.scrollWidth > viewport.clientWidth + 1;
     const nextState = {
       overflow,
@@ -58,9 +56,7 @@ export function HorizontalScrollRegion({
   });
 
   React.useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
+    const viewport = viewportRef.current!;
     updateScrollState();
     window.addEventListener('resize', updateScrollState);
 

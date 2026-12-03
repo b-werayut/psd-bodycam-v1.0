@@ -53,6 +53,17 @@ describe('DownlinkPlayer', () => {
     expect(Array.from(render(player)).every((value) => Math.abs(value - 0.5) < 1e-3)).toBe(true);
   });
 
+  it('an output rate that rounds to zero renders silence instead of looping forever', () => {
+    const player = new DownlinkPlayer(8000, 0.4);
+    player.push(frame40(0.25));
+    player.push(frame40(0.25));
+    const target = new Float32Array(1000).fill(Number.NaN);
+
+    player.render(target);
+
+    expect(target.every((value) => value === 0)).toBe(true);
+  });
+
   it('เติม target ให้เต็มพอดีทุกขนาด', () => {
     const player = new DownlinkPlayer(8000, 44100);
     for (let i = 0; i < 3; i += 1) player.push(frame40(0.1));

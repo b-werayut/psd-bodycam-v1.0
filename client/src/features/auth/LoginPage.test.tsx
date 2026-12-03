@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -889,4 +889,117 @@ describe('LoginPage', () => {
       expect(useAuthStore.getState().notice).toBeNull();
     });
   });
+
+  describe('SSO edge paths', () => {
+    const ssoButton = () => screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    it('กลับมาจาก Microsoft แต่ไม่มีผลลัพธ์ = กลับสู่หน้าปกติโดยไม่แลก token', async () => {
+      vi.mocked(completeAzureSignIn).mockResolvedValue(null);
+      asReturningFromAzure();
+
+      renderLogin();
+
+      expect(await ssoButton()).toBeEnabled();
+      expect(completeAzureSignIn).toHaveBeenCalledWith(SSO_ENABLED.sso);
+      expect(authApi.loginWithAzure).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('Microsoft ไม่ตอบภายใน 30 วินาที = กลับสู่หน้าปกติโดยไม่แลก token', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.mocked(completeAzureSignIn).mockImplementation(() => new Promise(() => {}));
+      asReturningFromAzure();
+
+      renderLogin();
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      vi.useRealTimers();
+
+      expect(await ssoButton()).toBeEnabled();
+      expect(authApi.loginWithAzure).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('แลก token ไม่สำเร็จและล้าง MSAL cache ไม่ได้ = ยังแสดงข้อความ error', async () => {
+      vi.mocked(completeAzureSignIn).mockResolvedValue({ idToken: 'id-token' } as never);
+      vi.mocked(authApi.loginWithAzure).mockRejectedValue(
+        apiRejection(401, { message: 'บัญชีถูกระงับ' }),
+      );
+      vi.mocked(clearAzureSession).mockRejectedValue(new Error('cache locked'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      asReturningFromAzure();
+
+      renderLogin();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('บัญชีถูกระงับ');
+      expect(clearAzureSession).toHaveBeenCalledWith(SSO_ENABLED.sso);
+    });
+
+    it('ใน production ไม่เขียน error ของ SSO ลง console', async () => {
+      vi.stubEnv('DEV', false);
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.mocked(completeAzureSignIn).mockRejectedValue({ errorCode: 'server_error' });
+      asReturningFromAzure();
+
+      renderLogin();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(consoleError).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it('ใน dev เขียน error ของ SSO ลง console เพื่อช่วย debug', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const cause = { errorCode: 'server_error' };
+      vi.mocked(completeAzureSignIn).mockRejectedValue(cause);
+      asReturningFromAzure();
+
+      renderLogin();
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(consoleError).toHaveBeenCalledWith(expect.any(String), cause);
+      consoleError.mockRestore();
+    });
+
+    it('ไปหน้า Microsoft ไม่ได้ภายใน 15 วินาที = แจ้งว่าเชื่อมต่อ Microsoft ไม่สำเร็จ', async () => {
+      vi.mocked(startAzureSignIn).mockImplementation(() => new Promise(() => {}));
+      renderLogin();
+      const button = await ssoButton();
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      fireEvent.click(button);
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      vi.useRealTimers();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(th['auth.ssoErrorMicrosoft']);
+      expect(await ssoButton()).toBeEnabled();
+    });
+
+    it('เริ่ม redirect สำเร็จ = ค้างสถานะกำลังไปที่ Microsoft โดยไม่ขึ้น error', async () => {
+      vi.mocked(startAzureSignIn).mockResolvedValue(undefined);
+      renderLogin();
+
+      fireEvent.click(await ssoButton());
+
+      expect(await screen.findByText('กำลังไปที่ Microsoft…')).toBeInTheDocument();
+      expect(startAzureSignIn).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('ผู้ใช้ยกเลิกตอนเริ่ม SSO = ไม่ขึ้นข้อความ error และกดใหม่ได้', async () => {
+      vi.mocked(startAzureSignIn).mockRejectedValue({ errorCode: 'user_cancelled' });
+      renderLogin();
+
+      fireEvent.click(await ssoButton());
+
+      await waitFor(() => expect(startAzureSignIn).toHaveBeenCalled());
+      expect(await ssoButton()).toBeEnabled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
 });
+

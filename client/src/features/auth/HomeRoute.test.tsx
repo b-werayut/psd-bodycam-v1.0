@@ -2,6 +2,7 @@ import { cleanup, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { th } from '@/i18n/locales/th';
 import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { HomeRoute } from './HomeRoute';
 
@@ -46,4 +47,15 @@ describe('home route', () => {
     expect(screen.queryByTestId('dashboard-page')).not.toBeInTheDocument();
     expect(screen.getByTestId('work-orders-page')).toBeInTheDocument();
   });
+
+  it('shows the permission notice when the user can open no menu at all', () => {
+    signIn([]);
+    renderHome();
+
+    expect(screen.queryByTestId('dashboard-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('work-orders-page')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(th['permission.deniedTitle']);
+    expect(screen.getByRole('alert')).toHaveTextContent('dashboard:view');
+  });
 });
+

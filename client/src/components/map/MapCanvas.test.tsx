@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import L from 'leaflet';
 import { useLayoutEffect } from 'react';
 import { useMap } from 'react-leaflet';
@@ -62,5 +62,35 @@ describe('MapCanvas container resizing', () => {
     expect(map!.project(map!.getCenter()).distanceTo(map!.project(before))).toBeLessThan(1);
     unmount();
     expect(observers.size).toBe(0);
+  });
+
+  it('shows a notice while the base tiles fail to load and hides it after a tile loads', () => {
+    let map: L.Map | undefined;
+    render(
+      <LanguageProvider>
+        <MapCanvas><CaptureMap onMap={(instance) => { map = instance; }} /></MapCanvas>
+      </LanguageProvider>,
+    );
+    let tiles: L.TileLayer | undefined;
+    map!.eachLayer((layer) => { if (layer instanceof L.TileLayer) tiles = layer; });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    act(() => { tiles!.fire('tileerror'); });
+    expect(screen.getByRole('status')).toHaveTextContent('โหลดแผนที่พื้นหลังไม่ได้');
+
+    act(() => { tiles!.fire('tileload'); });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('renders without resize syncing where ResizeObserver is unavailable', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    let map: L.Map | undefined;
+    const { unmount } = render(
+      <LanguageProvider>
+        <MapCanvas className="extra"><CaptureMap onMap={(instance) => { map = instance; }} /></MapCanvas>
+      </LanguageProvider>,
+    );
+    expect(map).toBeDefined();
+    expect(() => unmount()).not.toThrow();
   });
 });

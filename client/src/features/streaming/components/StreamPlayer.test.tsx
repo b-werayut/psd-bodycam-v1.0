@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -486,5 +486,140 @@ describe('StreamPlayer — ถ้อยคำของโหมดย้อน�
     await screen.findByLabelText('ภาพสดจากกล้อง');
     expect(screen.getByText('กำลังขอภาพสดจากแพลตฟอร์มกล้อง…')).toBeInTheDocument();
     expect(screen.getByText(/ไม่ได้รับภาพนานเกิน 300 วินาที/)).toBeInTheDocument();
+  });
+});
+
+describe('StreamPlayer — remaining edges', () => {
+  it('asks for the first frame once and cancels it when the screen closes before it arrives', async () => {
+    const { unmount } = renderPlayer();
+    const video = await screen.findByLabelText<HTMLVideoElement>('ภาพสดจากกล้อง');
+    const requestVideoFrameCallback = vi.fn(() => 7);
+    const cancelVideoFrameCallback = vi.fn();
+    Object.defineProperty(video, 'requestVideoFrameCallback', { configurable: true, value: requestVideoFrameCallback });
+    Object.defineProperty(video, 'cancelVideoFrameCallback', { configurable: true, value: cancelVideoFrameCallback });
+
+    fireEvent.playing(video);
+    fireEvent.loadedData(video);
+
+    expect(requestVideoFrameCallback).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(cancelVideoFrameCallback).toHaveBeenCalledWith(7);
+  });
+
+  it('ignores further media events once the first frame is shown', async () => {
+    renderPlayer();
+    const video = await screen.findByLabelText<HTMLVideoElement>('ภาพสดจากกล้อง');
+    fireEvent.loadedData(video);
+    const requestVideoFrameCallback = vi.fn(() => 1);
+    Object.defineProperty(video, 'requestVideoFrameCallback', { configurable: true, value: requestVideoFrameCallback });
+
+    fireEvent.playing(video);
+
+    expect(requestVideoFrameCallback).not.toHaveBeenCalled();
+    expect(video).toHaveAttribute('controls');
+  });
+
+  it('starts only once under StrictMode', async () => {
+    render(<StrictMode><StreamPlayer device={DEVICE} /></StrictMode>, { wrapper });
+    await screen.findByLabelText('ภาพสดจากกล้อง');
+    expect(streamingApi.startLive).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the generic start error and retries from the inline alert', async () => {
+    vi.mocked(streamingApi.startLive).mockRejectedValueOnce(new Error('network'));
+    render(<StreamPlayer device={DEVICE} fill />, { wrapper });
+
+    const feedbackPanel = await waitFor(() => {
+      const panel = document.querySelector('[data-slot="stream-feedback"]');
+      expect(panel).not.toBeNull();
+      return panel as HTMLElement;
+    });
+    expect(feedbackPanel).toHaveClass('absolute');
+    expect(screen.getAllByText('ขอภาพสดไม่สำเร็จ')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+
+    expect(await screen.findByLabelText('ภาพสดจากกล้อง')).toBeInTheDocument();
+    expect(streamingApi.startLive).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-slot="stream-feedback"]')).toBeNull();
+  });
+
+  it('sends the page-hide stop only once', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null));
+    vi.stubGlobal('fetch', fetchMock);
+    useAuthStore.setState({ accessToken: 'access-1' });
+    try {
+      renderPlayer();
+      await screen.findByLabelText('ภาพสดจากกล้อง');
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      useAuthStore.setState({ accessToken: null });
+    }
+  });
+
+  it('ignores status events of other sessions and statuses other than ended', async () => {
+    const onSessionChange = vi.fn();
+    render(<StreamPlayer device={DEVICE} onSessionChange={onSessionChange} />, { wrapper });
+    const video = await screen.findByLabelText('ภาพสดจากกล้อง');
+    fireEvent.loadedData(video);
+    await waitFor(() => expect(onSessionChange).toHaveBeenLastCalledWith(SESSION));
+
+    act(() => realtime.listeners.get('stream:status')?.({ sessionToken: 'other', deviceId: '9', status: STREAM_STATUS.ENDED }));
+    act(() => realtime.listeners.get('stream:status')?.({ sessionToken: SESSION.sessionToken, deviceId: '1', status: STREAM_STATUS.ACTIVE }));
+
+    expect(onSessionChange).toHaveBeenLastCalledWith(SESSION);
+    expect(screen.getByLabelText('ภาพสดจากกล้อง')).toBeInTheDocument();
+  });
+
+  it('says the browser cannot play HLS when neither hls.js nor native playback works', async () => {
+    vi.mocked(HTMLMediaElement.prototype.canPlayType).mockReturnValue('');
+    renderPlayer();
+    expect(await screen.findByText(/^เบราว์เซอร์นี้เล่นภาพสด \(HLS\) ไม่ได้/)).toBeInTheDocument();
+  });
+
+  it('tolerates a refused native autoplay and reports a native error without detail', async () => {
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(new Error('NotAllowedError'));
+    renderPlayer();
+    const video = await screen.findByLabelText<HTMLVideoElement>('ภาพสดจากกล้อง');
+    await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
+
+    fireEvent.error(video);
+
+    await waitFor(() => expect(screen.getAllByText('เล่นภาพไม่ได้')).toHaveLength(2));
+  });
+
+  it('ignores non-fatal hls.js errors and tolerates a refused autoplay after the manifest', async () => {
+    withMediaSource();
+    hls.FakeHls.isSupported.mockReturnValue(true);
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(new Error('NotAllowedError'));
+    renderPlayer();
+    await waitFor(() => expect(hls.FakeHls.latest?.attachMedia).toHaveBeenCalled());
+
+    act(() => hls.FakeHls.latest?.emit('hlsError', { fatal: false, details: 'bufferStalledError' }));
+    act(() => hls.FakeHls.latest?.emit('manifestParsed'));
+    await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1));
+
+    expect(screen.queryByText(/bufferStalledError/)).toBeNull();
+    expect(screen.getByLabelText('ภาพสดจากกล้อง')).toBeInTheDocument();
+  });
+
+  it('labels playback of an unnamed camera by its code and can hide the audit notice', async () => {
+    render(
+      <StreamPlayer device={{ deviceCode: '1000027', deviceName: null }} playback={{ startAt: '2026-09-24T01:00:00.000Z', endAt: '2026-09-24T01:10:00.000Z' }} hideAuditNotice />,
+      { wrapper },
+    );
+    expect(await screen.findByLabelText('วิดีโอย้อนหลังจากกล้อง 1000027')).toBeInTheDocument();
+    expect(screen.getByText('ย้อนหลัง · CH 1')).toBeInTheDocument();
+    expect(screen.queryByText('การรับชมนี้ถูกบันทึกในบันทึกตรวจสอบ')).toBeNull();
+  });
+
+  it('quietErrors: a full quota says so instead of no signal', async () => {
+    vi.mocked(streamingApi.startLive).mockRejectedValue(
+      new AxiosError('failed', 'ERR_BAD_REQUEST', undefined, undefined, { status: 429, data: { code: 'STREAM_QUOTA_EXCEEDED' } } as AxiosResponse),
+    );
+    render(<StreamPlayer device={DEVICE} compact fill quietErrors />, { wrapper });
+    expect(await screen.findByText('เปิดดูพร้อมกันครบโควตาแล้ว ให้ปิดจออื่นก่อน')).toBeInTheDocument();
   });
 });

@@ -18,4 +18,8 @@ describe('translate', () => {
   it('falls back to the key for unknown keys', () => {
     expect(translate('th', 'no.such.key' as TranslationKey)).toBe('no.such.key');
   });
+
+  it('keeps a placeholder whose param is missing', () => {
+    expect(translate('en', 'common.pagination.pageOf', { page: 2 })).toBe('Page 2 of {total}');
+  });
 });

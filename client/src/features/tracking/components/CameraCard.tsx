@@ -25,10 +25,9 @@ export function CameraCard({ device, now, fixActiveSeconds, selected, onSelect, 
   const gpsLabel = !coordinates ? 'tracking.list.noPosition'
     : isStaleFix(device.lastFixAt, fixActiveSeconds, now) ? 'tracking.state.unknown' : 'tracking.state.online';
 
-  const copyCoordinates = async () => {
-    if (!coordinates) return;
+  const copyCoordinates = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(coordinates);
+      await navigator.clipboard.writeText(text);
       actionToast.success(t('tracking.card.copySuccess'));
     } catch {
       actionToast.error(t('tracking.card.copyFailed'));
@@ -73,7 +72,7 @@ export function CameraCard({ device, now, fixActiveSeconds, selected, onSelect, 
             {age ? <span className="mt-0.5 block">{t('tracking.card.positionAge', { age: t(age.key, { n: age.n }) })}</span> : null}
           </div>
           {coordinates ? (
-            <Button type="button" variant="ghost" size="icon" onClick={() => void copyCoordinates()}
+            <Button type="button" variant="ghost" size="icon" onClick={() => void copyCoordinates(coordinates)}
               aria-label={t('tracking.card.copyCoordinates')} title={t('tracking.card.copyCoordinates')}
               className="size-9 shrink-0 [@media(pointer:coarse)]:size-11"><Copy aria-hidden="true" /></Button>
           ) : null}

@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import L from 'leaflet';
 import { useLayoutEffect } from 'react';
 import { MapContainer, useMap } from 'react-leaflet';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import type { RouteHistory } from '../history.api';
@@ -94,5 +94,71 @@ describe('RouteLayers (review #1)', () => {
     expect(gaps).toHaveLength(1);
     expect(gaps[0].getAttribute('stroke-dasharray')).toBe('6 8');
     expect(lines[0].getAttribute('stroke-dasharray')).toBeNull();
+  });
+
+  describe('framing and pins', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const renderRoute = (value: RouteHistory, focus: [number, number] | null = null) => render(
+      <LanguageProvider>
+        <MapContainer center={[13.77, 100.55]} zoom={12} style={{ height: 400, width: 400 }}>
+          <RouteLayers route={value} focus={focus} />
+        </MapContainer>
+      </LanguageProvider>,
+    );
+    const desktop = (matches: boolean) => {
+      const base = window.matchMedia('');
+      vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+        ...base,
+        media: query,
+        matches: query.includes('min-width') ? matches : query.includes('prefers-reduced-motion'),
+      }));
+    };
+
+    it('draws a numbered pin per stop and labels the start and end', () => {
+      const stop = (index: number, lat: number) => ({
+        kind: 'stop' as const, index, startAt: '2026-11-23T01:00:00.000Z', endAt: '2026-11-23T01:10:00.000Z',
+        seconds: 600, lat, lng: 100.5, noSignalSeconds: 0, distanceFromPrevM: 0, distanceFromPrevApprox: false,
+      });
+      const { container } = renderRoute({ ...route, timeline: [stop(1, 13.76), route.gaps[0], stop(2, 13.78)] });
+      const stops = [...container.querySelectorAll('.route-pin[data-kind="stop"]')].map((pin) => pin.textContent);
+      expect(stops).toEqual(['1', '2']);
+      expect(container.querySelectorAll('.route-pin[data-kind="start"]')).toHaveLength(1);
+      expect(container.querySelectorAll('.route-pin[data-kind="end"]')).toHaveLength(1);
+    });
+
+    it('frames only the drawn segments when the route has no start or end pin', () => {
+      desktop(true);
+      const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+      const { container } = renderRoute({ ...route, start: null, end: null, gaps: [] });
+      expect(container.querySelectorAll('.route-pin')).toHaveLength(0);
+      expect(fitBounds).toHaveBeenCalledOnce();
+      const [bounds, options] = fitBounds.mock.calls[0];
+      expect((bounds as L.LatLngBounds).getNorth()).toBe(13.8);
+      expect(options).toMatchObject({ paddingTopLeft: [32, 32], maxZoom: 17 });
+    });
+
+    it('does not move the map for a route with nothing to draw', () => {
+      const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+      renderRoute({ ...route, start: null, end: null, segments: [], gaps: [] });
+      expect(fitBounds).not.toHaveBeenCalled();
+    });
+
+    it('zooms in on a focused point, leaving room for the panel button on small screens', () => {
+      desktop(false);
+      const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+      renderRoute(route, [13.79, 100.6]);
+      const [bounds, options] = fitBounds.mock.calls[1];
+      expect((bounds as L.LatLngBounds).getCenter()).toEqual(L.latLng(13.79, 100.6));
+      expect(options).toMatchObject({ paddingTopLeft: [32, 80], paddingBottomRight: [32, 32], animate: false });
+      expect((options as { maxZoom: number }).maxZoom).toBeGreaterThanOrEqual(16);
+    });
+
+    it('zooms in on a focused point with even padding on a wide screen', () => {
+      desktop(true);
+      const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+      renderRoute(route, [13.79, 100.6]);
+      expect(fitBounds.mock.calls[1][1]).toMatchObject({ paddingTopLeft: [32, 32] });
+    });
   });
 });

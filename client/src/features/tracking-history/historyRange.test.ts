@@ -138,4 +138,17 @@ describe('links', () => {
       historyHref({ deviceId: '7', startAt: '2026-11-20T00:00:00.000Z', endAt: '2026-11-22T12:00:00.000Z', now }),
     ).toBe('/tracking/history?deviceId=7&from=2026-11-21T00%3A00%3A00.000Z&to=2026-11-22T12%3A00%3A00.000Z');
   });
+
+  it('historyHref: an open work window runs until now', () => {
+    expect(historyHref({ deviceId: '7', startAt: new Date(now.getTime() - 3_600_000).toISOString(), now })).toBe(
+      `/tracking/history?deviceId=7&from=${encodeURIComponent(new Date(now.getTime() - 3_600_000).toISOString())}&to=${encodeURIComponent(now.toISOString())}`,
+    );
+  });
+
+  it('historyHref: an end in the future is cut at now', () => {
+    const later = new Date(now.getTime() + 3_600_000).toISOString();
+    expect(historyHref({ deviceId: '7', startAt: '2026-11-23T00:00:00.000Z', endAt: later, now })).toContain(
+      `to=${encodeURIComponent(now.toISOString())}`,
+    );
+  });
 });

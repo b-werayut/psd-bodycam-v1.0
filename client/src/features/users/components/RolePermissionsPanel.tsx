@@ -43,27 +43,26 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
       queryFn: () => rolesApi.permissions(role.id),
     })),
   });
-  const serverOf = (roleId: string): string[] | undefined => {
-    const index = editable.findIndex((role) => role.id === roleId);
-    return index === -1 ? undefined : permissionQueries[index]?.data;
-  };
+  const serverPermissions: Record<string, string[]> = Object.fromEntries(
+    editable.map((role, index) => [role.id, permissionQueries[index]?.data ?? []]),
+  );
   const ready = roles.isSuccess && permissionQueries.every((q) => q.isSuccess);
   const failed = roles.isError || permissionQueries.some((q) => q.isError);
   const loadError = roles.error ?? permissionQueries.find((q) => q.isError)?.error ?? null;
 
   const checkedOf = (role: RoleRow): ReadonlySet<string> =>
-    isSuperAdmin(role) ? new Set(PERMISSION_CATALOG) : new Set(draft[role.id] ?? serverOf(role.id) ?? []);
+    isSuperAdmin(role) ? new Set(PERMISSION_CATALOG) : new Set(draft[role.id] ?? serverPermissions[role.id]);
 
   const dirtyRoles = editable.filter((role) => {
     const edited = draft[role.id];
     if (!edited) return false;
-    const server = new Set(serverOf(role.id) ?? []);
+    const server = new Set(serverPermissions[role.id]);
     return edited.length !== server.size || edited.some((code) => !server.has(code));
   });
 
   const toggle = (role: RoleRow, code: string, checked: boolean) =>
     setDraft((prev) => {
-      const next = new Set(prev[role.id] ?? serverOf(role.id) ?? []);
+      const next = new Set(prev[role.id] ?? serverPermissions[role.id]);
       if (checked) next.add(code);
       else next.delete(code);
       return { ...prev, [role.id]: [...next] };

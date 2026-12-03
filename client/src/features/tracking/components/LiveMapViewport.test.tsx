@@ -25,6 +25,13 @@ describe('LiveMapViewport selection requests', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('leaves the map alone until there is a camera to show', () => {
+    const { rerender } = render(<LiveMapViewport markers={[]} selectedId={null} />);
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    rerender(<LiveMapViewport markers={markers} selectedId={null} />);
+    expect(map.fitBounds).toHaveBeenCalledOnce();
+  });
+
   it('keeps the view still when a repeat request is already framed, including subpixel rounding', () => {
     map.getZoom.mockReturnValue(15);
     map.latLngToContainerPoint.mockReturnValue({ x: 364.4, y: 497.6 });

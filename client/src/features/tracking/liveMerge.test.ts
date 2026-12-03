@@ -65,6 +65,15 @@ describe('mergeGpsPoints', () => {
     expect(next).toHaveLength(2);
   });
 
+  it('a point with an unreadable time is ignored', () => {
+    expect(mergeGpsPoints(devices, [point('1', 'not-a-time')])).toBe(devices);
+  });
+
+  it('a newer point replaces an unreadable last fix', () => {
+    const broken = devicesFromSnapshot([row('1', { lastFixAt: 'garbled' })]);
+    expect(mergeGpsPoints(broken, [point('1', '2026-11-23T03:00:15.000Z')])[0]).toMatchObject({ lastFixAt: '2026-11-23T03:00:15.000Z', live: true });
+  });
+
   it('several points of one camera in a batch: the newest wins', () => {
     const next = mergeGpsPoints(devices, [
       point('1', '2026-11-23T03:00:30.000Z', 13.9),

@@ -31,7 +31,7 @@ export function EvidenceExportDialog({ segment, initialRange, policy, onClose, o
   const result = validateExportRange(inputs, segment, maxMinutes);
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={onClose}>
       <DialogContent closeLabel={t('common.close')} onCloseAutoFocus={(event) => { event.preventDefault(); onRestoreFocus(); }}>
         <DialogHeader>
           <DialogTitle>{t('evidence.download.rangeTitle')}</DialogTitle>

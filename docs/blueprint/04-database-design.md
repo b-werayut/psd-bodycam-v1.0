@@ -214,7 +214,6 @@ erDiagram
   StreamingSessions ||--o{ TalkSessions : "talk over"
   WorkOrders ||--o{ EvidenceExports : "context of"
   Devices ||--o{ EvidenceExports : "exported from"
-  Alerts ||--o{ Notifications : "fan out"
   Users ||--o{ Notifications : receives
   WorkOrders ||--o{ Alerts : about
   StreamingSessions {
@@ -244,7 +243,10 @@ erDiagram
   Notifications {
     bigint Id PK
     bigint UserId FK
-    bigint AlertId FK
+    smallint NotificationType "1 TeamJobCreated"
+    jsonb Data "workOrderId no FK"
+    smallint PushStatus "1 Pending 2 Sent 3 Failed 4 Skipped"
+    timestamptz ReadAt
   }
 ```
 
@@ -290,6 +292,9 @@ erDiagram
 | `IntegrationCallLogs.Outcome` | 1 Success · 2 HttpError · 3 Timeout · 4 NetworkError · 5 CircuitOpen · 6 InvalidResponse |
 | `Alerts.Severity` / `Alerts.Status` | 1 Info · 2 Warning · 3 Critical / 1 New · 2 Acknowledged · 3 Resolved · 4 Dismissed |
 | `Alerts.AlertType` | ดู [05-api-design.md §5.6](05-api-design.md#56-alert-types) |
+| `Notifications.NotificationType` | 1 TeamJobCreated ("ใบงานใหม่ของทีม" · API ส่งเป็นชื่อ `team-job-created`) (DL105) |
+| `Notifications.PushStatus` | 1 Pending · 2 Sent (ส่งถึง token ได้ ≥ 1) · 3 Failed (ครบ 5 ครั้ง / token ใช้ไม่ได้ทั้งหมด / ค้างเกิน 24 ชม.) · 4 Skipped (ไม่มี token ที่ส่งได้) · `CK_Notif_PushStatus` (DL105) |
+| `UserDevices.Platform` / `PushTokens.Platform` | 1 Android · 2 iOS · 3 Web (แอปส่งได้แค่ 1 / 2) |
 | Streaming / Talk / Evidence | คงค่าจาก reference (`server/src/modules/streaming/streaming-constants.ts`, `talk/talk-constants.ts`) · Protocol 1 HLS · SessionType 1 Live 2 Playback · Evidence 1 Queued 2 Processing 3 Ready 4 Failed 5 Expired |
 
 > `WorkOrders.LinkStatus` / `LinkSource` / `LinkConfidence` และ `TrackingSessions.LinkSource` ถูกตัดทั้งคอลัมน์พร้อม enum (DL33 — ยังไม่มีโค้ด จึงไม่ต้องสงวนเลข) · รายการที่ตัดทั้งหมดดู §4.4 E
@@ -315,11 +320,11 @@ erDiagram
 | PasswordHash | varchar(255) | | null = SSO-only · argon2 |
 | Email | varchar(200) | | `UQ_Users_Email` on `lower(Email)` partial |
 | Phone | varchar(30) | | เบอร์โทร · กรอกแก้ไขได้ · เติมจาก Microsoft เมื่อยังว่าง · DL80 |
-| BookingEmployeeRef | varchar(64) | | `UQ_Users_BookingEmployeeRef` partial · ใช้ resolve `leaderRef` **[Assumption: Booking มีรหัสอ้างอิงบุคคล]** · DL80 |
+| BookingEmployeeRef | varchar(64) | | `UQ_Users_BookingEmployeeRef` partial · ใช้ resolve `leaderRef` **[Assumption: Booking มีรหัสอ้างอิงบุคคล]** · DL80 · ตั้ง / แก้ / ล้างได้ที่หน้า ผู้ใช้ระบบ (`bookingEmployeeRef` · ซ้ำ ⇒ 409 `EMPLOYEE_REF_TAKEN` · เปลี่ยนแล้ว re-resolve `LeaderUserId` ของใบงานทันที — DL105) |
 | FirstName | varchar(200) | NN | ชื่อ · DL78 |
 | LastName | varchar(200) | NN | นามสกุล · ค่าว่างได้เมื่อไม่มีนามสกุล · DL78 |
 | AzureObjectId | varchar(64) | | `UQ_Users_AzureObjectId` partial · null = ยังไม่เคย link (ไม่ใช่ "ห้ามเข้า") |
-| RoleId | bigint | NN | FK → Roles · role `TEAM_LEADER` (scope `team`) ต้องอ้างอิงผู้ใช้ผ่าน `TeamMembers.UserId` — **บังคับใน service ไม่ใช่ DB** (DL47) |
+| RoleId | bigint | NN | FK → Roles · role `TEAM_LEADER` (scope `team`) เห็นใบงานผ่าน `TeamMembers.UserId` (หัวหน้า active) หรือ `WorkOrders.LeaderUserId` ที่ resolve จาก `BookingEmployeeRef` — ไม่บังคับให้มีรหัสพนักงาน (DL105 แก้ "บังคับใน service" ของ DL47) |
 | Status | smallint | NN | default 1 |
 | FailedLoginCount | smallint | NN | default 0 |
 | LockedUntil | timestamptz | | |
@@ -328,9 +333,9 @@ erDiagram
 
 **Roles** (`Id`, `Code varchar(30) UQ`, `Name`, `IsSystem boolean`) — `SUPER_ADMIN` · `ADMIN` (DL51 — scope `all`, web · เพิ่มด้วย data migration) · `OPERATOR` · `VIEWER` · `TEAM_LEADER` (DL47 — เพิ่มด้วย data migration) · data scope มาจาก `Code` (ไม่มีคอลัมน์ scope — Part 2 §2.8) · permission สงวนของ `SUPER_ADMIN` (DL51) เป็นค่าคงที่ในโค้ด ไม่ใช่ข้อมูลใน DB · **Permissions** (`Id`, `Code varchar(100) UQ` รูปแบบ `resource:action`, `Resource`, `Action`, `Description`) · **RolePermissions** (`RoleId`, `PermissionId`, PK composite)
 
-**RefreshTokens** — port ตรงจาก reference: `Id`, `UserId NN`, `TokenHash char(64) UQ`, `ExpiresAt NN`, `RevokedAt`, `ReplacedByTokenId FK self`, `ReplacedAt` (เวลาที่ถูกหมุน — token เก่าที่ถูกใช้ซ้ำภายใน 10 วินาทีหลังหมุน = แท็บแย่งกัน ตอบ `REFRESH_RACE` ไม่ revoke ทั้งหมด · migration `0004_refresh_replaced_at`), `UserDeviceId FK`, `CreatedAt` · IX `(UserId, ExpiresAt)`
+**RefreshTokens** — port ตรงจาก reference: `Id`, `UserId NN`, `TokenHash char(64) UQ`, `ExpiresAt NN`, `RevokedAt`, `ReplacedByTokenId FK self`, `ReplacedAt` (เวลาที่ถูกหมุน — token เก่าที่ถูกใช้ซ้ำภายใน 10 วินาทีหลังหมุน = แท็บแย่งกัน ตอบ `REFRESH_RACE` ไม่ revoke ทั้งหมด · migration `0004_refresh_replaced_at`), `UserDeviceId FK`, `CreatedAt` · IX `(UserId, ExpiresAt)` · `UserDeviceId` ตั้งเมื่อ login แบบมือถือ (DL105): rotation คงค่าเดิม · อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` (720 ชม.) แทน `REFRESH_TOKEN_TTL_HOURS` (8 ชม.) ของเว็บ · เครื่องยังมีแถวที่ `RevokedAt IS NULL` และ `ExpiresAt > now()` = เงื่อนไขหนึ่งของการส่ง push
 
-**UserDevices** — ทะเบียนเครื่องมือถือ (**ไม่มีคอลัมน์ PIN/biometric** — แอปมีหน้า PIN แต่ค่าอยู่บนเครื่องเท่านั้น DL61)
+**UserDevices** — ทะเบียนเครื่องมือถือ (**ไม่มีคอลัมน์ PIN/biometric** — แอปมีหน้า PIN แต่ค่าอยู่บนเครื่องเท่านั้น DL61) · เขียนโดย login แบบมือถือ (upsert ตาม `UserId` + `InstallationId` · login ซ้ำบนเครื่องที่ถูกเพิกถอนตั้ง `IsRevoked = false`) และ `/auth/devices` (`DeviceName`, `PushEnabled`, เพิกถอน) — DL105 · ไม่มีกฎ retention
 | Column | Type | Null | หมายเหตุ |
 |---|---|---|---|
 | Id | bigint identity | PK | |
@@ -343,7 +348,7 @@ erDiagram
 | LastSeenAt | timestamptz | | |
 | CreatedAt | timestamptz | NN | |
 
-**PushTokens** — `Id`, `UserId NN`, `UserDeviceId FK`, `Token varchar(512) UQ` (global unique — login ใหม่บนเครื่องเดิมโอนเจ้าของ), `Platform`, `IsRevoked`, `FailureCount`, `LastUsedAt`, `CreatedAt` · IX `(UserId, IsRevoked)`
+**PushTokens** — `Id`, `UserId NN`, `UserDeviceId FK`, `Token varchar(512) UQ` (global unique — login ใหม่บนเครื่องเดิมโอนเจ้าของ), `Platform`, `IsRevoked`, `FailureCount`, `LastUsedAt`, `CreatedAt` · IX `(UserId, IsRevoked)` · P5 (DL105): token ทุกตัวผูกเครื่อง (`POST /notifications/push-tokens` บังคับ `installationId`) · logout / เพิกถอนเครื่อง revoke token ของเครื่องนั้น · FCM ตอบว่า token ใช้ไม่ได้ ⇒ revoke · ไม่มีกฎ retention
 
 ### B. Teams
 
@@ -511,7 +516,7 @@ Constraints: `CK_TS_Window` (`EndedAt IS NULL OR EndedAt > StartedAt`) · `CK_TS
 Constraints:
 - `CK_WO_Closed` — `(Status IN (2,3)) = (ClosedAt IS NOT NULL)` (Closed / Cancelled ต้องมี `ClosedAt` และสถานะอื่นต้องไม่มี — ตรงกับ migration `0012_p3a_booking`)
 - **`UQ_WO_BookingJob (BookingJobId)`** — unique ธรรมดา (ไม่มี `WHERE`) — 1 Booking ↔ 1 WO
-- IX `IX_WO_Status_Opened (Status, OpenedAt DESC)`, `IX_WO_Team_Opened (TeamId, OpenedAt DESC)` · `UQ_WO_No (WorkOrderNo)`
+- IX `IX_WO_Status_Opened (Status, OpenedAt DESC)`, `IX_WO_Team_Opened (TeamId, OpenedAt DESC)` · `UQ_WO_No (WorkOrderNo)` · `IX_WO_LeaderUser (LeaderUserId) WHERE LeaderUserId IS NOT NULL` (`0018_p5_mobile` — scope `team` ของแอป: ใบงานที่ `LeaderUserId` = ตัวเอง · DL105)
 
 > ตัดออกตาม DL53 (ยังไม่มีโค้ด): `WorkOrders.DepartmentId` + `IX_WO_Dept_Opened` · `TrackingSessions.DepartmentId` · `Teams.DepartmentId` · `Devices.DepartmentId` · `Depots.DepartmentId` · `BookingJobs.BookingDepartmentRef` / `DepartmentId`
 
@@ -583,7 +588,24 @@ PK `(Source, Resource)` · `LastReceivedAt` (POST ขาเข้าล่าส
 ### H. Notifications & System
 
 - **Alerts** — `Id`, `AlertType NN`, `Severity NN`, `Status NN`, `DeviceId`, `TeamId`, `WorkOrderId`, `TrackingSessionId`, `BookingJobId`, `Title`, `Message`, `Data jsonb`, `DedupeKey varchar(150)`, `OccurredAt NN`, `AcknowledgedAt/By`, `ResolvedAt/By` · **`UQ_Alerts_OpenDedupe (DedupeKey) WHERE Status IN (1,2)`** (กัน alert ซ้ำ — reference ใช้ logic ในโค้ด) · IX `IX_Alerts_Status (Status, Severity, OccurredAt DESC)`, `IX_Alerts_WorkOrder (WorkOrderId) WHERE WorkOrderId IS NOT NULL`, `IX_Alerts_BookingJob (BookingJobId) WHERE BookingJobId IS NOT NULL` (`0017_fk_indexes`) · **สร้างใน P1** (`server/drizzle/0005_p1_devices.sql` — DL66) เพื่อเขียน alert 13: FK `DeviceId`, `TeamId`, `AcknowledgedBy`, `ResolvedBy` · FK `WorkOrderId` / `BookingJobId` เพิ่มใน `0012_p3a_booking` · `TrackingSessionId` เป็น bigint **ไม่มี FK** (soft reference)
-- **Notifications** — port จาก reference (`UserId`, `AlertId`, `Channel`, `Title`, `Body`, `Data jsonb`, `Status`, `SentAt`, `ReadAt`) · `IX_Notif_Unread (UserId) WHERE ReadAt IS NULL` · **สร้างใน P5** พร้อมกล่องส่วนตัว + push (DL101 แก้ DL66 ข้อ 3) · หน้า แจ้งเตือน บน web อ่าน `Alerts` ตรง (DL101)
+- **Notifications** — กล่องข้อความของแอปมือถือ + สถานะ push · **สร้างแล้ว** ใน `0018_p5_mobile` (DL105 · DL101 แก้ DL66 ข้อ 3) · หน้า แจ้งเตือน บน web อ่าน `Alerts` ตรง ไม่ใช้ตารางนี้ (DL101)
+
+| Column | Type | Null | หมายเหตุ |
+|---|---|---|---|
+| Id | bigint identity | PK | |
+| UserId | bigint | NN | FK → Users (ผู้รับ) |
+| NotificationType | smallint | NN | 1 TeamJobCreated (§4.3) |
+| Title | varchar(200) | NN | เช่น "ใบงานใหม่ของทีม" |
+| Body | varchar(500) | NN | `{workOrderNo} · {title}` + " · เริ่ม dd/MM/yyyy HH:mm" (Bangkok) เมื่อมีเวลาเริ่มตามแผน |
+| Data | jsonb | NN | default `'{}'` · เช่น `{ "workOrderId": "1042" }` — **ไม่มี FK** ไปใบงาน (retention ลบใบงานก่อนครบ 90 วันได้) |
+| PushStatus | smallint | NN | default 1 Pending · `CK_Notif_PushStatus` (`IN (1,2,3,4)`) |
+| PushAttempts | smallint | NN | default 0 · นับทุกครั้งที่เรียก provider · ครบ 5 ⇒ Failed |
+| SentAt | timestamptz | | เวลาที่ส่งสำเร็จ |
+| ReadAt | timestamptz | | อ่านแล้ว (อ่านซ้ำคงค่าแรก) |
+| CreatedAt | timestamptz | NN | default `now()` |
+
+Index: `IX_Notif_Unread (UserId) WHERE ReadAt IS NULL` · `IX_Notif_User_Created (UserId, CreatedAt DESC)` · `IX_Notif_PushPending (CreatedAt) WHERE PushStatus = 1` (`PushSweep`) · **`UQ_Notif_TeamJob (UserId, (Data->>'workOrderId')) WHERE NotificationType = 1`** (กันแจ้งซ้ำเมื่อ inbox ประมวลผลซ้ำ) · ตัด `AlertId` / `Channel` / `Status` ของแบบ reference (ไม่มี alert เข้ามือถือ — DL47) · เขียนโดย `TeamJobNotifier` ใน transaction ของ inbox processor · retention 90 วันตาม `CreatedAt` (§4.5)
+
 - **AuditLogs** — partitioned รายเดือนตาม `OccurredAt` · คอลัมน์ตาม reference (`UserId`, `ActorUsername`, `ActorRole`, `Action`, `ResourceType`, `ResourceId`, `Changes jsonb`, `HttpMethod`, `RequestPath`, `Result`, `Ip`, `UserAgent`, `OccurredAt`) + `CorrelationId` · PK `(OccurredAt, Id)`
 - **Settings** — port ตรง (`SettingKey UQ`, `SettingValue text`, `ValueType`, `Category`, `IsSystem`) · bounds อยู่ในโค้ด (`setting-spec.ts`)
 
@@ -610,21 +632,21 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 | RecordingSegments (ยังไม่สร้าง — DL91) | 30 วัน (ตรงกับที่หน้า วิดีโอย้อนหลัง ค้นได้ — DL87) | DELETE batch | เพิ่มกฎตอนสร้างตาราง · วิดีโอจริงอยู่ที่ DSS — infra จัดการ retention |
 | AuditLogs | 12 เดือน | `DROP PARTITION` | partition ล่วงหน้าสร้างโดย `PartitionMaintenance` เหมือน `GpsLocations` (P1) · ลบโดย job `Retention` (ทำแล้ว — DL92) |
 | StreamingSessions / TalkSessions / EvidenceExports (แถว) | 12 เดือน (ตาม audit) | DELETE batch | ลบเฉพาะที่จบแล้ว (`EndedAt` ไม่ null · export สถานะ Failed / Expired) · ใครดู/ดึงอะไรเมื่อไร · ไฟล์ MP4 บน Local disk PVC ลบหลัง 24 ชม. (`EvidenceCleanup` — DL34) |
-| Alerts (ทำแล้ว — DL92) · Notifications (ยังไม่สร้าง) | 90 วัน | DELETE batch | `Alerts` ลบทุกสถานะ · `Notifications` เพิ่มกฎตอนสร้างตาราง |
+| Alerts (ทำแล้ว — DL92) · Notifications (ทำแล้ว — DL105) | 90 วัน | DELETE batch | `Alerts` ลบทุกสถานะ · `Notifications` ลบตาม `CreatedAt` ทุกสถานะ (อ่าน / ไม่อ่าน · push สถานะใดก็ได้) · `UserDevices` / `PushTokens` ไม่มีกฎลบ |
 | IntegrationInbox | 30 วัน เฉพาะแถวที่จบแล้ว (Dead เก็บจนกว่าจะ resolve — ประมวลผลใหม่จาก `Payload` ได้ DL54) | DELETE batch | ลบโดย job `Retention` เฉพาะ `Processed` (2) / `Ignored` (4) — `Pending` / `Failed` / `Dead` ไม่ลบไม่ว่าจะเก่าแค่ไหน (POST ที่รับแล้วไม่หาย แม้ worker `integration` หยุดไปหลายสัปดาห์) (DL92) |
 | IntegrationCallLogs | 30 วัน | DELETE batch | ลบโดย job `Retention` (DL92) |
 | `dss."RequestLogs"` | 90 วัน (`REQUEST_LOG_RETENTION_DAYS`) | DELETE batch รายวัน (ชุดละ 5000) โดย DSS middleware | ไม่ใช่ job ของ NestJS · `0` = ไม่ลบ |
 
 **สถานะ: ทำแล้ว (DL92)** — job `Retention` (worker `tracking` · `server/src/modules/retention/` · ทุกวัน 03:30 Asia/Bangkok · **ไม่รันตอน worker start** · lock `retention:daily` TTL 1800 วินาที · ปิดด้วย `RETENTION_ENABLED=false`) ระยะเวลาเก็บเป็นค่าคงที่ในโค้ด ไม่ใช่ setting (นโยบายที่ยืนยันแล้ว — Q12) เวลาเทียบกับ DB `now()` อ่านครั้งเดียวต่อรอบ
 
-- ลำดับต่อรอบ: `IntegrationCallLogs` → `IntegrationInbox` → `Alerts` → `DeviceStatusHistory` → `TalkSessions` → `StreamingSessions` (ลบเมื่อไม่เหลือแถว talk) → `EvidenceExports` → ใบงาน (+ `WorkOrderEvents`, `BookingJobs`, `TrackingSessions` ที่ผูก) → `TrackingSessions` ที่ไม่มีใบงาน → `GpsLocations` → `AuditLogs`
+- ลำดับต่อรอบ: `IntegrationCallLogs` → `IntegrationInbox` → `Alerts` → `Notifications` → `DeviceStatusHistory` → `TalkSessions` → `StreamingSessions` (ลบเมื่อไม่เหลือแถว talk) → `EvidenceExports` → ใบงาน (+ `WorkOrderEvents`, `BookingJobs`, `TrackingSessions` ที่ผูก) → `TrackingSessions` ที่ไม่มีใบงาน → `GpsLocations` → `AuditLogs`
 - ลบเป็นชุดละ 5,000 แถว ไม่เกิน 200 ชุดต่อตารางต่อรอบ แต่ละชุดเป็น transaction ของตัวเอง · ใบงาน: ลำดับล็อก `BookingJobs` → `WorkOrders` → `TrackingSessions` ตรวจซ้ำใต้ล็อก (`FOR UPDATE`): ใบที่กลับมาเปิดระหว่างทางถูกข้าม ใบอื่นในชุดลบต่อ · ใบที่ปิดแล้วแต่ยังมี session เปิดไม่ถูกลบ
 - session ที่ปิดล่าสุด (ตาม `StartedAt`) ของกล้องแต่ละตัวไม่ถูกลบไม่ว่าจะเก่าแค่ไหน (ทั้ง session ที่ไม่มีใบงานและที่ผูกใบงาน): `SessionSweep` ใช้ `EndedAt` ของมันเป็นจุดเริ่มต่ำสุดของ session ถัดไป (`lastEndedAt` ใน `onlineFromOf`) ถ้าลบไป กล้องที่กลับมาใช้งานอาจได้ session ที่เริ่มย้อนหลัง · ใบงานที่ผูก session นั้นจึงยังไม่ถูกลบ (พร้อม `BookingJobs` / events) จนกว่ากล้องจะปิด session ที่ใหม่กว่า — ค้างได้ไม่เกินหนึ่งใบต่อกล้อง
 - null-out แทนการลบ (ข้อมูลที่เก็บนานกว่า): `Alerts.WorkOrderId` / `BookingJobId` · `EvidenceExports.WorkOrderId` · `WorkOrderEvents.BookingJobId` · `Alerts.TrackingSessionId` / `WorkOrderEvents.TrackingSessionId` (ไม่มี FK) · `TrackingSessions.PrevSessionId` ของ session ที่เก็บต่อ เมื่อ session ก่อนหน้าถูกลบ
 - partition (`GpsLocations`, `AuditLogs`): DETACH + DROP ทีละ partition ใน transaction ของตัวเองด้วย `lock_timeout` 3 วินาที ถ้าล็อกไม่ได้ error ระบุชื่อ partition แล้วลองใหม่วันถัดไป · ก่อน drop ตรวจขอบบนจริงของ partition (`pg_get_expr(relpartbound)`) ต้องไม่เกิน cutoff: partition ที่ชื่อบอกเดือนเก่าแต่ช่วงจริงเลย cutoff ไม่ถูก drop และ log warning · `_default` ไม่ถูก drop แต่แถวเก่าถูกลบเป็นชุดด้วย PK ประกอบ (`GpsLocations`: `DeviceId`, `RecordedAt` · `AuditLogs`: `OccurredAt`, `Id`)
 - error ของตารางหนึ่งถูกจับแล้วทำตารางถัดไปต่อ · `RetentionService.plan()` นับตรงกับที่ `apply()` จะลบ (เพดาน 1,000,000 ต่อตาราง) · ใบงานรายงาน `cascaded` = `BookingJobs` / `WorkOrderEvents` / `TrackingSessions` ที่ลบตามไปด้วย (plan กับ apply ตรงกัน) · partition รายงาน `partitionRows` = จำนวนแถวโดยประมาณของ partition ที่ drop (จาก `pg_class.reltuples`, 0 ถ้ายังไม่เคย analyze) · CLI `npm run retention:report` (อ่านอย่างเดียว) / `-- --apply` แสดงทั้งสองค่า โดยระบุว่า partition rows เป็นค่าประมาณ
 - integration test อ่าน FK ทุกตัวที่ชี้มายังตารางที่ retention ดูแลจาก `pg_constraint` แล้วเทียบกับรายการคงที่ ⇒ FK ใหม่ทำให้ CI fail จนกว่าจะเพิ่มการจัดการใน retention
-- ยังไม่มีตาราง ⇒ **เพิ่มกฎตอนสร้างตาราง**: `RecordingSegments`, `MatchAttempts`, `Notifications`
+- ยังไม่มีตาราง ⇒ **เพิ่มกฎตอนสร้างตาราง**: `RecordingSegments`, `MatchAttempts` · `Notifications` ทำแล้ว (DL105 · อยู่ในรายการ FK ที่ integration test ตรึงไว้ด้วย แม้ยังไม่มี FK ชี้มา)
 - **index บน FK (ทำแล้ว 2026-12-02 · `0017_fk_indexes`)**: `IX_TS_PrevSession`, `IX_WOEvents_BookingJob`, `IX_Talk_StreamingSession`, `IX_Alerts_WorkOrder`, `IX_Alerts_BookingJob`, `IX_EvidenceExport_WorkOrder` ⇒ การเช็ก FK ตอนลบ และการ null-out ไม่ต้อง scan ตารางลูกทั้งตาราง (เป็น partial index `WHERE … IS NOT NULL` ยกเว้น `TalkSessions.StreamingSessionId` ที่ NOT NULL) · integration test ตรวจว่า FK ทุกตัวที่ชี้มายังตารางที่ retention ดูแลมี index ที่ขึ้นต้นด้วยคอลัมน์ FK ⇒ FK ใหม่ที่ไม่มี index ทำให้ CI fail
 
 > หลักฐานที่ต้องเก็บนานกว่า 3 เดือน ให้ export MP4 ออกไปเก็บนอกระบบก่อนครบกำหนด — การแสดงวันที่ข้อมูลจะถูกลบในหน้าใบงาน: ยังไม่ทำ
@@ -649,6 +671,7 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 2. **`0001_extensions_partitions` (custom SQL — P0)**: `CREATE EXTENSION btree_gist` · `AuditLogs` แบบ `PARTITION BY RANGE ("OccurredAt")` (PK `(OccurredAt, Id)`, `Id` ใช้ sequence `AuditLogs_Id_seq`) + partition `AuditLogs_default` + block `DO $$` สร้าง `AuditLogs_YYYYMM` ของเดือนปัจจุบันและ 2 เดือนถัดไป (ขอบเดือน UTC) + index `IX_AuditLogs_Occurred (OccurredAt DESC)`, `IX_AuditLogs_User (UserId, OccurredAt DESC)` บนตารางแม่
 3. **Migration ของ P2 (มีแล้ว)**: `0016_p2_tracking_sessions` (`TrackingSessions` + index / CHECK ตามชื่อใน code + `EX_TS_NoOverlap` EXCLUDE gist + คอลัมน์ `DeviceState.ObservationGapFrom` / `ObservationGapUntil` + settings 4 ตัว Category `session` — DL89)
 3. **Migration index บน FK (มีแล้ว)**: `0017_fk_indexes` (drizzle-kit generate — 6 index บน FK ที่ retention ใช้ตอนลบ / null-out ดู §4.5)
+3. **Migration ของ P5 (มีแล้ว)**: `0018_p5_mobile` (`Notifications` + `CK_Notif_PushStatus` + 4 index · `IX_WO_LeaderUser` · data: grant `TEAM_LEADER` = `work-orders:read`, `booking:read`, `devices:read`, `streaming:view-live`, `notifications:read` แบบ `ON CONFLICT DO NOTHING` — DL105)
 3. **Migration ของ P4 (มีแล้ว)**: `0015_p4_evidence_exports` (`EvidenceExports` + index + setting `streaming.download-max-minutes` — DL88) ต่อจาก `0013_p4_live_streaming` / `0014_p4_talk`
 3. **Migration ของ P1 (มีแล้ว)**: `0005_p1_devices` (drizzle-kit generate — `Devices`, `DeviceState`, `DeviceStatusHistory`, `Teams`, `TeamMembers`, `Depots`, `Alerts`) + `0006_p1_tracking_custom` (custom SQL — `GpsLocations` partitioned + BRIN แบบเดียวกับ `AuditLogs`, `EX_TeamMembers_LeaderNoOverlap` และ settings ของ P1 Category `tracking`) · **Custom SQL ของ phase ถัดไป** (ช่วง dev แก้ไฟล์เดิมแล้ว reset DB หรือแยกไฟล์ใหม่ก็ได้ — DL50): exclusion constraints ใส่ใน migration ของ phase ที่สร้างตารางนั้น เพราะ drizzle-kit generate `EXCLUDE` ไม่ได้: `EX_TS_NoOverlap` (P2) · `EX_DevAsg_NoOverlap` (phase ที่สร้าง `DeviceAssignments`) — ตัวอย่างใน §4.9
 4. **Reference data ผ่าน custom data migration** (`npm run db:generate -- --custom`, ทุก statement `ON CONFLICT DO NOTHING`): roles, permissions, role-permissions, settings defaults — ของ P0 คือ **`0003_reference_data`** (5 role, catalog 24 ตัว + สิทธิ์ตั้งต้นของแต่ละ role, `auth.max-failed-logins` / `auth.lockout-minutes`) สร้างจาก `server/src/common/auth/permission-catalog.ts` และมี `reference-data.int-test.ts` กันไม่ให้ SQL กับ catalog เพี้ยนกัน · **seed ใช้เฉพาะ dev** (`npm run db:seed` — ผู้ใช้ทดสอบ 1 บัญชีต่อ role โดยรหัสอ้างอิงหัวหน้าทีมเก็บใน Users · ปฏิเสธเมื่อ `NODE_ENV=production`) (แก้กับดัก "ห้ามรัน seed ใน production" ของ reference)

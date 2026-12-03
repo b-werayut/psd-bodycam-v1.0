@@ -62,8 +62,8 @@ export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarke
   }, [map]);
 
   useEffect(() => {
-    if (!groupRef.current) return;
-    markersRef.current = syncClusterMarkers(groupRef.current, markersRef.current, markers);
+    const group = groupRef.current as L.MarkerClusterGroup;
+    markersRef.current = syncClusterMarkers(group, markersRef.current, markers);
   }, [markers]);
 
   return null;

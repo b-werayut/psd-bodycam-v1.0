@@ -33,8 +33,7 @@ export type RefreshOutcome =
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function refreshErrorCode(error: unknown): string | undefined {
-  if (!(error instanceof AxiosError)) return undefined;
+function refreshErrorCode(error: AxiosError): string | undefined {
   const code = (error.response?.data as { code?: unknown } | undefined)?.code;
   return typeof code === 'string' ? code : undefined;
 }
@@ -52,8 +51,9 @@ async function doRefresh(): Promise<RefreshOutcome> {
       return { kind: 'ok', token: r.data.accessToken as string };
     } catch (error) {
       if (stale()) return { kind: 'stale' };
-      const status = error instanceof AxiosError ? error.response?.status : undefined;
-      if (status !== 401) return { kind: 'unreachable' };
+      if (!(error instanceof AxiosError) || error.response?.status !== 401) {
+        return { kind: 'unreachable' };
+      }
       if (refreshErrorCode(error) === 'REFRESH_RACE' && attempt === 1) {
         await wait(REFRESH_RACE_RETRY_MS);
         if (stale()) return { kind: 'stale' };

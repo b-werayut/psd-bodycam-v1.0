@@ -36,7 +36,7 @@
 - **เมนู web 11 รายการ 4 กลุ่ม** (DL53): ภาพรวม (แดชบอร์ด) · ปฏิบัติงาน (ภาพสดหลายจอ, ใบงาน, วิดีโอย้อนหลัง, แผนที่ติดตาม, ประวัติเส้นทาง) · ผู้ใช้และสิทธิ์ (ผู้ใช้ระบบ, ผู้ใช้จาก Entra) · ระบบ (แจ้งเตือน, ประวัติการใช้งาน, ตั้งค่าระบบ) · **ใบงาน** `/work-orders` = ตารางใบงานจาก Booking + ปุ่ม ดูสด (กล้องออนไลน์) / ดูย้อนหลัง · **วิดีโอย้อนหลัง** `/evidence` = ค้นรายกล้อง: เลือกกล้อง + วัน → ไฟล์ทุกช่วงพร้อมป้ายใบงาน / ไม่ผูกใบงาน → playback / ดาวน์โหลด MP4 · ปุ่ม ดูย้อนหลัง ของใบงานเล่นได้เฉพาะช่วง check-in – check-out ของ Booking (DL59) · GPS history และ talk เป็น Must แม้ requirement จัดเป็น Optional (DL48)
 - **ไม่มีแผนก** (ระบบใช้กับฝ่าย จป. ฝ่ายเดียว — DL53): ทุก role web เห็นทั้งบริษัท (scope `all`) · กล้อง sync จาก DSS อัตโนมัติใน worker · ทีม / หัวหน้าทีมสร้างจาก `teamRef` / `leaderRef` ของใบงาน **[Assumption]** · ไม่มีหน้าจัดการ Bodycam / ทีม / ฐาน / สถานะการเชื่อมต่อ (เหลือ alert ถึง `SUPER_ADMIN` + แถบ stale)
 - ผู้ใช้ **web** = `SUPER_ADMIN` (super admin ของฝั่ง dev — ไม่ใช่บทบาทของลูกค้า · DL55), `ADMIN` (ผู้ดูแลบริษัท = แอดมินฝ่ายความปลอดภัยใน requirement · จัดการผู้ใช้ทุก role ยกเว้น `SUPER_ADMIN` · ไม่มี audit / ตั้งค่าระบบ / แก้ matrix สิทธิ์ — DL51, DL53), `OPERATOR` (ผู้จัดการฝ่าย), `VIEWER` — ทุก role web ใช้ scope `all` · ฝั่ง monitoring และตรวจหลักฐาน · ไม่เปลี่ยนชื่อ role และไม่ใช้คำว่า Safety (DL48)
-- ผู้ใช้ **mobile** = **หัวหน้าทีม** role `TEAM_LEADER` (scope `team`) เท่านั้น: ดู live กล้องของตัวเอง + รายละเอียดใบงานจาก Smart Booking ของทีม · ไม่มี playback / GPS / สถานะกล้อง / talk บนมือถือ · `TEAM_LEADER` ไม่มีเมนู web (DL47)
+- ผู้ใช้ **mobile** = **หัวหน้าทีม** role `TEAM_LEADER` (scope `team`) เท่านั้น: ดู live กล้องของตัวเอง + รายละเอียดใบงานจาก Smart Booking ของทีม · ไม่มี playback / GPS / สถานะกล้อง / talk บนมือถือ · `TEAM_LEADER` ไม่มีเมนู web (DL47) · **backend ของแอปทำแล้ว (P5 · DL105)**: allowlist `@TeamScoped()` ที่ guard (endpoint อื่นของเว็บ ⇒ 403) · login แบบมือถือ + ทะเบียนเครื่อง (refresh token 30 วัน) · `/mobile/*` · live ใน scope ทีม · push FCM "ใบงานใหม่ของทีม" + กล่องข้อความ (`Notifications`) · เอกสารของทีม mobile อยู่ที่ `docs/mobile/`
 - Retention: GPS 3 เดือน · ใบงาน 3 เดือน · audit 12 เดือน · ไม่ย้ายข้อมูลจากระบบเดิม
 - **Deploy ทับระบบเดิม ไม่รันคู่** (DL60): ระบบเดิมใน `team3` (`psd-bwc-frontend`, `psd-bwc-web-backend` — โค้ดชุดเดียวกับ reference) ไม่มีผู้ใช้จริง ⇒ ปิดได้ทันที · ระบบนี้ใช้ repo / Azure pipeline / gitops / ชื่อ Deployment ของระบบเดิม (โค้ดหลักอยู่ที่ `psd-bodycam-v1.0` · copy ไป repo บน Azure ตอน deploy) แต่ใช้ **database ใหม่** (DL97 · ชื่อตารางและ migration table ชนกับ DB เดิม) · env และ OSRM ของระบบเดิมตัดทิ้ง · **ช่วง dev รันบนเครื่อง local** (PostgreSQL + Redis บนเครื่อง, DSS middleware ผ่าน VPN) และยังไม่ deploy Azure จนกว่าผู้ใช้สั่ง (DL63)
 - **ทั้งหมดอาจปรับตามข้อมูลจากทีม Booking** (ผู้ใช้ระบุ 2026-11-04)
@@ -54,6 +54,8 @@
 
 - Role IDs ใช้ `1 SUPER_ADMIN`, `2 ADMIN`, `3 OPERATOR`, `4 VIEWER`, `5 TEAM_LEADER`; ย้ายสิทธิ์ผู้ดูแลสูงสุดไป `SUPER_ADMIN` โดยคงการผูก role และสิทธิ์เดิม (DL81)
 
+- Mobile API ของหัวหน้าทีมทำครบใน P5 (DL105): role scope `team` เรียกได้เฉพาะ route `@TeamScoped()` (ที่เหลือ 403 `FORBIDDEN`) · `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id` · login มือถือผูก `UserDevices` + refresh token 30 วัน · `Notifications` + push FCM เมื่อมีใบงานใหม่ของทีม · ผูก `Users.BookingEmployeeRef` ที่หน้า ผู้ใช้ระบบ
+
 ## Glossary
 
 | คำ | ความหมาย |
@@ -66,7 +68,7 @@
 | **DO / SH** | เลขอ้างอิงที่มากับใบงาน **[Confirmed]** · ความหมาย = เลข Delivery Order / Shipment **[Assumption]** · เก็บใน `BookingJobs.DoNo` / `ShNo` ใช้แสดงและค้นหา ไม่ใช้จับคู่ |
 | **`ADMIN`** | ผู้ดูแลบริษัท (web, scope `all` — DL51) · งานแบบ `OPERATOR` + จัดการพนักงาน / ผู้ใช้ (รวมผู้ใช้จาก Entra · มองไม่เห็นบัญชี `SUPER_ADMIN` — DL55) · ไม่ได้รับ permission สงวนของ `SUPER_ADMIN` (`audit:view`, `settings:manage`, `roles:manage` — DL53) · ไม่ bypass |
 | **Data scope** | `all` = ทุก role web (ไม่มีแผนก — DL53) · `team` = `TEAM_LEADER` |
-| **`TEAM_LEADER` / scope `team`** | role ของหัวหน้าทีมที่ใช้แอปมือถือ (DL47) · scope `team` = ใบงานของทีมที่ตนเป็นหัวหน้า active (`TeamMembers.Role = 1 Leader`) หรือที่ระบุตนเป็นหัวหน้า + กล้องของทีม/ของใบงาน `Planned` / `Open` · นอก scope = 404 |
+| **`TEAM_LEADER` / scope `team`** | role ของหัวหน้าทีมที่ใช้แอปมือถือ (DL47) · scope `team` = ใบงานของทีมที่ตนเป็นหัวหน้า active (`TeamMembers.Role = 1 Leader`) หรือที่ระบุตนเป็นหัวหน้า (`WorkOrders.LeaderUserId` จาก `Users.BookingEmployeeRef`) + กล้องใน `DeviceRefs` ของใบงาน `Planned` / `Open` (ไม่รวมกล้องที่อยู่ในใบงาน `Open` ของทีมอื่น) · นอก scope = 404 · เรียกได้เฉพาะ endpoint ที่ติด `@TeamScoped()` (DL105) |
 | **Booking Check-in / Check-out** | หัวหน้าทีม/แอดมินกดเริ่ม/จบงานใน Smart Booking แล้วมากับ POST (`checkInAt` / `checkOutAt`) · check-out = ปิดใบงานในระบบเรา |
 | **Depot** | ฐาน/จุดชาร์จกล้อง — session ที่เกิดที่ฐานไม่นับเป็นงาน (ระบบตั้ง `IdleOrCharging` เอง) · ระยะแรกไม่มีหน้าจัดการ ⇒ `Depots` ว่าง กฎนี้ยังไม่ทำงาน (DL53) |
 | **Recording** | มีไฟล์บันทึกจริงตาม DSS recording search (รู้ได้หลังเกิดเหตุ) — เปิดกล้อง **ไม่เท่ากับ** อัดวิดีโอ |
@@ -95,7 +97,7 @@
 | ใบงานมาจาก Booking เท่านั้น (`BookingJobId` NOT NULL — DL33) | ใบงานตรง Booking เสมอ · ไม่มีใบงานขยะ · ไม่มีงาน manual (link / void / คิวตรวจสอบ) | session ที่ Booking ไม่ระบุค้าง `AwaitingMatch` ไม่มีใบงาน — ดูย้อนหลังได้ที่หน้า วิดีโอย้อนหลัง รายกล้อง (DL59) |
 | สถานะใบงานตาม Booking check-in/check-out | ไม่มีสองแหล่งความจริงเรื่องสถานะ | Booking ล่ม = ปิดใบงานช้า (ปิดย้อนหลังด้วยเวลาจริง) · ต้องมี SafetyTimeout |
 | Matching อัตโนมัติอย่างเดียว (DL33) | ไม่มีคิวงานให้ Operator · ผลอธิบายได้จาก `MatchAttempts` | การผูกผิดแก้ได้ทางเดียวคือแก้ข้อมูลใน Booking |
-| Mobile app เฉพาะหัวหน้าทีม `TEAM_LEADER` scope `team` (DL47) | ตรง requirement §4 · แอปเล็ก (live กล้องตัวเอง + ใบงานของทีม) · ข้อมูลอ่อนไหว (playback / GPS) อยู่บน web เท่านั้น | scope `team` ต้องทดสอบ 404 ทุก endpoint ที่หัวหน้าทีมเรียก · ต้องผูก `TeamMembers.UserId` และหัวหน้าใน `TeamMembers` (มาจาก leader ref ของใบงาน — DL53) ให้ถูก ไม่งั้นรายการว่าง |
+| Mobile app เฉพาะหัวหน้าทีม `TEAM_LEADER` scope `team` (DL47) | ตรง requirement §4 · แอปเล็ก (live กล้องตัวเอง + ใบงานของทีม) · ข้อมูลอ่อนไหว (playback / GPS) อยู่บน web เท่านั้น | scope `team` ต้องทดสอบ 404 ทุก endpoint ที่หัวหน้าทีมเรียก · ทุก endpoint ใหม่ของแอปต้องติด `@TeamScoped()` (DL105) · ต้องใส่รหัสพนักงาน (`bookingEmployeeRef`) ให้บัญชี และหัวหน้าใน `TeamMembers` (มาจาก leader ref ของใบงาน — DL53) ให้ถูก ไม่งั้นรายการว่าง |
 | ไม่มีแผนก · เมนู 11 รายการ · ข้อมูลกล้อง / ทีมมาจากระบบต้นทางอัตโนมัติ (DL53) | ระบบเล็ก scope ง่าย (`all` / `team`) · ไม่มีงาน master data ของกล้อง / ทีม | แยกข้อมูลตามหน่วยงานไม่ได้ (ถ้าภายหลังมีหลายฝ่ายต้องเพิ่มกลับ) · ทีมพึ่ง Booking ส่ง `teamRef` / `leaderRef` **[Assumption]** · ไม่มีหน้าฐาน ⇒ `IdleOrCharging` ยังไม่ทำงาน · ไม่มีหน้าสถานะการเชื่อมต่อ (เหลือ alert) |
 | ใบงานที่รับแล้วแต่ประมวลผลไม่ผ่าน ประมวลผลใหม่จาก `IntegrationInbox.Payload` ที่เก็บไว้ (DL54) | ไม่ต้องรอ Booking ส่งซ้ำ · กู้เองอัตโนมัติหลังเติมข้อมูลที่ขาด (`re-resolve`) / รายวัน หรือกดปุ่ม "ประมวลผลใหม่" บนการแจ้งเตือนของ `SUPER_ADMIN` | แถว `Dead` ที่เกิน 7 วันต้องกดปุ่มเอง · ไม่มีหน้ารายการ inbox ให้ไล่ดูทั้งหมด |
 | ไม่ push online/offline — หน้าจอดึงสถานะจาก DSS ตอนเปิด (DL35) ผ่าน cache Redis 10s (DL45) | สถานะที่เห็นสดกว่า GpsPoll · event น้อยลง · หลายคนเปิดพร้อมกันไม่ยิง DSS ซ้ำ | หน้าจอที่เปิดค้างไม่อัปเดตสถานะเอง · สถานะเก่าได้ ≤ 10s |
@@ -158,7 +160,7 @@ flowchart LR
 - **Real-time path** (DSS `/location` → GPS + สถานะ → `DeviceState` ภายใน + `gps:batch` → Socket.IO) และ **session engine** ไม่เรียก Booking · ไม่ push online/offline — หน้าจอดึงสถานะจาก DSS device list ตอนเปิดผ่าน `api` (DL35) ซึ่ง cache ผลรายกล้องไว้ใน Redis 10s (DL45, DL69)
 - **Redis** = Socket.IO adapter / emitter · lock · rate limit · BullMQ · circuit breaker · cache สถานะกล้องบนหน้าจอ — ไม่ใช่ cache ข้อมูลทั่วไป
 - **Booking path** (DL46): Smart Booking POST → `api` ตรวจ auth + validate → `INSERT IntegrationInbox` (`Channel = 1 Push`, `ON CONFLICT DO NOTHING`) → ตอบ 202 / 200 duplicate (ไม่แตะ `BookingJobs` / `WorkOrders`) → worker integration: inbox processor map (`BookingInboundMapper`) + projection + upsert WO 1:1 (DL33) → queue `matching` · read API (`fetchJob` / `fetchWindow` — ปุ่ม refresh + reconcile รายคืน) เป็น optional มี circuit breaker · `BOOKING_PROVIDER_DRIVER=none` (ค่าเริ่มต้น) ปิดทั้งสองอย่าง
-- **Mobile path** (DL47): แอปหัวหน้าทีมเรียก `/mobile/me`, `/mobile/jobs`, `/streams/live` ผ่าน `api` ภายใต้ scope `team` · push FCM "ใบงานใหม่ของทีม" · room `team:{id}`
+- **Mobile path** (DL47 · ทำแล้ว DL105): แอปหัวหน้าทีมเรียก `/mobile/me`, `/mobile/jobs`, `/streams/live`, `/notifications*`, `/auth/devices` ผ่าน `api` ภายใต้ scope `team` (allowlist `@TeamScoped()` — endpoint อื่น 403) · refresh token ทาง header `x-refresh-token` อายุ 30 วัน · inbox processor เขียน `Notifications` ของหัวหน้าเมื่อเกิดใบงานใหม่ → worker integration ส่ง push FCM "ใบงานใหม่ของทีม" (queue `notification-push` + `PushSweep`) · room `team:{id}` / `device:{id}`
 - **ไฟล์ export MP4**: `worker-media` เขียนลง Local disk PVC · `api` stream ให้ดาวน์โหลดด้วย download ticket · ลบหลัง 24 ชม. (DL34)
 - **กติกาหลัก**: session engine เป็น writer เดียวของ lifecycle session · ทุก write ต่ออุปกรณ์ถือ row lock `DeviceState` · emit realtime หลัง commit
 
@@ -175,11 +177,11 @@ flowchart LR
 | Work Orders | `WorkOrders`, `WorkOrderEvents`, `WorkOrderCounters` |
 | Booking Integration | `BookingJobs` (+ `DoNo`, `ShNo`), `MatchAttempts`, `IntegrationInbox` (+ `Channel`: 1 Push · 2 Reconcile · 3 CsvImport · 4 Refresh), `IntegrationSyncState` (`LastReceivedAt` แทน `Cursor`), `IntegrationCallLogs` (`Direction = 2 Inbound` สำหรับ POST) |
 | Media | `StreamingSessions`, `TalkSessions`, `EvidenceExports` |
-| System | `Alerts`, `Notifications` (P5 — DL101), `AuditLogs` (partitioned), `Settings` |
+| System | `Alerts`, `Notifications` (กล่องข้อความ + สถานะ push ของแอปหัวหน้าทีม · สร้างแล้ว `0018_p5_mobile` — DL101, DL105), `AuditLogs` (partitioned), `Settings` |
 
 นอกจาก 33 ตารางนี้ DB เดียวกันมี `dss."RequestLogs"` (schema `dss`) ที่ DSS middleware สร้างและเขียนเองสำหรับเก็บประวัติ request — NestJS / drizzle ไม่ได้จัดการ (ดู Part 4 §4.4 I และ §4.7 ข้อ 8)
 
-Role `TEAM_LEADER` และ scope `team` (DL47) และ role `ADMIN` (DL51) เพิ่มผ่าน data migration (`Roles` / `RolePermissions`) ไม่มีตารางใหม่ · หัวหน้าทีมต้องผูก `TeamMembers.UserId` (บังคับใน service — DL47)
+Role `TEAM_LEADER` และ scope `team` (DL47) และ role `ADMIN` (DL51) เพิ่มผ่าน data migration (`Roles` / `RolePermissions`) ไม่มีตารางใหม่ · grant 5 ตัวของ `TEAM_LEADER` อยู่ใน `0018_p5_mobile` · บัญชีหัวหน้าทีมผูกกับใบงานด้วยรหัสพนักงาน `Users.BookingEmployeeRef` ที่หน้า ผู้ใช้ระบบ (ไม่บังคับ — DL105) และกับทีมผ่าน `TeamMembers.UserId` (จาก leader ref ของใบงาน — DL85)
 
 Invariant สำคัญที่ DB บังคับ:
 - `UQ_TS_OpenPerDevice` + `EX_TS_NoOverlap` — 1 session เปิดต่ออุปกรณ์ ไม่ซ้อนเวลา
@@ -196,7 +198,7 @@ Invariant สำคัญที่ DB บังคับ:
 | P2 Sessions & Work Orders | session engine (`AwaitingMatch` / `IdleOrCharging`) — **ส่วนฝั่งกล้องทำแล้ว (DL89 · `TrackingSessions` ไม่ผูกใบงานจนกว่า P3b)**, คอลัมน์ / panel จาก session ในหน้า ใบงาน, `NeedsReview` 36 ชม. / `SafetyTimeout`, alert กล้อง · หน้า แจ้งเตือน (alert อย่างเดียว + ระฆัง) ทำแล้ว — DL101 (API / หน้า ใบงาน อ่านอย่างเดียวทำแล้วใน P3a — DL84) · แดชบอร์ด `/` (สถานการณ์ตอนนี้ + usage 7 วัน) ทำแล้ว — DL90 (ส่วน session รอจับคู่ / match rate / alert รอ P3b) | Must |
 | P3 Booking Integration | P3a inbound endpoint `POST /api/integration/booking/jobs` + inbox + mapper `v1` + simulator → projection + ทีม / หัวหน้าทีมจากใบงาน + upsert WO 1:1 + API / หน้า ใบงาน อ่านอย่างเดียว (DL84) · P3b matching อัตโนมัติ + rematch + settings `booking.*` + alert integration · P3c Smart Booking go-live: ตกลง contract/auth, mapper `smart-booking` ถ้าจำเป็น, read API adapter + breaker + sync `DeviceAssignments` (optional), pilot (**ติด Booking spec gate**) | Must |
 | P4 Media | ภาพสดหลายจอ + talk (Must — DL48), ดูสด / ดูย้อนหลังจากหน้า ใบงาน (dialog ดูสดทุกจุดมี talk — DL62, DL86 · ทำแล้ว: talk + ดูสดจากแผนที่ / ใบงาน), วิดีโอย้อนหลัง `/evidence` (ค้น + เล่นย้อนหลัง 30 วันทำแล้ว — DL87 · ดาวน์โหลด MP4 ครั้งละ ≤ 120 นาที ทำแล้ว — DL88 · Local disk PVC) | Must |
-| P5 Mobile app (หัวหน้าทีม) API & Notifications | role `TEAM_LEADER` + scope `team`, `/mobile/me`, `/mobile/jobs`, live กล้องของทีม, push "ใบงานใหม่ของทีม" (FCM), device registry (PIN อยู่บนเครื่องเท่านั้น — DL61) (DL47) · ตาราง `Notifications` + กล่องส่วนตัว (DL101) | Must |
+| P5 Mobile app (หัวหน้าทีม) API & Notifications | **ทำแล้ว (2026-12-02 · DL105)**: role `TEAM_LEADER` + scope `team` (allowlist `@TeamScoped()` ที่ guard · `TeamScopeService`), auth แบบมือถือ + device registry `/auth/devices` (refresh token 30 วัน · PIN อยู่บนเครื่องเท่านั้น — DL61), `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id`, live กล้องของทีม, push "ใบงานใหม่ของทีม" (FCM · worker integration), ตาราง `Notifications` + กล่องข้อความ `/notifications*` (DL101), รหัสพนักงานในหน้า ผู้ใช้ระบบ, หน้าเว็บ "ใช้งานผ่านแอปมือถือ", Swagger + เอกสาร `docs/mobile/` (DL47) · ยังรอ: `sessions` ของใบงานจาก matching (P3b) · ฟิลด์ Booking จริง (P3c) | Must |
 | P6 Hardening & Go-live | retention 3/12 เดือน, observability, security (รวม inbound endpoint), load test, ตั้ง master data ใหม่, UAT | Must |
 
 Critical path: P0 → P1 → P2 → P3 → P6 · ไม่มี Booking ก็ขึ้นระบบได้ในโหมด tracking + ภาพสดหลายจอ + วิดีโอย้อนหลังรายกล้อง (DL59) — ใบงานจะมีเมื่อ Smart Booking เริ่ม POST (DL33, DL46)

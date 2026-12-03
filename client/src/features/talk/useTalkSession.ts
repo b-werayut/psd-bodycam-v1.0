@@ -56,7 +56,7 @@ type Call = {
   frameBytes: number;
   socket: WebSocket | null;
   ready: boolean;
-  readyTimer: number | null;
+  readyTimer: number | undefined;
   clockTimer: number | null;
   levelPeak: number;
   levelFrames: number;
@@ -66,9 +66,9 @@ type RestStop = 'await' | 'background' | 'keepalive' | 'none';
 
 function releaseCall(call: Call): void {
   call.ready = false;
-  if (call.readyTimer !== null) window.clearTimeout(call.readyTimer);
+  window.clearTimeout(call.readyTimer);
   if (call.clockTimer !== null) window.clearInterval(call.clockTimer);
-  call.readyTimer = null;
+  call.readyTimer = undefined;
   call.clockTimer = null;
   call.stream?.getTracks().forEach((track) => track.stop());
   call.audio.close();
@@ -145,7 +145,7 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
       frameBytes: 0,
       socket: null,
       ready: false,
-      readyTimer: null,
+      readyTimer: undefined,
       clockTimer: null,
       levelPeak: 0,
       levelFrames: 0,
@@ -180,8 +180,8 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
       if (typeof event.data === 'string') {
         if (call.ready || !isTalkReadyMessage(event.data)) return;
         call.ready = true;
-        if (call.readyTimer !== null) window.clearTimeout(call.readyTimer);
-        call.readyTimer = null;
+        window.clearTimeout(call.readyTimer);
+        call.readyTimer = undefined;
         const readyAt = Date.now();
         call.clockTimer = window.setInterval(() => {
           setElapsedSeconds(Math.floor((Date.now() - readyAt) / 1000));

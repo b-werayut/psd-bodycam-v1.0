@@ -657,3 +657,77 @@ describe('HistoryPage', () => {
     expect(await screen.findByText('ดูประวัติเส้นทางได้ครั้งละไม่เกิน 24 ชั่วโมง')).toBeInTheDocument();
   });
 });
+
+describe('HistoryPage edge cases', () => {
+  beforeEach(() => {
+    signIn(['tracking:history', 'devices:read']);
+    vi.mocked(historyApi.devices).mockResolvedValue([
+      { id: '1', deviceCode: 'SIM-0001', name: 'กล้องจำลอง 1' },
+      { id: '2', deviceCode: 'SIM-0002', name: null },
+    ]);
+    vi.mocked(historyApi.history).mockResolvedValue(route());
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 100, total: 0 });
+  });
+  afterEach(() => {
+    signOut();
+    vi.clearAllMocks();
+  });
+
+  it('a link with a start but no end asks for a range and loads nothing', async () => {
+    renderAt(`?deviceId=1&from=${encodeURIComponent(today.from)}`);
+    expect(await screen.findByText('เลือกช่วงเวลาเพื่อดูเส้นทาง')).toBeInTheDocument();
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue('');
+    expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
+  it('clearing the camera before any range is chosen leaves an empty search', async () => {
+    const user = userEvent.setup();
+    renderAt('?deviceId=1');
+    const camera = screen.getByRole('combobox', { name: 'กล้อง' });
+    await waitFor(() => expect(camera).toHaveValue('SIM-0001 · กล้องจำลอง 1'));
+    await user.click(screen.getAllByRole('button', { name: 'ล้างตัวเลือก' })[0]);
+    expect(screen.getByTestId('location').textContent).toBe('');
+    expect(await screen.findByText('เลือกกล้องเพื่อดูเส้นทาง')).toBeInTheDocument();
+  });
+
+  it('leaves out work orders that have no work period yet', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      { ...workOrder('PLANNED', bangkokInstant(d1, '08:30')!, null), workWindow: null },
+      workOrder('DONE', bangkokInstant(d1, '08:30')!, bangkokInstant(d1, '09:30')!),
+    ], page: 1, pageSize: 100, total: 2 });
+    renderAt('?deviceId=1');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    expect(screen.getByRole('option', { name: /WO-DONE/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /WO-PLANNED/ })).not.toBeInTheDocument();
+  });
+
+  it('lists no-signal gaps, distances between stops and silent minutes in the timeline', async () => {
+    vi.mocked(historyApi.history).mockResolvedValue(route({
+      timeline: [
+        {
+          kind: 'stop', index: 1, startAt: '2026-11-23T01:00:00.000Z', endAt: '2026-11-23T01:10:00.000Z', seconds: 600,
+          lat: 13.75, lng: 100.5, noSignalSeconds: 0, distanceFromPrevM: 0, distanceFromPrevApprox: false,
+        },
+        {
+          kind: 'gap', startAt: '2026-11-23T01:30:00.000Z', endAt: '2026-11-23T02:30:00.000Z', seconds: 3600,
+          from: { lat: 13.76, lng: 100.5 }, to: { lat: 13.79, lng: 100.6 }, distanceM: 1200,
+        },
+        {
+          kind: 'stop', index: 2, startAt: '2026-11-23T02:40:00.000Z', endAt: '2026-11-23T02:50:00.000Z', seconds: 600,
+          lat: 13.79, lng: 100.6, noSignalSeconds: 120, distanceFromPrevM: 500, distanceFromPrevApprox: false,
+        },
+      ],
+    }));
+    renderAt(q(today));
+    const gap = await screen.findByText(/^ไม่มีสัญญาณ .*\(60 นาที\)$/);
+    expect(gap).toHaveClass('text-muted-foreground');
+    expect(screen.getByText(/^ระยะเส้นตรง/)).toBeInTheDocument();
+    expect(screen.getByText(/^ห่างจากจุดแวะก่อนหน้า/)).toBeInTheDocument();
+    expect(screen.getByText('ไม่มีสัญญาณ 2 นาที')).toBeInTheDocument();
+    expect(screen.getByText(/^จุดแวะที่ 1/)).not.toHaveClass('text-muted-foreground');
+  });
+});

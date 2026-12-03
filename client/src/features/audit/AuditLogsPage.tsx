@@ -37,12 +37,7 @@ import { AUDIT_RESULT, auditApi } from './audit.api';
 const PAGE_SIZE = 50;
 
 function bangkokBound(date: string, edge: 'from' | 'to'): string | undefined {
-  if (!date) return undefined;
-  try {
-    return dayBoundsBangkok(date)[edge];
-  } catch {
-    return undefined;
-  }
+  return date ? dayBoundsBangkok(date)[edge] : undefined;
 }
 
 export function AuditLogsPage() {

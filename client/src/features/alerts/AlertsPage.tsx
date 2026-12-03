@@ -50,7 +50,7 @@ export function AlertsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseAlertStatus(params.get('status'));
   const page = parsePage(params.get('page'));
-  const tab = TABS.find((item) => item.status === status) ?? TABS[0];
+  const tab = TABS[status - 1];
   const counts = useAlertCounts();
 
   const query = useQuery({

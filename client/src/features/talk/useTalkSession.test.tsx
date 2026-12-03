@@ -13,8 +13,14 @@ import {
   type FakeTalkAudio,
 } from '@/test/talkFakes';
 import { createTalkAudio } from './audio/talkAudio';
-import { talkApi, type TalkStartResponse, type TalkStopResponse } from './talk.api';
-import { TALK_READY_TIMEOUT_MS, useTalkSession } from './useTalkSession';
+import {
+  TALK_CLOSE_CODE,
+  talkApi,
+  type TalkStartResponse,
+  type TalkStopResponse,
+} from './talk.api';
+import { talkEndedNotice } from './talkRules';
+import { isTalkBusy, TALK_READY_TIMEOUT_MS, useTalkSession } from './useTalkSession';
 
 vi.mock('./audio/talkAudio', () => ({ createTalkAudio: vi.fn() }));
 
@@ -545,5 +551,136 @@ describe('useTalkSession — live session หาย · ปิด dialog · ป�
     expect(hook.result.current.notice).toBeNull();
     expect(hook.result.current.muted).toBe(false);
     await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+  });
+});
+
+describe('useTalkSession edge cases', () => {
+  it('isTalkBusy is false only for idle, ended and error', () => {
+    expect(isTalkBusy('idle')).toBe(false);
+    expect(isTalkBusy('ended')).toBe(false);
+    expect(isTalkBusy('error')).toBe(false);
+    expect(isTalkBusy('requesting-mic')).toBe(true);
+    expect(isTalkBusy('connecting')).toBe(true);
+    expect(isTalkBusy('active')).toBe(true);
+    expect(isTalkBusy('ending')).toBe(true);
+  });
+
+  it('hang up still ends the call when the stop request fails', async () => {
+    vi.mocked(talkApi.stop).mockRejectedValue(new Error('offline'));
+    const { hook } = await talk();
+
+    act(() => hook.result.current.hangUp());
+
+    await waitFor(() => expect(hook.result.current.state).toBe('ended'));
+    expect(talkApi.stop).toHaveBeenCalledWith('77');
+  });
+
+  it('a network close swallows a failing background stop', async () => {
+    vi.mocked(talkApi.stop).mockRejectedValue(new Error('offline'));
+    const { hook, socket } = await talk();
+
+    act(() => socket.serverClose(TALK_CLOSE_CODE.NETWORK));
+
+    expect(hook.result.current.state).toBe('ended');
+    await waitFor(() => expect(talkApi.stop).toHaveBeenCalledWith('77'));
+  });
+
+  it('hang up while start is pending stops the late session even if that stop fails', async () => {
+    const start = deferred<TalkStartResponse>();
+    vi.mocked(talkApi.start).mockReturnValue(start.promise);
+    vi.mocked(talkApi.stop).mockRejectedValue(new Error('offline'));
+    const { result } = renderTalk();
+    act(() => result.current.start());
+    await waitFor(() => expect(talkApi.start).toHaveBeenCalled());
+
+    act(() => result.current.hangUp());
+    start.resolve(SESSION);
+
+    await waitFor(() => expect(talkApi.stop).toHaveBeenCalledWith('77'));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('hang up while audio connects never opens the WebSocket', async () => {
+    const connecting = deferred<void>();
+    audio.connect.mockReturnValue(connecting.promise);
+    const { result } = renderTalk();
+    act(() => result.current.start());
+    await waitFor(() => expect(audio.connect).toHaveBeenCalled());
+
+    act(() => result.current.hangUp());
+    await act(async () => connecting.resolve());
+
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('an audio failure after hang up does not replace the ended notice', async () => {
+    const connecting = deferred<void>();
+    audio.connect.mockReturnValue(connecting.promise);
+    const { result } = renderTalk();
+    act(() => result.current.start());
+    await waitFor(() => expect(audio.connect).toHaveBeenCalled());
+
+    act(() => result.current.hangUp());
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    await act(async () => connecting.reject(new Error('worklet failed')));
+
+    expect(result.current.state).toBe('ended');
+    expect(result.current.notice).toEqual({ key: 'talk.ended.1000' });
+    expect(talkApi.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a max-duration close without maxSeconds from the server reports zero minutes', async () => {
+    vi.mocked(talkApi.start).mockResolvedValue({
+      ...SESSION,
+      maxSeconds: null as unknown as number,
+    });
+    const { hook, socket } = await talk();
+
+    act(() => socket.serverClose(TALK_CLOSE_CODE.MAX_DURATION));
+
+    expect(hook.result.current.notice).toEqual(talkEndedNotice(TALK_CLOSE_CODE.MAX_DURATION, 0));
+  });
+
+  it('hang up without a call does nothing', () => {
+    const { result } = renderTalk();
+
+    act(() => result.current.hangUp());
+
+    expect(result.current.state).toBe('idle');
+    expect(result.current.notice).toBeNull();
+    expect(talkApi.stop).not.toHaveBeenCalled();
+  });
+
+  it('toggle mute without a call does nothing', () => {
+    const { result } = renderTalk();
+
+    act(() => result.current.toggleMute());
+
+    expect(result.current.muted).toBe(false);
+    expect(mic.track.enabled).toBe(true);
+  });
+
+  it('pagehide without a call leaves the idle state alone', () => {
+    const { result } = renderTalk();
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(result.current.state).toBe('idle');
+    expect(result.current.notice).toBeNull();
+    expect(talkApi.stopOnUnload).not.toHaveBeenCalled();
+  });
+
+  it('readLevel reports the latest sent peak only during a call', async () => {
+    const { hook } = await talk();
+
+    act(() => audio.emitFrame(pcmFrame(FRAME_BYTES, 0.7)));
+    expect(hook.result.current.readLevel()).toBeCloseTo(0.7, 6);
+
+    act(() => hook.result.current.hangUp());
+    expect(hook.result.current.readLevel()).toBe(0);
   });
 });

@@ -309,3 +309,15 @@ describe('WorkOrderDetailPage', () => {
     expect(screen.getByRole('link', { name: /กลับไปรายการใบงาน/ })).toHaveAttribute('href', '/work-orders');
   });
 });
+
+describe('WorkOrderDetailPage load failure', () => {
+  it('retries a detail that failed for a reason other than 404', async () => {
+    getDetail.mockReset();
+    getDetail.mockRejectedValueOnce(apiError(500, { code: 'INTERNAL_ERROR', message: 'x' })).mockResolvedValue(detail());
+    getEvents.mockResolvedValue(events);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
+    expect(await screen.findByRole('heading', { name: 'WO-0011 · ส่งของลาดพร้าว' })).toBeInTheDocument();
+    expect(getDetail).toHaveBeenCalledTimes(2);
+  });
+});

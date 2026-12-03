@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { translate } from '@/i18n/translate';
+import { signIn, signOut } from '@/test/renderPage';
+import type { RecordingFile } from '../../streaming/streaming.api';
+import type { WorkOrderRow } from '../../work-orders/workOrders.api';
+import type { useEvidenceDownload } from '../useEvidenceDownload';
+import { EvidenceDownloadStatus } from './EvidenceDownloadStatus';
+import { EvidenceExportDialog } from './EvidenceExportDialog';
+import { RecordingFileList } from './RecordingFileList';
+import { RecordingSegmentsPanel } from './RecordingSegmentsPanel';
+
+const withLanguage = (ui: ReactElement) => render(<LanguageProvider>{ui}</LanguageProvider>);
+const segment: RecordingFile = {
+  startAt: '2026-11-25T03:00:00.000Z',
+  endAt: '2026-11-25T04:00:00.000Z',
+  durationSeconds: 3600,
+  workOrder: null,
+};
+
+describe('EvidenceExportDialog', () => {
+  const renderDialog = (onClose = vi.fn(), onConfirm = vi.fn()) => {
+    withLanguage(
+      <EvidenceExportDialog segment={segment} initialRange={null} policy={{ kind: 'loading' }}
+        onClose={onClose} onConfirm={onConfirm} onRetryPolicy={vi.fn()} onRestoreFocus={vi.fn()} />,
+    );
+    return { onClose, onConfirm };
+  };
+
+  it('reports a reversed range while the policy is still loading and never confirms it', () => {
+    const { onConfirm } = renderDialog();
+    fireEvent.change(screen.getByLabelText(translate('th', 'evidence.range.to')), { target: { value: '2026-11-25T10:00' } });
+    fireEvent.change(screen.getByLabelText(translate('th', 'evidence.range.from')), { target: { value: '2026-11-25T10:30' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(translate('th', 'evidence.errorRangeOrder', { n: 0 }));
+    fireEvent.submit(screen.getByLabelText(translate('th', 'evidence.range.to')).closest('form')!);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('closes on Escape', () => {
+    const { onClose } = renderDialog();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EvidenceDownloadStatus', () => {
+  afterEach(() => signOut());
+
+  it('names a ready file without a size when the size is unknown', () => {
+    signIn(['evidence:download']);
+    const download = {
+      state: 'ready', progress: 100, error: null, requesting: false, downloading: false,
+      view: { id: '7', status: 3, progress: 100, fileName: 'a.mp4', fileSizeBytes: null, startAt: '', endAt: '', expiresAt: null, errorMessage: null },
+      request: vi.fn(), download: vi.fn(), reset: vi.fn(),
+    } satisfies ReturnType<typeof useEvidenceDownload>;
+    withLanguage(<EvidenceDownloadStatus download={download} name="a.mp4" blocked={false} onRequest={vi.fn()} />);
+    expect(screen.getByRole('button', { name: translate('th', 'evidence.download.file', { name: 'a.mp4' }) })).toBeInTheDocument();
+  });
+});
+
+describe('RecordingFileList', () => {
+  it('labels a work order without a title as untitled', () => {
+    const order = {
+      id: '11', workOrderNo: 'WO-1', title: '   ',
+      workWindow: { from: segment.startAt, to: segment.endAt },
+    } as WorkOrderRow;
+    withLanguage(
+      <RecordingFileList state={{ kind: 'ready', files: [segment] }} activeKey={null} workOrders={[order]}
+        selectedWorkOrderId={null} onSelect={vi.fn()} onSelectWorkOrder={vi.fn()} onRetry={vi.fn()} />,
+    );
+    const list = screen.getByRole('list');
+    const button = within(list).getByRole('button', { name: /WO-1/ });
+    expect(button.getAttribute('title')).toMatch(new RegExp(`^${translate('th', 'evidence.workOrder.untitled')} · `));
+  });
+});
+
+describe('RecordingSegmentsPanel', () => {
+  it('draws no bars for an empty time window and keeps ticks at the start', () => {
+    const at = '2026-11-25T05:00:00.000Z';
+    withLanguage(
+      <RecordingSegmentsPanel state={{ kind: 'ready', files: [segment] }} range={{ from: at, to: at }}
+        activeKey={null} selectedRange={null} onSelect={vi.fn()} />,
+    );
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: translate('th', 'evidence.timeline.label') })).toBeInTheDocument();
+  });
+});

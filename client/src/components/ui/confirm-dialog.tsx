@@ -38,9 +38,7 @@ export function useConfirm() {
   const dialog = (
     <Dialog
       open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
+      onOpenChange={close}
     >
       <DialogContent
         closeLabel={t('common.close')}

@@ -64,3 +64,57 @@ describe('Toaster', () => {
     });
   });
 });
+
+describe('Toaster without matchMedia support', () => {
+  it('keeps the desktop placement when the browser cannot report the screen size', async () => {
+    vi.stubGlobal('matchMedia', undefined);
+
+    const { container } = render(<Toaster />);
+    act(() => {
+      toast('ไม่มี matchMedia', { id: 'no-media', duration: Infinity });
+    });
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-sonner-toaster]')).toHaveAttribute('data-y-position', 'top'),
+    );
+    act(() => {
+      toast.dismiss('no-media');
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('moves toasts when the screen crosses the mobile width', async () => {
+    let onChange: (event: { matches: boolean }) => void = () => {};
+    const removeEventListener = vi.fn();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+          onChange = listener;
+        },
+        removeEventListener,
+      })),
+    );
+
+    const { container, unmount } = render(<Toaster />);
+    act(() => {
+      toast('เปลี่ยนขนาดจอ', { id: 'resize-position', duration: Infinity });
+    });
+    await waitFor(() =>
+      expect(container.querySelector('[data-sonner-toaster]')).toHaveAttribute('data-y-position', 'top'),
+    );
+
+    act(() => onChange({ matches: true }));
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-sonner-toaster]')).toHaveAttribute('data-y-position', 'bottom'),
+    );
+    act(() => {
+      toast.dismiss('resize-position');
+    });
+    unmount();
+    expect(removeEventListener).toHaveBeenCalledWith('change', onChange);
+    vi.unstubAllGlobals();
+  });
+});

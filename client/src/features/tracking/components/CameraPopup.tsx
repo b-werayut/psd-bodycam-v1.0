@@ -28,10 +28,10 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   const { t } = useLanguage();
   const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!onLayout || !contentRef.current) return;
+    if (!onLayout) return;
     onLayout();
     const observer = new ResizeObserver(onLayout);
-    observer.observe(contentRef.current);
+    observer.observe(contentRef.current as HTMLDivElement);
     return () => observer.disconnect();
   }, [onLayout]);
   const canWatch = usePermission('streaming:view-live') && onWatch !== undefined;
@@ -41,10 +41,9 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   const age = device.lastFixAt ? positionAge(device.lastFixAt, now) : null;
   const coordinates = device.lat !== null && device.lng !== null ? `${device.lat.toFixed(5)}, ${device.lng.toFixed(5)}` : null;
   const gpsKey = !coordinates ? 'tracking.list.noPosition' : isStaleFix(device.lastFixAt, fixActiveSeconds, now) ? 'tracking.state.unknown' : 'tracking.state.online';
-  const copyCoordinates = async () => {
-    if (!coordinates) return;
+  const copyCoordinates = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(coordinates);
+      await navigator.clipboard.writeText(text);
       actionToast.success(t('tracking.card.copySuccess'));
     } catch {
       actionToast.error(t('tracking.card.copyFailed'));
@@ -75,7 +74,7 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
           <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="nwl-mono tabular-nums">{coordinates}</span>
           <Button type="button" variant="ghost" size="icon" className="ml-auto size-6 shrink-0 text-muted-foreground"
-            aria-label={t('tracking.card.copyCoordinates')} onClick={() => void copyCoordinates()}><Copy aria-hidden="true" className="size-3.5" /></Button>
+            aria-label={t('tracking.card.copyCoordinates')} onClick={() => void copyCoordinates(coordinates)}><Copy aria-hidden="true" className="size-3.5" /></Button>
         </div>
       ) : <div className="text-xs text-muted-foreground">{t('tracking.list.noPosition')}</div>}
       {age ? (
@@ -128,8 +127,7 @@ export function CameraPopup(props: CameraPopupProps) {
     const popup = popupRef.current;
     const element = popup?.getElement();
     if (!popup || !element || !syncVisibility()) return;
-    const location = popup.getLatLng();
-    if (!location) return;
+    const location = popup.getLatLng() as L.LatLng;
     const size = map.getSize();
     popup.options.autoPan = false;
     popup.options.maxHeight = Math.max(80, Math.min(280, size.y - 180));

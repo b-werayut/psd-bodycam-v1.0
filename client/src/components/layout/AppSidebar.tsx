@@ -26,22 +26,15 @@ const linkClass = (isActive: boolean) =>
 
 function NavEntry({
   item,
-  collapsed,
   onNavigate,
 }: {
   item: NavItem;
-  collapsed: boolean;
   onNavigate?: () => void;
 }) {
   const { t } = useLanguage();
   const itemLabel = t(item.labelKey);
   const label = (
-    <span
-      className={cn(
-        'min-w-0 truncate motion-safe:transition-[max-width,opacity] motion-safe:duration-200',
-        collapsed ? 'max-w-0 opacity-0' : 'max-w-[12rem] opacity-100',
-      )}
-    >
+    <span className="min-w-0 max-w-0 truncate opacity-0 motion-safe:transition-[max-width,opacity] motion-safe:duration-200">
       {itemLabel}
     </span>
   );
@@ -70,7 +63,7 @@ function NavEntry({
   return (
     <NavLink viewTransition
       aria-label={itemLabel}
-      title={collapsed ? itemLabel : undefined}
+      title={itemLabel}
       to={item.to}
       end={item.end}
       onClick={onNavigate}
@@ -135,7 +128,6 @@ export function AppSidebar({
                 <NavEntry
                   key={item.labelKey}
                   item={item}
-                  collapsed
                   onNavigate={onNavigate}
                 />
               ))}

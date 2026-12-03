@@ -14,6 +14,19 @@ const page = (from: number, count: number, total: number) => ({
   },
 });
 
+describe('historyApi.history', () => {
+  beforeEach(() => vi.mocked(api.get).mockReset());
+
+  it('asks for the route of one camera in the chosen range, escaping the id', async () => {
+    const body = { pointCount: 0 };
+    vi.mocked(api.get).mockResolvedValueOnce({ data: body });
+    await expect(historyApi.history('a/b', '2026-11-22T17:00:00.000Z', '2026-11-23T17:00:00.000Z')).resolves.toBe(body);
+    expect(api.get).toHaveBeenCalledWith('/tracking/devices/a%2Fb/history', {
+      params: { from: '2026-11-22T17:00:00.000Z', to: '2026-11-23T17:00:00.000Z' },
+    });
+  });
+});
+
 describe('historyApi.devices (review #8)', () => {
   beforeEach(() => vi.mocked(api.get).mockReset());
 

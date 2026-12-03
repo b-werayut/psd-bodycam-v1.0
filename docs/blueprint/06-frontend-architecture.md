@@ -36,7 +36,7 @@ client/src/
     nav.ts                  # เมนู 11 รายการ 4 กลุ่ม (port lib/nav.ts · DL53)
     providers.tsx           # QueryClient, Theme, Language, Realtime, Motion
     RequireAuth.tsx  RequirePermission.tsx  NotFoundPage.tsx  RouteErrorPage.tsx
-    MobileOnlyPage.tsx      # "ใช้งานผ่านแอปมือถือ" สำหรับ TEAM_LEADER (DL47 — ไม่มี web UI)
+                            # router.tsx: WebRolesOnly ⇒ TEAM_LEADER เห็น features/auth/MobileOnlyPage.tsx ทุก route (DL47, DL105)
   components/
     ui/                     # shadcn primitives (port ทั้งหมด)
     command-center/         # AsyncState, DataPagination, DataTableFrame, DataToolbar, PageHeader,
@@ -51,7 +51,7 @@ client/src/
   features/
     auth/                   # LoginPage, msalClient, loginDestination, sessionRevoked (port)
     dashboard/
-    tracking/               # LiveMapPage, useLivePositions, liveMerge, positionAge, CameraListPanel, CameraCard (port + refactor)
+    tracking/               # LiveMapPage, useLivePositions, liveMerge, positionAge, CameraDirectoryPanel, CameraCard, CameraPopup (port + refactor)
     tracking-history/       # HistoryPage, historyRange, historyTimeline, RouteLayers (port, ตัด roadMatch)
     live-wall/              # LiveWallPage — ภาพสดหลายจอ (port)
     streaming/              # StreamPlayer, LiveStreamDialog, streamStops (port — LiveStreamDialog ใช้กับปุ่ม ดูสด ทุกจุด: หน้า ใบงาน, รายละเอียดใบงาน, การ์ดกล้องบนแผนที่ติดตาม · มีปุ่ม talk ในตัวเมื่อผู้ใช้มี `streaming:talk` · ปิด dialog = วางสาย + หยุดสตรีม · วิดีโอ mute ขณะคุย · ปุ่มดูสดแสดงเฉพาะกล้องออนไลน์และผู้ใช้มี `streaming:view-live`: การ์ดกล้องบนแผนที่ติดตาม, คอลัมน์กล้องในตารางใบงาน (ปุ่มไอคอน), รายการกล้องในรายละเอียดใบงาน · กล้องที่มีคนพูดอยู่รู้หลังกดเริ่มคุยเท่านั้น: แสดงข้อความของเซิร์ฟเวอร์ข้างปุ่มและกดซ้ำได้ — DL62, DL86)
@@ -82,7 +82,6 @@ client/src/
 | Path | หน้าจอ | Permission (`anyOf` / `allOf`) | Layout |
 |---|---|---|---|
 | `/login` | Login (password + Entra) | Public | auth |
-| `/mobile-only` | "ใช้งานผ่านแอปมือถือ" — ข้อความ + ปุ่มออกจากระบบ ไม่มีเมนู (DL47) | login + role `TEAM_LEADER` | auth |
 | `/` | แดชบอร์ด | `dashboard:view` (ไม่มี ⇒ redirect ไปเมนูแรกที่เห็น) | shell |
 | `/live-wall` | ภาพสดหลายจอ 1/4/6/9/16 + talk (แผง talk ของช่องที่เลือก · สายค้างอยู่ที่ช่องเดิมเมื่อย้ายการเลือก · ปิด/แทนที่ช่องนั้น = วางสาย · ทุกช่อง mute ขณะคุย) — ทางเดียวที่ดูวิดีโอของกล้องที่ไม่มีใบงาน (ภาพสดเมื่อออนไลน์ — DL53) | `streaming:live-wall` + `streaming:view-live` | shell full-bleed |
 | `/work-orders` | ใบงาน — ตารางใบงานจาก Booking (แท็บสถานะ · คอลัมน์กล้อง + ปุ่ม ดูสด เมื่อกล้องออนไลน์ · ปุ่ม ดูย้อนหลัง เปิด dialog เดียวกับหน้า วิดีโอย้อนหลัง — DL53) | `work-orders:read` (ดูสด ต้องมี `streaming:view-live` · ดูย้อนหลัง ต้องมี `playback:view` · `VIEWER` ดูตารางอย่างเดียว) | shell |
@@ -93,7 +92,7 @@ client/src/
 | `/tracking/history` | ประวัติเส้นทาง (`?deviceId&from&to`) · เลือกกล้องแล้วค้นหาใบงานจากชื่อ/เลขได้ทันที เพื่อเติมช่วงเวลาปฏิบัติงานจริงก่อนกด ดูเส้นทาง · ช่องวันเวลาเริ่มต้นและสิ้นสุดแสดงข้างกันในแถวเดียว แก้ไขได้โดยตรงตลอด · ช่วงที่กรอกครบใช้กรอง/ตัดช่วงใบงานที่ทับกัน · สลับใบงานยังใช้ขอบค้นหาเดิม; ล้างใบงานคืนช่วงก่อนเลือก · ใบงานเปิดใช้เวลาปัจจุบันเป็นปลายทาง และคงเพดานค้นหา36ชม. · เลือก/พิมพ์ใบงานไม่เรียกเส้นทางจนกดปุ่ม · สรุประยะทางและจุดแวะอยู่บรรทัดเดียว เหตุการณ์เลื่อนพร้อมแผงด้วยแถบเลื่อนเดียว; แสดงช่วงเดิมของแผนที่เมื่อแก้ช่วงใหม่แล้วยังไม่กดดู · ปุ่ม ล้างข้อมูล คืนกล้อง/ใบงาน/ช่วงเวลาและเส้นทางที่แสดงเป็นค่าว่าง พร้อมล้าง `deviceId/from/to` ใน URL และคง `view=history`; คำตอบของคำขอเดิมที่มาทีหลังไม่คืนเส้นทางที่ล้างแล้ว | `tracking:history` (เลือกใบงานต้องมี `work-orders:read`) | shell full-bleed |
 | `/users` | ผู้ใช้ระบบ (+ matrix สิทธิ์) | `users:read` | shell |
 | `/entra-users` | ผู้ใช้จาก Entra (port หน้าเดียวกันของ reference — DL53) | `users:manage` | shell |
-| `/notifications` | แจ้งเตือน (alert อย่างเดียว — DL101 · กล่องส่วนตัว `Notifications` มากับ P5) | `alerts:view` | shell |
+| `/notifications` | แจ้งเตือน (alert อย่างเดียว — DL101 · ตาราง `Notifications` เป็นกล่องข้อความของแอปมือถือ ไม่แสดงบนเว็บ — DL105) | `alerts:view` | shell |
 | `/audit-logs` | ประวัติการใช้งาน | `audit:view` | shell |
 | `/settings` | ตั้งค่าระบบ (+ stream access ต่อ role) | `settings:manage` | shell |
 | `*` | 404 | — | shell |
@@ -106,12 +105,12 @@ client/src/
 - **ใช้ path จริงสำหรับ detail** (`/work-orders/:id`) — แทน `?open=<id>` dialog ของ reference เพื่อให้ deep link จาก alert / การแจ้งเตือน / Booking app ใช้ได้
 - `RequirePermission` แสดงการ์ด "ไม่มีสิทธิ์" พร้อมรายชื่อ permission (พฤติกรรมเดิม)
 - เมนู / route: `SUPER_ADMIN` เห็นทุกอย่าง (bypass) · role อื่นตาม permission — `ADMIN` (DL51) จึงไม่เห็น ประวัติการใช้งาน และ ตั้งค่าระบบ (เห็น 10 จาก 11 เมนู) และเปิด URL ตรงได้การ์ด "ไม่มีสิทธิ์" · ตารางเมนู × role อยู่ใน [`docs/design/2026-11-17-paper-ui-brief.md`](../design/2026-11-17-paper-ui-brief.md) §4.2
-- **`TEAM_LEADER` ไม่มี web UI (DL47)**: `RequireAuth` อ่าน role จาก `/auth/me` · role = `TEAM_LEADER` ⇒ redirect ไป `/mobile-only` ทุก route (รวม deep link `/work-orders/by-booking/...`) · ไม่โหลด shell / `RealtimeProvider` · ไม่ใช้การ์ด "ไม่มีสิทธิ์" เพราะผู้ใช้ไม่ได้ผิดสิทธิ์ แค่ใช้ผิดช่องทาง
+- **`TEAM_LEADER` ไม่มี web UI (DL47 · ทำแล้ว DL105)**: ไม่มี route `/mobile-only` — `AuthenticatedLayout` ใน `router.tsx` ครอบทุก route ด้วย `RequireAuth` → `WebRolesOnly` · role ของผู้ใช้ที่ login = `TEAM_LEADER` ⇒ แสดง `MobileOnlyPage` (`features/auth/`) เต็มจอแทนหน้าของทุก path (รวม deep link `/work-orders/by-booking/...`) โดยไม่ redirect · ไม่มี sidebar / เมนู / ระฆัง · `RealtimeProvider` ไม่เปิด socket ให้ role นี้ · ไม่ใช้การ์ด "ไม่มีสิทธิ์" เพราะผู้ใช้ไม่ได้ผิดสิทธิ์ แค่ใช้ผิดช่องทาง · ฝั่ง API endpoint ของเว็บตอบ 403 ให้หัวหน้าทีมอยู่แล้ว (allowlist `@TeamScoped` — Part 5 §5.4)
 
 ```mermaid
 flowchart TB
   ROOT["/"] --> AUTH["RequireAuth"]
-  AUTH -.->|"role TEAM_LEADER"| MOBONLY["/mobile-only<br/>ใช้งานผ่านแอปมือถือ"]
+  AUTH -.->|"role TEAM_LEADER"| MOBONLY["MobileOnlyPage ทุก path<br/>ใช้งานผ่านแอปมือถือ"]
   AUTH --> SHELL["AppLayout<br/>Sidebar + Header + RealtimeProvider"]
   SHELL --> OV["ภาพรวม<br/>แดชบอร์ด"]
   SHELL --> OPS["ปฏิบัติงาน<br/>ภาพสดหลายจอ · ใบงาน · วิดีโอย้อนหลัง<br/>แผนที่ติดตาม · ประวัติเส้นทาง"]
@@ -149,11 +148,11 @@ flowchart TB
 | **วิดีโอย้อนหลัง (Evidence)** — หน้า หลักฐาน เดิมเปลี่ยนชื่อ (DL53) · ค้นรายกล้อง (DL59) | (1) เลือกกล้องและช่วงวันที่จาก dropdown วันเริ่มต้นและวันสิ้นสุด ได้1–30วัน ภายใน30วันล่าสุด (DL87) → (2) รายการเลื่อนได้และ timeline แสดงทุก segment ในช่วงวันที่เสมอ: วันที่แยกจากช่วงเวลา `HH:mm:ss – HH:mm:ss` + ระยะเวลา + ปุ่มรหัสใบงานและเวลาส่วนที่ทับ `workWindow` ของกล้อง (หลายใบได้) หรือ "นอกช่วงใบงาน" เมื่อโหลดใบงานสำเร็จแล้ว · กดปุ่มรหัสใบงานในการ์ดเพื่อเลือกช่วงปฏิบัติงาน โดยยังแสดงไฟล์ทั้งหมดและรอกด ดูย้อนหลัง จึงเล่น · ไม่มีสิทธิ์/กำลังโหลด/โหลดใบงานล้มเหลว ไม่สรุปว่าอยู่นอกช่วงใบงาน และไม่ปิดกั้นการดูวิดีโอ → (3) เลือกใบงานด้านบนจากชื่อ/เลขเพื่อดูเฉพาะเวลางานที่ทับวันที่และขอบวิดีโอที่มี (อาจคร่อมหลายไฟล์) หรือกดรายการ/timeline เพื่อเลือกเต็ม segment และล้างใบงาน แล้วกด ดูย้อนหลัง จึงเล่น (เพดานระบบ36ชม.; ใบงานยาวกว่าเพดานให้เลือกไฟล์ทีละช่วง) · เลือกใหม่แล้ววิดีโอเดิมยังเล่นต่อจนกดยืนยัน · ไม่มีช่องเวลาเริ่ม–สิ้นสุดในตัวกรองวัน · MP4 เปิด dialog ให้เลือกเวลาเริ่ม–สิ้นสุดภายในช่วงที่เลือก, แสดงระยะเวลา และยืนยันก่อนส่งคำขอ; ตรวจขอบ/ลำดับเวลาและ policy `GET /evidence-exports/policy` (120 นาที); poll สถานะทุก2วินาทีและขอ ticket เมื่อพร้อม (DL88) · เปลี่ยนกล้อง/ช่วงวันที่ล้างใบงานและ player (กลับช่วงเดิมไม่คืนใบงาน); เปลี่ยนกล้อง/ช่วงวันที่/ใบงาน/segment ล้างสถานะดาวน์โหลด ไม่ยกเลิก job ที่ server · เลือก/retry ใบงานไม่โหลดรายการใหม่หรือหยุด player · toast error/หมดอายุบน player มีปุ่มลองใหม่/เล่นอีกครั้ง · ยกเลิก dialog ดาวน์โหลดไม่สร้าง export และคืน keyboard focus; retry export จำช่วงย่อยที่ยืนยันล่าสุด · alert `RECORDING_OUTSIDE_WORK` ลิงก์มาหน้านี้พร้อมกล้อง+วัน | `/devices`, `/work-orders?deviceId=`, `/streams/recordings`, `/streams/playback`, `/evidence-exports*` | `stream:status` |
 | **dialog ดูวิดีโอของใบงาน** (`EvidencePlaybackDialog` — จากหน้า ใบงาน / รายละเอียดใบงาน · DL59) | เลือกกล้อง (กล้องจาก sessions ของใบงาน + กล้องใน `DeviceRefs` ที่ไม่มี session · `evidenceCameras`) + บรรทัด "ใช้ในใบงานนี้" (ช่วง session ของกล้อง) · panel เฉพาะไฟล์ที่ทับ `workWindow` (ส่วนที่อยู่นอกช่วงตัดออก) · ปรับช่วงได้เฉพาะใน `workWindow` (≤ 24 ชม.) → ดูย้อนหลัง / ดาวน์โหลด MP4 · เปิดได้เฉพาะใบที่ check-in แล้ว | `/work-orders/:id/sessions`, `/streams/recordings?workOrderId=`, `/streams/playback`, `/evidence-exports*` | `stream:status`, `workorder:changed` |
 | **ภาพสดหลายจอ** (live wall — DL53 แทนเมนู Live ของ DL36) | port ทั้งหน้า (1/4/6/9/16, drag-drop, slot ใน URL, talk) · รายการกล้องจัดกลุ่มตามทีม · สถานะกล้องดึงตอนเปิดหน้า (DL35) · เป็นทางเดียวที่ดูวิดีโอของกล้องที่ไม่มีใบงาน — ภาพสดเมื่อออนไลน์ ไม่มีย้อนหลังรายกล้อง (DL53) | `/streams/*`, `/devices` | `stream:status` |
-| **ผู้ใช้ระบบ** | port `/users` (ตัด company / แผนก) + role-permission matrix + ระงับบัญชี · **`ADMIN` (DL51)**: ไม่เห็นบัญชี `SUPER_ADMIN` ในรายการเลย (server ไม่คืน — DL55) · ปุ่มต่อแถวตาม `availableActions` · dropdown บทบาทไม่มี `SUPER_ADMIN` · matrix: คอลัมน์ `SUPER_ADMIN` ล็อก, ช่อง `reservedPermissions` ล็อกในคอลัมน์ role อื่น, ผู้ไม่มี `roles:manage` เห็นแบบอ่านอย่างเดียว (ไม่มีปุ่มบันทึก) · แบบหน้าจอ [`docs/design/2026-11-17-paper-ui-brief.md`](../design/2026-11-17-paper-ui-brief.md) §5.5–5.7 | `/users`, `/roles` | `session:revoked` |
+| **ผู้ใช้ระบบ** | port `/users` (ตัด company / แผนก) + role-permission matrix + ระงับบัญชี · **`ADMIN` (DL51)**: ไม่เห็นบัญชี `SUPER_ADMIN` ในรายการเลย (server ไม่คืน — DL55) · ปุ่มต่อแถวตาม `availableActions` · dropdown บทบาทไม่มี `SUPER_ADMIN` · matrix: คอลัมน์ `SUPER_ADMIN` ล็อก, ช่อง `reservedPermissions` ล็อกในคอลัมน์ role อื่น, ผู้ไม่มี `roles:manage` เห็นแบบอ่านอย่างเดียว (ไม่มีปุ่มบันทึก) · **รหัสพนักงาน (DL105)**: ฟอร์มสร้าง / แก้ไขมีช่อง "รหัสพนักงาน" (`bookingEmployeeRef` · ไม่บังคับ) แสดงเมื่อเลือกบทบาท `TEAM_LEADER` หรือบัญชีมีค่าอยู่แล้ว · ตารางแสดงป้ายเตือน "ยังไม่ผูกรหัสพนักงาน" ที่แถว `TEAM_LEADER` ที่ไม่มีค่า · ซ้ำ ⇒ ข้อความ `EMPLOYEE_REF_TAKEN` จาก server · หน้า ผู้ใช้จาก Entra ไม่มีช่องนี้ (ใส่ทีหลังที่หน้านี้) · แบบหน้าจอ [`docs/design/2026-11-17-paper-ui-brief.md`](../design/2026-11-17-paper-ui-brief.md) §5.5–5.7 | `/users`, `/roles` | `session:revoked` |
 | **ผู้ใช้จาก Entra** (DL53) | port `EntraUsersPage` ของ reference: ตารางผู้ใช้จาก Microsoft Entra เทียบกับบัญชีในระบบ (สถานะ อัปเดตได้ / ผูกแล้ว / ยังไม่มีบัญชี / ขัดแย้ง · ตัวกรอง "เฉพาะที่ยังไม่มีบัญชี") · ปุ่มอัปเดตข้อมูลจาก Entra (`sync-entra` — dry run ก่อนแล้วยืนยัน · ตัวเลือกจับคู่ด้วย username) · **สร้างบัญชี**จากแถวที่ยังไม่มีบัญชี: ทีละรายการ (ฟอร์มผู้ใช้ที่เติมค่าจาก Entra) หรือเลือกหลายรายการ ≤ 50 แล้วกำหนดบทบาทเดียวกัน · `ADMIN` เลือกบทบาท `SUPER_ADMIN` ไม่ได้ (DL51) · ไม่ได้ตั้งค่า Graph ⇒ แสดงข้อความ env ที่ขาด | `/users/entra-directory`, `/users/sync-entra`, `POST /users`, `/roles` | — |
-| **แจ้งเตือน** (`/notifications` — DL101) | **ทำแล้ว**: alert อย่างเดียว (ไม่มีกล่องส่วนตัวจนถึง P5) · แท็บ ใหม่ / รับทราบแล้ว / ปิดแล้ว ใน URL `?status=1\|2\|3` (ค่าอื่น ⇒ ใหม่) + `?page=` (เปลี่ยนแท็บ ⇒ ล้าง page · หน้าเกินหน้าสุดท้ายหลัง refetch ⇒ ถอยไปหน้าสุดท้าย) · ตัวเลขบนแท็บ ใหม่ / รับทราบแล้ว จาก `/alerts/counts` · แต่ละรายการ: ไอคอน + `StatusBadge` ความรุนแรง (วิกฤต = destructive · คำเตือน = warning · ข้อมูล = info) · หัวข้อ · ข้อความ · กล้อง (รหัส · ชื่อ ไม่เป็นลิงก์) · เวลาเกิด · บรรทัด รับทราบโดย / ปิดโดย / ระบบปิดเอง · ปุ่มตาม `availableActions` เท่านั้น (`VIEWER` ไม่เห็นปุ่ม): รับทราบ ส่งทันที · ปิดเรื่อง เปิด dialog ยืนยัน (หัวข้อ alert ตัวหนา + "ปิดแล้วเปิดคืนไม่ได้ …" — Q77) · ระหว่างส่งปุ่มของแถวนั้น `aria-disabled` + spinner · สำเร็จ / ผิดพลาด ⇒ toast (ข้อความจาก server) + refetch รายการและตัวเลข · 20 รายการต่อหน้า · skeleton รูปแถว · empty ต่อแท็บ · จอแคบปุ่มลงบรรทัดใหม่ · **ระฆังบน header** (`AlertBell` ผู้มี `alerts:view`): ลิงก์ `/notifications?status=1` · จุดตัวเลข = `counts.new` (`99+`) · 0 ⇒ ไม่มีจุด · sidebar ไม่มีตัวเลข · **`AlertRealtimeBridge`** ใน `AppLayout`: `alert:new` ⇒ toast (ปุ่ม "ดู") + invalidate `['alerts']` · `alert:changed` ⇒ invalidate (debounce 500 ms) · เชื่อมต่อกลับ ⇒ invalidate · ตัวเลข poll ทุก 60 วินาที | `/alerts`, `/alerts/counts`, `/alerts/:id/ack`, `/alerts/:id/resolve` | `alert:new`, `alert:changed` |
+| **แจ้งเตือน** (`/notifications` — DL101) | **ทำแล้ว**: alert อย่างเดียว (กล่องข้อความ `Notifications` ของ P5 อยู่ในแอปมือถือ ไม่อยู่บนเว็บ — DL105) · แท็บ ใหม่ / รับทราบแล้ว / ปิดแล้ว ใน URL `?status=1\|2\|3` (ค่าอื่น ⇒ ใหม่) + `?page=` (เปลี่ยนแท็บ ⇒ ล้าง page · หน้าเกินหน้าสุดท้ายหลัง refetch ⇒ ถอยไปหน้าสุดท้าย) · ตัวเลขบนแท็บ ใหม่ / รับทราบแล้ว จาก `/alerts/counts` · แต่ละรายการ: ไอคอน + `StatusBadge` ความรุนแรง (วิกฤต = destructive · คำเตือน = warning · ข้อมูล = info) · หัวข้อ · ข้อความ · กล้อง (รหัส · ชื่อ ไม่เป็นลิงก์) · เวลาเกิด · บรรทัด รับทราบโดย / ปิดโดย / ระบบปิดเอง · ปุ่มตาม `availableActions` เท่านั้น (`VIEWER` ไม่เห็นปุ่ม): รับทราบ ส่งทันที · ปิดเรื่อง เปิด dialog ยืนยัน (หัวข้อ alert ตัวหนา + "ปิดแล้วเปิดคืนไม่ได้ …" — Q77) · ระหว่างส่งปุ่มของแถวนั้น `aria-disabled` + spinner · สำเร็จ / ผิดพลาด ⇒ toast (ข้อความจาก server) + refetch รายการและตัวเลข · 20 รายการต่อหน้า · skeleton รูปแถว · empty ต่อแท็บ · จอแคบปุ่มลงบรรทัดใหม่ · **ระฆังบน header** (`AlertBell` ผู้มี `alerts:view`): ลิงก์ `/notifications?status=1` · จุดตัวเลข = `counts.new` (`99+`) · 0 ⇒ ไม่มีจุด · sidebar ไม่มีตัวเลข · **`AlertRealtimeBridge`** ใน `AppLayout`: `alert:new` ⇒ toast (ปุ่ม "ดู") + invalidate `['alerts']` · `alert:changed` ⇒ invalidate (debounce 500 ms) · เชื่อมต่อกลับ ⇒ invalidate · ตัวเลข poll ทุก 60 วินาที | `/alerts`, `/alerts/counts`, `/alerts/:id/ack`, `/alerts/:id/resolve` | `alert:new`, `alert:changed` |
 | ประวัติการใช้งาน, ตั้งค่าระบบ | port (audit log · settings + stream access ต่อ role) | | |
-| **ใช้งานผ่านแอปมือถือ** (`/mobile-only`) | สำหรับ `TEAM_LEADER` ที่ login web (DL47): ข้อความว่าบัญชีนี้ใช้กับแอปมือถือ + ปุ่มออกจากระบบ · ไม่มีเมนู ไม่มีข้อมูลงาน | `/auth/me` | — |
+| **ใช้งานผ่านแอปมือถือ** (`MobileOnlyPage` — ไม่มี route ของตัวเอง แสดงแทนทุก path) | **ทำแล้ว (DL105)** สำหรับ `TEAM_LEADER` ที่ login web (DL47): หัวข้อ "ใช้งานผ่านแอปมือถือ" + คำอธิบายสั้น (บัญชีหัวหน้าทีมดูภาพสดกล้องของทีมและรายละเอียดใบงานในแอป) + ปุ่มออกจากระบบ (logout flow เดียวกับ header — `useLogout`) · ใช้ shell ของหน้า login (การ์ด + ปุ่มภาษา / ธีม) · ไม่มีเมนู ไม่มีข้อมูลงาน · i18n th/en | `/auth/me`, `/auth/logout` | — (ไม่เปิด socket) |
 
 ---
 
@@ -195,7 +194,7 @@ flowchart TB
 
 ## 6.7 Realtime ฝั่ง client
 
-- `RealtimeProvider` เดียว (port) · event ใหม่ `session:opened/closed`, `workorder:changed`, `integration:status`
+- `RealtimeProvider` เดียว (port) · event ใหม่ `session:opened/closed`, `workorder:changed`, `integration:status` · ไม่เปิด socket เมื่อผู้ใช้เป็น `TEAM_LEADER` · `session:revoked` ที่ `scope: 'device'` (เครื่องของแอปมือถือ) ไม่ทำให้เว็บ logout — logout เฉพาะ scope `account` (DL105)
 - แผนที่: queue `gps:batch` flush ทุก 1s (pattern `liveMerge.ts`) · REST snapshot เมื่อ reconnect · poll 60s เฉพาะตอน socket หลุด · ประวัติเส้นทางไม่ refetch เอง (ทุกคำขอถูก audit)
 - **ไม่มี `device:status`** (DL35) — ไม่ subscribe สถานะ online/offline · ภาพสดหลายจอ / คอลัมน์กล้องในหน้า ใบงาน / แผนที่ติดตาม / ก่อนเปิด live ดึงสถานะจาก API ตอนเปิดหน้า (`GET /devices`, `GET /work-orders`, `GET /tracking/positions` — api ถาม DSS device list ผ่าน cache Redis 10s, DL45, DL69) · แสดงเวลาอัปเดตจาก `platformStatusFetchedAt`
 - รายการใบงาน: event ⇒ `invalidateQueries` (debounce 800ms) — ไม่ patch cache เอง ลดความเสี่ยงข้อมูลเพี้ยน
@@ -210,24 +209,26 @@ flowchart TB
 
 - Unit: pure logic ทุกไฟล์ (`workOrderActions.ts`, `evidenceCameras.ts`, `evidenceRange.ts` รวม `inWorkWindow` — ทับบางส่วน / ขอบพอดี / `to = null` / ไม่มี `workWindow`, status mapping, filters) · component test ด้วย Testing Library (pattern เดิม, `src/test/setup.ts` บล็อก XHR จริง)
 - Design guard tests ของ reference (`design-foundation.test.ts`, `design-system-source-rules.test.ts`) — port มาด้วยเพื่อกันการหลุด design rules
-- E2E (Playwright) ชุดเล็กเฉพาะ flow หลัก: login → map → (`booking-simulator` POST check-in) → หน้า ใบงาน แสดงใบงาน + กล้อง (ปุ่ม ดูสด เมื่อออนไลน์) → รายละเอียดใบงานแสดง session ที่ระบบผูก + เลข DO / SH → ดูย้อนหลังจากใบงาน: เลือกกล้อง + ช่วงเวลาในช่วงใบงาน → playback / export → หน้า วิดีโอย้อนหลัง: เลือกกล้อง + วัน เห็นทั้งไฟล์ที่ผูกใบงานและไม่ผูก → (`booking-simulator` POST check-out) → ใบงานปิด · sidebar มี 11 เมนูสำหรับ `SUPER_ADMIN` และ 10 เมนูสำหรับ `ADMIN` (DL53) · login ด้วยบัญชี `TEAM_LEADER` ⇒ เห็นหน้า `/mobile-only` (DL46, DL47)
+- E2E (Playwright) ชุดเล็กเฉพาะ flow หลัก: login → map → (`booking-simulator` POST check-in) → หน้า ใบงาน แสดงใบงาน + กล้อง (ปุ่ม ดูสด เมื่อออนไลน์) → รายละเอียดใบงานแสดง session ที่ระบบผูก + เลข DO / SH → ดูย้อนหลังจากใบงาน: เลือกกล้อง + ช่วงเวลาในช่วงใบงาน → playback / export → หน้า วิดีโอย้อนหลัง: เลือกกล้อง + วัน เห็นทั้งไฟล์ที่ผูกใบงานและไม่ผูก → (`booking-simulator` POST check-out) → ใบงานปิด · sidebar มี 11 เมนูสำหรับ `SUPER_ADMIN` และ 10 เมนูสำหรับ `ADMIN` (DL53) · login ด้วยบัญชี `TEAM_LEADER` ⇒ เห็นหน้า "ใช้งานผ่านแอปมือถือ" ทุก path (DL46, DL47 · component test `router.test.tsx`, `MobileOnlyPage.test.tsx`, `RealtimeProvider.test.tsx` ทำแล้ว — DL105)
 
 ---
 
 ## 6.10 Mobile app (หัวหน้าทีม)
 
 - ผู้ใช้ = role `TEAM_LEADER` เท่านั้น (DL47) · ขอบเขตตาม requirement ฉบับ 2026-11-12 §4: **live กล้องของตัวเอง + รายละเอียดใบงานจาก Smart Booking** · ไม่มี playback, GPS, สถานะกล้อง, talk, alert, user management — อยู่บน web (DL48)
-- **codebase แยกจาก `client/`** ใช้ backend ชุดเดียวกับ web ผ่าน `/api/mobile/*`, `/api/streams/live`, `/api/auth/*`, `/api/notifications/push-tokens` (Part 5 §5.4) · **ทีมเราพัฒนาเอง** (DL49) — stack และที่เก็บโค้ดทีมเลือกเอง · หน้าจอด้านล่างเป็นขอบเขตเริ่มต้น ทีมปรับ / เพิ่ม / ลดได้ (เพิ่มฟังก์ชันที่ต้องใช้ข้อมูลใหม่ = เพิ่ม endpoint `/api/mobile/*` + permission ของ `TEAM_LEADER`)
+- **codebase แยกจาก `client/`** ใช้ backend ชุดเดียวกับ web ผ่าน `/api/mobile/*`, `/api/streams/live` (+ stop / sessions), `/api/auth/*` (รวม `/auth/devices`), `/api/notifications*` (กล่องข้อความ + push tokens) (Part 5 §5.4) · backend ส่วนนี้ **ทำแล้ว (P5 · DL105)** · contract สำหรับทีม mobile + วิธีต่อ backend บนเครื่อง dev อยู่ที่ `docs/mobile/` (`mobile-api.md`, `local-testing.md`) · **ทีมเราพัฒนาเอง** (DL49) — stack และที่เก็บโค้ดทีมเลือกเอง · หน้าจอด้านล่างเป็นขอบเขตเริ่มต้น ทีมปรับ / เพิ่ม / ลดได้ (เพิ่มฟังก์ชันที่ต้องใช้ข้อมูลใหม่ = เพิ่ม endpoint `/api/mobile/*` + permission ของ `TEAM_LEADER`)
 - ใช้คำและสีสถานะเดียวกับ web (Status → tone §6.5) · ข้อความไทยเป็นหลัก · target ≥ 44px · เล่น HLS บน iOS ต้องทดสอบเร็ว (Part 9 R9)
 
 | หน้าจอ | เนื้อหา | API | Realtime / Push |
 |---|---|---|---|
-| Login | ปุ่ม Entra SSO (มีบัญชี Entra) + ฟอร์ม username/password (ไม่มี Entra) — ทั้งสองแบบ (DL49) · หลัง login ลงทะเบียนเครื่อง + FCM token | `/auth/login`, `/auth/azure`, `/auth/devices`, `/notifications/push-tokens` | `session:revoked` ⇒ logout |
+| Login | ปุ่ม Entra SSO (มีบัญชี Entra · app registration เดียวกับเว็บ) + ฟอร์ม username/password (ไม่มี Entra) — ทั้งสองแบบ (DL49) · ส่ง `device { installationId, platform, deviceName }` ทุกครั้ง (ลงทะเบียนเครื่องในคำขอเดียวกัน) แล้วลงทะเบียน FCM token · เก็บ refresh token ใน Keystore / Keychain ส่งทาง header `x-refresh-token` | `/auth/login`, `/auth/azure`, `/auth/refresh`, `/notifications/push-tokens` | `session:revoked` (scope `account` / `device`) ⇒ logout |
 | **ใส่รหัส PIN** (DL61) | ตั้ง PIN 6 หลักหลัง login ครั้งแรก · เปิดแอปครั้งถัดไปใส่ PIN (หรือ biometric) ก่อนเข้าหน้าแรก · ตรวจในแอปเท่านั้น (Keystore / Keychain ปลดล็อก refresh token) · ลืม PIN / "ออกจากระบบ" ⇒ ล้าง token กลับหน้า Login · refresh ได้ 401 ⇒ ไปหน้า Login ทันที ไม่วนหน้า PIN | — (ไม่เรียก API · `/auth/refresh` หลังปลดล็อก) | — |
 | **งานของฉัน** (หน้าแรก) | ชื่อทีม + ปุ่มลัด "กล้องของฉัน" · แท็บ **รอเริ่ม** (`Planned`) / **กำลังทำ** (`Open`) / **ล่าสุด** (`Closed` / `Cancelled` ≤ 7 วัน) · การ์ด: เลขใบงาน, ชื่องาน, DO / SH, เวลาแผน, สถานที่ · ไม่มีทีม / ไม่ได้เป็นหัวหน้า ⇒ empty state | `/mobile/me`, `/mobile/jobs?status=planned\|open\|recent` | `workorder:changed` (room `team:{id}`) ⇒ refetch |
-| **รายละเอียดใบงาน** | เลขใบงาน, เลข Booking, DO, SH, สถานะ, เวลาแผน, check-in / check-out, สถานที่, กล้อง + ปุ่ม Live (ตาม `availableActions`), ช่วงเวลาที่กล้องเปิด (session เริ่ม/จบ) | `/mobile/jobs/:workOrderId` | `workorder:changed` · push "ใบงานใหม่ของทีม" เปิดหน้านี้ (`bodycam://jobs/{workOrderId}`) |
-| **Live กล้องของฉัน** | full-screen player (HLS) · หยุดสตรีมเมื่อออกจากหน้า (`/streams/:token/stop`) | `POST /streams/live` | — |
+| **รายละเอียดใบงาน** | เลขใบงาน, เลข Booking, DO, SH, สถานะ, เวลาแผน, check-in / check-out, สถานที่, กล้อง + ปุ่ม Live (ตาม `availableActions`), ช่วงเวลาที่กล้องเปิด (session เริ่ม/จบ — ว่างจนกว่าจะมี matching P3b) | `/mobile/jobs/:id` | `workorder:changed` · push "ใบงานใหม่ของทีม" เปิดหน้านี้ (`bodycam://jobs/{workOrderId}`) |
+| **Live กล้องของฉัน** | full-screen player (HLS) · หยุดสตรีมเมื่อออกจากหน้า (`/streams/:token/stop`) · ภาพตัดเองภายใน ~15 วินาทีเมื่อกล้องพ้นความดูแลของทีม | `POST /streams/live`, `GET /streams/sessions` | — |
 | กล้องของฉัน (ปุ่มลัด) | รายการกล้องของทีมจาก `/mobile/me` → Live | `/mobile/me` | — |
+| กล่องข้อความ (API พร้อม — DL105) | รายการ "ใบงานใหม่ของทีม" 90 วัน · ตัวเลขยังไม่อ่าน · กดแล้วเปิดรายละเอียดใบงาน + ทำเครื่องหมายอ่าน | `/notifications`, `/notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` | `notification:new` ⇒ อัปเดตตัวเลข |
+| อุปกรณ์ของฉัน (API พร้อม — DL105) | เครื่องที่ login อยู่ · เปลี่ยนชื่อ · ปิด / เปิดแจ้งเตือนต่อเครื่อง · เพิกถอนเครื่องที่หาย | `/auth/devices` | `session:revoked` scope `device` บนเครื่องที่ถูกเพิกถอน |
 
 ```mermaid
 flowchart TB
@@ -238,4 +239,6 @@ flowchart TB
   DETAIL --> LIVE["Live กล้องของฉัน<br/>full-screen player"]
   MYCAM --> LIVE
   PUSH["Push ใบงานใหม่ของทีม<br/>bodycam://jobs/{workOrderId}"] -.-> DETAIL
+  HOME --> INBOX["กล่องข้อความ<br/>ใบงานใหม่ของทีม 90 วัน"]
+  INBOX --> DETAIL
 ```

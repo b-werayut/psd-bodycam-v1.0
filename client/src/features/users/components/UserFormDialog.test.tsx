@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { api } from '@/lib/apiClient';
+import { deferred } from '@/test/deferred';
 import { renderWithProviders, signIn, signOut } from '../testUtils';
 import { useAuthStore } from '@/stores/authStore';
 import type { UserRow } from '../users.api';
@@ -220,5 +222,72 @@ describe('employee ref field', () => {
     await events.click(screen.getByRole('button', { name: 'บันทึก' }));
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { bookingEmployeeRef: null }));
+  });
+});
+
+describe('save failures and focus', () => {
+  it('shows a non-username server error in the form and sends the typed last name', async () => {
+    const events = userEvent.setup();
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+        status: 500,
+        data: { statusCode: 500, code: 'INTERNAL', message: 'ระบบขัดข้อง' },
+      } as AxiosResponse),
+    );
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog');
+    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
+    await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
+    await events.type(document.getElementById('user-lastname')!, 'นามสกุล');
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
+    await events.type(document.getElementById('user-password')!, 'Long-Enough-Pass');
+    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/users', expect.objectContaining({ lastName: 'นามสกุล' })),
+    );
+    const alert = await within(dialog).findByText('ระบบขัดข้อง', { selector: '[role="alert"] *' });
+    expect(alert.closest('[role="alert"]')).toHaveTextContent('บันทึกผู้ใช้ไม่สำเร็จ');
+    expect(dialog.querySelector('#user-username-error')).toBeNull();
+  });
+
+  it('leaves focus alone on close when nothing on the page held focus at open', async () => {
+    const activeElement = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(null);
+    const { rerender } = renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    activeElement.mockRestore();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    rerender(<></>);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('stays open on Escape while the save is in flight', async () => {
+    const events = userEvent.setup();
+    const onClose = vi.fn();
+    const pending = deferred<{ data: UserRow }>();
+    vi.mocked(api.patch).mockReturnValue(pending.promise);
+    renderWithProviders(<UserFormDialog user={account()} onClose={onClose} />);
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
+    await events.click(within(dialog).getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+
+    await events.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+
+    pending.resolve({ data: account({ roleCode: 'VIEWER' }) });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('focuses the first invalid field in form order when saving', async () => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog');
+    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
+    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    expect(document.getElementById('user-role')).toHaveFocus();
   });
 });

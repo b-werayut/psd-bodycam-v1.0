@@ -1,7 +1,35 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { DateRange } from 'react-day-picker';
 import { describe, expect, it, vi } from 'vitest';
 
-import { DateRangePicker } from './calendar-range-select';
+import { Calendar } from './calendar';
+import { DateRangePicker, dateRangeFromStrings, dateRangeToStrings } from './calendar-range-select';
+
+function dayButton(date: Date): HTMLElement {
+  const button = document.querySelector<HTMLElement>(`[data-day="${date.toLocaleDateString()}"]`);
+  if (!button) throw new Error('day not rendered');
+  return button;
+}
+
+function Harness({ initial, onChange }: { initial?: DateRange; onChange: (range: DateRange | undefined) => void }) {
+  const [value, setValue] = useState<DateRange | undefined>(initial);
+  return (
+    <DateRangePicker
+      value={value}
+      onChange={(range) => {
+        onChange(range);
+        setValue(range);
+      }}
+      language="en"
+      ariaLabel="Date range"
+      placeholder="Choose a date range"
+      selectEndLabel="Choose an end date"
+      clearLabel="Clear"
+    />
+  );
+}
 
 describe('DateRangePicker', () => {
   it('exposes its accessible name with compact tabular date typography', () => {
@@ -44,5 +72,59 @@ describe('DateRangePicker', () => {
       '[@media(pointer:coarse)]:text-field',
     );
     expect(screen.getByText('Choose a date range')).toHaveClass('text-muted-foreground');
+  });
+
+  it('starts a new range on the first click and closes once the end is picked', async () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{ from: new Date(2026, 8, 9), to: new Date(2026, 8, 10) }} onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    await userEvent.click(dayButton(new Date(2026, 8, 14)));
+    expect(onChange).toHaveBeenLastCalledWith({ from: new Date(2026, 8, 14), to: undefined });
+    expect(screen.getByRole('button', { name: 'Date range' })).toHaveTextContent('Choose an end date');
+
+    await userEvent.click(dayButton(new Date(2026, 8, 16)));
+    expect(onChange).toHaveBeenLastCalledWith({ from: new Date(2026, 8, 14), to: new Date(2026, 8, 16) });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('clears the chosen range', async () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{ from: undefined, to: new Date(2026, 8, 10) }} onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(screen.getByRole('button', { name: 'Date range' })).toHaveTextContent('Choose a date range');
+  });
+});
+
+describe('date range strings', () => {
+  it('converts between strings and ranges with an open end', () => {
+    expect(dateRangeFromStrings('', '')).toBeUndefined();
+    expect(dateRangeFromStrings('2026-09-09', '')).toEqual({ from: new Date(2026, 8, 9), to: undefined });
+    expect(dateRangeFromStrings('', '2026-09-10')).toEqual({ from: undefined, to: new Date(2026, 8, 10) });
+    expect(dateRangeToStrings({ from: new Date(2026, 8, 9), to: undefined })).toEqual({
+      dateFrom: '2026-09-09',
+      dateTo: '',
+    });
+    expect(dateRangeToStrings(undefined)).toEqual({ dateFrom: '', dateTo: '' });
+  });
+});
+
+describe('Calendar', () => {
+  it('draws a down chevron for the month and year dropdowns', () => {
+    const { container } = render(
+      <Calendar
+        mode="single"
+        captionLayout="dropdown"
+        defaultMonth={new Date(2026, 8, 1)}
+        startMonth={new Date(2025, 0, 1)}
+        endMonth={new Date(2027, 11, 1)}
+      />,
+    );
+    expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0);
+    expect(container.querySelector('svg.lucide-chevron-down')).not.toBeNull();
   });
 });

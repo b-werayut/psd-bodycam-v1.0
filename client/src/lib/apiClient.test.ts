@@ -246,4 +246,47 @@ describe('api client', () => {
     expect(useAuthStore.getState().accessToken).toBe('old');
     expect(useAuthStore.getState().notice).toBeNull();
   });
+
+  it('sends no Authorization header when signed out', async () => {
+    useAuthStore.setState({ accessToken: null, user: null, notice: null });
+    const seen: Array<string | undefined> = [];
+    api.defaults.adapter = (config) => {
+      seen.push(config.headers.Authorization as string | undefined);
+      return respond(config, 200);
+    };
+
+    await api.get('/public');
+
+    expect(seen).toEqual([undefined]);
+  });
+
+  it('a refresh that fails without an HTTP error keeps the session (unreachable)', async () => {
+    refreshHandler = () => Promise.reject(new TypeError('bad body'));
+
+    await expect(refreshSession()).resolves.toEqual({ kind: 'unreachable' });
+    expect(useAuthStore.getState().accessToken).toBe('old');
+    expect(useAuthStore.getState().notice).toBeNull();
+  });
+
+  it('a REFRESH_RACE retry is dropped when the session changed during the wait', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    refreshHandler = (c) => respond(c, 401, { statusCode: 401, code: 'REFRESH_RACE' });
+
+    const outcome = refreshSession();
+    await vi.advanceTimersByTimeAsync(0);
+    useAuthStore.getState().setAuth('other', { ...USER, id: '2' });
+    await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS);
+
+    await expect(outcome).resolves.toEqual({ kind: 'stale' });
+    expect(refreshCalls).toBe(1);
+    expect(useAuthStore.getState().accessToken).toBe('other');
+  });
+
+  it('a 401 with a non-string code is treated as an expired session', async () => {
+    refreshHandler = (c) => respond(c, 401, { code: 42 });
+
+    await expect(refreshSession()).resolves.toEqual({ kind: 'unauthenticated' });
+    expect(useAuthStore.getState().notice).toEqual({ key: 'auth.sessionExpired' });
+  });
 });
+

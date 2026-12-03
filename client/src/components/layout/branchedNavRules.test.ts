@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   branchGeometry,
@@ -50,6 +50,21 @@ describe('สถานะพับกลุ่ม', () => {
 
     window.localStorage.setItem(FOLDED_GROUPS_STORAGE_KEY, '{not json');
     expect(readFoldedGroups().size).toBe(0);
+
+    window.localStorage.setItem(FOLDED_GROUPS_STORAGE_KEY, '{"system":true}');
+    expect(readFoldedGroups().size).toBe(0);
+  });
+
+  it('ไม่ล้มเมื่อเขียน storage ไม่ได้', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    try {
+      expect(() => writeFoldedGroups(new Set(['system']))).not.toThrow();
+      expect(readFoldedGroups().size).toBe(0);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('toggleFolded สลับโดยไม่แก้ set เดิม', () => {

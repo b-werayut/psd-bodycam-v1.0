@@ -428,3 +428,22 @@ describe('scopeNotes', () => {
     });
   });
 });
+
+describe('accountEnabled column', () => {
+  const accountEnabled = DIRECTORY_COLUMNS.find((column) => column.field === 'accountEnabled')!;
+  const person = (value: EntraDirectoryUser['accountEnabled']): EntraDirectoryUser => ({
+    id: 'oid-1',
+    userPrincipalName: 'somchai@psd.co.th',
+    displayName: null,
+    mail: null,
+    mobilePhone: null,
+    accountEnabled: value,
+    userType: 'Member',
+  });
+
+  it('reads booleans as text and anything else as empty', () => {
+    expect(accountEnabled.get(person(true))).toBe('true');
+    expect(accountEnabled.get(person(false))).toBe('false');
+    expect(accountEnabled.get(person(null))).toBeNull();
+  });
+});

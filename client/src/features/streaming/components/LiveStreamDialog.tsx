@@ -38,12 +38,7 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
   });
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
+    <Dialog open onOpenChange={() => onClose()}>
       <DialogContent
         closeLabel={t('streaming.closeDialog')}
         onInteractOutside={locationPanel ? (event) => event.preventDefault() : undefined}

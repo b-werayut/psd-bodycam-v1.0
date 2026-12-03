@@ -167,4 +167,62 @@ describe('AuditLogsPage', () => {
     );
     expect(await screen.findByText(t('audit.copyFailedToast'))).toBeInTheDocument();
   });
+
+  it('shows the plain empty state when nothing was logged and no filter is set', async () => {
+    mockGets([]);
+    renderWithProviders(<AuditLogsPage />);
+    expect(await screen.findByText(t('audit.empty'))).toBeInTheDocument();
+    expect(screen.queryByText(t('audit.filteredEmpty'))).toBeNull();
+  });
+
+  it('shows dashes for a row without request details, ip or correlation id', async () => {
+    mockGets([
+      row({
+        resourceId: null,
+        httpMethod: null,
+        requestPath: null,
+        ip: null,
+        correlationId: null,
+      }),
+    ]);
+    renderWithProviders(<AuditLogsPage />);
+    const table = await screen.findByRole('table');
+    const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent(/^CREATE_USERusers$/);
+    expect(cells[3]).toHaveTextContent(/^—$/);
+    expect(cells[5]).toHaveTextContent(/^—$/);
+    expect(cells[6]).toHaveTextContent(/^—$/);
+    expect(within(table).queryByRole('button')).toBeNull();
+  });
+
+  it('shows the load error and retries', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === '/audit-logs'
+        ? Promise.reject(new Error('down'))
+        : Promise.resolve({ data: { data: [], total: 0 } }),
+    );
+    renderWithProviders(<AuditLogsPage />);
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    expect(screen.getByText(t('common.loadFailed'))).toBeInTheDocument();
+
+    mockGets();
+    await userEvent.click(retry);
+
+    expect(await screen.findByText('10.0.0.5')).toBeInTheDocument();
+  });
+
+  it('keeps the current page when the search only gains whitespace', async () => {
+    mockGets([row({})], 120);
+    renderWithProviders(<AuditLogsPage />);
+    await screen.findByText('10.0.0.5');
+    await userEvent.click(screen.getByRole('button', { name: /^ไปหน้า 2 / }));
+    await waitFor(() => expect(lastParams()).toEqual({ page: 2, pageSize: 50 }));
+    const callsBefore = listCalls().length;
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('audit.search') }), { target: { value: '   ' } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(listCalls()).toHaveLength(callsBefore);
+    expect(lastParams()).toEqual({ page: 2, pageSize: 50 });
+  });
 });

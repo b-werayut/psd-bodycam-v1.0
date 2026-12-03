@@ -124,6 +124,12 @@ describe('TalkControl — กำลังคุย', () => {
     );
   });
 
+  it('screen reader shows a zero limit while the maximum duration is unknown', () => {
+    renderControl(talkOf({ state: 'active', elapsedSeconds: 5, maxSeconds: null }));
+
+    expect(screen.getByText('กำลังคุย 00:05 / 00:00')).toBeInTheDocument();
+  });
+
   it('ปุ่มปิดไมค์ข้างแคปซูล · ปิดอยู่ → "เปิดไมโครโฟน" (aria-pressed) และแถบคลื่นจางลง', async () => {
     const talk = talkOf({ state: 'active', maxSeconds: 600 });
     const { rerender } = renderControl(talk);

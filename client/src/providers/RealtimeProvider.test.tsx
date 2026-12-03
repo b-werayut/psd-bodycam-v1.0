@@ -390,4 +390,39 @@ describe('RealtimeProvider', () => {
     expect(onGps).toHaveBeenCalledWith([{ deviceId: 'd1', lat: 13, lng: 100 }]);
     expect(onRender).toHaveBeenCalledTimes(rendersAfterConnect);
   });
+
+  it('goes offline again when the socket disconnects', async () => {
+    const fake = makeFakeSocket();
+    vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);
+
+    render(
+      <RealtimeProvider>
+        <Subscriber onEvent={vi.fn()} />
+      </RealtimeProvider>,
+    );
+    await waitFor(() => expect(fake.listenerCount('disconnect')).toBe(1));
+
+    act(() => fake.emit('connect'));
+    expect(screen.getByLabelText('socket status')).toHaveTextContent('connected');
+    act(() => fake.emit('disconnect'));
+    expect(screen.getByLabelText('socket status')).toHaveTextContent('offline');
+  });
+
+  it('outside a provider: offline and subscribing is a harmless no-op', () => {
+    const onEvent = vi.fn();
+    let unsubscribe: (() => void) | undefined;
+    function Probe() {
+      const realtime = useRealtime();
+      unsubscribe = realtime.subscribe('alert:new', onEvent);
+      return <output aria-label="socket status">{realtime.connected ? 'connected' : 'offline'}</output>;
+    }
+
+    render(<Probe />);
+
+    expect(screen.getByLabelText('socket status')).toHaveTextContent('offline');
+    expect(unsubscribe?.()).toBeUndefined();
+    expect(connectRealtime).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
+  });
 });
+
