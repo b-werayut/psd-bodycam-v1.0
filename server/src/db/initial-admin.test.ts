@@ -79,3 +79,10 @@ describe('describeRefusal', () => {
     expect(describeRefusal('EMAIL_TAKEN', input)).toMatch(/'ops@example.com'/);
   });
 });
+
+it.each(['--first-name', '--last-name'])('rejects names longer than 200 characters in %s', (option) => {
+  const names = option === '--first-name'
+    ? ['--first-name', 'x'.repeat(201)]
+    : ['--first-name', 'Admin', '--last-name', 'x'.repeat(201)];
+  expect(() => parseInitialAdminArgs(['--username', 'admin', ...names])).toThrow(new RegExp(option));
+});

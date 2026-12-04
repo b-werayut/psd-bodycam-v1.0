@@ -99,10 +99,12 @@ export function LiveWallPage() {
         {canTalk ? (
         <div data-slot="live-wall-talk" className="shrink-0 border-t border-border px-3 py-3">
           <h2 className="text-sm font-semibold text-foreground">{t('liveWall.talk.title')}</h2>
-          <p className="mb-2 mt-0.5 truncate text-xs text-muted-foreground">
-            {talkCode && talkSlotNo > 0 ? t('liveWall.talk.target', { n: talkSlotNo, camera: normalizedDeviceName(talkDevice?.name) ?? talkCode }) : t('liveWall.talk.noTarget')}
-          </p>
-          <TalkControl talk={talk} blocker={talkBlocker} />
+          {talkCode && talkSlotNo > 0 ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              {t('liveWall.talk.target', { n: talkSlotNo, camera: normalizedDeviceName(talkDevice?.name) ?? talkCode })}
+            </p>
+          ) : null}
+          <div className="mt-2"><TalkControl talk={talk} blocker={talkBlocker} /></div>
         </div>
         ) : null}
       </LiveWallCameraList>

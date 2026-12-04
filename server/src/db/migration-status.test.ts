@@ -164,3 +164,11 @@ describe('resolveMigrationCheckMode', () => {
     expect(result.error).toContain('maybe');
   });
 });
+
+it('reports pending migrations alongside a skipped migration', () => {
+  const later = file('0003_later', 4_000);
+  const status = compareMigrations([M0, M1, M2, later], [applied(M0), applied(M2)]);
+  const report = describeMigrationStatus(status);
+  expect(report.level).toBe('fail');
+  expect(report.lines).toEqual(expect.arrayContaining([expect.stringContaining('more are pending as usual: 0003_later')]));
+});

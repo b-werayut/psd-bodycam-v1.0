@@ -121,6 +121,28 @@ describe('team job notifications', () => {
     expect(await notificationsOf(id)).toHaveLength(0);
   });
 
+  it('leaves committed notifications for the sweep when both push delivery mechanisms fail', async () => {
+    const add = vi.fn().mockRejectedValue(new Error('queue unavailable'));
+    const realtime = {
+      moveTeamRoom: () => undefined,
+      bus: { to: () => { throw new Error('realtime unavailable'); } },
+    } as unknown as RealtimeGateway;
+    const processor = bookingProcessor(db, realtime, { add } as unknown as Queue<NotificationPushJob>);
+    const [inbox] = await ctx.sql`
+      insert into "IntegrationInbox" ("Source", "ExternalEventId", "EventType", "Channel", "Payload", "Status", "Attempts")
+      values ('BOOKING', ${`${PREFIX}evt-${randomUUID()}`}, 'job.updated', 1,
+        ${JSON.stringify({ eventType: 'job.updated', job: { jobId: 'T5N-J6-OFFLINE', status: 'NEW', version: 1, leaderRef: 'T5N-EMP-B' } })}::jsonb, 1, 0)
+      returning "Id"`;
+
+    expect(await processor.process(inbox.Id as bigint, NOW)).toBe('processed');
+
+    const [notification] = await ctx.sql`select "Id", "PushStatus" from "Notifications" where "UserId" = ${userB}`;
+    expect(notification.PushStatus).toBe(1);
+    expect(add).toHaveBeenCalledWith(NOTIFICATION_PUSH, { notificationId: String(notification.Id) }, {
+      jobId: `notification-push-${notification.Id}`,
+    });
+  });
+
   it('processor enqueues push and emits notification:new after commit', async () => {
     const add = vi.fn(async () => undefined);
     const recorder = recordingGateway();

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { assertSeedAllowed, seedPassword } from './dev-seed';
+import type { Sql } from 'postgres';
+import { describe, expect, it, vi } from 'vitest';
+import { assertSeedAllowed, runDevSeed, seedPassword } from './dev-seed';
 
 describe('dev seed guards', () => {
   it('refuses NODE_ENV=production', () => {
@@ -20,4 +21,16 @@ describe('dev seed guards', () => {
     expect(seedPassword('ADMIN', env)).toBe('d-secret');
     expect(seedPassword('VIEWER', { SEED_DEMO_PASSWORD: '  ' })).toBe('Demo@12345');
   });
+});
+
+it('refuses to create demo users when the database has no seeded roles', async () => {
+  const tx = vi.fn((query: TemplateStringsArray | string[]) =>
+    'raw' in query ? Promise.resolve([]) : query,
+  );
+  const connection = { begin: (callback: (sql: typeof tx) => Promise<void>) => callback(tx) } as unknown as Sql;
+
+  await expect(runDevSeed(connection, { NODE_ENV: 'test' })).rejects.toThrow(/Role not found:.*SUPER_ADMIN.*db:migrate/);
+  const statements = tx.mock.calls.filter(([query]) => 'raw' in query);
+  expect(statements).toHaveLength(1);
+  expect(statements[0][0].join('')).toContain('from "Roles"');
 });

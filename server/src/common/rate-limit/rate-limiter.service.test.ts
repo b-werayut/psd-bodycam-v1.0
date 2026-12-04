@@ -1,0 +1,30 @@
+import { Logger } from '@nestjs/common';
+import type { RedisClientType } from 'redis';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RateLimiterService } from './rate-limiter.service';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('RateLimiterService', () => {
+  it('returns the configured window if Redis reports that a counter lacks a TTL', async () => {
+    vi.stubEnv('DATABASE_URL', undefined);
+    vi.stubEnv('LOCK_PREFIX', undefined);
+    const evaluate = vi.fn().mockResolvedValue([4, -1]);
+    const service = new RateLimiterService({ isReady: true, eval: evaluate } as unknown as RedisClientType);
+
+    await expect(service.hit('login', 3, 60)).resolves.toEqual({ allowed: false, count: 4, retryAfterSeconds: 60 });
+    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { keys: ['rl:default:login'], arguments: ['60'] });
+  });
+
+  it.each([new Error('Redis unavailable'), 'Redis unavailable'])('allows the request after a Redis command failure', async (failure) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const evaluate = vi.fn().mockRejectedValue(failure);
+    const service = new RateLimiterService({ isReady: true, eval: evaluate } as unknown as RedisClientType);
+
+    await expect(service.hit('login', 3, 60)).resolves.toEqual({ allowed: true, count: 0, retryAfterSeconds: 0 });
+    expect(warn).toHaveBeenCalledWith('Counting rate limit in Redis failed (allowing request): Redis unavailable');
+  });
+});

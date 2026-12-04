@@ -7,7 +7,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 
 import { TALK_MESSAGE } from '../talk-constants';
 import { readDssConfig } from '../../../common/dss/dss-config';
-import { DssTalkProvider } from './dss-talk.provider';
+import { DssTalkProvider, parseTalkStartData, talkStartError } from './dss-talk.provider';
 import { MockTalkProvider } from './mock-talk.provider';
 import { TALK_PROVIDER, TalkProviderError } from './talk-provider.interface';
 import { TalkProviderModule } from './talk-provider.module';
@@ -239,6 +239,28 @@ describe('DssTalkProvider.openAudio', () => {
     expect(await closed).toEqual([4003, 'vendor-ended']);
   });
 
+  it('ignores text messages, closes the real upstream channel and tolerates repeated shutdown', async () => {
+    const serverSide = new Promise<WebSocket>((resolve) => { onAudio = resolve; });
+    const channel = await makeProvider().openAudio(TALK_ID);
+    const remote = await serverSide;
+    const frames: Buffer[] = [];
+    const received = new Promise<void>((resolve) => {
+      channel.onMessage((frame) => { frames.push(frame); resolve(); });
+    });
+
+    remote.send('control message');
+    const expected = Buffer.alloc(640, 3);
+    remote.send(expected, { binary: true });
+    await received;
+    expect(frames).toEqual([expected]);
+
+    const closed = new Promise<[number, string]>((resolve) => channel.onClose((code, reason) => resolve([code, reason])));
+    channel.close(1001, 'shutdown');
+    expect(await closed).toEqual([1001, 'shutdown']);
+    expect(() => channel.close(1001, 'shutdown')).not.toThrow();
+    expect(() => channel.send(expected)).not.toThrow();
+  });
+
   it('FastAPI ปฏิเสธ upgrade -> TalkProviderError ("ระบบเสียงขัดข้อง")', async () => {
     rejectUpgrade = true;
 
@@ -271,5 +293,25 @@ describe('TalkProviderModule', () => {
 
   it('picks DssTalkProvider when DSS_DRIVER=dss', async () => {
     expect(await resolve()).toBeInstanceOf(DssTalkProvider);
+  });
+});
+
+it('rejects incomplete local DSS configuration before opening a connection', () => {
+  const defaults = { driver: 'dss', timeoutMs: 1000, mockDevices: 1 } as const;
+  expect(() => new DssTalkProvider({ ...defaults, baseUrl: null, apiKey: KEY })).toThrow(/DSS_BASE_URL/);
+  expect(() => new DssTalkProvider({ ...defaults, baseUrl, apiKey: null })).toThrow(/DSS_API_KEY/);
+});
+
+it('maps undocumented start failures and rejects missing vendor audio details', () => {
+  expect(talkStartError({})).toMatchObject({ vendorCode: null, userMessage: TALK_MESSAGE.SYSTEM_ERROR });
+  expect(() => parseTalkStartData(null)).toThrow('FastAPI start response data is incomplete');
+  expect(() => parseTalkStartData({ talkId: 42, uplinkSampleRate: 8000, downlinkSampleRate: 8000, frameMs: 40 }))
+    .toThrow('FastAPI start response data is incomplete');
+});
+
+it('reports a stop failure without a vendor description', async () => {
+  stopHandler = (res) => json(res, { code: 5000 });
+  await expect(makeProvider().stop(TALK_ID)).rejects.toMatchObject({
+    vendorCode: 5000, message: 'FastAPI rejected stop (code=5000)',
   });
 });

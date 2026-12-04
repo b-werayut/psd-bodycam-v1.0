@@ -1,6 +1,6 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
-import { ListFilter, RotateCcw, TriangleAlert } from 'lucide-react';
+import { FileSpreadsheet, ListFilter, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -20,6 +20,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { GpsExportDialog } from './components/GpsExportDialog';
 import { RouteLayers } from './components/RouteLayers';
 import { TrackingViewSwitch } from '../tracking/components/TrackingViewSwitch';
 import { VIEW_PARAM } from '../tracking/trackingView';
@@ -58,6 +59,8 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const today = bangkokDateOf(new Date());
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const canExport = usePermission('tracking:export');
+  const [exportOpen, setExportOpen] = useState(false);
   const [draft, setDraft] = useState<RangeFields>(() => hasLoadedRange ? rangeFieldsOf(query) : EMPTY_RANGE);
   const context = query.deviceId;
   const [seen, setSeen] = useState(context);
@@ -169,6 +172,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           <p aria-hidden="true" className="text-title font-semibold">{t('navigation.trackingHistory')}</p>
           <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         </div>
+        {canExport ? (
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setExportOpen(true)}>
+            <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.export.button')}
+          </Button>
+        ) : null}
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -358,6 +366,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         </DialogHeader>
         {renderPanel('history-mobile')}
       </DialogContent>
+      {canExport ? (
+        <GpsExportDialog open={exportOpen} onOpenChange={setExportOpen} initialDeviceId={query.deviceId}
+          initialFromDate={hasLoadedRange ? bangkokDateOf(new Date(query.from)) : null}
+          initialToDate={hasLoadedRange ? bangkokDateOf(new Date(Date.parse(query.to) - 1)) : null} />
+      ) : null}
     </Dialog>
   );
 }

@@ -158,7 +158,7 @@ describe('EvidencePage daily segments', () => {
 
   it('requires a camera before loading recordings or work orders', async () => {
     renderAt();
-    expect(await screen.findByText('เลือกกล้องและช่วงวันที่เพื่อดูรายการวิดีโอ')).toBeInTheDocument();
+    expect(await screen.findByText('เลือกกล้องและช่วงวันที่ แล้วเลือกวิดีโอที่ต้องการดู')).toBeInTheDocument();
     expect(workOrdersApi.list).not.toHaveBeenCalled();
     expect(streamingApi.recordings).not.toHaveBeenCalled();
   });
@@ -399,7 +399,7 @@ describe('EvidencePage daily segments', () => {
     await readyList();
     expect(workOrdersApi.list).not.toHaveBeenCalled();
     expect(fileRows()[0]).not.toHaveTextContent('นอกช่วงใบงาน');
-    expect(screen.getByText('ไม่มีสิทธิ์ดูข้อมูลใบงาน')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'ใบงานของกล้อง' })).toHaveAttribute('placeholder', 'ไม่มีสิทธิ์ดูข้อมูลใบงาน');
   });
 
   it('does not claim outside work periods while work orders are pending', async () => {

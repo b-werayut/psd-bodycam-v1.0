@@ -4,16 +4,19 @@ import type IORedis from 'ioredis';
 import {
   BOOKING_INBOX,
   EVIDENCE_EXPORT,
+  GPS_EXPORT,
   NOTIFICATION_PUSH,
   producerQueue,
   queueConnection,
   type BookingInboxJob,
   type EvidenceExportJob,
+  type GpsExportJob,
   type NotificationPushJob,
 } from './queue.constants';
 
 export const BOOKING_INBOX_QUEUE = Symbol('BOOKING_INBOX_QUEUE');
 export const EVIDENCE_EXPORT_QUEUE = Symbol('EVIDENCE_EXPORT_QUEUE');
+export const GPS_EXPORT_QUEUE = Symbol('GPS_EXPORT_QUEUE');
 export const NOTIFICATION_PUSH_QUEUE = Symbol('NOTIFICATION_PUSH_QUEUE');
 const QUEUE_CONNECTION = Symbol('QUEUE_CONNECTION');
 
@@ -59,6 +62,16 @@ class QueueLifecycle implements OnApplicationShutdown {
           : null,
     },
     {
+      provide: GPS_EXPORT_QUEUE,
+      inject: [QUEUE_CONNECTION],
+      useFactory: (connection: IORedis | null): Queue<GpsExportJob> | null =>
+        connection
+          ? producerQueue<GpsExportJob>(GPS_EXPORT, connection, warnQueueError(GPS_EXPORT), {
+              defaultJobOptions: { attempts: 1, removeOnComplete: true, removeOnFail: true },
+            })
+          : null,
+    },
+    {
       provide: NOTIFICATION_PUSH_QUEUE,
       inject: [QUEUE_CONNECTION],
       useFactory: (connection: IORedis | null): Queue<NotificationPushJob> | null =>
@@ -70,6 +83,6 @@ class QueueLifecycle implements OnApplicationShutdown {
     },
     QueueLifecycle,
   ],
-  exports: [BOOKING_INBOX_QUEUE, EVIDENCE_EXPORT_QUEUE, NOTIFICATION_PUSH_QUEUE],
+  exports: [BOOKING_INBOX_QUEUE, EVIDENCE_EXPORT_QUEUE, GPS_EXPORT_QUEUE, NOTIFICATION_PUSH_QUEUE],
 })
 export class QueueModule {}

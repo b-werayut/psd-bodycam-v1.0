@@ -1,5 +1,6 @@
+import { sql as drizzleSql } from 'drizzle-orm';
 import supertest from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -103,6 +104,24 @@ describe('POST /api/users', () => {
     const dupEmail = await post({ username: `${PREFIX}other`, firstName: 'x', lastName: '', roleCode: 'VIEWER', email: 'T7U_VICTIM@example.test' });
     expect(dupEmail.status).toBe(409);
     expect(dupEmail.body.code).toBe('EMAIL_TAKEN');
+  });
+
+  it('maps the database constraint when a username is taken after the availability check', async () => {
+    const username = `${PREFIX}won-concurrently`;
+    const db = ctx.app.get<DrizzleDB>(DRIZZLE);
+    const transaction = db.transaction.bind(db);
+    const race = vi.spyOn(db, 'transaction').mockImplementationOnce(async (run, options) => {
+      await sql`insert into "Users" ("Username", "FirstName", "LastName", "RoleId", "Status")
+        select ${username}, 'Winner', '', "Id", 1 from "Roles" where "Code" = 'VIEWER'`;
+      return transaction(run, options);
+    });
+    try {
+      const response = await post({ username, firstName: 'Second', lastName: '', roleCode: 'VIEWER' });
+      expect([response.status, response.body.code]).toEqual([409, 'USERNAME_TAKEN']);
+    } finally {
+      race.mockRestore();
+    }
+    expect(await sql`select "FirstName" from "Users" where "Username" = ${username}`).toEqual([{ FirstName: 'Winner' }]);
   });
 
   it('unknown role ⇒ 400 UNKNOWN_ROLE; short password ⇒ 400 VALIDATION_FAILED', async () => {
@@ -431,4 +450,22 @@ describe('employee ref of team leader accounts', () => {
     const [row] = await sql`select "BookingEmployeeRef" from "Users" where "Id" = ${ids.get(`${PREFIX}admin`)!}`;
     expect(row.BookingEmployeeRef).toBeNull();
   });
+});
+
+it('returns a server error and leaves no account when PostgreSQL rejects an insert in a read-only transaction', async () => {
+  const db = ctx.app.get<DrizzleDB>(DRIZZLE);
+  const transaction = db.transaction.bind(db);
+  const failed = vi.spyOn(db, 'transaction').mockImplementationOnce((run, options) => transaction(async (tx) => {
+    await tx.execute(drizzleSql`set transaction read only`);
+    return run(tx);
+  }, options));
+  const username = `${PREFIX}failed-create`;
+  try {
+    const response = await post({ username, firstName: 'Failed', lastName: '', roleCode: 'VIEWER' });
+    expect(response.status).toBe(500);
+    expect(response.body.message).not.toContain('read-only transaction');
+  } finally {
+    failed.mockRestore();
+  }
+  expect(await sql`select 1 from "Users" where "Username" = ${username}`).toHaveLength(0);
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { CalendarDays, X } from 'lucide-react';
-import type { DateRange } from 'react-day-picker';
+import type { DateRange, Matcher } from 'react-day-picker';
 import { enUS, th } from 'react-day-picker/locale';
 
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,8 @@ type DateRangePickerProps = {
   selectEndLabel: string;
   clearLabel: string;
   className?: string;
+  minDate?: Date;
+  maxDate?: Date;
 };
 
 export function DateRangePicker({
@@ -49,9 +51,15 @@ export function DateRangePicker({
   selectEndLabel,
   clearLabel,
   className,
+  minDate,
+  maxDate,
 }: DateRangePickerProps) {
   const [open, setOpen] = useState(false);
   const locale = language === 'th' ? th : enUS;
+  const outOfRange: Matcher[] = [
+    ...(minDate ? [{ before: minDate }] : []),
+    ...(maxDate ? [{ after: maxDate }] : []),
+  ];
   const dateFormatter = new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-US', {
     day: 'numeric',
     month: 'short',
@@ -97,6 +105,9 @@ export function DateRangePicker({
           }}
           locale={locale}
           numberOfMonths={1}
+          disabled={outOfRange}
+          startMonth={minDate}
+          endMonth={maxDate}
           autoFocus
         />
         {value?.from || value?.to ? (

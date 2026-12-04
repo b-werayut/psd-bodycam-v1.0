@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import * as filesystem from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,11 @@ import { Worker } from 'bullmq';
 import { EVIDENCE_EXPORT, queueConnection, queuePrefix } from '../../common/queue/queue.constants';
 import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { EvidenceCleanupJob } from './evidence-cleanup.job';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...fs, stat: vi.fn(fs.stat) };
+});
 
 const PREFIX = 't_evc_';
 const CODE = 'TEST-EVC-CAM';
@@ -90,6 +96,17 @@ describe('EvidenceCleanupJob.purgeExpired', () => {
     await new EvidenceCleanupJob(db).purgeExpired(NOW);
 
     expect(await statusOf(id)).toBe(5);
+  });
+
+  it('keeps a Ready export eligible for retry when its stored path cannot be deleted as a file', async () => {
+    const path = join(storageDir, 'evidence', 'blocked.mp4');
+    mkdirSync(path);
+    const id = await insertReady('blocked.mp4', new Date(NOW.getTime() - 1000), 1);
+
+    await expect(new EvidenceCleanupJob(db).purgeExpired(NOW)).resolves.toBe(0);
+
+    expect(await statusOf(id)).toBe(3);
+    expect(existsSync(path)).toBe(true);
   });
 
   it('a path escaping the storage root is not deleted and the row still expires', async () => {
@@ -221,4 +238,22 @@ describe('EvidenceCleanupJob re-queues Queued rows whose job is gone', () => {
       await queue.obliterate({ force: true });
     }
   });
+});
+
+it('continues removing stale parts when an entry disappears before stat', async () => {
+  const old = new Date(NOW.getTime() - 2 * 3_600_000);
+  const removed = file('a-disappeared.part', old);
+  const next = file('b-stale.part', old);
+  const { stat } = await vi.importActual<typeof filesystem>('node:fs/promises');
+  const spy = vi.mocked(filesystem.stat).mockImplementation(async (path, options) => {
+    if (path === removed) rmSync(removed);
+    return stat(path, options);
+  });
+  try {
+    await expect(new EvidenceCleanupJob(db).purgeExpired(NOW)).resolves.toBe(0);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(existsSync(removed)).toBe(false);
+  expect(existsSync(next)).toBe(false);
 });

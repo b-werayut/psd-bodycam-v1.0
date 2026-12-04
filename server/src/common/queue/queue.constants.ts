@@ -10,6 +10,14 @@ export const EVIDENCE_EXPORT = 'evidence-export';
 
 export type EvidenceExportJob = { exportId: string };
 
+export const GPS_EXPORT = 'gps-export';
+
+export type GpsExportJob = { exportId: string };
+
+export function gpsExportJobId(id: bigint | string): string {
+  return `${GPS_EXPORT}-${id}`;
+}
+
 export const NOTIFICATION_PUSH = 'notification-push';
 
 export type NotificationPushJob = { notificationId: string };

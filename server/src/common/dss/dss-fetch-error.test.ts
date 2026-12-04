@@ -52,6 +52,10 @@ describe('fetchCauseCode', () => {
     expect(fetchCauseCode(new TypeError('fetch failed'))).toBeNull();
     expect(fetchCauseCode(null)).toBeNull();
   });
+
+  it('looks past attempts without codes in a multi-address failure', () => {
+    expect(fetchCauseCode(new AggregateError([new Error('unclassified'), { code: ' EHOSTUNREACH ' }]))).toBe('EHOSTUNREACH');
+  });
 });
 
 describe('fetchCauseMessage', () => {
@@ -64,6 +68,11 @@ describe('fetchCauseMessage', () => {
 
   it('มีแต่ "fetch failed" ล้วน ต้องได้ null', () => {
     expect(fetchCauseMessage(new TypeError('fetch failed'))).toBeNull();
+  });
+
+  it('uses the first nested connection message when no cause contains one', () => {
+    const error = new AggregateError([new Error('  socket closed  ')], 'fetch failed');
+    expect(describeDssFetchFailure(LOGIN_URL, error)).toBe(`Call to DSS at ${LOGIN_URL} failed: socket closed`);
   });
 });
 

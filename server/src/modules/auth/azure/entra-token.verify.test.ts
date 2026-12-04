@@ -1,5 +1,6 @@
-import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type KeyLike } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { CompactSign, SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type KeyLike } from 'jose';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import * as azureClaims from './azure-claims';
 import { AppException } from '../../../common/errors/app-exception';
 import type { AzureAdConfig } from './azure-ad.config';
 import { EntraTokenVerifier } from './entra-token.verifier';
@@ -89,4 +90,39 @@ describe('EntraTokenVerifier.verify', () => {
       expect((error as AppException).code).toBe('SSO_DISABLED');
     }
   });
+});
+
+describe('Microsoft identity verification failures', () => {
+  it('rejects malformed tokens and malformed signed JWT claim payloads', async () => {
+    expect((await rejection('malformed')).code).toBe('SSO_TOKEN_INVALID');
+    const badClaims = await new CompactSign(new TextEncoder().encode('[]'))
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .sign(key);
+    expect((await rejection(badClaims)).code).toBe('SSO_TOKEN_INVALID');
+  });
+
+  it('rejects a token when Microsoft provides no matching signing key', async () => {
+    const empty = new EntraTokenVerifier(config, createLocalJWKSet({ keys: [] }));
+    await expect(empty.verify(await sign())).rejects.toMatchObject({ code: 'SSO_TOKEN_INVALID', status: 401 });
+  });
+
+  it('keeps temporary directory key failures out of the client error', async () => {
+    const unavailable = new EntraTokenVerifier(config, async () => { throw new Error('fixture directory transport failed'); });
+    const result = unavailable.verify(await sign());
+    await expect(result).rejects.toMatchObject({
+      code: 'SSO_TOKEN_INVALID',
+      message: 'ตรวจสอบบัญชีกับ Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง',
+    });
+  });
+});
+
+it('propagates an unexpected identity-mapping error as a server-side failure', async () => {
+  const token = await sign();
+  const error = new Error('identity mapping unavailable');
+  const mapping = vi.spyOn(azureClaims, 'extractAzureIdentity').mockImplementationOnce(() => { throw error; });
+  try {
+    await expect(verifier.verify(token)).rejects.toBe(error);
+  } finally {
+    mapping.mockRestore();
+  }
 });

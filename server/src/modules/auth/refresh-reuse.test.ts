@@ -21,4 +21,10 @@ describe('refreshTokenState', () => {
   it('revoked without a replacement (logout, password change) ⇒ ended', () => {
     expect(refreshTokenState({ RevokedAt: t0, ReplacedByTokenId: null, ReplacedAt: null }, t0)).toBe('ended');
   });
+
+  it('uses the revocation timestamp for older rotated records with no replacement timestamp', () => {
+    const row = { RevokedAt: t0, ReplacedByTokenId: 5n, ReplacedAt: null };
+    expect(refreshTokenState(row, after(10_000))).toBe('race');
+    expect(refreshTokenState(row, after(10_001))).toBe('reuse');
+  });
 });

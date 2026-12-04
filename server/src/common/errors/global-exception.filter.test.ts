@@ -11,9 +11,11 @@ import {
   NestModule,
   Post,
   Req,
+  Res,
 } from '@nestjs/common';
 import { APP_FILTER, NestFactory } from '@nestjs/core';
 import { IsString } from 'class-validator';
+import type { Response } from 'express';
 import request from 'supertest';
 import { AppController } from '../../app.controller';
 import { HEALTH_STUB_PROVIDERS } from '../../test/health-stubs';
@@ -41,6 +43,23 @@ class TestController {
   @Get('boom')
   boom(): never {
     throw new Error('boom');
+  }
+  @Get('non-error')
+  nonError(): Promise<never> {
+    return Promise.reject('internal failure');
+  }
+  @Get('unmapped')
+  unmapped(): never {
+    throw new HttpException('Conflict with upstream state', 422);
+  }
+  @Get('sent')
+  sent(@Res() res: Response): never {
+    res.status(202).json({ accepted: true });
+    throw new Error('post-response callback failed');
+  }
+  @Get('parser-failure')
+  parserFailure(): never {
+    throw Object.assign(new SyntaxError('Unexpected end of JSON input'), { type: 'entity.parse.failed' });
   }
   @Post('echo')
   echo(@Body() dto: EchoDto) {
@@ -133,6 +152,31 @@ describe('GlobalExceptionFilter', () => {
       correlationId: expect.any(String),
     });
     expect(JSON.stringify(res.body)).not.toContain('boom');
+  });
+
+  it('does not expose a rejected non-Error value to the client', async () => {
+    const res = await http.get('/api/t/non-error');
+    expect(res.status).toBe(500);
+    expect(res.body).toMatchObject({ code: 'INTERNAL_ERROR', message: 'เกิดข้อผิดพลาดภายในระบบ' });
+    expect(JSON.stringify(res.body)).not.toContain('internal failure');
+  });
+
+  it('preserves an unmapped HTTP status with the generic error code', async () => {
+    const res = await http.get('/api/t/unmapped');
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ code: 'ERROR', message: 'Conflict with upstream state' });
+  });
+
+  it('leaves an HTTP response already sent by the handler intact', async () => {
+    const res = await http.get('/api/t/sent');
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({ accepted: true });
+  });
+
+  it('normalizes raw parser failures to the invalid JSON envelope', async () => {
+    const res = await http.get('/api/t/parser-failure');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'BAD_REQUEST', message: 'รูปแบบ JSON ไม่ถูกต้อง' });
   });
 
   it('rawBody is still captured', async () => {

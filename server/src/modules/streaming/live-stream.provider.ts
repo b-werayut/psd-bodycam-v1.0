@@ -46,7 +46,7 @@ export class LiveStreamProvider {
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           await response.body?.cancel();
           const location = response.headers.get('location');
-          if (!location || hop === 3) throw new Error('Invalid DSS media redirect');
+          if (!location || hop === 3) break;
           url = new URL(location, url).href;
           continue;
         }
@@ -68,7 +68,7 @@ export class LiveStreamProvider {
         }
         return { body: Buffer.concat(chunks), contentType, url, status: response.status, contentRange: response.headers.get('content-range') };
       }
-      throw new Error('Too many DSS redirects');
+      throw new Error('Invalid DSS media redirect');
     } finally { clearTimeout(timer); }
   }
 }

@@ -124,4 +124,35 @@ describe('non-ok vendor answer', () => {
     expect(wrapped.detail).toBe('HTTP 503');
     expect(wrapped.detail).not.toMatch(/[฀-๿]/);
   });
+
+  it('preserves an HTTP failure status for a segment without treating the body as video', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not available', { status: 404 })));
+    await expect(defaultMediaDeps.fetchBytes('https://camera.test/segment.ts', new AbortController().signal)).rejects.toMatchObject({
+      message: 'แพลตฟอร์มกล้องตอบ 404', detail: 'HTTP 404',
+    });
+  });
+});
+
+describe('evidence playlist polling delay', () => {
+  it('waits for the requested duration before the next attempt', async () => {
+    vi.useFakeTimers();
+    const finished = vi.fn();
+    const delay = defaultMediaDeps.sleep(2_000, new AbortController().signal).then(finished);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await delay;
+    expect(finished).toHaveBeenCalledOnce();
+  });
+
+  it.each([new Error('export canceled'), 'export canceled'])('cancels a pending delay immediately', async (reason) => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const delay = defaultMediaDeps.sleep(2_000, controller.signal);
+    controller.abort(reason);
+
+    if (reason instanceof Error) await expect(delay).rejects.toBe(reason);
+    else await expect(delay).rejects.toMatchObject({ detail: 'aborted' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

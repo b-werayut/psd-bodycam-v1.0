@@ -6,9 +6,10 @@ import WebSocket from 'ws';
 
 import { eventually } from '../../test/int-helpers';
 import { bootTalkKit, type TalkKit } from '../../test/talk-kit';
-import { TALK_PROVIDER, TalkProviderError, type TalkProvider } from './provider/talk-provider.interface';
+import { TALK_PROVIDER, TalkProviderError, type TalkAudioChannel, type TalkProvider } from './provider/talk-provider.interface';
 import { TALK_END_REASON, TALK_MESSAGE, TALK_STATUS } from './talk-constants';
-import { TALK_RELAY_OPTIONS, type TalkRelayOptions } from './talk-relay';
+import { TalkRelay, TALK_RELAY_OPTIONS, type TalkRelayOptions } from './talk-relay';
+import { TalkService } from './talk.service';
 
 const FRAME_BYTES = 640;
 const READY = JSON.stringify({ type: 'ready' });
@@ -54,16 +55,16 @@ afterAll(async () => {
 
 type Started = { id: string; wsUrl: string; liveToken: string };
 
-async function openCallFor(who: 'owner' | 'other' = 'owner'): Promise<Started> {
-  const device = await kit.makeDevice();
-  const liveToken = await kit.openLive(kit.auth[who], device.code);
-  const res = await kit.startTalk(kit.auth[who], liveToken);
+async function openCallFor(who: 'owner' | 'other' = 'owner', context = kit): Promise<Started> {
+  const device = await context.makeDevice();
+  const liveToken = await context.openLive(context.auth[who], device.code);
+  const res = await context.startTalk(context.auth[who], liveToken);
   if (res.status !== 200) throw new Error(`start talk failed ${res.status} ${JSON.stringify(res.body)}`);
   return { id: res.body.talkSessionId as string, wsUrl: res.body.wsUrl as string, liveToken };
 }
 
-function openWs(path: string): Probe {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+function openWs(path: string, serverPort = port): Probe {
+  const ws = new WebSocket(`ws://127.0.0.1:${serverPort}${path}`);
   sockets.push(ws);
   const texts: string[] = [];
   const frames: Buffer[] = [];
@@ -253,6 +254,82 @@ describe('WS /api/talk/ws', () => {
     expect((await endedRow(talk.id)).EndReason).toBe(TALK_END_REASON.VENDOR_ERROR);
   });
 
+  it('rejects the audio connection if reading its ticket fails', async () => {
+    const talk = await openCallFor();
+    const service = kit.ctx.app.get(TalkService);
+    vi.spyOn(service, 'consumeTicket').mockRejectedValueOnce(new Error('database temporarily unavailable'));
+
+    const probe = openWs(talk.wsUrl);
+    expect(await within(probe.closed, 3_000)).toEqual({ code: 4401, reason: 'ticket' });
+    expect(probe.texts).toEqual([]);
+    expect((await talkRow(talk.id)).TicketHash).not.toBeNull();
+  });
+
+  it('ends a consumed call if the upstream audio parameters are incomplete', async () => {
+    const talk = await openCallFor();
+    const service = kit.ctx.app.get(TalkService);
+    const consume = service.consumeTicket.bind(service);
+    vi.spyOn(service, 'consumeTicket').mockImplementationOnce(async (ticket) => {
+      const row = await consume(ticket);
+      return row && { ...row, FrameMs: null };
+    });
+    const openAudio = vi.spyOn(provider, 'openAudio');
+
+    const probe = openWs(talk.wsUrl);
+    expect(await within(probe.closed, 3_000)).toEqual({ code: 4005, reason: 'vendor-error' });
+    expect(openAudio).not.toHaveBeenCalled();
+    expect((await endedRow(talk.id)).EndReason).toBe(TALK_END_REASON.VENDOR_ERROR);
+    expect((await stopAudit(talk.id)).Changes).toMatchObject({ closedBy: 'system', closeCode: 4005 });
+  });
+
+  it('closes an upstream channel that finishes opening after the browser has hung up', async () => {
+    const channel: TalkAudioChannel = { close: vi.fn(), send: vi.fn(), onClose: vi.fn(), onMessage: vi.fn() };
+    let finishOpening!: (channel: TalkAudioChannel) => void;
+    const pending = new Promise<TalkAudioChannel>((resolve) => { finishOpening = resolve; });
+    const openAudio = vi.spyOn(provider, 'openAudio').mockReturnValueOnce(pending);
+    const talk = await openCallFor();
+    const probe = openWs(talk.wsUrl);
+    await vi.waitFor(() => expect(openAudio).toHaveBeenCalled());
+
+    probe.ws.close(1000);
+    await within(probe.closed, 3_000);
+    expect((await endedRow(talk.id)).EndReason).toBe(TALK_END_REASON.USER_STOPPED);
+    finishOpening(channel);
+
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(1001, expect.any(String)));
+    expect(channel.onMessage).not.toHaveBeenCalled();
+  });
+
+  it('drops an invalid downlink frame and keeps forwarding subsequent audio', async () => {
+    let receive!: (frame: Buffer) => void;
+    vi.spyOn(provider, 'openAudio').mockResolvedValueOnce({
+      close: vi.fn(), send: vi.fn(), onClose: vi.fn(), onMessage: (listener) => { receive = listener; },
+    });
+    const talk = await openCallFor();
+    const probe = openWs(talk.wsUrl);
+    await waitReady(probe);
+
+    receive(Buffer.alloc(0));
+    const valid = Buffer.alloc(FRAME_BYTES, 0x33);
+    receive(valid);
+
+    expect(await eventually(async () => probe.frames[0])).toEqual(valid);
+    expect(probe.frames).toEqual([valid]);
+    expect(probe.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('keeps a live call through one failed policy check and retries the check', async () => {
+    const service = kit.ctx.app.get(TalkService);
+    const revalidate = vi.spyOn(service, 'revalidate').mockRejectedValueOnce(new Error('database temporarily unavailable'));
+    const talk = await openCallFor();
+    const probe = openWs(talk.wsUrl);
+    await waitReady(probe);
+
+    await vi.waitFor(() => expect(revalidate.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3_000 });
+    expect(probe.ws.readyState).toBe(WebSocket.OPEN);
+    expect((await talkRow(talk.id)).Status).toBe(TALK_STATUS.ACTIVE);
+  });
+
   it('/socket.io upgrades still reach Socket.IO (relay ignores other paths)', async () => {
     const client = ioClient(`http://127.0.0.1:${port}/realtime`, {
       auth: { token: kit.auth.viewer.replace(/^Bearer /, '') },
@@ -271,6 +348,25 @@ describe('WS /api/talk/ws', () => {
       expect(client.connected).toBe(true);
     } finally {
       client.disconnect();
+    }
+  });
+
+  it('closes a live browser connection and records a system disconnect when the relay shuts down', async () => {
+    const shuttingDown = await bootTalkKit('t_ws_shutdown_');
+    try {
+      const server = shuttingDown.ctx.app.getHttpServer() as Server;
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const talk = await openCallFor('owner', shuttingDown);
+      const probe = openWs(talk.wsUrl, (server.address() as AddressInfo).port);
+      await waitReady(probe);
+
+      await shuttingDown.ctx.app.get(TalkRelay).onModuleDestroy();
+      await within(probe.closed, 3_000);
+
+      expect((await endedRow(talk.id)).EndReason).toBe(TALK_END_REASON.DISCONNECTED);
+      expect((await stopAudit(talk.id)).Changes).toMatchObject({ closeCode: null, closedBy: 'system' });
+    } finally {
+      await shuttingDown.close();
     }
   });
 });

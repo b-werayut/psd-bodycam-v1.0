@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDayMonth } from '@/lib/time';
 import { workOrdersApi, type WorkOrderRow } from '@/features/work-orders/workOrders.api';
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
+import { gpsExportsApi } from './gpsExports.api';
 import { historyApi, type RouteHistory } from './history.api';
 import { bangkokInstant, dayWindowOf, bangkokDateOf, shiftDay } from './historyRange';
 import { HistoryPage } from './HistoryPage';
@@ -24,6 +25,10 @@ vi.mock('./history.api', async (importOriginal) => {
   return { ...actual, historyApi: { devices: vi.fn(), history: vi.fn() } };
 });
 vi.mock('@/features/work-orders/workOrders.api', () => ({ workOrdersApi: { list: vi.fn() } }));
+vi.mock('./gpsExports.api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./gpsExports.api')>();
+  return { ...actual, gpsExportsApi: { request: vi.fn(), list: vi.fn(), ticket: vi.fn() } };
+});
 
 const route = (extra: Partial<RouteHistory> = {}): RouteHistory => ({
   device: { id: '1', code: 'SIM-0001', name: 'กล้องจำลอง 1' },
@@ -647,6 +652,30 @@ describe('HistoryPage', () => {
     vi.mocked(historyApi.history).mockResolvedValueOnce(route({ truncated: true }));
     renderAt(q(today, '2'));
     expect(await screen.findByText(/ข้อมูลมากเกินไป/)).toBeInTheDocument();
+  });
+
+  it('hides Export Excel without tracking:export', async () => {
+    renderAt(q(yesterday));
+    await screen.findByTestId('route');
+    expect(screen.queryByRole('button', { name: 'Export Excel' })).toBeNull();
+  });
+
+  it('Export Excel opens the export dialog with the page camera and the loaded days', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'tracking:export']);
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    vi.mocked(gpsExportsApi.request).mockResolvedValue({
+      id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
+      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+    });
+    renderAt(q(yesterday));
+    await screen.findByTestId('route');
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    expect(within(dialog).getByRole('list', { name: 'กล้องที่เลือก' })).toHaveTextContent('SIM-0001');
+    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({ deviceIds: ['1'], fromDate: d1, toDate: d1 }));
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
   it('a 400 INVALID_RANGE shows the server message', async () => {

@@ -36,6 +36,10 @@ describe('displayStateOf', () => {
     expect(displayStateOf({ platformState: 2, lastObservedAt: ago(120) }, now, 120)).toBe('offline');
   });
 
+  it.each([null, 99])('treats unrecognized platform state %s as unknown even with a recent observation', (platformState) => {
+    expect(displayStateOf({ platformState, lastObservedAt: ago(1) }, now, 120)).toBe('unknown');
+  });
+
   it('older than status.unknown-after-seconds ⇒ unknown (computed, never stored)', () => {
     expect(displayStateOf({ platformState: 1, lastObservedAt: ago(121) }, now, 120)).toBe('unknown');
     expect(displayStateOf({ platformState: 2, lastObservedAt: ago(3600) }, now, 120)).toBe('unknown');

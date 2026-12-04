@@ -1,6 +1,7 @@
 import { AppException } from '../../common/errors/app-exception';
+import { EXPORT_JOB_STATUS } from '../evidence-export/export-job-status';
 
-export const GPS_EXPORT_STATUS = { QUEUED: 1, PROCESSING: 2, READY: 3, FAILED: 4, EXPIRED: 5 } as const;
+export const GPS_EXPORT_STATUS = EXPORT_JOB_STATUS;
 export const GPS_EXPORT_MAX_DEVICES = 30;
 export const GPS_EXPORT_TTL_MS = 24 * 3_600_000;
 export const GPS_EXPORT_KEEP_READY_PER_USER = 3;

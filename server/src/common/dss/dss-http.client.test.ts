@@ -262,3 +262,44 @@ describe('DssHttpClient.listDevices', () => {
     await expect(client().listDevices()).rejects.toThrow(/JSON/);
   });
 });
+
+describe('DSS inventory edge responses', () => {
+  it('reports an incomplete device inventory without discarding the returned devices', async () => {
+    handler = (_req, res) => json(res, {
+      code: 1000,
+      data: { totalCount: 2, pageData: [{ deviceCode: '1', deviceType: 'MPT' }] },
+    });
+    await expect(client().listDevices()).resolves.toMatchObject({
+      complete: false, devices: [{ vendorDeviceId: '1', vendorType: 'MPT' }],
+    });
+  });
+
+  it.each([
+    [null, 'code=n/a'],
+    [{ code: 4000 }, 'code=4000)'],
+  ])('reports a rejected device list with its vendor code', async (payload, detail) => {
+    handler = (_req, res) => json(res, payload);
+    await expect(client().listDevices()).rejects.toThrow(detail);
+  });
+
+  it('treats a vendor error as unknown status without treating it as camera offline', async () => {
+    handler = (_req, res) => json(res, { code: 4000, desc: 'Unavailable' });
+    await expect(client().fetchReading('1')).resolves.toEqual({ vendorDeviceId: '1', online: null, location: null });
+  });
+
+  it('keeps a successful reading with no status unknown', async () => {
+    handler = (_req, res) => json(res, { code: 1000, data: {} });
+    await expect(client().fetchReading('1')).resolves.toEqual({ vendorDeviceId: '1', online: null, location: null });
+  });
+
+  it('handles null device rows, absent page data and unset device types', () => {
+    expect(parseDssDeviceList({ code: 1000, data: { totalCount: 2, pageData: null } })).toEqual({ complete: false, devices: [] });
+    const data = [null, { deviceCode: '1' }, { deviceCode: '2', deviceType: null }, { deviceCode: '3', deviceType: ' ' }];
+    const parsed = parseDssDeviceList({ code: 1000, data } as unknown as Parameters<typeof parseDssDeviceList>[0]);
+    expect(parsed.devices.map((row) => row.vendorType)).toEqual([null, null, null]);
+  });
+
+  it('drops timestamps outside the valid Date range', () => {
+    expect(parseDssUpdateTime(8.65e15)).toBeNull();
+  });
+});

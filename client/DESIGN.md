@@ -157,6 +157,10 @@ The requested pass used `frontend-design` for visual direction and `ui-taste` fo
 
 The detailed contracts below describe the resulting implementation. CSS tokens and shared components remain the runtime source of truth.
 
+### Prism Glass Login
+
+The login follows the approved original Prism Glass reference: use the existing background without an extra blue/teal light layer. Preserve the frosted translucent card with 44% white in light mode, 58% navy in dark mode, a 32px backdrop blur, soft edge highlights and depth shadows. Inputs use the original pale blue borders in light mode and subtle white borders in dark mode. Retain clear field labels, visible keyboard focus and inline validation feedback. Keep the centered footer, existing layout, copy, navigation sizing and authentication behavior.
+
 ## Decision Priority and Source of Truth
 
 When design goals conflict, resolve them in this order:

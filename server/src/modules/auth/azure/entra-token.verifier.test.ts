@@ -77,3 +77,7 @@ describe('describeToken', () => {
     expect(describeToken('eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJhIn0')).toContain('2 parts');
   });
 });
+
+it('uses a dash when the audience array is empty', () => {
+  expect(describeToken(fakeToken({ alg: 'RS256' }, { aud: [] }))).toContain('aud=-');
+});

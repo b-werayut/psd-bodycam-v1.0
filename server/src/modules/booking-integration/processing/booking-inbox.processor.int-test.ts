@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKING_INBOX, queueConnection, queuePrefix, type BookingInboxJob } from '../../../common/queue/queue.constants';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB } from '../../../db/db.types';
@@ -90,6 +91,54 @@ afterAll(async () => {
 });
 
 describe('BookingInboxProcessor.process', () => {
+  it('preserves a processing error if the database cannot save the failure state', async () => {
+    const writer = new WorkOrderWriter();
+    const processingError = new Error('could not write work order');
+    vi.spyOn(writer, 'upsertFromBooking').mockRejectedValueOnce(processingError);
+    const { processor } = makeProcessor(writer);
+    const id = await insertInbox(envelope({ jobId: 'T7P-WRITE-FAILURE', version: 1 }));
+    const update = vi.spyOn(db, 'update').mockImplementationOnce(() => { throw new Error('could not save retry state'); });
+    try {
+      await expect(processor.process(id, NOW)).rejects.toBe(processingError);
+    } finally {
+      update.mockRestore();
+    }
+    expect(await inboxRow(id)).toMatchObject({ Status: 1, Attempts: 0 });
+    expect(await jobRows('T7P-WRITE-FAILURE')).toEqual([]);
+    expect(await processor.process(id, NOW)).toBe('processed');
+  });
+
+  it('keeps the committed work order when the realtime bus fails', async () => {
+    const broadcastFailure = { to: () => { throw new Error('realtime offline'); } };
+    const realtime = { bus: broadcastFailure } as unknown as RealtimeGateway;
+    const processor = new BookingInboxProcessor(db, new BookingProjectionService(), new WorkOrderWriter(), realtime, new TeamJobNotifier(), null);
+    const id = await insertInbox(envelope({ jobId: 'T7P-PUSH-FAILURE', version: 1 }));
+
+    expect(await processor.process(id, NOW)).toBe('processed');
+    expect(await inboxRow(id)).toMatchObject({ Status: 2, Attempts: 0 });
+    expect(await woRows('T7P-PUSH-FAILURE')).toHaveLength(1);
+  });
+
+  it('keeps the committed inbox outcome when fetching the post-commit work order fails', async () => {
+    const writer = new WorkOrderWriter();
+    const upsert = writer.upsertFromBooking.bind(writer);
+    vi.spyOn(writer, 'upsertFromBooking').mockImplementationOnce(async (tx, input) => {
+      await upsert(tx, input);
+      return null;
+    });
+    const { processor, emits } = makeProcessor(writer);
+    const id = await insertInbox(envelope({ jobId: 'T7P-READ-FAILURE', version: 1 }));
+    const read = vi.spyOn(db, 'select').mockImplementationOnce(() => { throw new Error('post-commit read failed'); });
+    try {
+      await expect(processor.process(id, NOW)).resolves.toBe('processed');
+    } finally {
+      read.mockRestore();
+    }
+    expect(await inboxRow(id)).toMatchObject({ Status: 2, Attempts: 0 });
+    expect(await woRows('T7P-READ-FAILURE')).toHaveLength(1);
+    expect(changedEmits(emits)).toHaveLength(0);
+  });
+
   it('a Pending row ⇒ processed: one BookingJobs, one Planned WO, Created event, workorder:changed after commit', async () => {
     const { processor, emits } = makeProcessor();
     const id = await insertInbox(envelope({ jobId: 'T7P-1', version: 1, jobNo: 'JN-1', doNo: 'DO-1' }));
@@ -362,6 +411,28 @@ describe('BookingInboxWorker', () => {
       await queue.obliterate({ force: true });
       await queue.close();
       connection.disconnect();
+    }
+  });
+
+  it('logs the job ID when BullMQ reports a processing failure', async () => {
+    const connection = queueConnection(process.env.REDIS_URL!, 'producer');
+    const queue = new Queue<BookingInboxJob>(BOOKING_INBOX, { connection, prefix: queuePrefix() });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const processInbox = vi.fn<BookingInboxProcessor['process']>().mockRejectedValue(new Error('temporary import failure'));
+    const worker = new BookingInboxWorker({ process: processInbox } as unknown as BookingInboxProcessor);
+    try {
+      worker.onApplicationBootstrap();
+      await queue.add(BOOKING_INBOX, { inboxId: '700002' }, { jobId: 'booking-worker-failed-job', attempts: 1 });
+      await eventually(async () => warn.mock.calls.some(([message]) =>
+        message === 'booking-inbox job booking-worker-failed-job failed: Error: temporary import failure',
+      ));
+      expect(processInbox).toHaveBeenCalledWith(700002n);
+    } finally {
+      await worker.onApplicationShutdown();
+      await (await queue.getJob('booking-worker-failed-job'))?.remove();
+      await queue.close();
+      connection.disconnect();
+      warn.mockRestore();
     }
   });
 

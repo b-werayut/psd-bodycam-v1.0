@@ -682,3 +682,48 @@ describe('formatTimeline', () => {
     expect(lines.some((line) => line.includes('now 2026-11-30 13:50:00') && line.includes('online'))).toBe(true);
   });
 });
+
+it('renders the start and end of a recorded observation gap in chronological order', () => {
+  const lines = formatTimeline(input({ gap: { from: at(10), until: at(20) } }), 'Asia/Bangkok');
+  expect(lines.filter((line) => line.includes('observation gap'))).toEqual([
+    '2026-11-30 10:10:00  observation gap begins',
+    '2026-11-30 10:20:00  observation gap ends',
+  ]);
+});
+
+it('renders unknown state and reason codes in the operator timeline', () => {
+  const lines = formatTimeline(input({
+    device: { code: 'CAM-1', active: false },
+    history: [{ observedAt: at(0), toState: 99 }],
+    sessions: [
+      session(1, 0, 10, { startInferred: 99, endReason: null }),
+      session(2, 15, 20, { endReason: 99 }),
+    ],
+    current: { effective: 'unknown', stateSince: null, lastObservedAt: null },
+  }), 'Asia/Bangkok');
+  expect(lines[0]).toContain('CAM-1 (inactive)');
+  expect(lines).toEqual(expect.arrayContaining([
+    '2026-11-30 10:00:00  status STATE 99',
+    '2026-11-30 10:00:00  session #1 opened (start 99)',
+    '2026-11-30 10:10:00  session #1 closed (no reason)',
+    '2026-11-30 10:20:00  session #2 closed (reason 99)',
+    'now 2026-11-30 13:50:00  device is unknown (state since unknown)',
+  ]));
+});
+
+it('reports overlapping sessions with identical start times in ID order', () => {
+  const result = verifySessions(input({
+    history: [online(0), offline(60)],
+    sessions: [session(3, 0, 40), session(1, 0, 20), session(2, 0, 60)],
+  }));
+  expect(result.filter(({ rule }) => rule === 'V1')).toEqual([
+    { rule: 'V1', sessionId: 2n, detail: 'overlaps session #1' },
+    { rule: 'V1', sessionId: 3n, detail: 'overlaps session #2' },
+  ]);
+});
+
+it('reports unexplained session boundaries with no status history and ignores boundaries before the loaded history', () => {
+  const sessions = [session(1, 0, 20)];
+  expect(rulesOf(verifySessions(input({ history: [], sessions })))).toEqual(['V2', 'V3']);
+  expect(verifySessions(input({ history: [offline(40), offline(60)], sessions }))).toEqual([]);
+});

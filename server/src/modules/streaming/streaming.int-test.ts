@@ -5,6 +5,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
 
 const PREFIX = 't_stream_';
@@ -154,6 +155,79 @@ describe('live wall HTTP sessions', () => {
     try { expect((await ctx.http.get(next.playbackUrl)).status).toBe(404); }
     finally { await ctx.sql`update "Users" set "Status" = 1 where "Username" = ${`${PREFIX}owner`}`; }
   });
+  it('keeps a gateway failure separate from a successful start and normalizes TS segment types', async () => {
+    const gateway = ctx.app.get(RealtimeGateway);
+    vi.spyOn(gateway, 'bus', 'get').mockImplementation(() => { throw new Error('realtime disconnected'); });
+    const opened = await start();
+    expect(opened.status).toBe(200);
+    const playlist = await ctx.http.get(opened.body.playbackUrl);
+    expect(playlist.status).toBe(200);
+    const refs = [...playlist.text.matchAll(/\/api\/streams\/[^"\s]+/g)].map(([ref]) => ref);
+    expect(refs).toHaveLength(2);
+    vi.mocked(provider.fetchMedia).mockImplementation(async (url) => ({
+      url, status: 200, contentRange: null, contentType: 'application/octet-stream', body: Buffer.from([0, 1, 255]),
+    }));
+    expect((await ctx.http.get(refs[1])).headers['content-type']).toBe('video/mp2t');
+    expect((await ctx.http.get(refs[0])).headers['content-type']).toBe('application/octet-stream');
+  });
+
+  it('returns a temporary media error when DSS fails, without ending the live session', async () => {
+    const opened = await start();
+    expect(opened.status).toBe(200);
+    vi.mocked(provider.fetchMedia).mockRejectedValueOnce(new Error('upstream failure'));
+    const unavailable = await ctx.http.get(opened.body.playbackUrl);
+    expect([unavailable.status, unavailable.body.code]).toEqual([502, 'STREAM_MEDIA_FAILED']);
+    expect((await ctx.http.get(opened.body.playbackUrl)).status).toBe(200);
+  });
+
+  it('does not return media that finishes downloading after the session was stopped', async () => {
+    const opened = await start();
+    expect(opened.status).toBe(200);
+    vi.mocked(provider.fetchMedia).mockImplementationOnce(async (url) => {
+      const stopped = await ctx.http.post(`/api/streams/${opened.body.sessionToken}/stop`).set('Authorization', owner);
+      expect(stopped.status).toBe(200);
+      return { url, status: 200, contentRange: null, contentType: 'video/mp2t', body: Buffer.from([1]) };
+    });
+    const response = await ctx.http.get(opened.body.playbackUrl);
+    expect([response.status, response.body.code]).toEqual([404, 'STREAM_NOT_FOUND']);
+  });
+
+  it('preserves a stop while DSS is opening the live session', async () => {
+    vi.mocked(provider.requestLive).mockImplementationOnce(async () => {
+      const [reserved] = await ctx.sql`select "SessionToken" from "StreamingSessions" where "Status" = 1`;
+      const stopped = await ctx.http.post(`/api/streams/${reserved.SessionToken}/stop`).set('Authorization', owner);
+      expect(stopped.status).toBe(200);
+      return { vendorUrl: 'https://media.test/live/index.m3u8', vendorSessionId: 'late-fixture' };
+    });
+    const response = await start();
+    expect([response.status, response.body.code]).toEqual([404, 'STREAM_NOT_FOUND']);
+    const [row] = await ctx.sql`
+      select "Status", "EndReason", "DurationSeconds", "VendorSessionId"
+      from "StreamingSessions" where "DeviceId" = (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
+    expect(row).toEqual({ Status: 3, EndReason: 1, DurationSeconds: 0, VendorSessionId: null });
+  });
+
+  it('blocks disabled live streaming and unknown cameras before asking DSS for a ticket', async () => {
+    await setting('streaming.enabled', 'false');
+    const disabled = await start();
+    expect([disabled.status, disabled.body.code]).toEqual([403, 'STREAMING_DISABLED']);
+    await setting('streaming.enabled', 'true');
+    const missing = await ctx.http.post('/api/streams/live').set('Authorization', owner).send({ deviceCode: 'NONEXISTENT' });
+    expect([missing.status, missing.body.code]).toEqual([404, 'DEVICE_NOT_FOUND']);
+    expect(provider.requestLive).not.toHaveBeenCalled();
+  });
+
+  it('expires idle sessions when listing streams and returns a free quota', async () => {
+    const opened = await start();
+    expect(opened.status).toBe(200);
+    await ctx.sql`update "StreamingSessions" set "LastAccessAt" = now() - interval '1 day' where "SessionToken" = ${opened.body.sessionToken}`;
+    const response = await ctx.http.get('/api/streams/sessions').set('Authorization', owner);
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    const [expired] = await ctx.sql`select "EndReason" from "StreamingSessions" where "SessionToken" = ${opened.body.sessionToken}`;
+    expect(expired.EndReason).toBe(2);
+  });
+
   it('records each start and stop in the audit log', async () => {
     const session = (await start()).body;
     await ctx.http.post(`/api/streams/${session.sessionToken}/stop`).set('Authorization', owner);

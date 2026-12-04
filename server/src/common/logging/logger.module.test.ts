@@ -1,6 +1,8 @@
 import 'reflect-metadata';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
@@ -88,4 +90,26 @@ it('redacts the mobile refresh token header', async () => {
   expect(entry).toBeDefined();
   expect(entry.req.headers['x-refresh-token']).toBe('[Redacted]');
   expect(JSON.stringify(entry)).not.toContain('mobile-refresh-secret');
+});
+
+it('generates and reuses a correlation ID when request context has not set one', () => {
+  const config = createLoggerOptions(sink).pinoHttp;
+  if (!Array.isArray(config) || typeof config[0] !== 'object' || !config[0].genReqId) {
+    throw new Error('HTTP logger options with request IDs are required');
+  }
+  const request = new IncomingMessage(new Socket());
+  request.headers['x-correlation-id'] = 'logger-fallback-1';
+  const response = new ServerResponse(request);
+  expect(config[0].genReqId(request, response)).toBe('logger-fallback-1');
+  expect((request as IncomingMessage & { id: unknown }).id).toBe('logger-fallback-1');
+});
+
+it('honors the explicit log level in production', () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('LOG_LEVEL', 'warn');
+  try {
+    expect(createLoggerOptions().pinoHttp).toMatchObject({ level: 'warn', transport: undefined });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

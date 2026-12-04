@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { readBookingInboundConfig } from './booking-inbound.config';
+import { BlockList } from 'node:net';
+import { describe, expect, it, vi } from 'vitest';
+import { addCidr, readBookingInboundConfig } from './booking-inbound.config';
 
 describe('readBookingInboundConfig', () => {
   it('defaults to hmac + v1', () => {
@@ -30,4 +31,13 @@ describe('readBookingInboundConfig', () => {
   it('a malformed cidr throws naming BOOKING_INBOUND_ALLOWED_CIDRS', () => {
     expect(() => readBookingInboundConfig({ BOOKING_INBOUND_ALLOWED_CIDRS: 'nope' })).toThrow(/BOOKING_INBOUND_ALLOWED_CIDRS/);
   });
+});
+
+it('rejects invalid prefixes and a subnet rejected by the socket API', () => {
+  const blockList = new BlockList();
+  expect(addCidr(blockList, 'not-an-ip/24')).toBe(false);
+  expect(addCidr(blockList, '192.0.2.1/33')).toBe(false);
+  expect(addCidr(blockList, '2001:db8::/129')).toBe(false);
+  vi.spyOn(blockList, 'addSubnet').mockImplementation(() => { throw new Error('subnet rejected'); });
+  expect(addCidr(blockList, '192.0.2.0/24')).toBe(false);
 });

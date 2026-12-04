@@ -189,7 +189,7 @@ export function EvidencePage() {
 
   return (
     <div className="evidence-page mx-auto flex w-full flex-col gap-6">
-      <PageHeader title={t('evidence.title')} description={t('evidence.description')} className="mb-0 [&_p]:max-w-none" />
+      <PageHeader title={t('evidence.title')} description={t('evidence.description')} className="mb-0" />
 
       <div className="evidence-workspace grid gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(360px,1fr)]">
         <div className="evidence-player min-w-0 overflow-hidden rounded-xl border border-border bg-card">
@@ -249,9 +249,7 @@ export function EvidencePage() {
               </Field>
             </FieldGroup>
             {selectedWorkOrder && segments.kind === 'ready' && !selection ? <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.segments.emptyWorkOrder')}</p> : null}
-            {device && !canReadWorkOrders ? (
-              <p className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.noPermission')}</p>
-            ) : device && canReadWorkOrders && cameraWorkOrders.isPending ? (
+            {device && canReadWorkOrders && cameraWorkOrders.isPending ? (
               <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.loadingPeriods')}</p>
             ) : null}
             {canReadWorkOrders && cameraWorkOrders.isError ? (

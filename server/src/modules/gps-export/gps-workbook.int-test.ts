@@ -321,6 +321,29 @@ describe('writeGpsWorkbook', () => {
     expect(existsSync(filePath)).toBe(false);
   });
 
+  it('discards the workbook when cancellation happens as the archive starts committing', async () => {
+    const filePath = nextPath();
+    const exit = new AbortController();
+    const reason = new Error('export cancelled during archive commit');
+    const commit = vi.spyOn(ExcelJS.stream.xlsx.WorkbookWriter.prototype, 'commit').mockImplementationOnce(() => {
+      exit.abort(reason);
+      return new Promise<void>(() => undefined);
+    });
+    try {
+      await expect(writeGpsWorkbook({
+        filePath,
+        meta: META,
+        devices: [CAM_A],
+        readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(2)]]])),
+        signal: exit.signal,
+      })).rejects.toBe(reason);
+    } finally {
+      commit.mockRestore();
+    }
+    expect(outputFor(filePath)?.closed).toBe(true);
+    expect(existsSync(filePath)).toBe(false);
+  });
+
   it('memory stays flat', async () => {
     const collectGarbage = exposedGarbageCollector();
     const filePath = nextPath();

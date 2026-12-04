@@ -107,3 +107,24 @@ describe('GET /api/audit-logs', () => {
     expect(r.body.total).toBe(r.body.data.length);
   });
 });
+
+it('uses a half-open date window and filters audit events by actor and resource', async () => {
+  const [viewer] = await sql`select "Id" from "Users" where "Username" = 't6a_viewer'`;
+  const from = new Date('2026-11-27T12:00:00Z');
+  const to = new Date('2026-11-27T13:00:00Z');
+  await sql`insert into "AuditLogs" ("UserId", "ActorUsername", "Action", "ResourceType", "Result", "OccurredAt")
+    values (${viewer.Id}, 't6a_viewer', 'FILTER_FIXTURE', 'Bookings', 1, ${from}),
+           (${viewer.Id}, 't6a_viewer', 'FILTER_FIXTURE', 'Bookings', 1, ${to}),
+           (${viewer.Id}, 't6a_viewer', 'FILTER_FIXTURE', 'Devices', 1, ${from}),
+           (null, 't6a_viewer', 'FILTER_FIXTURE', 'Bookings', 1, ${from})`;
+  const token = await tokenOf('t6a_admin');
+  const filtered = await http.get('/api/audit-logs').set('Authorization', token).query({
+    action: 'FILTER_FIXTURE', userId: String(viewer.Id), resourceType: 'Bookings', from: from.toISOString(), to: to.toISOString(),
+  });
+  expect(filtered.status).toBe(200);
+  expect(filtered.body.total).toBe(1);
+  expect(filtered.body.data).toMatchObject([{ userId: String(viewer.Id), occurredAt: from.toISOString() }]);
+
+  const all = await http.get('/api/audit-logs').set('Authorization', token).query({ action: 'FILTER_FIXTURE' });
+  expect(all.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ userId: null })]));
+});

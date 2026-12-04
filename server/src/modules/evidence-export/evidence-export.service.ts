@@ -1,21 +1,19 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { promises as fs } from 'node:fs';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
-import type { RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import type { EvidenceExportJob } from '../../common/queue/queue.constants';
 import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { Devices, EvidenceExports, Roles, Users } from '../../db/schema';
+import { Devices, EvidenceExports } from '../../db/schema';
 import { streamUrlKey } from '../streaming/url-seal';
 import { openDownloadTicket, sealDownloadTicket } from './download-ticket';
 import { EVIDENCE_EXPORT_STATUS, assertExportRange, isReusableExport } from './evidence-export-rules';
-import { evidenceStorage } from './evidence-storage';
+import { exportNotFound, resolveReadyFile, userHasLiveGrant } from './export-download';
 
 type ExportRow = typeof EvidenceExports.$inferSelect;
 
@@ -30,10 +28,6 @@ export type EvidenceExportView = {
   expiresAt: string | null;
   errorMessage: string | null;
 };
-
-const notFound = () => new AppException(404, 'EXPORT_NOT_FOUND', 'ไม่พบรายการดาวน์โหลด หรือลิงก์หมดอายุแล้ว');
-const expired = () => new AppException(404, 'EXPORT_EXPIRED', 'ไฟล์หมดอายุแล้ว ให้ขอดาวน์โหลดใหม่');
-const notReady = () => new AppException(404, 'EXPORT_NOT_READY', 'ไฟล์ยังไม่พร้อมดาวน์โหลด');
 
 function toView(row: ExportRow): EvidenceExportView {
   return {
@@ -129,13 +123,13 @@ export class EvidenceExportService {
 
   async get(_user: AuthUser, id: bigint): Promise<EvidenceExportView> {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
-    if (!row) throw notFound();
+    if (!row) throw exportNotFound();
     return toView(row);
   }
 
   async issueTicket(user: AuthUser, id: bigint, fileName: string): Promise<{ url: string; fileName: string }> {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
-    if (!row) throw notFound();
+    if (!row) throw exportNotFound();
     await this.readyFile(row);
     const ticket = sealDownloadTicket({ kind: 'evidence-export', exportId: row.Id, userId: user.id, fileName }, this.key);
     return { url: `/api/evidence-exports/download?ticket=${encodeURIComponent(ticket)}`, fileName };
@@ -143,42 +137,34 @@ export class EvidenceExportService {
 
   async openDownload(ticket: string): Promise<{ absolutePath: string; fileName: string; size: number }> {
     const opened = ticket.length > 2048 ? null : openDownloadTicket(ticket, 'evidence-export', this.key);
-    if (!opened) throw notFound();
-    if (!(await this.canDownload(opened.userId))) {
+    if (!opened) throw exportNotFound();
+    if (!(await userHasLiveGrant(this.db, this.permissions, opened.userId, 'evidence:download'))) {
       throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดาวน์โหลดวิดีโอ');
     }
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, opened.exportId));
-    if (!row) throw notFound();
+    if (!row) throw exportNotFound();
     return { ...await this.readyFile(row), fileName: opened.fileName };
   }
 
-  private async readyFile(row: ExportRow): Promise<{ absolutePath: string; fileName: string; size: number }> {
-    if (row.Status === EVIDENCE_EXPORT_STATUS.EXPIRED) throw expired();
-    if (row.Status !== EVIDENCE_EXPORT_STATUS.READY || !row.FilePath || !row.FileName) throw notReady();
-    if (!row.ExpiresAt || row.ExpiresAt.getTime() <= Date.now()) throw expired();
-    try {
-      const absolutePath = evidenceStorage().absolute(row.FilePath);
-      const stat = await fs.stat(absolutePath);
-      if (!stat.isFile()) throw new Error('not a file');
-      return { absolutePath, fileName: row.FileName, size: stat.size };
-    } catch {
-      this.logger.warn(`Evidence export ${row.Id} is Ready but its file is missing or unreadable (${row.FilePath}); marking Expired`);
-      await this.db
-        .update(EvidenceExports)
-        .set({ Status: EVIDENCE_EXPORT_STATUS.EXPIRED })
-        .where(and(eq(EvidenceExports.Id, row.Id), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.READY)));
-      throw expired();
-    }
-  }
-
-  private async canDownload(userId: bigint): Promise<boolean> {
-    const [user] = await this.db
-      .select({ roleId: Users.RoleId, roleCode: Roles.Code })
-      .from(Users)
-      .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
-      .where(and(eq(Users.Id, userId), eq(Users.Status, 1), eq(Users.IsDeleted, false)));
-    if (!user) return false;
-    const grants = await this.permissions.roleGrants(user.roleId, user.roleCode as RoleCode);
-    return grants.includes('evidence:download');
+  private readyFile(row: ExportRow): Promise<{ absolutePath: string; fileName: string; size: number }> {
+    return resolveReadyFile(
+      {
+        id: row.Id,
+        status: row.Status,
+        readyStatus: EVIDENCE_EXPORT_STATUS.READY,
+        expiredStatus: EVIDENCE_EXPORT_STATUS.EXPIRED,
+        filePath: row.FilePath,
+        fileName: row.FileName,
+        expiresAt: row.ExpiresAt,
+      },
+      async () => {
+        await this.db
+          .update(EvidenceExports)
+          .set({ Status: EVIDENCE_EXPORT_STATUS.EXPIRED })
+          .where(and(eq(EvidenceExports.Id, row.Id), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.READY)));
+      },
+      this.logger,
+      'Evidence export',
+    );
   }
 }

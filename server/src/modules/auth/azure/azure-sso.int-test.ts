@@ -143,6 +143,18 @@ describe('POST /api/auth/azure', () => {
     expect(r.body.code).toBe('ACCOUNT_DISABLED');
   });
 
+  it('an organization-only account cannot change a local password that was never set', async () => {
+    await sql`update "Users" set "PasswordHash" = null where "Username" = ${`${PREFIX}sso`}`;
+    const login = await azureLogin(await signIdToken());
+    expect(login.status).toBe(200);
+
+    const response = await http.post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .send({ oldPassword: PASSWORD, newPassword: 'New-password-for-fixture' });
+
+    expect([response.status, response.body.code]).toEqual([400, 'PASSWORD_NOT_SET']);
+  });
+
   it('a password lockout does not block SSO, and SSO lifts it', async () => {
     await sql`update "Users" set "FailedLoginCount" = 3, "LockedUntil" = now() + interval '15 minutes'
               where "Username" = ${`${PREFIX}sso`}`;

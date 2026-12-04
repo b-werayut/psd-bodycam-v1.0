@@ -188,3 +188,25 @@ describe('GpsIngestService.ingest', () => {
     expect(result.freshDeviceIds).toEqual([dev]);
   });
 });
+
+it('deduplicates timestamps per camera within a batch', async () => {
+  const { service } = build();
+  const at = new Date(base());
+  await expect(service.ingest([fix(dev, A, at), fix(dev, B, at), fix(other, B, at)])).resolves.toMatchObject({
+    received: 3, duplicate: 1, stored: 2, suspect: 0,
+  });
+  expect(await pointsOf(dev)).toMatchObject([{ Lat: A.lat, Lng: A.lng }]);
+  expect(await pointsOf(other)).toHaveLength(1);
+});
+
+it('revalidates a pending suspect fix when a later fix in the same batch confirms the landing', async () => {
+  const { service } = build();
+  const t = base();
+  await service.ingest([fix(dev, B, new Date(t - 7 * 86_400_000)), fix(dev, shift(A, -5_000, -3_000), new Date(t))]);
+
+  await expect(service.ingest([
+    fix(dev, A, new Date(t + 55_000)),
+    fix(dev, shift(A, 230, 160), new Date(t + 99_000)),
+  ])).resolves.toMatchObject({ suspect: 0, revalidated: 1, stored: 2 });
+  expect((await pointsOf(dev)).map((point) => point.IsValidFix)).toEqual([true, true, true, true]);
+});

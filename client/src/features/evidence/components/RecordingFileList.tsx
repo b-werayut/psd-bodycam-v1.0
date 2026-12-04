@@ -34,9 +34,7 @@ export function RecordingFileList({ state, activeKey, workOrders, selectedWorkOr
           <span className="text-caption text-muted-foreground">{t('evidence.segments.count', { count: files.length })}</span>
         ) : null}
       </header>
-      {state.kind === 'idle' ? (
-        <p className="py-2 text-caption text-muted-foreground">{t('evidence.segments.idle')}</p>
-      ) : state.kind === 'loading' ? (
+      {state.kind === 'idle' ? null : state.kind === 'loading' ? (
         <LoadingSkeleton loadingLabel={t('evidence.searching')} className="p-0" />
       ) : state.kind === 'error' ? (
         <Alert variant="destructive" feedbackScope="operational">

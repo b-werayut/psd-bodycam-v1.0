@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FcmPushProvider, signJwt } from './fcm.push.provider';
+import { FcmPushProvider, isInvalidTokenError, signJwt } from './fcm.push.provider';
 import { MockPushProvider } from './mock.push.provider';
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -135,5 +135,47 @@ describe('MockPushProvider', () => {
 
   it('a token containing invalid is reported invalid', async () => {
     expect(await new MockPushProvider().send(['ok', 'invalid-9'], message)).toEqual({ sent: 1, failed: 1, invalidTokens: ['invalid-9'] });
+  });
+});
+
+describe('FCM failure handling', () => {
+  it('reports a transport failure without invalidating tokens that can be retried', async () => {
+    stubFetch((token) => {
+      if (token === 'offline') throw new Error('network unavailable');
+      return new Response('{}');
+    });
+    await expect(new FcmPushProvider({ ...env, FCM_TIMEOUT_MS: '500' }).send(['offline', 'ok'], message)).resolves.toEqual({
+      sent: 1, failed: 1, invalidTokens: [],
+    });
+  });
+
+  it.each([
+    [() => new Response('unavailable', { status: 503 }), 'FCM access token request failed (503)'],
+    [() => Response.json({}), 'FCM did not return an access_token'],
+  ])('does not send notifications when authentication fails', async (response, error) => {
+    const fetch = vi.fn().mockImplementation(response);
+    vi.stubGlobal('fetch', fetch);
+    await expect(new FcmPushProvider({ ...env, FCM_TIMEOUT_MS: '0' }).send(['t1'], message)).rejects.toThrow(error);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('caches an access token if the provider omits expires_in', async () => {
+    const fetch = vi.fn().mockImplementation((url: string) =>
+      url.includes('oauth2') ? Response.json({ access_token: 'fixture-token' }) : new Response('{}'),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const provider = new FcmPushProvider(env);
+    await provider.send(['t1'], message);
+    await provider.send(['t2'], message);
+    expect(fetch.mock.calls.map(([url]) => url.includes('oauth2'))).toEqual([true, false, false]);
+  });
+
+  it.each([
+    null,
+    { error: 'non-object error' },
+    { error: {} },
+    { error: { details: [fcmErrorCode('INVALID_ARGUMENT'), { '@type': 'type.googleapis.com/google.rpc.BadRequest' }] } },
+  ])('does not revoke a token when a response lacks a token-specific error', (body) => {
+    expect(isInvalidTokenError(JSON.stringify(body))).toBe(false);
   });
 });

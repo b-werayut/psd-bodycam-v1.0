@@ -3,9 +3,11 @@ import { rateLimitKey, rateLimitSpec, type RateLimitName } from './rate-limit-sp
 
 describe('rate limit specs (P0: auth only)', () => {
   it('defaults: login 60, sso 60, refresh 120, booking-inbound 600 per minute, keyed by IP', () => {
-    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
+    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download' | 'gps-export' | 'gps-download'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
     expect(rateLimitSpec('evidence-export', {})).toEqual({ limit: 30, windowSeconds: 3600, keyBy: 'user' });
     expect(rateLimitSpec('evidence-download', {})).toEqual({ limit: 60, windowSeconds: 60 });
+    expect(rateLimitSpec('gps-export', {})).toEqual({ limit: 10, windowSeconds: 3600, keyBy: 'user' });
+    expect(rateLimitSpec('gps-download', {})).toEqual({ limit: 60, windowSeconds: 60 });
     for (const [name, limit] of Object.entries(expected) as [RateLimitName, number][]) {
       expect(rateLimitSpec(name, {})).toEqual({ limit, windowSeconds: 60 });
     }

@@ -36,3 +36,24 @@ describe('download ticket', () => {
     expect(openDownloadTicket(t, 'evidence-export', KEY, NOW)).toBeNull();
   });
 });
+
+describe('download ticket payload validation', () => {
+  const valid = { k: 'evidence-export', e: '42', u: '7', f: FILE_NAME, x: NOW.getTime() + 30_000 };
+
+  it.each([
+    ['null payload', null],
+    ['non-object payload', 'fixture'],
+    ['missing expiry', { ...valid, x: undefined }],
+    ['non-numeric expiry', { ...valid, x: 'tomorrow' }],
+    ['missing export identifier', { ...valid, e: undefined }],
+    ['numeric export identifier', { ...valid, e: 42 }],
+    ['malformed export identifier', { ...valid, e: 'invalid' }],
+    ['missing user identifier', { ...valid, u: undefined }],
+    ['numeric user identifier', { ...valid, u: 7 }],
+    ['malformed user identifier', { ...valid, u: 'invalid' }],
+    ['missing filename', { ...valid, f: undefined }],
+    ['numeric filename', { ...valid, f: 9 }],
+  ])('rejects a signed ticket with %s', (_label, payload) => {
+    expect(openDownloadTicket(sealUrl(JSON.stringify(payload), KEY), 'evidence-export', KEY, NOW)).toBeNull();
+  });
+});

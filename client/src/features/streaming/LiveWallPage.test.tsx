@@ -147,7 +147,7 @@ describe('LiveWallPage — talk through the camera', () => {
     fireEvent.click(button);
     expect(talk.starts).toBe(1);
     fireEvent.click(selectButton(2));
-    expect(within(talkPanel()).getByText('เลือกจอที่มีกล้องก่อน')).toBeInTheDocument();
+    expect(within(talkPanel()).getByText('เลือกจอที่มีภาพสดก่อน')).toBeInTheDocument();
   });
 
   it('hides the talk panel without streaming:talk while tiles still render', async () => {

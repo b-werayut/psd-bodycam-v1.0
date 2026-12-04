@@ -47,7 +47,7 @@ let http: ReturnType<typeof supertest>;
 const realFetch = globalThis.fetch;
 const graphCalls: string[] = [];
 
-function stubMicrosoft() {
+function stubMicrosoft(users = ENTRA, graphStatus = 200) {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url.startsWith('https://login.microsoftonline.com/')) {
@@ -56,7 +56,7 @@ function stubMicrosoft() {
     }
     if (url.startsWith('https://graph.microsoft.com/v1.0/users')) {
       graphCalls.push('users');
-      return new Response(JSON.stringify({ value: ENTRA }), { status: 200 });
+      return new Response(JSON.stringify({ value: users }), { status: graphStatus });
     }
     return realFetch(input, init);
   });
@@ -134,6 +134,15 @@ describe('Entra directory (dry run)', () => {
     const viewer = await bearerFor(http, `${PREFIX}viewer`, PASSWORD);
     expect((await http.get('/api/users/entra-directory').set('Authorization', viewer)).status).toBe(403);
   });
+
+  it('reports GRAPH_UNAVAILABLE when the directory request fails', async () => {
+    stubMicrosoft([], 503);
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const response = await http.get('/api/users/entra-directory').set('Authorization', admin);
+    expect([response.status, response.body.code]).toEqual([502, 'GRAPH_UNAVAILABLE']);
+    expect(graphCalls).toEqual(['token', 'users']);
+    expect((await userRow(`${PREFIX}linkme`)).AzureObjectId).toBeNull();
+  });
 });
 
 describe('POST /users/sync-entra', () => {
@@ -194,5 +203,38 @@ describe('POST /users/sync-entra', () => {
     expect(r.body.entraTotal).toBe(3);
     expect((await userRow(`${PREFIX}admin`)).AzureObjectId).toBeNull();
     expect((await userRow(`${PREFIX}linkme`)).AzureObjectId).toBe(OID.linkme);
+  });
+
+  it('reports a duplicate Microsoft identity as a conflict and continues applying later updates', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const [link, noEmail, adminEntry] = ENTRA;
+    stubMicrosoft([link, { ...noEmail, id: link.id }, adminEntry]);
+
+    const response = await http.post('/api/users/sync-entra').set('Authorization', admin)
+      .send({ dryRun: false, matchByUsername: true });
+
+    expect(response.status).toBe(200);
+    expect(response.body.applied).toBe(2);
+    expect(response.body.conflicts).toEqual([expect.objectContaining({
+      reason: 'emailTakenOnApply', username: `${PREFIX}noemail`, upn: noEmail.userPrincipalName,
+    })]);
+    expect((await userRow(`${PREFIX}noemail`)).AzureObjectId).toBeNull();
+    expect((await userRow(`${PREFIX}linkme`)).AzureObjectId).toBe(OID.linkme);
+    expect((await userRow(`${PREFIX}admin`)).AzureObjectId).toBe(OID.admin);
+  });
+
+  it('shows a kept local field without applying an empty profile patch', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const [link] = ENTRA;
+    await sql`update "Users" set "AzureObjectId" = ${OID.linkme}, "FirstName" = 'Local', "LastName" = ''
+      where "Username" = ${`${PREFIX}linkme`}`;
+    const oversized = { ...link, givenName: 'X'.repeat(201), surname: '' };
+    stubMicrosoft([oversized]);
+
+    const response = await http.post('/api/users/sync-entra').set('Authorization', admin).send({ dryRun: false });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ applied: 0, unchanged: 1, updates: [{ patch: {}, keptLocal: ['FirstName'] }] });
+    expect((await userRow(`${PREFIX}linkme`)).FirstName).toBe('Local');
   });
 });

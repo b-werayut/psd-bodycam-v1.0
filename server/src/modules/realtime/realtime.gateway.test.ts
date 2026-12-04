@@ -1,0 +1,77 @@
+import { Logger } from '@nestjs/common';
+import type { Socket } from 'socket.io';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BroadcastBus } from '../../common/realtime-bus/realtime-bus.types';
+import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
+import type { DrizzleDB } from '../../db/db.types';
+import { RealtimeGateway } from './realtime.gateway';
+
+function setup(bus: BroadcastBus | null = null) {
+  const emitter = new RealtimeEmitterService();
+  if (bus) vi.spyOn(emitter, 'bus', 'get').mockReturnValue(bus);
+  return new RealtimeGateway({} as DrizzleDB, emitter);
+}
+
+const revoked = { scope: 'account', reason: 'Account closed' } as const;
+const move = { teamId: 3n, fromUserIds: [10n], fromTeamIds: [4n, 5n], toUserId: 11n };
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('RealtimeGateway', () => {
+  it('disconnects a socket that reached the connection hook without an authenticated user', async () => {
+    const socket = { data: {}, disconnect: vi.fn(), join: vi.fn() };
+    await setup().handleConnection(socket as unknown as Socket);
+
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
+  it('keeps a connection with no resolved access out of permission-specific rooms', async () => {
+    const socket = { data: { user: { sub: '31' } }, join: vi.fn() };
+    await setup().handleConnection(socket as unknown as Socket);
+
+    expect(socket.join).toHaveBeenCalledWith(['org', 'user:31']);
+  });
+
+  it('warns only once if a worker has no way to broadcast', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const gateway = setup();
+    gateway.moveTeamRoom(move);
+    gateway.revokeUserSessions(31n, revoked);
+    gateway.revokeDeviceSessions(11n, { scope: 'device', reason: 'Removed', userDeviceId: '11' });
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipping realtime push'));
+  });
+
+  it.each([
+    [false, 'bus cannot leave rooms'], [true, 'bus cannot join rooms'],
+  ])('reports unsupported team moves with the fallback emitter (supports leaving: %s)', (canLeave, message) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const leave = vi.fn();
+    const bus: BroadcastBus = {
+      to: (room) => ({ to: busToNext, emit: () => undefined, ...(canLeave ? { socketsLeave: (rooms) => leave(room, rooms) } : {}) }),
+    };
+    function busToNext(room: string) { return bus.to(room); }
+    const gateway = setup(bus);
+    gateway.moveTeamRoom(move);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(message));
+    if (canLeave) expect(leave.mock.calls).toEqual([['user:10', 'team:3'], ['user:11', ['team:4', 'team:5']]]);
+  });
+
+  it('warns if broadcasting either kind of revocation fails', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const bus: BroadcastBus = {
+      to: () => ({ to: (room) => bus.to(room), emit: () => { throw new Error('emitter unavailable'); } }),
+    };
+    const gateway = setup(bus);
+    gateway.revokeUserSessions(31n, revoked);
+    gateway.revokeDeviceSessions(11n, { scope: 'device', reason: 'Removed', userDeviceId: '11' });
+
+    expect(warn.mock.calls.flat()).toEqual([
+      'failed to revoke session of user 31 via realtime: Error: emitter unavailable',
+      'failed to revoke sessions of device 11 via realtime: Error: emitter unavailable',
+    ]);
+  });
+});

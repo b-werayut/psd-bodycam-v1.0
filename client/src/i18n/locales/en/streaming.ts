@@ -41,7 +41,6 @@ export const streaming = {
   'liveWall.list.hint': 'Click to show on the selected screen, or drag onto a screen',
   'liveWall.talk.title': 'Talk through camera',
   'liveWall.talk.target': 'Screen {n} · {camera}',
-  'liveWall.talk.noTarget': 'Select a screen with a camera first',
   'streaming.button': 'Live view',
   'streaming.description':
     'Video is proxied through this system, never straight from the camera platform. Every viewing is recorded for audit.',

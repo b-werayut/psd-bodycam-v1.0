@@ -160,3 +160,41 @@ describe('playlistSettled', () => {
     expect(playlistSettled({ ...base, coveredSeconds: 300, idleMs: 59_999 })).toBe(false);
   });
 });
+
+describe('playlist recovery for incomplete vendor metadata', () => {
+  it('uses the first valid init segment and ignores empty map and key tags', () => {
+    const playlist = media([
+      '#EXTM3U', '', '#EXT-X-MEDIA-SEQUENCE:-2', '#EXT-X-TARGETDURATION:0',
+      '#EXT-X-KEY:URI="key"', '#EXT-X-MAP:BYTERANGE="100@0"',
+      '#EXT-X-MAP:URI="init.mp4"', '#EXT-X-MAP:URI="init.mp4"',
+      '#EXTINF:unknown,', 'first.m4s', 'second.m4s',
+    ].join('\n'));
+    expect(playlist).toMatchObject({ mapUrl: new URL('init.mp4', BASE).href, targetDurationSeconds: null, unsupported: null });
+    expect(playlist.segments.map(({ sequence, durationSeconds }) => [sequence, durationSeconds])).toEqual([[0, 0], [1, 0]]);
+  });
+
+  it('retains the segment URI if the base URL cannot be parsed', () => {
+    expect(parsePlaylist('#EXTINF:4,\nsegment.ts', 'invalid base')).toMatchObject({
+      segments: [{ url: 'segment.ts', durationSeconds: 4, sequence: 0 }],
+    });
+  });
+
+  it('ignores variant declarations without a URI and uses known bandwidth when present', () => {
+    const playlist = parsePlaylist([
+      '#EXTM3U', '#EXT-X-STREAM-INF:RESOLUTION=640x360', 'unknown.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=200000', 'known.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1000000', '# comment',
+    ].join('\n'), BASE);
+    expect(playlist.kind).toBe('master');
+    if (playlist.kind === 'master') {
+      expect(playlist.variants.map((v) => v.bandwidth)).toEqual([null, 200000]);
+      expect(pickVariant([...playlist.variants].reverse())?.url).toBe(new URL('known.m3u8', BASE).href);
+    }
+  });
+
+  it('uses a two-second tolerance when target duration is absent', () => {
+    const input = { endList: false, coveredSeconds: 18, requestedSeconds: 20, targetDurationSeconds: null, idleMs: 0, idleLimitMs: 60000 };
+    expect(playlistSettled(input)).toBe(true);
+    expect(playlistSettled({ ...input, coveredSeconds: 17 })).toBe(false);
+  });
+});

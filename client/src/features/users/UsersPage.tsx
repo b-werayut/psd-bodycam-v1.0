@@ -128,9 +128,8 @@ export function UsersPage() {
     retryLabel: t('common.retry'),
   };
 
-  const addButton = (variant: 'default' | 'outline' = 'default') => (
+  const addButton = (
     <Button
-      variant={variant}
       onClick={() => setEditing('new')}
       className="min-h-11 w-full gap-2 sm:w-auto"
     >
@@ -156,7 +155,7 @@ export function UsersPage() {
             className="min-h-11 pl-9"
           />
         </div>
-        {canManage ? <div className="sm:ml-auto">{addButton()}</div> : null}
+        {canManage ? <div className="sm:ml-auto">{addButton}</div> : null}
       </DataToolbar>
 
       {error ? (
@@ -191,7 +190,6 @@ export function UsersPage() {
           <AsyncState
             state={q ? 'filtered-empty' : 'empty'}
             {...asyncCopy}
-            emptyAction={canManage ? addButton('outline') : undefined}
           />
         ) : (
           <Table className="min-w-[1080px]">

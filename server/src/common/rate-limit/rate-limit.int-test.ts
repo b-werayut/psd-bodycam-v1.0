@@ -36,7 +36,8 @@ class RateLimitTestModule {}
 const originalLimit = process.env.AUTH_LOGIN_RATE_LIMIT_PER_MIN;
 const originalRedis = process.env.REDIS_URL;
 
-const randomIp = () => `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
+let lastFixtureAddress = 0;
+const nextFixtureIp = () => `198.51.100.${++lastFixtureAddress}`;
 
 async function boot(): Promise<INestApplication> {
   const app = await NestFactory.create(RateLimitTestModule, { logger: false });
@@ -67,7 +68,7 @@ function suite(label: string, redisUrl: string) {
 
     it('3rd request from one IP within a minute is 429 with Retry-After', async () => {
       process.env.AUTH_LOGIN_RATE_LIMIT_PER_MIN = '2';
-      const ip = `${randomIp()}`;
+      const ip = nextFixtureIp();
       const call = () => http.get('/api/rl-test').set('X-Forwarded-For', ip);
       expect((await call()).status).toBe(200);
       expect((await call()).status).toBe(200);
@@ -79,9 +80,8 @@ function suite(label: string, redisUrl: string) {
 
     it('another IP keeps its own quota', async () => {
       process.env.AUTH_LOGIN_RATE_LIMIT_PER_MIN = '1';
-      const a = randomIp();
-      let b = randomIp();
-      while (b === a) b = randomIp();
+      const a = nextFixtureIp();
+      const b = nextFixtureIp();
       expect((await http.get('/api/rl-test').set('X-Forwarded-For', a)).status).toBe(200);
       expect((await http.get('/api/rl-test').set('X-Forwarded-For', a)).status).toBe(429);
       expect((await http.get('/api/rl-test').set('X-Forwarded-For', b)).status).toBe(200);

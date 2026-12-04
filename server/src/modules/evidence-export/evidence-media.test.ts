@@ -351,3 +351,38 @@ describe('abort while ffmpeg is being fed', () => {
     expect(error).toBe(reason);
   });
 });
+
+describe('playlists that change or cannot be followed', () => {
+  const item = '#EXTM3U\n#EXTINF:4,\na.ts';
+  const master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nvariant.m3u8';
+  const variantUrl = new URL('variant.m3u8', URL0).href;
+
+  it('reports a master playlist whose variant has no URI', async () => {
+    const { deps } = fakeDeps({ [URL0]: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100' });
+    await expect(collectSegments(URL0, 2, deps, signal)).rejects.toMatchObject({ detail: 'master playlist has no variant' });
+  });
+
+  it('rejects nested master playlists', async () => {
+    const { deps, calls } = fakeDeps({ [URL0]: master, [variantUrl]: master });
+    await expect(collectSegments(URL0, 2, deps, signal)).rejects.toMatchObject({ detail: 'nested master playlists' });
+    expect(calls).toEqual([URL0, variantUrl]);
+  });
+
+  it.each([
+    [master, 'playlist changed kind on reload'],
+    ['#EXTM3U\n#EXT-X-BYTERANGE:512\n#EXTINF:4,\na.ts', 'playlist uses EXT-X-BYTERANGE segments'],
+  ])('reports an unsupported playlist after a reload', async (next, detail) => {
+    const { deps, calls } = fakeDeps({ [URL0]: [item, next] });
+    await expect(collectSegments(URL0, 20, deps, signal)).rejects.toMatchObject({ detail });
+    expect(calls).toEqual([URL0, URL0]);
+  });
+
+  it.each([
+    [new ExportFailure('provider request failed'), 'export failure without detail'],
+    ['provider connection lost', 'provider connection lost'],
+  ])('keeps a diagnostic when the playlist transport supplies a failure without detail', async (failure, detail) => {
+    const { deps } = fakeDeps({});
+    deps.fetchText = async () => { throw failure; };
+    await expect(collectSegments(URL0, 2, deps, signal)).rejects.toMatchObject({ detail });
+  });
+});

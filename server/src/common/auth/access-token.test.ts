@@ -1,3 +1,4 @@
+import { decodeJwt, SignJWT, type JWTPayload } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { accessTokenSecret, signAccessToken, verifyAccessToken } from './access-token';
 import type { JwtPayload } from './auth-user';
@@ -43,4 +44,19 @@ describe('access token', () => {
     expect(accessTokenSecret({ NODE_ENV: 'development' })).toBe('dev-insecure-jwt-secret-change-me');
     expect(() => accessTokenSecret({ NODE_ENV: 'production' })).toThrow(/JWT_ACCESS_SECRET/);
   });
+});
+
+it.each([['60', 60], ['invalid', 900], ['0s', 900]])('sets expected expiry for TTL %s', async (ttl, seconds) => {
+  const now = new Date('2026-11-27T12:00:00Z');
+  const claims = decodeJwt(await signAccessToken(payload, { ...env, ACCESS_TOKEN_TTL: ttl }, now));
+  expect(claims.iat).toBe(now.getTime() / 1000);
+  expect(claims.exp).toBe(now.getTime() / 1000 + seconds);
+});
+
+it('rejects signed tokens without a subject and treats missing permissions as empty', async () => {
+  const signer = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+  const signClaims = (claims: JWTPayload) => new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setExpirationTime('5m').sign(signer);
+  await expect(verifyAccessToken(await signClaims({ username: 'fixture', roleCode: 'OPERATOR' }), env)).resolves.toBeNull();
+  await expect(verifyAccessToken(await signClaims({ sub: '42', username: 'fixture', roleId: '3', roleCode: 'OPERATOR' }), env))
+    .resolves.toMatchObject({ sub: '42', permissions: [] });
 });

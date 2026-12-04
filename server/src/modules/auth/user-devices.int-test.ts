@@ -144,3 +144,10 @@ describe('/api/auth/devices', () => {
     expect(rows.map((r) => r.Action).sort()).toEqual(['REVOKE_USER_DEVICE', 'UPDATE_USER_DEVICE']);
   });
 });
+
+it('an empty patch returns the current device settings', async () => {
+  const session = await mobileLogin(owner, 'Existing device');
+  const response = await http.patch(`/api/auth/devices/${session.device.id}`).set('Authorization', bearer(session)).send({});
+  expect(response.status).toBe(200);
+  expect(response.body).toMatchObject({ id: session.device.id, deviceName: 'Existing device', pushEnabled: true });
+});

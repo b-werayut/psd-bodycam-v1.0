@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { setTimeout as delay } from 'node:timers/promises';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchEntraUsers,
   GRAPH_SELECT_FIELDS,
   keepAllowedDomains,
   parseGraphUser,
@@ -7,6 +9,11 @@ import {
   usersFilter,
 } from './graph-users.client';
 import type { EntraUser } from './entra-user-sync.plan';
+
+vi.mock('node:timers/promises', async (importOriginal) => ({
+  ...await importOriginal<typeof import('node:timers/promises')>(),
+  setTimeout: vi.fn().mockResolvedValue(undefined),
+}));
 
 const user = (upn: string): EntraUser => ({
   id: 'x',
@@ -168,5 +175,80 @@ describe('readGraphConfig — โดเมนและโหมด', () => {
     const config = readGraphConfig(BASE);
     expect(config.allowedDomains).toEqual([]);
     expect(config.includeAll).toBe(false);
+  });
+
+  it('lists missing tenant, client ID, and secret together', () => {
+    expect(() => readGraphConfig({})).toThrow(/GRAPH_TENANT_ID.*GRAPH_CLIENT_ID.*GRAPH_CLIENT_SECRET/);
+  });
+
+  it('rejects an invalid tenant GUID', () => {
+    expect(() => readGraphConfig({ ...BASE, GRAPH_TENANT_ID: 'not-a-guid' })).toThrow(/GUID/);
+  });
+
+  it('requires a separate Graph client ID from the SSO client', () => {
+    expect(() => readGraphConfig({ ...BASE, AZURE_AD_CLIENT_ID: BASE.GRAPH_CLIENT_ID })).toThrow(/GRAPH_CLIENT_ID.*AZURE_AD_CLIENT_ID/);
+  });
+});
+
+describe('fetchEntraUsers', () => {
+  const config = readGraphConfig(BASE);
+  const loginBaseUrl = 'https://login.example.test';
+  const graphBaseUrl = 'https://graph.example.test';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    [undefined, 5_000], ['0', 1_000], ['120', 60_000],
+  ])('retries throttling without using a page slot (Retry-After: %s)', async (retryAfter, waitMs) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } }))
+      .mockResolvedValueOnce(Response.json({ value: [{ id: 'member-1', userPrincipalName: 'member@example.test' }] }));
+    vi.stubGlobal('fetch', fetch);
+    const onPage = vi.fn();
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl, maxPages: 1, onPage })).resolves.toMatchObject({
+      fetched: 1, users: [{ id: 'member-1' }],
+    });
+    expect(delay).toHaveBeenCalledWith(waitMs);
+    expect(fetch.mock.calls[1][0]).toBe(fetch.mock.calls[2][0]);
+    expect(onPage).toHaveBeenCalledOnce();
+    expect(onPage).toHaveBeenCalledWith(1, 1);
+  });
+
+  it('reports token endpoint failures before requesting the directory', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ error_description: 'invalid client' }, { status: 401 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/\(401\): invalid client/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a successful token response that has no access token', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/\(200\)/);
+  });
+
+  it('preserves the directory status when the error body cannot be read', async () => {
+    const unreadable = new ReadableStream({ start(controller) { controller.error(new Error('stream reset')); } });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(new Response(unreadable, { status: 503 })));
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow('Graph ตอบ 503: ');
+  });
+
+  it('treats a response without a value array as an empty page', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(Response.json({})));
+    const onPage = vi.fn();
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl, onPage })).resolves.toMatchObject({ users: [], fetched: 0 });
+    expect(onPage).toHaveBeenCalledOnce();
+    expect(onPage).toHaveBeenCalledWith(0, 0);
   });
 });

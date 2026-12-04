@@ -116,3 +116,12 @@ describe('closeRedis', () => {
     expect(client.calls).toEqual([]);
   });
 });
+
+it('falls back to disconnect when destroying a reconnecting driver throws', async () => {
+  const client = fakeClient({
+    isReady: false,
+    destroy: () => { throw new Error('already transitioning'); },
+  });
+  await expect(closeRedis(asClient(client))).resolves.toBeUndefined();
+  expect(client.calls).toEqual(['disconnect']);
+});

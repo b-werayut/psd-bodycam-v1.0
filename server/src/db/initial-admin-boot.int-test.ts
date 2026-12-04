@@ -1,8 +1,9 @@
+import { Logger } from '@nestjs/common';
 import postgres from 'postgres';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword, verifyPassword } from '../common/auth/password';
 import { createTestUsers, dropTestUsers, type TestSql } from '../test/int-helpers';
-import { createInitialAdminFromEnv } from './initial-admin-boot';
+import { createInitialAdminFromEnvOrExit } from './initial-admin-boot';
 
 const sql = postgres(process.env.DATABASE_URL as string, {
   max: 1,
@@ -31,6 +32,7 @@ async function activeSuperAdminIds(): Promise<bigint[]> {
 
 describe('createInitialAdminFromEnv', () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     await dropTestUsers(sql, [BOOT_ADMIN, EXISTING_ADMIN]);
   });
 
@@ -43,9 +45,10 @@ describe('createInitialAdminFromEnv', () => {
     if (hidden.length) await sql`update "Users" set "IsDeleted" = true, "DeletedAt" = now() where "Id" in ${sql(hidden)}`;
     try {
       const env = bootEnv();
-      const outcome = await createInitialAdminFromEnv(env);
+      const log = vi.spyOn(Logger, 'log').mockImplementation(() => undefined);
+      await createInitialAdminFromEnvOrExit(env);
 
-      expect(outcome?.result.created).toBe(true);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`created SUPER_ADMIN '${BOOT_ADMIN}'`), 'InitialAdmin');
       expect(env).not.toHaveProperty('INITIAL_ADMIN_PASSWORD');
       const [row] = await sql`
         select u."FirstName", u."Status", u."PasswordHash", r."Code"
@@ -61,9 +64,10 @@ describe('createInitialAdminFromEnv', () => {
   it('creates nothing while a SUPER_ADMIN exists', async () => {
     await createTestUsers(sql, [{ username: EXISTING_ADMIN, role: 'SUPER_ADMIN' }], await hashPassword('Existing-pw-1'));
 
-    const outcome = await createInitialAdminFromEnv(bootEnv());
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    await createInitialAdminFromEnvOrExit(bootEnv());
 
-    expect(outcome?.result).toEqual({ created: false, reason: 'SUPER_ADMIN_EXISTS' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('a SUPER_ADMIN account already exists'), 'InitialAdmin');
     const rows = await sql`select 1 from "Users" where "Username" = ${BOOT_ADMIN}`;
     expect(rows).toHaveLength(0);
   });

@@ -155,7 +155,7 @@ describe('UsersPage', () => {
     expect(await screen.findByText('5/11/69 00:30')).toBeInTheDocument();
   });
 
-  it('empty state: its Add button is secondary (outline); the toolbar Add stays the one primary action', async () => {
+  it('keeps one Add button in the toolbar when the user list is empty', async () => {
     signIn(['users:read', 'users:manage']);
     vi.mocked(api.get).mockImplementation((url: string) =>
       url === '/users'
@@ -164,10 +164,8 @@ describe('UsersPage', () => {
     );
     renderWithProviders(<UsersPage />);
 
-    const empty = await screen.findByRole('status', { name: t('users.empty') });
-    const emptyAdd = within(empty).getByRole('button', { name: t('users.newButton') });
-    expect(emptyAdd).toHaveClass('border-input');
-    expect(emptyAdd).not.toHaveClass('bg-primary');
+    await screen.findByRole('status', { name: t('users.empty') });
+    expect(screen.getAllByRole('button', { name: t('users.newButton') })).toHaveLength(1);
     const toolbar = screen.getByRole('toolbar', { name: t('users.toolbar') });
     expect(within(toolbar).getByRole('button', { name: t('users.newButton') })).toHaveClass(
       'bg-primary',

@@ -49,7 +49,7 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-title font-semibold">{t('evidence.timeline.title')}</h2>
-          <p className={cn('mt-1 text-caption text-muted-foreground', !scrollable && 'evidence-timeline-description')}>{t(scrollable ? 'evidence.timeline.scrollHint' : 'evidence.timeline.description')}</p>
+          {scrollable ? <p className="mt-1 text-caption text-muted-foreground">{t('evidence.timeline.scrollHint')}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-4 text-caption text-muted-foreground">
           <span className="flex items-center gap-2">

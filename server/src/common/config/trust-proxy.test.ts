@@ -60,4 +60,18 @@ describe('resolveTrustProxy', () => {
     expect(r.value).toBe(TRUST_PROXY_DEFAULT);
     expect(r.error).toContain('nginx');
   });
+
+  it('rejects a hop count above the safe integer range', () => {
+    expect(resolveTrustProxy({ TRUST_PROXY: '9007199254740992' })).toEqual({
+      value: 'loopback',
+      error: expect.stringContaining('is too large'),
+    });
+  });
+
+  it.each([[' , , ', ', ,'], ['::xyz', '::xyz']])('reports the invalid proxy list %s', (raw, diagnostic) => {
+    expect(resolveTrustProxy({ TRUST_PROXY: raw })).toEqual({
+      value: 'loopback',
+      error: expect.stringContaining(`unreadable values: ${diagnostic}`),
+    });
+  });
 });

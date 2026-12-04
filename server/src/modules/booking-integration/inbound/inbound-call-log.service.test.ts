@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { capUtf8, excerptOf, safeErrorSummary } from './inbound-call-log.service';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { InboundCallLogService, capUtf8, excerptOf, safeErrorSummary } from './inbound-call-log.service';
 
 describe('excerptOf / capUtf8', () => {
   it('caps by UTF-8 bytes and never splits a Thai character', () => {
@@ -32,5 +33,20 @@ describe('safeErrorSummary', () => {
 
   it('without a cause the message is cut to 300 chars', () => {
     expect(safeErrorSummary(new Error('x'.repeat(1000))).length).toBe(300);
+  });
+});
+
+describe('call log write failures', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('continues processing when the database rejects a log write', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const values = vi.fn().mockRejectedValue('logs unavailable');
+    const db = { insert: () => ({ values }) } as unknown as ConstructorParameters<typeof InboundCallLogService>[0];
+
+    await expect(new InboundCallLogService(db).record({ httpStatus: 200, correlationId: null, latencyMs: -1 })).resolves.toBeUndefined();
+
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ CorrelationId: null, LatencyMs: 0, Outcome: 1 }));
+    expect(warn).toHaveBeenCalledWith('Failed to record call log: Error: logs unavailable');
   });
 });

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -175,6 +176,20 @@ describe('EvidenceExportProcessor.process', () => {
     expect(requestPlayback.mock.calls[0][1]).toEqual(startAt);
   });
 
+  it('discards its file if another process has already failed the export during remux', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+    processor.remux = async (input) => {
+      await fakeRemux(input);
+      await ctx.sql`update "EvidenceExports" set "Status" = 4, "ErrorMessage" = 'Stopped externally' where "Id" = ${id}`;
+    };
+
+    await processor.process(id);
+
+    expect(await rowOf(id)).toMatchObject({ Status: 4, FilePath: null, ErrorMessage: 'Stopped externally' });
+    expect(evidenceFiles()).toEqual([]);
+  });
+
   it('a second export with the same start keeps both files (export id is always in the name on disk)', async () => {
     const first = await insertExport();
     const second = await insertExport();
@@ -276,6 +291,21 @@ describe('EvidenceExportProcessor.process', () => {
     expect(requestPlayback).not.toHaveBeenCalled();
   });
 
+  it('a shutdown while the row is being claimed fails it with the shutdown message, the vendor is never asked', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+
+    const running = processor.process(id);
+    processor.abortActive();
+    await running;
+
+    const row = await rowOf(id);
+    expect(row.Status).toBe(4);
+    expect(row.ErrorMessage).toBe('ระบบหยุดทำงานระหว่างแปลงไฟล์ ให้สั่งใหม่');
+    expect(requestPlayback).not.toHaveBeenCalled();
+    expect(evidenceFiles()).toEqual([]);
+  });
+
   it('a row that is not Queued is skipped untouched', async () => {
     const processing = await insertExport({ status: 2 });
     const ready = await insertExport({ start: new Date(startAt.getTime() + 60_000), status: 3 });
@@ -353,4 +383,27 @@ describe('EvidenceExportProcessor.process', () => {
     expect(readFileSync(join(dir, name), 'utf8')).toBe('someone-elses-file');
     expect(evidenceFiles().filter((f) => f.endsWith('.part'))).toEqual([]);
   });
+});
+
+it('logs a failed status update and leaves the row recoverable by cleanup', async () => {
+  const id = await insertExport();
+  const processor = makeProcessor();
+  const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  const update = vi.spyOn(db, 'update');
+  processor.remux = async ({ outFile }) => {
+    writeFileSync(outFile, 'partial file');
+    const error = new Error('database offline');
+    const returningFailure = { set: () => ({ where: () => Promise.reject(error) }) };
+    update.mockReturnValueOnce(returningFailure as unknown as ReturnType<DrizzleDB['update']>);
+    throw new Error('remux failed');
+  };
+  try {
+    await expect(processor.process(id)).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(`Could not record failure of evidence export ${id} (Error)`);
+  } finally {
+    update.mockRestore();
+    log.mockRestore();
+  }
+  expect(await rowOf(id)).toMatchObject({ Status: 2, FilePath: null, CompletedAt: null });
+  expect(evidenceFiles()).toEqual([]);
 });

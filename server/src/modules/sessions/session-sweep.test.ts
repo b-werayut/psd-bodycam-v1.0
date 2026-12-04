@@ -115,3 +115,38 @@ describe('SessionSweepService loop', () => {
     expect(tick).toHaveBeenCalledTimes(2);
   });
 });
+
+
+describe('SessionSweepService round', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('continues with the next camera if a transaction fails and reports a slow round', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const transaction = vi.fn()
+      .mockRejectedValueOnce(new Error('transaction unavailable'))
+      .mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(31_000);
+        return { opened: 1, closed: 0, split: 0, discarded: 0 };
+      });
+    const db = {
+      select: () => ({ from: () => ({ orderBy: async () => [{ id: 11n }, { id: 12n }] }) }),
+      transaction,
+    };
+    const dependencies = [db, undefined, { getInt: async () => 4 }, { bus: null }] as unknown as
+      ConstructorParameters<typeof SessionSweepService>;
+    const service = new SessionSweepService(...dependencies);
+
+    await expect(service.sweepOnce()).resolves.toEqual({
+      devices: 1, opened: 1, closed: 0, split: 0, discarded: 0, failed: 1, elapsedMs: 31_000,
+    });
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledWith('SessionSweep failed for device 11: transaction unavailable');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('SessionSweep round took 31 s (1 cameras)'));
+  });
+});

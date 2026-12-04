@@ -10,8 +10,9 @@ import { Devices, EvidenceExports } from '../../db/schema';
 import { LiveStreamProvider } from '../streaming/live-stream.provider';
 import { RecordingProvider } from '../streaming/recording-provider';
 import { evidenceExportEnv } from './evidence-export-env';
-import { ExportFailure, logSafe } from './evidence-export-failure';
+import { ExportFailure, failureLogReason, failureUserMessage } from './evidence-export-failure';
 import { EVIDENCE_EXPORT_STATUS, EXPORT_TTL_MS, exportFileName, segmentProgress } from './evidence-export-rules';
+import { EVIDENCE_EXPORT_JOBS } from './evidence-export-recovery';
 import { evidenceStorage } from './evidence-storage';
 import {
   collectSegments,
@@ -21,30 +22,21 @@ import {
   remuxToMp4,
   type MediaDeps,
 } from './evidence-media';
+import { removeFileLogged } from './export-job-files';
+import { ExportRuns, recordExportFailure } from './export-job-runs';
 import { coveredSeconds } from './hls-playlist';
 
 const PROGRESS_WRITE_INTERVAL_MS = 2000;
 const GENERIC_FAILURE = 'แปลงไฟล์ไม่สำเร็จ';
-const THAI = /[฀-๿]/;
 
 export const SHUTDOWN_MESSAGE = 'ระบบหยุดทำงานระหว่างแปลงไฟล์ ให้สั่งใหม่';
-
-function userMessage(error: unknown): string {
-  return error instanceof ExportFailure && THAI.test(error.message) ? error.message.slice(0, 500) : GENERIC_FAILURE;
-}
-
-function logReason(error: unknown): string {
-  const raw = error instanceof ExportFailure ? (error.detail ?? '') : error instanceof Error ? error.message : '';
-  return raw ? `: ${logSafe(raw)}` : '';
-}
 
 @Injectable()
 export class EvidenceExportProcessor {
   private readonly logger = new Logger(EvidenceExportProcessor.name);
   mediaDeps: MediaDeps;
   remux: typeof remuxToMp4 = remuxToMp4;
-  private readonly active = new Map<bigint, AbortController>();
-  private stopping = false;
+  private readonly runs = new ExportRuns();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -56,12 +48,11 @@ export class EvidenceExportProcessor {
   }
 
   abortActive(reason: string = SHUTDOWN_MESSAGE): void {
-    this.stopping = true;
-    for (const controller of this.active.values()) controller.abort(new ExportFailure(reason, 'aborted by shutdown'));
+    this.runs.abortAll(() => new ExportFailure(reason, 'aborted by shutdown'));
   }
 
   async process(exportId: bigint): Promise<void> {
-    if (this.stopping) {
+    if (this.runs.isStopping) {
       this.logger.warn(`Not starting evidence export ${exportId}: worker is stopping, it stays Queued`);
       return;
     }
@@ -76,19 +67,18 @@ export class EvidenceExportProcessor {
     }
 
     const { ffmpegPath, timeoutMs, timeoutMinutes } = evidenceExportEnv();
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(new ExportFailure(`แปลงไฟล์นานเกิน ${Math.max(1, Math.round(timeoutMinutes))} นาที จึงยกเลิก`, `export timed out after ${timeoutMinutes} minutes`)),
+    const run = this.runs.begin(
+      exportId,
       timeoutMs,
+      () => new ExportFailure(`แปลงไฟล์นานเกิน ${Math.max(1, Math.round(timeoutMinutes))} นาที จึงยกเลิก`, `export timed out after ${timeoutMinutes} minutes`),
     );
-    timer.unref();
-    this.active.set(exportId, controller);
     let partPath: string | null = null;
     let tempDir: string | null = null;
     let storedAbsolute: string | null = null;
     let phase = 'device';
 
     try {
+      run.signal.throwIfAborted();
       const [device] = await this.db
         .select({
           deviceCode: Devices.DeviceCode,
@@ -113,7 +103,7 @@ export class EvidenceExportProcessor {
 
       phase = 'collect';
       const requestedSeconds = (claimed.EndAt.getTime() - claimed.StartAt.getTime()) / 1000;
-      const media = await collectSegments(ticket.vendorUrl, requestedSeconds, this.mediaDeps, controller.signal);
+      const media = await collectSegments(ticket.vendorUrl, requestedSeconds, this.mediaDeps, run.signal);
 
       phase = 'remux';
       tempDir = await mkdtemp(join(tmpdir(), 'bodycam-evidence-'));
@@ -125,7 +115,7 @@ export class EvidenceExportProcessor {
         outFile,
         ffmpegPath,
         deps: this.mediaDeps,
-        signal: controller.signal,
+        signal: run.signal,
         onProgress: async (done, total) => {
           const percent = segmentProgress(done, total);
           const now = Date.now();
@@ -168,26 +158,19 @@ export class EvidenceExportProcessor {
         .where(and(eq(EvidenceExports.Id, exportId), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.PROCESSING)))
         .returning({ id: EvidenceExports.Id });
       if (!updated) {
-        await rm(storedAbsolute, { force: true }).catch(() => undefined);
+        await removeFileLogged(storedAbsolute, this.logger, `discarded file of evidence export ${exportId}`);
         storedAbsolute = null;
       }
       this.logger.log(`Evidence export ${exportId} ready (${media.segments.length} segments, ${digest.size} bytes)`);
     } catch (error) {
       this.logger.error(
-        `Evidence export ${exportId} failed at '${phase}' (${error instanceof Error ? error.name : 'error'})${logReason(error)}`,
+        `Evidence export ${exportId} failed at '${phase}' (${error instanceof Error ? error.name : 'error'})${failureLogReason(error)}`,
       );
-      if (partPath) await rm(partPath, { force: true }).catch(() => undefined);
-      if (storedAbsolute) await rm(storedAbsolute, { force: true }).catch(() => undefined);
-      await this.db
-        .update(EvidenceExports)
-        .set({ Status: EVIDENCE_EXPORT_STATUS.FAILED, ErrorMessage: userMessage(error), CompletedAt: new Date() })
-        .where(and(eq(EvidenceExports.Id, exportId), eq(EvidenceExports.Status, EVIDENCE_EXPORT_STATUS.PROCESSING)))
-        .catch((dbError: unknown) =>
-          this.logger.error(`Could not record failure of evidence export ${exportId} (${dbError instanceof Error ? dbError.name : 'error'})`),
-        );
+      if (partPath) await removeFileLogged(partPath, this.logger, `partial file of evidence export ${exportId}`);
+      if (storedAbsolute) await removeFileLogged(storedAbsolute, this.logger, `file of failed evidence export ${exportId}`);
+      await recordExportFailure(this.db, EVIDENCE_EXPORT_JOBS, exportId, failureUserMessage(error, GENERIC_FAILURE), this.logger);
     } finally {
-      clearTimeout(timer);
-      this.active.delete(exportId);
+      run.end();
       if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }

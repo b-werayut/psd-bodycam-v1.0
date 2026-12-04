@@ -1,0 +1,42 @@
+import type { ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { lastValueFrom, of, throwError } from 'rxjs';
+import { expect, it, vi } from 'vitest';
+import { Audit } from './audit.decorator';
+import { AuditInterceptor } from './audit.interceptor';
+import type { AuditWriterService } from './audit-writer.service';
+
+function fixture(request: object, handler: () => void, type = 'http') {
+  const write = vi.fn<AuditWriterService['write']>();
+  const interceptor = new AuditInterceptor(new Reflector(), { write } as unknown as AuditWriterService);
+  const context = {
+    getType: () => type,
+    getHandler: () => handler,
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+  return { interceptor, context, write };
+}
+
+it('passes through audited handlers on non-HTTP transports', async () => {
+  const handler = () => undefined;
+  Audit('CREATE_FIXTURE')(handler);
+  const { interceptor, context, write } = fixture({}, handler, 'rpc');
+
+  await expect(lastValueFrom(interceptor.intercept(context, { handle: () => of(91) }))).resolves.toBe(91);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('records an anonymous failure without an entity and still propagates the handler error', async () => {
+  const handler = () => undefined;
+  Audit('LOGIN_FIXTURE')(handler);
+  const request = { method: 'POST', url: '/login-fixture', params: {}, body: { password: 'fixture-value' } };
+  const { interceptor, context, write } = fixture(request, handler);
+  const failure = new Error('authentication failed');
+
+  await expect(lastValueFrom(interceptor.intercept(context, { handle: () => throwError(() => failure) }))).rejects.toBe(failure);
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'LOGIN_FIXTURE', resourceId: null, resourceType: null,
+    userId: null, actorUsername: null, actorRole: null, requestPath: '/login-fixture', result: 2,
+  }));
+  expect(JSON.stringify(write.mock.calls)).not.toContain('fixture-value');
+});

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DssClient, VendorInventory } from '../../common/dss/dss-client';
 import { DssMockClient } from '../../common/dss/dss-mock.client';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
@@ -42,7 +42,7 @@ const build = (dss: DssClient) => {
   const db = ctx.app.get<DrizzleDB>(DRIZZLE);
   const alerts = new AlertWriterService(db, new AlertPublisher(db, recorder.gateway as unknown as RealtimeGateway));
   const service = new DeviceSyncService(db, dss, ctx.app.get(RedisLockService), alerts);
-  return { service, emits: recorder.emits };
+  return { service, alerts, emits: recorder.emits };
 };
 
 const deviceRow = async (vendorId: string) =>
@@ -80,6 +80,23 @@ describe('DeviceSyncService.syncOnce', () => {
 
     const second = await service.syncOnce();
     expect(second).toMatchObject({ created: 0, updated: 0, missing: 0 });
+  });
+
+  it('fills absent vendor metadata while keeping the local name and skipping unsupported cameras', async () => {
+    const first = full.devices[0];
+    const dss = new ScriptedDss({ ...full, devices: [first] });
+    const { service } = build(dss);
+    await service.syncOnce();
+    await ctx.sql`update "Devices" set "Name" = 'Local camera name', "Model" = null, "SerialNo" = null
+      where "VendorDeviceId" = ${first.vendorDeviceId}`;
+    dss.inventory = { ...full, devices: [
+      { ...first, deviceName: 'Updated DSS name', model: 'MPT-42', serialNo: 'fixture-serial' },
+      { ...first, vendorDeviceId: 'FIXED-1', vendorType: 'IPC', model: 'IPC-HFW', deviceName: 'Fixed camera' },
+    ] };
+
+    expect(await service.syncOnce()).toMatchObject({ created: 0, updated: 1, skipped: 1, vendorTotal: 2 });
+    expect(await deviceRow(first.vendorDeviceId)).toMatchObject({ Name: 'Local camera name', Model: 'MPT-42', SerialNo: 'fixture-serial' });
+    expect(await deviceRow('FIXED-1')).toBeUndefined();
   });
 
   it('a camera gone from a complete list gets VendorMissingSince + one alert 13; it is never deleted', async () => {
@@ -153,6 +170,26 @@ describe('DeviceSyncService.syncOnce', () => {
     await ctx.sql`update "Alerts" set "Status" = 4 where "AlertType" = 13`;
     await service.syncOnce();
     expect(await ctx.sql`select 1 from "Alerts" where "AlertType" = 13`).toHaveLength(1);
+  });
+
+  it('keeps the missing status when writing its alert fails and retries the alert in the next run', async () => {
+    const dss = new ScriptedDss(full);
+    const { service, alerts } = build(dss);
+    await service.syncOnce();
+    dss.inventory = { ...full, devices: full.devices.filter((d) => d.vendorDeviceId !== 'SIM-0005') };
+    const raise = vi.spyOn(alerts, 'raise').mockRejectedValueOnce(new Error('database temporarily unavailable'));
+    try {
+      expect(await service.syncOnce()).toMatchObject({ missing: 1 });
+      expect((await deviceRow('SIM-0005')).VendorMissingSince).toBeInstanceOf(Date);
+      expect(await ctx.sql`select 1 from "Alerts" where "AlertType" = 13`).toHaveLength(0);
+
+      expect(await service.syncOnce()).toMatchObject({ missing: 0 });
+      const [alert] = await ctx.sql`select "Title" from "Alerts" where "AlertType" = 13`;
+      expect(alert?.Title).toContain('SIM-0005');
+      expect(raise).toHaveBeenCalledTimes(2);
+    } finally {
+      raise.mockRestore();
+    }
   });
 
   it('an open alert of a camera that is no longer missing is resolved on the next run (review #3)', async () => {

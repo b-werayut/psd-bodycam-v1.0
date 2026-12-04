@@ -104,3 +104,8 @@ describe('looksLikePlaylist', () => {
     expect(looksLikePlaylist(null, '')).toBe(false);
   });
 });
+
+it('gives the proxy encoder the original URI when a vendor URI cannot be parsed', () => {
+  const invalid = 'https://[broken';
+  expect(rewrite(`#EXTM3U\n${invalid}\n`)).toBe(`#EXTM3U\n${proxy(invalid)}\n`);
+});

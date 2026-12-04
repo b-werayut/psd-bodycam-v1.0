@@ -91,6 +91,22 @@ describe('RetentionJob scheduling', () => {
     job.stop();
   });
 
+  it('reports a skipped scheduled run and stays scheduled for the following day', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const { job, apply, withLock } = build('busy');
+    try {
+      job.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(10.5 * HOUR_MS);
+      expect(log).toHaveBeenCalledWith('Retention skipped: lock held elsewhere or Redis unavailable');
+      await vi.advanceTimersByTimeAsync(24 * HOUR_MS);
+      expect(withLock).toHaveBeenCalledTimes(2);
+      expect(apply).not.toHaveBeenCalled();
+    } finally {
+      job.onApplicationShutdown();
+      log.mockRestore();
+    }
+  });
+
   it('stop clears the timer', async () => {
     const { job, apply } = build();
     job.start();

@@ -88,6 +88,44 @@ describe('DateRangePicker', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('days outside minDate and maxDate are disabled', async () => {
+    const onChange = vi.fn();
+    render(
+      <DateRangePicker
+        value={{ from: new Date(2026, 8, 10), to: new Date(2026, 8, 12) }}
+        onChange={onChange}
+        language="en"
+        ariaLabel="Date range"
+        placeholder="Choose a date range"
+        selectEndLabel="Choose an end date"
+        clearLabel="Clear"
+        minDate={new Date(2026, 8, 5)}
+        maxDate={new Date(2026, 8, 20)}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    expect(dayButton(new Date(2026, 8, 4))).toBeDisabled();
+    expect(dayButton(new Date(2026, 8, 21))).toBeDisabled();
+    expect(dayButton(new Date(2026, 8, 5))).toBeEnabled();
+    expect(dayButton(new Date(2026, 8, 20))).toBeEnabled();
+    expect(screen.getByRole('button', { name: /previous month/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: /next month/i })).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.click(dayButton(new Date(2026, 8, 21)));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps every day and month reachable without limits', async () => {
+    render(<Harness initial={{ from: new Date(2026, 8, 9), to: new Date(2026, 8, 10) }} onChange={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    expect(dayButton(new Date(2026, 8, 1))).toBeEnabled();
+    expect(dayButton(new Date(2026, 8, 30))).toBeEnabled();
+    expect(screen.getByRole('button', { name: /previous month/i })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: /next month/i })).not.toHaveAttribute('aria-disabled');
+  });
+
   it('clears the chosen range', async () => {
     const onChange = vi.fn();
     render(<Harness initial={{ from: undefined, to: new Date(2026, 8, 10) }} onChange={onChange} />);

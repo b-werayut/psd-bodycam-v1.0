@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
-import { QueueModule } from './queue.module';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BOOKING_INBOX_QUEUE, EVIDENCE_EXPORT_QUEUE, NOTIFICATION_PUSH_QUEUE, QueueModule } from './queue.module';
 
 @Module({ imports: [QueueModule] })
 class QueueTestModule {}
@@ -60,4 +60,20 @@ describe('QueueModule shutdown', () => {
 
     expect(unhandled).toEqual([]);
   });
+});
+
+it.each([undefined, '   '])('starts with disabled queues when REDIS_URL is %j', async (url) => {
+  vi.stubEnv('REDIS_URL', url);
+  try {
+    const app = await NestFactory.createApplicationContext(QueueTestModule, { logger: false });
+    try {
+      for (const token of [BOOKING_INBOX_QUEUE, EVIDENCE_EXPORT_QUEUE, NOTIFICATION_PUSH_QUEUE]) {
+        expect(app.get(token)).toBeNull();
+      }
+    } finally {
+      await app.close();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

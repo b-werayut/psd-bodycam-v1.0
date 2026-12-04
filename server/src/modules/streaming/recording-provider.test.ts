@@ -140,6 +140,15 @@ describe('RecordingProvider.search (dss)', () => {
     expect(files.map((f) => f.startAt.toISOString())).toEqual(['2026-11-26T02:00:00.000Z']);
   });
 
+  it('reports an invalid JSON response after both DSS calls fail', async () => {
+    handler = (_url, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('not-json');
+    };
+    await expect(make().search('V1', from, to)).rejects.toThrow('DSS returned an invalid JSON body');
+    expect(calls).toHaveLength(2);
+  });
+
   it('gives up after the second failure', async () => {
     handler = (_url, res) => json(res, { detail: 'down' }, 503);
     const error = await make().search('V1', from, to).catch((e: Error) => e);
@@ -209,4 +218,18 @@ describe('RecordingProvider.requestPlayback', () => {
     process.env.DSS_DRIVER = 'mock';
     await expect(make().requestPlayback('V1', startAt, endAt)).rejects.toThrow(/DSS_DRIVER=dss/);
   });
+});
+
+it('ignores missing rows and invalid numeric times in vendor recordings', () => {
+  expect(parseRecordings({ data: [null, { startTime: 0, endTime: 10 }, { startTime: Infinity, endTime: 10 }] })).toEqual([]);
+});
+
+it.each([
+  [502, { code: 1000 }, 'DSS playback request returned HTTP 502'],
+  [200, { code: 1000, data: {} }, 'DSS did not return a playback url'],
+])('reports a playback response that cannot be used (HTTP %s)', async (status, payload, error) => {
+  handler = (_url, res) => json(res, payload, status);
+  const from = new Date('2026-11-26T01:00:00Z');
+  const to = new Date('2026-11-26T02:00:00Z');
+  await expect(make().requestPlayback('V1', from, to)).rejects.toThrow(error);
 });

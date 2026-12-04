@@ -1,13 +1,8 @@
 import { AppException } from '../../common/errors/app-exception';
 import { FUTURE_SKEW_MS, earliestRecordingFrom } from '../streaming/recording-range';
+import { EXPORT_JOB_STATUS } from './export-job-status';
 
-export const EVIDENCE_EXPORT_STATUS = {
-  QUEUED: 1,
-  PROCESSING: 2,
-  READY: 3,
-  FAILED: 4,
-  EXPIRED: 5,
-} as const;
+export const EVIDENCE_EXPORT_STATUS = EXPORT_JOB_STATUS;
 
 export const EXPORT_TTL_MS = 24 * 3_600_000;
 

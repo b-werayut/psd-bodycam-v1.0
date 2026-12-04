@@ -1,5 +1,9 @@
+import { Logger } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AuditWriterService } from '../../common/audit/audit-writer.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
 import { eventually } from '../../test/int-helpers';
 import { TALK_PROVIDER, TalkProviderError, type TalkProvider } from './provider/talk-provider.interface';
 import { TALK_CLOSE_CODE, TALK_END_REASON, TALK_MESSAGE, TALK_STATUS, talkBusyMessage } from './talk-constants';
@@ -51,6 +55,18 @@ async function startFor(who: 'owner' | 'other') {
 }
 
 describe('start', () => {
+  it('does not contact DSS when the database cannot create a talk session', async () => {
+    const device = await kit.makeDevice();
+    const token = await kit.openLive(kit.auth.owner, device.code);
+    const db = kit.ctx.app.get<DrizzleDB>(DRIZZLE);
+    const start = vi.spyOn(provider, 'start');
+    vi.spyOn(db, 'insert').mockImplementationOnce(() => { throw new Error('insert unavailable'); });
+
+    const response = await kit.startTalk(kit.auth.owner, token);
+    expect(response.status).toBe(500);
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('opens ACTIVE, binds the live session, stores only the SHA-256 of the ticket', async () => {
     const device = await kit.makeDevice();
     const liveToken = await kit.openLive(kit.auth.owner, device.code);
@@ -237,6 +253,57 @@ describe('start', () => {
     expect((await sql()`select "Status" from "TalkSessions" where "DeviceId" = ${device.id}`)[0].Status).toBe(TALK_STATUS.FAILED);
   });
 
+  it('stops a vendor call that finishes opening after its local request has been stopped', async () => {
+    const device = await kit.makeDevice();
+    const token = await kit.openLive(kit.auth.owner, device.code);
+    const start = provider.start.bind(provider);
+    const stop = vi.spyOn(provider, 'stop');
+    let vendorTalkId: string | undefined;
+    vi.spyOn(provider, 'start').mockImplementationOnce(async (input) => {
+      const [requested] = await sql()`select "Id" from "TalkSessions" where "DeviceId" = ${device.id}`;
+      const response = await kit.stopTalk(kit.auth.owner, String(requested.Id));
+      expect(response.status).toBe(200);
+      const opened = await start(input);
+      vendorTalkId = opened.talkId;
+      return opened;
+    });
+
+    const failed = await kit.startTalk(kit.auth.owner, token);
+    expect([failed.status, failed.body.code]).toEqual([502, 'TALK_START_FAILED']);
+    expect(vendorTalkId).toBeDefined();
+    expect(stop).toHaveBeenCalledWith(vendorTalkId);
+    const [row] = await sql()`select "Status", "EndReason" from "TalkSessions" where "DeviceId" = ${device.id}`;
+    expect(row).toEqual({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.USER_STOPPED });
+  });
+
+  it.each([
+    ['device', 'TALK_DEVICE_BUSY'],
+    ['user', 'TALK_USER_BUSY'],
+  ])('maps a %s conflict that appears after the initial checks', async (kind, expectedError) => {
+    const device = await kit.makeDevice();
+    const mine = await kit.openLive(kit.auth.owner, device.code);
+    const winner = kind === 'device' ? device : await kit.makeDevice();
+    const who = kind === 'device' ? 'other' : 'owner';
+    const otherToken = await kit.openLive(kit.auth[who], winner.code);
+    const [otherLive] = await sql()`select "Id" from "StreamingSessions" where "SessionToken" = ${otherToken}`;
+    const getInt = settings.getInt.bind(settings);
+    const insertWinner = vi.fn(async () => {
+      await sql()`insert into "TalkSessions" ("DeviceId", "UserId", "StreamingSessionId", "Status")
+        values (${winner.id}, ${kit.ids[who]}, ${otherLive.Id}, ${TALK_STATUS.REQUESTED})`;
+    });
+    vi.spyOn(settings, 'getInt').mockImplementation(async (key) => {
+      if (key === 'streaming.talk-max-seconds') await insertWinner();
+      return getInt(key);
+    });
+    const open = vi.spyOn(provider, 'start');
+
+    const response = await kit.startTalk(kit.auth.owner, mine);
+    expect(insertWinner).toHaveBeenCalledOnce();
+    expect([response.status, response.body.code]).toEqual([409, expectedError]);
+    expect(open).not.toHaveBeenCalled();
+    if (kind === 'device') expect(response.body.message).toBe(talkBusyMessage(`Test ${PREFIX}other`));
+  });
+
   it('same user, second device while a call is open -> 409 TALK_USER_BUSY; after stop it works', async () => {
     const a = await kit.makeDevice();
     const b = await kit.makeDevice();
@@ -301,6 +368,21 @@ describe('stop', () => {
       return rows.length ? rows : null;
     });
     expect(logs).toHaveLength(1);
+  });
+
+  it('returns the outcome already saved by the concurrent closer', async () => {
+    const { id } = await startFor('owner');
+    const stop = vi.spyOn(provider, 'stop');
+    const end = talk.end.bind(talk);
+    vi.spyOn(talk, 'end').mockImplementationOnce(async (row) => {
+      await end(row, TALK_END_REASON.DISCONNECTED);
+      return null;
+    });
+
+    const response = await kit.stopTalk(kit.auth.owner, String(id));
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ talkSessionId: String(id), status: TALK_STATUS.ENDED, endReason: TALK_END_REASON.DISCONNECTED });
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it('is idempotent: same result, provider not called again', async () => {
@@ -440,6 +522,48 @@ describe('hangUp (relay)', () => {
 
     expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.DISCONNECTED });
     expect(stop).toHaveBeenCalledTimes(1);
+    expect(await stopAudits(id)).toHaveLength(1);
+  });
+
+  it('keeps the call ended and stops the vendor when writing the audit fails', async () => {
+    const { id } = await startFor('owner');
+    const row = await talkRow(id);
+    const stop = vi.spyOn(provider, 'stop');
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    vi.spyOn(kit.ctx.app.get(AuditWriterService), 'insert').mockRejectedValueOnce(new Error('audit unavailable'));
+
+    await talk.hangUp(row as never, TALK_END_REASON.DISCONNECTED, { closeCode: null, closedBy: 'system' });
+
+    expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.DISCONNECTED });
+    expect(stop).toHaveBeenCalledWith(row.VendorTalkId);
+    expect(await stopAudits(id)).toHaveLength(0);
+    expect(log).toHaveBeenCalledWith(`STOP_TALK audit of call ${id} failed: audit unavailable`);
+  });
+
+  it('leaves cleanup to the idle sweep when ending the call fails', async () => {
+    const { id } = await startFor('owner');
+    const row = await talkRow(id);
+    const stop = vi.spyOn(provider, 'stop');
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    vi.spyOn(talk, 'end').mockRejectedValueOnce(new Error('update unavailable'));
+
+    await expect(talk.hangUp(row as never, TALK_END_REASON.DISCONNECTED, {
+      closeCode: null, closedBy: 'system',
+    })).resolves.toBeUndefined();
+
+    expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ACTIVE });
+    expect(stop).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(`hang up of call ${id} failed: update unavailable. TalkIdle will close it later`);
+  });
+
+  it('keeps the call ended and the audit written if closing the vendor session fails', async () => {
+    const { id } = await startFor('owner');
+    const row = await talkRow(id);
+    const stop = vi.spyOn(provider, 'stop').mockRejectedValueOnce(new Error('vendor unavailable'));
+
+    await expect(talk.hangUp(row as never, TALK_END_REASON.DISCONNECTED, { closeCode: null, closedBy: 'system' })).resolves.toBeUndefined();
+    expect(stop).toHaveBeenCalledWith(row.VendorTalkId);
+    expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.DISCONNECTED });
     expect(await stopAudits(id)).toHaveLength(1);
   });
 });

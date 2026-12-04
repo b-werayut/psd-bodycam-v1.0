@@ -59,6 +59,16 @@ describe('first sheet slot', () => {
     const { workbook } = inMemoryWorkbook();
     expect(() => addWorksheetInFirstSlot(workbook, 'สรุป')).toThrow(/not reserved/);
   });
+
+  it('rejects an ExcelJS writer that puts the summary in an unexpected slot', () => {
+    const workbook = {
+      _worksheets: [],
+      addWorksheet: () => ({ id: 2 }),
+    } as unknown as StreamingWorkbook;
+    reserveFirstSheetSlot(workbook);
+
+    expect(() => addWorksheetInFirstSlot(workbook, 'สรุป')).toThrow(/worksheet took id 2 instead of the reserved first slot/);
+  });
 });
 
 describe('waitForSheetDrain', () => {

@@ -68,14 +68,15 @@ describe('EvidencePage edges', () => {
     await userEvent.click(screen.getAllByRole('button', { name: translate('th', 'common.pickerClear') })[0]!);
     await waitFor(() => expect(screen.getByTestId('location').textContent).not.toContain('deviceId'));
     expect(screen.getByTestId('location')).toHaveTextContent(`fromDate=${DAY}&toDate=${DAY}`);
-    expect(screen.getByText(translate('th', 'evidence.segments.idle'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate('th', 'evidence.play') })).toBeDisabled();
+    expect(screen.queryByRole('list', { name: LIST_NAME })).not.toBeInTheDocument();
   });
 
   it('treats a recording answer without a payload as not loaded yet', async () => {
     vi.mocked(streamingApi.recordings).mockResolvedValue(null as unknown as RecordingsResult);
     renderAt(`?deviceId=1&date=${DAY}`);
     await waitFor(() => expect(streamingApi.recordings).toHaveBeenCalled());
-    expect(await screen.findByText(translate('th', 'evidence.segments.idle'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate('th', 'evidence.play') })).toBeDisabled();
     expect(screen.queryByRole('list', { name: LIST_NAME })).not.toBeInTheDocument();
   });
 

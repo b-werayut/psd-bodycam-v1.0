@@ -1,5 +1,7 @@
 import { Logger, Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { sql as drizzleSql, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRIZZLE } from '../../db/db.constants';
@@ -678,6 +680,51 @@ describe('RetentionService', () => {
     expect(await exists('BookingJobs', reopened.jobId)).toBe(true);
     expect(await exists('WorkOrderEvents', reopenedEvent)).toBe(true);
     expect(await rowOf('TrackingSessions', reopenedSession)).toMatchObject({ WorkOrderId: reopened.id });
+  });
+
+  it.each(['TrackingSessions', 'WorkOrders'] as const)('rolls back %s reference changes if the guarded delete affects no rows', async (table) => {
+    await service.apply();
+    const device = await addDevice();
+    const session = table === 'TrackingSessions' ? await addSession(device, '101 days', OLD_3M) : null;
+    const successor = await addSession(device, '2 days', '1 day', session === null ? {} : { prev: session });
+    const order = table === 'WorkOrders' ? await addWorkOrder(2, OLD_3M) : null;
+    const event = order ? await addEvent(order.id, { jobId: order.jobId }) : null;
+    const db = app.get<DrizzleDB>(DRIZZLE);
+    const transaction = db.transaction.bind(db);
+    const dialect = new PgDialect();
+    let intercepted = false;
+    const spy = vi.spyOn(db, 'transaction').mockImplementation((run, config) => transaction(async (tx) => {
+      const target = tx as unknown as { execute: TxExecute };
+      const execute = target.execute.bind(tx);
+      target.execute = (query) => {
+        const statement = dialect.sqlToQuery(query as SQL).sql;
+        if (statement.includes(`delete from "${table}" where "Id" = any`)) {
+          intercepted = true;
+          return execute(drizzleSql`select 0::int as n`);
+        }
+        return execute(query);
+      };
+      return run(tx);
+    }, config));
+    try {
+      const report = await service.apply();
+      expect(intercepted).toBe(true);
+      expect(tableOf(report, table)).toMatchObject({
+        rows: 0,
+        error: `${table} changed during a batch (0 of 1 still due), batch rolled back`,
+      });
+      if (session !== null) {
+        expect(await rowOf('TrackingSessions', successor)).toMatchObject({ PrevSessionId: session });
+        expect(await exists('TrackingSessions', session)).toBe(true);
+      }
+      if (order !== null && event !== null) {
+        expect(await exists('WorkOrders', order.id)).toBe(true);
+        expect(await exists('BookingJobs', order.jobId)).toBe(true);
+        expect(await exists('WorkOrderEvents', event)).toBe(true);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('an old partition that cannot be locked within the timeout is reported by name and dropped on the next run', async () => {

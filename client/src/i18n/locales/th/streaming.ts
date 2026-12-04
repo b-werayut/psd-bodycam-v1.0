@@ -37,7 +37,6 @@ export const streaming = {
   'liveWall.list.hint': 'คลิกเพื่อแสดงในจอที่เลือก หรือลากไปวางที่จอ',
   'liveWall.talk.title': 'คุยผ่านกล้อง',
   'liveWall.talk.target': 'จอ {n} · {camera}',
-  'liveWall.talk.noTarget': 'เลือกจอที่มีกล้องก่อน',
   'streaming.button': 'ดูภาพสด',
   'streaming.description':
     'ภาพวิ่งผ่านระบบของเรา ไม่ได้ต่อตรงไปที่แพลตฟอร์มกล้อง · การเปิดดูทุกครั้งถูกบันทึกไว้ตรวจสอบ',

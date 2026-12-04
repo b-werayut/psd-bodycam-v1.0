@@ -133,4 +133,67 @@ describe('checkProdEnv', () => {
   it('warns when NODE_ENV is not production', () => {
     expect(level({ ...base, NODE_ENV: 'development' }, 'NODE_ENV')).toBe('warn');
   });
+
+  it.each([
+    ['none', 'cookie becomes third-party'],
+    ['strict', 'arrives from an external link'],
+  ])('explains the effect of SameSite=%s on sign-in', (mode, reason) => {
+    expect(checkProdEnv({ ...base, COOKIE_SAMESITE: mode })).toContainEqual({
+      id: 'COOKIE_SAMESITE', level: 'warn', message: expect.stringContaining(reason),
+    });
+  });
+
+  it('reports missing origin and JWT configuration while using the lax cookie default', () => {
+    const checks = checkProdEnv({ ...base, NODE_ENV: undefined, CORS_ORIGINS: undefined, JWT_ACCESS_SECRET: undefined, COOKIE_SAMESITE: undefined });
+    expect(checks).toEqual(expect.arrayContaining([
+      { id: 'NODE_ENV', level: 'warn', message: expect.stringContaining('(not set)') },
+      { id: 'CORS_ORIGINS', level: 'fail', message: expect.stringContaining('not set') },
+      { id: 'JWT_ACCESS_SECRET', level: 'fail', message: 'not set' },
+      { id: 'COOKIE_SAMESITE', level: 'pass', message: expect.stringContaining('lax') },
+    ]));
+    expect(summarizeReadiness(checks).ok).toBe(false);
+  });
+
+  it.each([
+    ['off', 'warn', 'proxy trust is off'],
+    ['127.0.0.1,10.0.0.0/8', 'pass', '127.0.0.1, 10.0.0.0/8'],
+  ])('reports the implications of trust proxy %s', (value, expectedLevel, reason) => {
+    expect(checkProdEnv({ ...base, TRUST_PROXY: value })).toContainEqual({
+      id: 'TRUST_PROXY', level: expectedLevel, message: expect.stringContaining(reason),
+    });
+  });
+
+  it.each([
+    ['not-hours', 'is invalid'],
+    ['25', 'shared machines stay logged in this long'],
+  ])('flags a web refresh TTL of %s', (hours, reason) => {
+    expect(checkProdEnv({ ...base, REFRESH_TOKEN_TTL_HOURS: hours })).toContainEqual({
+      id: 'REFRESH_TOKEN_TTL_HOURS', level: 'warn', message: expect.stringContaining(reason),
+    });
+  });
+
+  it.each([
+    ['true', 'warn', 'only username + password'],
+    ['false', 'fail', 'no way to sign in'],
+  ])('reports missing SSO with password login set to %s', (auth, expectedLevel, reason) => {
+    expect(checkProdEnv({ ...base, AZURE_AD_TENANT_ID: undefined, AZURE_AD_CLIENT_ID: undefined, AUTH_PASSWORD_LOGIN_ENABLED: auth })).toContainEqual({
+      id: 'AZURE_AD_*', level: expectedLevel, message: expect.stringContaining(reason),
+    });
+  });
+
+  it.each([
+    [{ AZURE_AD_TENANT_ID: undefined }, 'AZURE_AD_TENANT_ID (not set)'],
+    [{ AZURE_AD_TENANT_ID: 'tenant', AZURE_AD_CLIENT_ID: 'client' }, 'AZURE_AD_TENANT_ID (not a GUID), AZURE_AD_CLIENT_ID (not a GUID)'],
+  ])('identifies the invalid SSO field in %j', (env, reason) => {
+    expect(checkProdEnv({ ...base, ...env })).toContainEqual({
+      id: 'AZURE_AD_*', level: 'fail', message: expect.stringContaining(reason),
+    });
+  });
+
+  it('reports an invalid inbound auth mode and an unset DSS signing key', () => {
+    expect(checkProdEnv({ ...base, BOOKING_INBOUND_AUTH: 'invalid', DSS_API_KEY: undefined })).toEqual(expect.arrayContaining([
+      { id: 'BOOKING_INBOUND_SECRETS', level: 'fail', message: expect.stringContaining('BOOKING_INBOUND_AUTH') },
+      { id: 'DSS_API_KEY', level: 'fail', message: expect.stringContaining('not set') },
+    ]));
+  });
 });

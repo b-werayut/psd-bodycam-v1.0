@@ -206,3 +206,13 @@ describe('PushSweepJob', () => {
     expect(ours.map((c) => c.message.data.notificationId)).toEqual([String(old.id)]);
   });
 });
+
+it('keeps a failed provider request pending for retry without revoking the token', async () => {
+  const token = await addPushToken(await mobileLogin());
+  provider.outcome = () => { throw new Error('provider temporarily unavailable'); };
+  const { id } = await addNotification();
+
+  await expect(service.deliver(id)).resolves.toBe('retry');
+  expect(await notification(id)).toMatchObject({ PushStatus: 1, PushAttempts: 1, SentAt: null });
+  expect(await pushToken(token)).toMatchObject({ IsRevoked: false, FailureCount: 1 });
+});

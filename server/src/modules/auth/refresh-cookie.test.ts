@@ -40,6 +40,10 @@ describe('readRefreshCookie', () => {
     expect(readRefreshCookie('refresh_token=a%2Bb')).toBe('a+b');
   });
 
+  it('passes malformed escape sequences to token validation as-is', () => {
+    expect(readRefreshCookie('bad; refresh_token=a%XXb')).toBe('a%XXb');
+  });
+
   it('missing header or cookie ⇒ undefined', () => {
     expect(readRefreshCookie(undefined)).toBeUndefined();
     expect(readRefreshCookie('other=1')).toBeUndefined();
