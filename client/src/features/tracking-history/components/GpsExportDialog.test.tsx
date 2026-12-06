@@ -219,6 +219,26 @@ describe('GpsExportDialog', () => {
     expect(triggerBrowserDownload).not.toHaveBeenCalled();
   });
 
+  it('retries a failed export list and shows the recovered files', async () => {
+    const user = userEvent.setup();
+    exportsApi.list
+      .mockRejectedValueOnce(apiError(503, { statusCode: 503, message: 'Service unavailable' }))
+      .mockResolvedValue(paged([view({ status: 3, progress: 100, fileName: 'gps-history.xlsx', fileSizeBytes: '2048' })]));
+    renderWithProviders(<Harness />);
+    const files = screen.getByRole('region', { name: 'ไฟล์ของฉัน (24 ชม.)' });
+
+    expect(await within(files).findByRole('alert')).toHaveTextContent('โหลดรายการไฟล์ไม่สำเร็จ');
+    expect(within(files).queryByRole('button', { name: 'ดาวน์โหลด' })).not.toBeInTheDocument();
+
+    await user.click(within(files).getByRole('button', { name: 'ลองใหม่' }));
+
+    expect(await within(files).findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
+    expect(within(files).getByText('2 KB')).toBeInTheDocument();
+    expect(within(files).getByRole('button', { name: 'ดาวน์โหลด' })).toBeEnabled();
+    expect(within(files).queryByRole('alert')).not.toBeInTheDocument();
+    expect(exportsApi.list).toHaveBeenCalledTimes(2);
+  });
+
   it('shows the server message when a file is already being made or the range is refused', async () => {
     const user = userEvent.setup();
     exportsApi.request
