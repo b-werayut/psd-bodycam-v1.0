@@ -30,7 +30,7 @@ function isDrainablePipe(value: unknown): value is DrainablePipe {
 
 function zipEntryPipeOf(worksheet: ExcelJS.Worksheet): DrainablePipe {
   const stream = (worksheet as unknown as { stream?: { pipes?: unknown } }).stream;
-  const pipe = Array.isArray(stream?.pipes) ? stream.pipes[0] : undefined;
+  const pipe: unknown = Array.isArray(stream?.pipes) ? stream.pipes[0] : undefined;
   if (!isDrainablePipe(pipe)) {
     throw internalsChanged('the worksheet stream is not piped into a drainable zip entry');
   }

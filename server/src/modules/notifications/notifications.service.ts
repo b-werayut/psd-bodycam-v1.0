@@ -1,12 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql, type GetColumnData, type SQL } from 'drizzle-orm';
 import { AppException } from '../../common/errors/app-exception';
 import { paged } from '../../common/http/paged';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Notifications } from '../../db/schema';
 import type {
-  NotificationDataDto,
   NotificationDto,
   NotificationPageDto,
   ReadAllNotificationsDto,
@@ -14,7 +13,7 @@ import type {
   UnreadCountDto,
 } from './dto/notification.dto';
 import type { QueryNotificationsDto } from './dto/query-notifications.dto';
-import { NOTIFICATION_TYPE_NAME } from './notification-types';
+import { NOTIFICATION_TYPE_NAME, parseNotificationData } from './notification-types';
 
 const notFound = () => new AppException(404, 'NOTIFICATION_NOT_FOUND', 'ไม่พบการแจ้งเตือน');
 
@@ -28,22 +27,14 @@ const columns = {
   createdAt: Notifications.CreatedAt,
 };
 
-type NotificationRecord = {
-  id: bigint;
-  type: number;
-  title: string;
-  body: string;
-  data: unknown;
-  readAt: Date | null;
-  createdAt: Date;
-};
+type NotificationRecord = { [Key in keyof typeof columns]: GetColumnData<(typeof columns)[Key]> };
 
 const toView = (r: NotificationRecord): NotificationDto => ({
   id: String(r.id),
   type: NOTIFICATION_TYPE_NAME[r.type] ?? 'team-job-created',
   title: r.title,
   body: r.body,
-  data: r.data as NotificationDataDto,
+  data: parseNotificationData(r.data),
   readAt: r.readAt?.toISOString() ?? null,
   createdAt: r.createdAt.toISOString(),
 });

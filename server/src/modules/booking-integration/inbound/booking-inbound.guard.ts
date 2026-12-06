@@ -1,5 +1,4 @@
 import { CanActivate, ExecutionContext, Inject, Injectable, Logger } from '@nestjs/common';
-import type { Request } from 'express';
 import { getCorrelationId } from '../../../common/context/request-context';
 import { AppException } from '../../../common/errors/app-exception';
 import { BOOKING_INBOUND_MAX_BYTES, type RawBodyRequest } from '../../../common/http/route-raw-body';
@@ -20,7 +19,7 @@ export class BookingInboundAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<Request & RawBodyRequest>();
+    const req = context.switchToHttp().getRequest<RawBodyRequest>();
     const startedAt = Date.now();
 
     const reject = async (status: number, code: string, message: string, reason: string): Promise<never> => {
@@ -34,7 +33,8 @@ export class BookingInboundAuthGuard implements CanActivate {
       throw new AppException(status, code, message);
     };
 
-    const contentType = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+    const [mediaType = ''] = (req.headers['content-type'] ?? '').split(';', 1);
+    const contentType = mediaType.trim().toLowerCase();
     if (contentType !== 'application/json') {
       return reject(415, 'UNSUPPORTED_MEDIA_TYPE', 'รับเฉพาะ application/json', 'content-type');
     }

@@ -101,6 +101,7 @@ describe('keepAllowedDomains', () => {
 
 describe('parseGraphUser', () => {
   it('ไม่มี id หรือ UPN = ข้ามแถว (บัญชีห้องประชุม/ทรัพยากร)', () => {
+    expect(parseGraphUser(null)).toBeNull();
     expect(parseGraphUser({ displayName: 'ห้องประชุม' })).toBeNull();
     expect(parseGraphUser({ id: 'x', userPrincipalName: '' })).toBeNull();
   });
@@ -230,6 +231,22 @@ describe('fetchEntraUsers', () => {
   it('rejects a successful token response that has no access token', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
     await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/\(200\)/);
+  });
+
+  it('rejects an access token with the wrong type before requesting the directory', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 123 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/ขอ token จาก Microsoft/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ value: {} }, { value: [], '@odata.nextLink': 42 }])('rejects a malformed directory page', async (page) => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(Response.json(page)));
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/Graph.*response/i);
   });
 
   it('preserves the directory status when the error body cannot be read', async () => {

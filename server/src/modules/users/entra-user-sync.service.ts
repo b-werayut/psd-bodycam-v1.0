@@ -13,7 +13,7 @@ import {
   type LocalUserRow,
   type PlannedUpdate,
 } from './entra-user-sync.plan';
-import { fetchEntraUsers, GraphConfigError, GRAPH_SELECT_FIELDS, readGraphConfig } from './graph-users.client';
+import { fetchEntraUsers, GraphConfigError, GRAPH_SELECT_FIELDS, readGraphConfig, type GraphConfig } from './graph-users.client';
 
 export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
   updates: (Omit<PlannedUpdate, 'userId'> & { userId: string })[];
@@ -39,7 +39,7 @@ export class EntraUserSyncService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   async sync(actor: AuthUser, dto: SyncEntraUsersDto): Promise<EntraSyncResult> {
-    let config;
+    let config: GraphConfig;
     try {
       config = readGraphConfig(process.env);
     } catch (cause) {
@@ -53,9 +53,10 @@ export class EntraUserSyncService {
       throw cause;
     }
 
-    const fetched = await fetchEntraUsers(config).catch((cause: Error) => {
-      this.logger.error(`failed to fetch users from Microsoft Graph: ${cause.message}`);
-      throw new AppException(502, 'GRAPH_UNAVAILABLE', `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${cause.message}`);
+    const fetched = await fetchEntraUsers(config).catch((cause: unknown) => {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      this.logger.error(`failed to fetch users from Microsoft Graph: ${message}`);
+      throw new AppException(502, 'GRAPH_UNAVAILABLE', `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${message}`);
     });
 
     const rows = await this.db
@@ -134,7 +135,7 @@ export class EntraUserSyncService {
   }
 }
 
-function stripRole(row: LocalUserRow & { RoleCode: string }): LocalUserRow {
+function stripRole(row: LocalUserRow): LocalUserRow {
   return {
     Id: row.Id, Username: row.Username, Email: row.Email, Phone: row.Phone,
     FirstName: row.FirstName, LastName: row.LastName, AzureObjectId: row.AzureObjectId,

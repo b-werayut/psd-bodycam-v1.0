@@ -29,10 +29,12 @@ export async function dssRequest(
     const text = await res.text();
     return { ok: res.ok, status: res.status, text };
   } catch (error) {
-    if (controller.signal.aborted || (error as Error).name === 'AbortError') {
+    if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
       throw new Error(`DSS at ${dssEndpointLabel(url)} did not respond within ${timeoutMs} ms`);
     }
-    throw Object.assign(new Error(describeDssFetchFailure(url, error)), { cause: error });
+    const failure = new Error(describeDssFetchFailure(url, error));
+    Object.assign(failure, { cause: error });
+    throw failure;
   } finally {
     clearTimeout(timer);
   }

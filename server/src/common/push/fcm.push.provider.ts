@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { createSign } from 'node:crypto';
+import { isRecord } from '../validation/record';
 import { resolveFcmCredentials, type FcmCredentials } from './fcm-credentials';
 import type { PushMessage, PushProvider, PushResult } from './push-provider.interface';
 
@@ -32,14 +33,17 @@ export class FcmPushProvider implements PushProvider {
 
     for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
       const batch = tokens.slice(i, i + BATCH_SIZE);
-      const outcomes = await Promise.all(batch.map((token) => this.sendOne(url, accessToken, token, message)));
-      outcomes.forEach((outcome, index) => {
+      const outcomes = await Promise.all(batch.map(async (token) => ({
+        token,
+        outcome: await this.sendOne(url, accessToken, token, message),
+      })));
+      outcomes.forEach(({ token, outcome }) => {
         if (outcome === 'ok') {
           result.sent++;
           return;
         }
         result.failed++;
-        if (outcome === 'invalid') result.invalidTokens.push(batch[index]);
+        if (outcome === 'invalid') result.invalidTokens.push(token);
       });
     }
     return result;
@@ -71,7 +75,7 @@ export class FcmPushProvider implements PushProvider {
       this.logger.error(`FCM answered ${res.status}: ${text.slice(0, 300)}`);
       return 'error';
     } catch (error) {
-      this.logger.error(`Sending push failed: ${(error as Error).message}`);
+      this.logger.error(`Sending push failed: ${error instanceof Error ? error.message : String(error)}`);
       return 'error';
     }
   }
@@ -90,10 +94,15 @@ export class FcmPushProvider implements PushProvider {
       signal: AbortSignal.timeout(this.timeoutMs()),
     });
     if (!res.ok) throw new Error(`FCM access token request failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
-    const body = (await res.json()) as { access_token?: string; expires_in?: number };
-    if (!body.access_token) throw new Error('FCM did not return an access_token');
+    const body: unknown = await res.json();
+    if (!isRecord(body) || typeof body.access_token !== 'string' || !body.access_token.trim()) {
+      throw new Error('FCM did not return an access_token');
+    }
 
     const expiresIn = body.expires_in ?? 3600;
+    if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+      throw new Error('FCM returned an invalid expires_in');
+    }
     this.accessToken = { value: body.access_token, expiresAt: Date.now() + expiresIn * 1000 };
     this.logger.debug(`New FCM access token (expires_in=${expiresIn})`);
     return this.accessToken.value;
@@ -110,29 +119,25 @@ export class FcmPushProvider implements PushProvider {
   }
 }
 
-type FcmErrorDetail = { '@type'?: string; errorCode?: string; fieldViolations?: { field?: string }[] };
-type FcmErrorBody = { error?: { message?: string; details?: FcmErrorDetail[] } };
-
 export function isInvalidTokenError(body: string): boolean {
   const error = parseErrorBody(body);
   if (!error) return false;
-  const details = error.details ?? [];
+  const details: Record<string, unknown>[] = Array.isArray(error.details) ? error.details.filter(isRecord) : [];
   const errorCode = details.find((d) => d['@type'] === FCM_ERROR_TYPE)?.errorCode;
   if (errorCode === 'UNREGISTERED') return true;
   if (errorCode !== 'INVALID_ARGUMENT') return false;
 
-  const fields = details
+  const violations: unknown[] = details
     .filter((d) => d['@type'] === BAD_REQUEST_TYPE)
-    .flatMap((d) => d.fieldViolations ?? [])
-    .map((v) => v.field);
-  if (fields.length > 0) return fields.every((field) => field === TOKEN_FIELD);
-  return INVALID_TOKEN_MESSAGE.test(error.message ?? '');
+    .flatMap((d) => d.fieldViolations ?? []);
+  if (violations.length > 0) return violations.every((v) => isRecord(v) && v.field === TOKEN_FIELD);
+  return typeof error.message === 'string' && INVALID_TOKEN_MESSAGE.test(error.message);
 }
 
-function parseErrorBody(body: string): FcmErrorBody['error'] | null {
+function parseErrorBody(body: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(body) as FcmErrorBody;
-    return parsed && typeof parsed.error === 'object' ? parsed.error : null;
+    const parsed: unknown = JSON.parse(body);
+    return isRecord(parsed) && isRecord(parsed.error) ? parsed.error : null;
   } catch {
     return null;
   }

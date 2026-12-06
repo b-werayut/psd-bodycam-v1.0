@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Worker } from 'bullmq';
 import type IORedis from 'ioredis';
+import { parseJobId } from '../../common/queue/parse-job-id';
 import { NOTIFICATION_PUSH, queueConnection, queuePrefix, type NotificationPushJob } from '../../common/queue/queue.constants';
 import { NotificationPushService, type PushOutcome } from './notification-push.service';
 
@@ -33,7 +34,7 @@ export class NotificationPushWorker implements OnApplicationBootstrap, BeforeApp
 
     const worker = new Worker<NotificationPushJob, PushOutcome>(
       NOTIFICATION_PUSH,
-      (job) => this.push.deliver(BigInt(job.data.notificationId)),
+      (job) => this.push.deliver(parseJobId(job.data, 'notificationId')),
       { connection, prefix: queuePrefix(), concurrency: NOTIFICATION_PUSH_CONCURRENCY },
     );
     worker.on('error', (err) => this.logger.warn(`notification-push queue: ${err.message}`));

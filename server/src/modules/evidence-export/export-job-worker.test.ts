@@ -57,6 +57,17 @@ describe('EvidenceExportWorker', () => {
     vi.restoreAllMocks();
   });
 
+  it('rejects an export ID that is not a decimal database ID', async () => {
+    const { worker, processor } = setup();
+    await worker.onApplicationBootstrap();
+    const runJob = vi.mocked(Worker).mock.calls[0][1] as Processor<ExportJobData, void>;
+
+    await expect(Promise.resolve().then(() =>
+      runJob({ data: { exportId: '0x10' } } as Parameters<typeof runJob>[0], undefined),
+    )).rejects.toThrow(/exportId/);
+    expect(processor.process).not.toHaveBeenCalled();
+  });
+
   it('recovers queued exports on startup and processes their exact bigint IDs', async () => {
     const { worker, processor, redis, queueWorker, add } = setup();
     await worker.onApplicationBootstrap();

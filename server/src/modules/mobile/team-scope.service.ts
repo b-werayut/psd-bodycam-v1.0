@@ -64,7 +64,7 @@ export class TeamScopeService {
       .orderBy(asc(Devices.DeviceCode));
   }
 
-  async canViewDevice(userId: bigint, deviceId: bigint): Promise<boolean> {
+  async canViewDevice({ userId, deviceId }: { userId: bigint; deviceId: bigint }): Promise<boolean> {
     return (await this.cameras(userId)).some((c) => c.id === deviceId);
   }
 

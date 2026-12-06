@@ -102,9 +102,9 @@ describe('TeamScopeService', () => {
     });
     await ingest({ jobId: 'T5S-J5', leaderRef: 'T5S-EMP-A', deviceRefs: ['t5s-cam-2', 'T5S-CAM-1'] });
 
-    expect(await scope.canViewDevice(leaderA, cams.two)).toBe(false);
-    expect(await scope.canViewDevice(leaderA, cams.one)).toBe(true);
-    expect(await scope.canViewDevice(leaderB, cams.two)).toBe(true);
+    expect(await scope.canViewDevice({ userId: leaderA, deviceId: cams.two })).toBe(false);
+    expect(await scope.canViewDevice({ userId: leaderA, deviceId: cams.one })).toBe(true);
+    expect(await scope.canViewDevice({ userId: leaderB, deviceId: cams.two })).toBe(true);
   });
 
   it('other team open job without a known leader still wins', async () => {
@@ -118,7 +118,7 @@ describe('TeamScopeService', () => {
     });
     await ingest({ jobId: 'T5S-J10', leaderRef: 'T5S-EMP-A', deviceRefs: ['T5S-CAM-3'] });
 
-    expect(await scope.canViewDevice(leaderA, cams.three)).toBe(false);
+    expect(await scope.canViewDevice({ userId: leaderA, deviceId: cams.three })).toBe(false);
   });
 
   it('closed jobs give no cameras', async () => {

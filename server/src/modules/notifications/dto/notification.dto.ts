@@ -1,8 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { NotificationData, NotificationTypeName } from '../notification-types';
 
-export class NotificationDataDto {
-  @ApiProperty({ example: '1042', description: 'เปิดหน้า /mobile/jobs/{workOrderId}' })
-  workOrderId!: string;
+export class NotificationDataDto implements NotificationData {
+  @ApiPropertyOptional({ example: '1042', description: 'เปิดหน้า /mobile/jobs/{workOrderId}' })
+  workOrderId?: string;
 }
 
 export class NotificationDto {
@@ -10,7 +11,7 @@ export class NotificationDto {
   id!: string;
 
   @ApiProperty({ enum: ['team-job-created'] })
-  type!: 'team-job-created';
+  type!: NotificationTypeName;
 
   @ApiProperty({ example: 'ใบงานใหม่ของทีม' })
   title!: string;

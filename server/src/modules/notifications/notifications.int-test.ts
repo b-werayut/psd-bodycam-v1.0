@@ -166,6 +166,17 @@ describe('team job notifications', () => {
 });
 
 describe('inbox API', () => {
+  it('lists a legacy notification without exposing an invalid work-order ID', async () => {
+    await ingest({ jobId: 'T5N-LEGACY', leaderRef: 'T5N-EMP-A' });
+    await ctx.sql`update "Notifications" set "Data" = '{"workOrderId":true}'::jsonb where "UserId" = ${userA}`;
+
+    const list = await get('/api/notifications', tokenA);
+
+    expect(list.status).toBe(200);
+    expect(list.body).toMatchObject({ total: 1, data: [{ data: {} }] });
+    expect(list.body.data[0].data).toEqual({});
+  });
+
   it('list, unreadOnly, unread-count, read and read-all', async () => {
     const first = await ingest({ jobId: 'T5N-J7', leaderRef: 'T5N-EMP-A' });
     const second = await ingest({ jobId: 'T5N-J8', leaderRef: 'T5N-EMP-A' });

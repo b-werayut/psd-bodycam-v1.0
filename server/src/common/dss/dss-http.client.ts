@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { dssAuthorizationHeader, dssRequest } from './dss-auth';
 import type { DssClient, VendorDevice, VendorDeviceReading, VendorInventory, VendorLocation } from './dss-client';
-import type { DssConfig } from './dss-config';
+import type { DssHttpConfig } from './dss-config';
 
 export const DSS_SUCCESS_CODE = 1000;
 export const DSS_DEVICE_OFFLINE_CODE = 5000;
@@ -35,7 +35,7 @@ type DssDeviceListBody = {
 export class DssHttpClient implements DssClient {
   private readonly logger = new Logger(DssHttpClient.name);
 
-  constructor(private readonly config: DssConfig) {}
+  constructor(private readonly config: DssHttpConfig) {}
 
   async fetchReading(vendorDeviceId: string): Promise<VendorDeviceReading> {
     const body = await this.request('/api/v1/location', {
@@ -79,7 +79,7 @@ export class DssHttpClient implements DssClient {
         ...init,
         headers: {
           'Content-Type': 'application/json;charset=UTF-8',
-          Authorization: await dssAuthorizationHeader(this.config.apiKey ?? ''),
+          Authorization: await dssAuthorizationHeader(this.config.apiKey),
         },
       },
       this.config.timeoutMs,

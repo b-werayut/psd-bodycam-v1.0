@@ -222,7 +222,15 @@ export class RetentionService {
       case 'GpsLocations':
       case 'AuditLogs':
         return this.partitioned(table, mode, cutoffs, result);
-      default:
+      case 'Alerts':
+      case 'DeviceStatusHistory':
+      case 'EvidenceExports':
+      case 'GpsExports':
+      case 'IntegrationCallLogs':
+      case 'IntegrationInbox':
+      case 'Notifications':
+      case 'StreamingSessions':
+      case 'TalkSessions':
         return this.batchTable(table, mode, cutoffs, result);
     }
   }

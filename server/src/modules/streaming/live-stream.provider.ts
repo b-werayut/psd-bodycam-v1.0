@@ -20,7 +20,7 @@ export class LiveStreamProvider {
 
   async requestLive(vendorDeviceId: string, channel: number): Promise<{ vendorUrl: string; vendorSessionId: string }> {
     const config = readDssConfig(process.env);
-    if (config.driver !== 'dss' || !config.baseUrl || !config.apiKey) throw new Error('Live streaming requires DSS_DRIVER=dss');
+    if (config.driver !== 'dss') throw new Error('Live streaming requires DSS_DRIVER=dss');
     const endpoint = process.env.STREAM_API_URL?.trim() || `${config.baseUrl}/api/v1/stream`;
     const channelId = `${vendorDeviceId}$${channel}$0$0`;
     const response = await dssRequest(endpoint, {

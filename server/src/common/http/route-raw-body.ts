@@ -1,26 +1,30 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { isRecord } from '../validation/record';
 
 export const BOOKING_INBOUND_PATH = '/api/integration/booking/jobs';
 export const BOOKING_INBOUND_MAX_BYTES = 262_144;
 
-export type RawBodyRequest = Request & { rawBody?: Buffer; bodyTooLarge?: boolean; _body?: boolean };
+export type RawBodyRequest = Request<Request['params'], unknown, unknown> & {
+  rawBody?: Buffer;
+  bodyTooLarge?: boolean;
+  _body?: boolean;
+};
 
 const rawParser = express.raw({ type: () => true, limit: BOOKING_INBOUND_MAX_BYTES });
 
-export function bookingInboundRawBody(req: Request, res: Response, next: NextFunction): void {
-  const r = req as RawBodyRequest;
+export function bookingInboundRawBody(req: RawBodyRequest, res: Response, next: NextFunction): void {
   rawParser(req, res, (err?: unknown) => {
     if (err) {
-      if ((err as { type?: string }).type === 'entity.too.large') {
-        r.bodyTooLarge = true;
-        r._body = true;
-        r.body = undefined;
+      if (isRecord(err) && err.type === 'entity.too.large') {
+        req.bodyTooLarge = true;
+        req._body = true;
+        req.body = undefined;
         return next();
       }
       return next(err);
     }
-    r._body = true;
-    r.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    req._body = true;
+    req.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     next();
   });
 }

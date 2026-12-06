@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Worker } from 'bullmq';
 import type IORedis from 'ioredis';
+import { parseJobId } from '../../../common/queue/parse-job-id';
 import { BOOKING_INBOX, queueConnection, queuePrefix, type BookingInboxJob } from '../../../common/queue/queue.constants';
 import { safeErrorSummary } from '../inbound/inbound-call-log.service';
 import { BookingInboxProcessor, type InboxOutcome } from './booking-inbox.processor';
@@ -34,7 +35,7 @@ export class BookingInboxWorker implements OnApplicationBootstrap, BeforeApplica
 
     const worker = new Worker<BookingInboxJob, InboxOutcome>(
       BOOKING_INBOX,
-      (job) => this.processor.process(BigInt(job.data.inboxId)),
+      (job) => this.processor.process(parseJobId(job.data, 'inboxId')),
       { connection, prefix: queuePrefix(), concurrency: BOOKING_INBOX_CONCURRENCY },
     );
     worker.on('error', (err) => this.logger.warn(`booking-inbox queue: ${err.message}`));

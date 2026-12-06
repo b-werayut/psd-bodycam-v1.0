@@ -66,7 +66,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   private async teamLiveStillAllowed(row: SessionRow): Promise<boolean> {
     const cached = this.teamScopeChecks.get(row.SessionToken);
     if (cached && Date.now() - cached.checkedAt < TEAM_SCOPE_RECHECK_MS) return cached.ok;
-    const ok = await this.teamScope.canViewDevice(row.UserId, row.DeviceId);
+    const ok = await this.teamScope.canViewDevice({ userId: row.UserId, deviceId: row.DeviceId });
     this.teamScopeChecks.set(row.SessionToken, { ok, checkedAt: Date.now() });
     return ok;
   }
@@ -119,7 +119,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     if (!access?.grants.includes('streaming:view-live')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพสด');
     const [device] = await this.db.select().from(Devices).where(and(eq(Devices.DeviceCode, deviceCode), eq(Devices.IsDeleted, false)));
     if (!device) throw deviceNotFound();
-    if (teamScoped(access) && !await this.teamScope.canViewDevice(user.id, device.Id)) throw deviceNotFound();
+    if (teamScoped(access) && !await this.teamScope.canViewDevice({ userId: user.id, deviceId: device.Id })) throw deviceNotFound();
     if (!device.StreamingEnabled || device.Status === 4) throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพสด');
     const reserved = await this.reserve(user, device.Id, channel, {});
     try {

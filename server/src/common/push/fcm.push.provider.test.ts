@@ -55,6 +55,14 @@ describe('signJwt', () => {
 });
 
 describe('FcmPushProvider', () => {
+  it('rejects a non-string OAuth token before sending a push', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 123, expires_in: 3600 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(new FcmPushProvider(env).send(['t1'], message)).rejects.toThrow(/access_token/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('sends one message per token with high priority and reuses the access token', async () => {
     const calls = stubFetch(() => new Response('{}', { status: 200 }));
     const provider = new FcmPushProvider(env);

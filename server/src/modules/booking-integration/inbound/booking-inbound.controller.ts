@@ -5,7 +5,7 @@ import { getCorrelationId } from '../../../common/context/request-context';
 import { AppException } from '../../../common/errors/app-exception';
 import { RateLimit } from '../../../common/rate-limit/rate-limit.decorator';
 import { BookingInboundAuthGuard } from './booking-inbound.guard';
-import { BookingInboxService } from './booking-inbox.service';
+import { BookingInboxService, type ReceiveResult } from './booking-inbox.service';
 import { InboundCallLogInterceptor } from './inbound-call-log.interceptor';
 import { safeErrorSummary } from './inbound-call-log.service';
 import { validateInboundBody } from './inbound-body';
@@ -28,7 +28,7 @@ export class BookingInboundController {
       throw new AppException(400, 'VALIDATION_FAILED', 'ข้อมูลที่ส่งมาไม่ถูกต้อง', checked.details);
     }
 
-    let result;
+    let result: ReceiveResult;
     try {
       result = await this.inbox.receive(checked.value, body);
     } catch (err) {

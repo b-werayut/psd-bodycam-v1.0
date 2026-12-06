@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Worker, type Queue } from 'bullmq';
 import type IORedis from 'ioredis';
+import { parseJobId } from '../../common/queue/parse-job-id';
 import { queueConnection, queuePrefix } from '../../common/queue/queue.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { failStuckExports, queuedExportIds, type ExportJobKind } from './export-job-store';
@@ -59,7 +60,7 @@ export abstract class ExportJobWorker implements OnApplicationBootstrap, BeforeA
       const connection = queueConnection(url, 'worker');
       connection.on('error', (err) => this.logger.warn(`${name} queue Redis: ${err.message}`));
       this.connection = connection;
-      const worker = new Worker<ExportJobData>(name, (job) => this.processor.process(BigInt(job.data.exportId)), {
+      const worker = new Worker<ExportJobData>(name, (job) => this.processor.process(parseJobId(job.data, 'exportId')), {
         connection,
         prefix: queuePrefix(),
         concurrency: this.kind.limits().concurrency,

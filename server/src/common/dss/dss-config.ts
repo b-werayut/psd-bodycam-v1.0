@@ -1,14 +1,12 @@
 type Env = Record<string, string | undefined>;
 
-export type DssDriver = 'dss' | 'mock';
-
-export type DssConfig = {
-  driver: DssDriver;
-  baseUrl: string | null;
-  apiKey: string | null;
+type DssOptions = {
   timeoutMs: number;
   mockDevices: number;
 };
+
+export type DssHttpConfig = DssOptions & { driver: 'dss'; baseUrl: string; apiKey: string };
+export type DssConfig = DssHttpConfig | (DssOptions & { driver: 'mock'; baseUrl: string | null; apiKey: string | null });
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MOCK_DEVICES = 100;
@@ -32,15 +30,15 @@ export function readDssConfig(env: Env): DssConfig {
   const baseUrl = (env.DSS_BASE_URL ?? '').trim().replace(/\/+$/, '') || null;
   const apiKey = (env.DSS_API_KEY ?? '').trim() || null;
 
-  if (driverRaw === 'dss') {
-    if (!baseUrl) throw new Error('DSS_DRIVER=dss but env DSS_BASE_URL is not set (host:port of psd-bwc-dss-services)');
-    if (!apiKey) throw new Error('DSS_DRIVER=dss but env DSS_API_KEY is not set (= API_SECRET_KEY of psd-bwc-dss-services)');
-    try {
-      const url = new URL(baseUrl);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol');
-    } catch {
-      throw new Error(`env DSS_BASE_URL='${baseUrl.slice(0, 120)}' is not a valid http(s) URL`);
-    }
+  if (driverRaw === 'mock') return { driver: driverRaw, baseUrl, apiKey, timeoutMs, mockDevices };
+
+  if (!baseUrl) throw new Error('DSS_DRIVER=dss but env DSS_BASE_URL is not set (host:port of psd-bwc-dss-services)');
+  if (!apiKey) throw new Error('DSS_DRIVER=dss but env DSS_API_KEY is not set (= API_SECRET_KEY of psd-bwc-dss-services)');
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol');
+  } catch {
+    throw new Error(`env DSS_BASE_URL='${baseUrl.slice(0, 120)}' is not a valid http(s) URL`);
   }
 
   return { driver: driverRaw, baseUrl, apiKey, timeoutMs, mockDevices };

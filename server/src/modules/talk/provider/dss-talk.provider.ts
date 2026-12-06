@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import WebSocket, { type RawData } from 'ws';
 import { dssAuthorizationHeader, dssRequest } from '../../../common/dss/dss-auth';
-import type { DssConfig } from '../../../common/dss/dss-config';
+import type { DssConfig, DssHttpConfig } from '../../../common/dss/dss-config';
 import {
   TALK_MESSAGE,
   TALK_START_TIMEOUT_MS,
@@ -25,12 +25,15 @@ type FastApiBody = { code?: number; desc?: string; data?: unknown };
 export class DssTalkProvider implements TalkProvider {
   private readonly logger = new Logger(DssTalkProvider.name);
 
-  constructor(private readonly config: DssConfig) {
-    if (!config.baseUrl || !config.apiKey) throw new Error('DssTalkProvider needs DSS_BASE_URL and DSS_API_KEY');
+  private readonly config: Pick<DssHttpConfig, 'baseUrl' | 'apiKey' | 'timeoutMs'>;
+
+  constructor({ baseUrl, apiKey, timeoutMs }: Pick<DssConfig, 'baseUrl' | 'apiKey' | 'timeoutMs'>) {
+    if (!baseUrl || !apiKey) throw new Error('DssTalkProvider needs DSS_BASE_URL and DSS_API_KEY');
+    this.config = { baseUrl, apiKey, timeoutMs };
   }
 
   private get baseUrl(): string {
-    return (this.config.baseUrl as string).replace(/\/+$/, '');
+    return this.config.baseUrl.replace(/\/+$/, '');
   }
 
   async start(input: TalkStartInput): Promise<TalkStartResult> {
@@ -57,7 +60,7 @@ export class DssTalkProvider implements TalkProvider {
   async openAudio(talkId: string): Promise<TalkAudioChannel> {
     const url = `${this.baseUrl.replace(/^http/i, 'ws')}/api/v1/talk/${encodeURIComponent(talkId)}/audio`;
     const socket = new WebSocket(url, {
-      headers: { Authorization: await dssAuthorizationHeader(this.config.apiKey as string) },
+      headers: { Authorization: await dssAuthorizationHeader(this.config.apiKey) },
       handshakeTimeout: this.config.timeoutMs,
     });
     socket.on('error', (error: Error) =>
@@ -90,7 +93,7 @@ export class DssTalkProvider implements TalkProvider {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json;charset=UTF-8',
-            Authorization: await dssAuthorizationHeader(this.config.apiKey as string),
+            Authorization: await dssAuthorizationHeader(this.config.apiKey),
           },
           body: JSON.stringify(payload),
         },
@@ -178,6 +181,7 @@ export function talkStartError(body: FastApiBody): TalkProviderError {
       return new TalkProviderError(TALK_MESSAGE.CODEC_UNSUPPORTED, body.code, detail);
     case TALK_VENDOR_CODE.BUSY:
       return new TalkProviderError(talkBusyMessage(null), body.code, detail);
+    case undefined:
     default:
       return new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, body.code ?? null, detail);
   }

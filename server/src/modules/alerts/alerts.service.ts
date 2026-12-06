@@ -190,6 +190,7 @@ export class AlertsService {
       status: to,
     });
     const [row] = await this.records(visible);
+    if (!row) throw notFound();
     return toAlertRow(toRecord(row), viewer);
   }
 }

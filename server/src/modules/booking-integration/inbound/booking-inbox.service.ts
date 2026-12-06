@@ -11,7 +11,9 @@ import { externalEventIdOf, type InboundEnvelopeV1 } from './inbound-body';
 
 const ENQUEUE_TIMEOUT_MS = 1000;
 
-export type ReceiveResult = { status: 'accepted' | 'duplicate'; inboxId: bigint | null; externalJobId: string };
+export type ReceiveResult =
+  | { status: 'accepted'; inboxId: bigint; externalJobId: string }
+  | { status: 'duplicate'; inboxId: null; externalJobId: string };
 
 @Injectable()
 export class BookingInboxService {

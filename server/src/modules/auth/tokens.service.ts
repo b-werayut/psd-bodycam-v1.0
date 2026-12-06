@@ -93,7 +93,7 @@ export class TokensService {
         await this.revokeAllForUser(outcome.userId);
         this.logger.warn(`refresh token reused (user ${outcome.userId}) - revoking all sessions of the user`);
         throw invalid('ตรวจพบการใช้ session ซ้ำ ระบบยกเลิกการเข้าสู่ระบบทั้งหมดของบัญชีนี้ ให้เข้าสู่ระบบใหม่');
-      default:
+      case 'invalid':
         throw invalid();
     }
   }

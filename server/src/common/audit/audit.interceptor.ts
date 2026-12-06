@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { Observable, throwError } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
 import type { AuthUser } from '../auth/auth-user';
+import { isRecord } from '../validation/record';
 import { AUDIT_KEY, type AuditMeta } from './audit.decorator';
 import { redactBody } from './audit-redact';
 import { AuditWriterService } from './audit-writer.service';
@@ -15,7 +16,7 @@ export class AuditInterceptor implements NestInterceptor {
     private readonly writer: AuditWriterService,
   ) {}
 
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+  intercept(context: ExecutionContext, next: CallHandler<unknown>): Observable<unknown> {
     if (context.getType() !== 'http') return next.handle();
     const meta = this.reflector.get<AuditMeta | undefined>(AUDIT_KEY, context.getHandler());
     if (!meta) return next.handle();
@@ -37,7 +38,7 @@ export class AuditInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       tap((handlerResult) => record(1, handlerResult)),
-      catchError((error) => {
+      catchError((error: unknown) => {
         record(2);
         return throwError(() => error);
       }),
@@ -46,10 +47,10 @@ export class AuditInterceptor implements NestInterceptor {
 }
 
 function resourceId(result: unknown, req: Request): bigint | null {
-  const raw = (result as { id?: unknown } | null | undefined)?.id ?? (req.params as Record<string, string>)?.id;
-  if (raw === undefined || raw === null) return null;
+  const raw = (isRecord(result) ? result.id : undefined) ?? req.params?.id;
+  if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'bigint') return null;
   try {
-    return BigInt(raw as string | number | bigint);
+    return BigInt(raw);
   } catch {
     return null;
   }

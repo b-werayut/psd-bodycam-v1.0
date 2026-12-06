@@ -1,7 +1,7 @@
 import { Inject, Logger } from '@nestjs/common';
 import { type OnGatewayConnection, type OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { and, eq } from 'drizzle-orm';
-import type { Namespace, Server, Socket } from 'socket.io';
+import type { DefaultEventsMap, Namespace, Server, Socket } from 'socket.io';
 import { verifyAccessToken } from '../../common/auth/access-token';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
@@ -9,6 +9,7 @@ import type { JwtPayload } from '../../common/auth/auth-user';
 import { corsOrigins } from '../../common/config/cors';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { REALTIME_NAMESPACE, type BroadcastBus, type BroadcastTarget } from '../../common/realtime-bus/realtime-bus.types';
+import { isRecord } from '../../common/validation/record';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Roles, Users } from '../../db/schema';
@@ -20,11 +21,14 @@ import { deviceRoom, roomsForClient, teamRoom, userRoom } from './realtime-rooms
 export type LeaderMove = { teamId: bigint; fromUserIds: bigint[]; fromTeamIds: bigint[]; toUserId: bigint };
 
 type SocketAccess = { roleCode: string; permissions: string[]; teamId: string | null };
+type SocketData = { user?: JwtPayload; access?: SocketAccess };
+type RealtimeSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
+type RealtimeNamespace = Namespace<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 export const REALTIME_UNAUTHORIZED = 'unauthorized';
 
 @WebSocketGateway({ namespace: REALTIME_NAMESPACE, cors: { origin: corsOrigins(), credentials: true } })
-export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
+export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGatewayConnection<RealtimeSocket> {
   private readonly logger = new Logger(RealtimeGateway.name);
   private warnedNoBus = false;
 
@@ -36,7 +40,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly emitter: RealtimeEmitterService,
   ) {}
 
-  afterInit(namespace: Namespace): void {
+  afterInit(namespace: RealtimeNamespace): void {
     namespace.use((socket, next) => {
       this.authenticate(socket).then(
         () => next(),
@@ -45,13 +49,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     });
   }
 
-  async handleConnection(client: Socket): Promise<void> {
-    const user = client.data.user as JwtPayload | undefined;
+  async handleConnection(client: RealtimeSocket): Promise<void> {
+    const { user, access } = client.data;
     if (!user) {
       client.disconnect(true);
       return;
     }
-    const access = client.data.access as SocketAccess | undefined;
     await client.join(
       roomsForClient({
         sub: user.sub,
@@ -66,7 +69,10 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   moveTeamRoom(move: LeaderMove): void {
     const bus = this.bus;
     if (!bus) return;
-    const target = (userId: bigint) => (bus.in ?? bus.to).call(bus, userRoom(userId));
+    const target = (userId: bigint) => {
+      const room = userRoom(userId);
+      return bus.in ? bus.in(room) : bus.to(room);
+    };
     try {
       for (const userId of move.fromUserIds) this.leave(target(userId), teamRoom(move.teamId));
       const to = target(move.toUserId);
@@ -116,9 +122,10 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     return null;
   }
 
-  private async authenticate(socket: Socket): Promise<void> {
-    const token = socket.handshake.auth?.token as string | undefined;
-    if (!token) throw new Error('missing token');
+  private async authenticate(socket: RealtimeSocket): Promise<void> {
+    const auth: unknown = socket.handshake.auth;
+    const token = isRecord(auth) ? auth.token : undefined;
+    if (typeof token !== 'string' || !token) throw new Error('missing token');
     const payload = await verifyAccessToken(token);
     if (!payload) throw new Error('invalid token');
     const [user] = await this.db

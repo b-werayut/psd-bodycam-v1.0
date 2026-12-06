@@ -5,6 +5,7 @@ import { DSS_CLIENT, type DssClient, type VendorInventory } from '../../common/d
 import { deviceStatusCacheKey } from '../../common/redis/cache-key';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { SettingsService } from '../../common/settings/settings.service';
+import { isRecord } from '../../common/validation/record';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { DeviceState } from '../../db/schema';
@@ -16,6 +17,20 @@ export type DisplayStatus = {
 };
 
 type CachedValue = { s: DisplayState; at: string | null };
+
+function parseCachedStatus(raw: string): DisplayStatus | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value)) return null;
+  const { s, at } = value;
+  if (s !== 'online' && s !== 'offline' && s !== 'unknown') return null;
+  if (at !== null && (typeof at !== 'string' || !Number.isFinite(Date.parse(at)))) return null;
+  return { platformState: s, platformStatusFetchedAt: at };
+}
 
 class DssRecentlyFailed extends Error {}
 
@@ -58,10 +73,8 @@ export class DeviceStatusDisplayService {
         fresh.set(String(device.id), { platformState: state, platformStatusFetchedAt: at });
       }
       const fallback = notListed.length ? await this.fromDeviceState(notListed) : new Map<string, DisplayStatus>();
-      for (const device of missing) {
-        const id = String(device.id);
-        out.set(id, fresh.get(id) ?? fallback.get(id)!);
-      }
+      for (const [id, status] of fresh) if (!out.has(id)) out.set(id, status);
+      for (const [id, status] of fallback) if (!out.has(id)) out.set(id, status);
       if (ttl > 0) await this.writeCache(fresh, ttl);
     } catch (error) {
       if (!(error instanceof DssRecentlyFailed)) {
@@ -95,10 +108,11 @@ export class DeviceStatusDisplayService {
     if (!this.redis?.isReady) return out;
     try {
       const values = await this.redis.mGet(devices.map((d) => deviceStatusCacheKey(d.id)));
-      values.forEach((raw, i) => {
+      devices.forEach((device, i) => {
+        const raw = values[i];
         if (!raw) return;
-        const value = JSON.parse(raw) as CachedValue;
-        out.set(String(devices[i].id), { platformState: value.s, platformStatusFetchedAt: value.at });
+        const status = parseCachedStatus(raw);
+        if (status) out.set(String(device.id), status);
       });
     } catch (error) {
       this.logger.warn(`Could not read the camera status cache, asking DSS directly: ${error instanceof Error ? error.message : String(error)}`);
@@ -108,11 +122,12 @@ export class DeviceStatusDisplayService {
   }
 
   private async writeCache(statuses: Map<string, DisplayStatus>, ttl: number): Promise<void> {
-    if (!this.redis?.isReady) return;
+    const redis = this.redis;
+    if (!redis?.isReady) return;
     try {
       await Promise.all(
         [...statuses].map(([id, status]) =>
-          this.redis!.set(
+          redis.set(
             deviceStatusCacheKey(id),
             JSON.stringify({ s: status.platformState, at: status.platformStatusFetchedAt } satisfies CachedValue),
             { EX: ttl },

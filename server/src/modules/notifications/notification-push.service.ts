@@ -4,7 +4,7 @@ import { PUSH_PROVIDER, type PushMessage, type PushProvider, type PushResult } f
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { Notifications, PushTokens, RefreshTokens, UserDevices } from '../../db/schema';
-import { NOTIFICATION_TYPE_NAME, PUSH_STATUS } from './notification-types';
+import { NOTIFICATION_TYPE_NAME, parseNotificationData, PUSH_STATUS } from './notification-types';
 
 export const PUSH_MAX_AGE_MS = 24 * 3_600_000;
 export const PUSH_MAX_ATTEMPTS = 5;
@@ -102,7 +102,7 @@ export class NotificationPushService {
         message,
       );
     } catch (err) {
-      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${(err as Error).message}`);
+      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${err instanceof Error ? err.message : String(err)}`);
       return { sent: 0, failed: targets.length, invalidTokens: [] };
     }
   }
@@ -154,7 +154,7 @@ export class NotificationPushService {
 }
 
 function messageOf(row: ClaimedNotification): PushMessage {
-  const workOrderId = workOrderIdOf(row.data);
+  const { workOrderId = '' } = parseNotificationData(row.data);
   return {
     title: row.title,
     body: row.body,
@@ -165,9 +165,4 @@ function messageOf(row: ClaimedNotification): PushMessage {
       link: `bodycam://jobs/${workOrderId}`,
     },
   };
-}
-
-function workOrderIdOf(data: unknown): string {
-  const value = (data as { workOrderId?: unknown } | null)?.workOrderId;
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }

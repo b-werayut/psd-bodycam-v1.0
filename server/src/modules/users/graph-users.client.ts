@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { isRecord } from '../../common/validation/record';
 import type { EntraUser } from './entra-user-sync.plan';
 
 export type DomainField = 'userPrincipalName' | 'mail';
@@ -110,11 +111,13 @@ async function getAppToken(
       signal: AbortSignal.timeout(timeoutMs),
     },
   );
-  const json = (await res.json()) as { access_token?: string; error_description?: string };
-  if (!res.ok || !json.access_token) {
-    throw new Error(`ขอ token จาก Microsoft ไม่สำเร็จ (${res.status}): ${json.error_description ?? ''}`);
+  const json: unknown = await res.json();
+  const token = isRecord(json) ? json.access_token : undefined;
+  if (!res.ok || typeof token !== 'string' || !token.trim()) {
+    const description = isRecord(json) && typeof json.error_description === 'string' ? json.error_description : '';
+    throw new Error(`ขอ token จาก Microsoft ไม่สำเร็จ (${res.status}): ${description}`);
   }
-  return json.access_token;
+  return token;
 }
 
 export const GRAPH_SELECT_FIELDS = [
@@ -140,21 +143,29 @@ export const GRAPH_SELECT_FIELDS = [
 
 const SELECT = GRAPH_SELECT_FIELDS.join(',');
 
-type GraphPage = { value: unknown[]; '@odata.nextLink'?: string };
+function parseGraphPage(raw: unknown): { rows: unknown[]; nextLink: string | undefined } {
+  if (!isRecord(raw)) throw new Error('Invalid Microsoft Graph response: expected an object');
+  const rows = raw.value ?? [];
+  const nextLink = raw['@odata.nextLink'] ?? undefined;
+  if (!Array.isArray(rows) || (nextLink !== undefined && typeof nextLink !== 'string')) {
+    throw new Error('Invalid Microsoft Graph response: invalid value or nextLink');
+  }
+  return { rows, nextLink };
+}
 
-export function parseGraphUser(raw: unknown): EntraUser | null {
-  const row = raw as Record<string, unknown>;
+export function parseGraphUser(row: unknown): EntraUser | null {
+  if (!isRecord(row)) return null;
   const id = typeof row.id === 'string' ? row.id : '';
   const upn = typeof row.userPrincipalName === 'string' ? row.userPrincipalName : '';
   if (!id || !upn) return null;
-  const str = (key: string): string | null =>
-    typeof row[key] === 'string' && (row[key] as string).trim() ? (row[key] as string) : null;
-  const list = (key: string): string[] =>
-    Array.isArray(row[key])
-      ? (row[key] as unknown[]).filter(
-          (value): value is string => typeof value === 'string' && value.trim() !== '',
-        )
-      : [];
+  const str = (key: string): string | null => {
+    const value = row[key];
+    return typeof value === 'string' && value.trim() ? value : null;
+  };
+  const phones: unknown = row.businessPhones;
+  const businessPhones = Array.isArray(phones)
+    ? phones.filter((value: unknown): value is string => typeof value === 'string' && value.trim() !== '')
+    : [];
   return {
     id,
     userPrincipalName: upn,
@@ -165,7 +176,7 @@ export function parseGraphUser(raw: unknown): EntraUser | null {
     userType: str('userType'),
     givenName: str('givenName'),
     surname: str('surname'),
-    businessPhones: list('businessPhones'),
+    businessPhones,
     jobTitle: str('jobTitle'),
     department: str('department'),
     companyName: str('companyName'),
@@ -234,13 +245,13 @@ export async function fetchEntraUsers(
       throw new Error(`Graph ตอบ ${res.status}: ${text.slice(0, 400)}`);
     }
 
-    const json = (await res.json()) as GraphPage;
-    for (const raw of json.value ?? []) {
+    const { rows, nextLink } = parseGraphPage(await res.json());
+    for (const raw of rows) {
       const user = parseGraphUser(raw);
       if (user) users.push(user);
     }
-    options.onPage?.(json.value?.length ?? 0, users.length);
-    url = json['@odata.nextLink'];
+    options.onPage?.(rows.length, users.length);
+    url = nextLink;
   }
 
   const kept = advanced ? users : keepAllowedDomains(users, config.allowedDomains);
