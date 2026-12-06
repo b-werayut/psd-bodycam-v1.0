@@ -88,7 +88,7 @@ export function EntraDirectoryTable({
             />
           </TableHead>
           {columns.map((column) => (
-            <TableHead key={column.field} className={column.field === 'userPrincipalName' ? 'z-20 w-40 min-w-40 bg-muted sm:sticky sm:left-10' : undefined}>{t(column.labelKey)}</TableHead>
+            <TableHead key={column.field} className={column.field === 'userPrincipalName' ? 'z-20 w-64 min-w-64 whitespace-nowrap bg-muted sm:sticky sm:left-10' : undefined}>{t(column.labelKey)}</TableHead>
           ))}
           <TableHead>{t('users.entraSync.column.status')}</TableHead>
           <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
@@ -112,7 +112,7 @@ export function EntraDirectoryTable({
               <TableCell
                 key={column.field}
                 className={cn(
-                  column.field === 'userPrincipalName' && 'z-10 w-40 min-w-40 max-w-40 bg-card [overflow-wrap:anywhere] sm:sticky sm:left-10',
+                  column.field === 'userPrincipalName' && 'z-10 w-64 min-w-64 whitespace-nowrap bg-card sm:sticky sm:left-10',
                   MONO_FIELDS.has(column.field)
                     ? 'nwl-mono text-xs'
                     : column.field === 'displayName'

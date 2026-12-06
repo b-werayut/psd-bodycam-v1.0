@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -498,7 +498,18 @@ describe('EntraUsersPage', () => {
     expect(screen.getByText(t('users.entraSync.filteredEmpty'))).toBeInTheDocument();
   });
 
-  it('shows extra Entra fields on demand', async () => {
+  it('keeps the all-fields control and extra columns hidden from company admins', async () => {
+    renderWithProviders(<EntraUsersPage />);
+
+    await screen.findByText('somsri@psd.co.th');
+    expect(screen.queryByRole('button', { name: /แสดงทุกฟิลด์/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('users.entraSync.coreFields') })).not.toBeInTheDocument();
+    expect(screen.queryByText('EMP-777')).not.toBeInTheDocument();
+    expect(screen.getByText('ช่างติดตั้ง')).toBeInTheDocument();
+  });
+
+  it('lets superadmins show and hide extra Entra fields on demand', async () => {
+    signIn(['users:read', 'users:manage'], { roleCode: 'SUPER_ADMIN' });
     const user = userEvent.setup();
     renderWithProviders(<EntraUsersPage />);
 
@@ -514,6 +525,28 @@ describe('EntraUsersPage', () => {
     expect(
       screen.getByRole('columnheader', { name: t('users.entraSync.field.employeeId') }),
     ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: t('users.entraSync.coreFields') }));
+    expect(screen.queryByText('EMP-777')).not.toBeInTheDocument();
+  });
+
+  it('hides expanded fields when the current role changes to company admin', async () => {
+    signIn(['users:read', 'users:manage'], { roleCode: 'SUPER_ADMIN' });
+    const user = userEvent.setup();
+    renderWithProviders(<EntraUsersPage />);
+
+    await screen.findByText('somsri@psd.co.th');
+    await user.click(screen.getByRole('button', { name: /แสดงทุกฟิลด์/ }));
+    expect(screen.getByText('EMP-777')).toBeInTheDocument();
+
+    act(() => signIn(['users:read', 'users:manage'], { roleCode: 'ADMIN' }));
+
+    expect(screen.queryByRole('button', { name: /แสดงทุกฟิลด์/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('users.entraSync.coreFields') })).not.toBeInTheDocument();
+    expect(screen.queryByText('EMP-777')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('columnheader', { name: t('users.entraSync.field.employeeId') }),
+    ).not.toBeInTheDocument();
   });
 
   it('pages 50 rows at a time', async () => {

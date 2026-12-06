@@ -30,6 +30,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
+import { useAuthStore } from '@/stores/authStore';
 import { EntraBulkCreateDialog } from './components/EntraBulkCreateDialog';
 import { EntraDirectoryTable } from './components/EntraDirectoryTable';
 import { UserFormDialog } from './components/UserFormDialog';
@@ -70,6 +71,7 @@ const METRICS: ReadonlyArray<{
 
 export function EntraUsersPage() {
   const { t } = useLanguage();
+  const isSuperAdmin = useAuthStore((state) => state.user?.roleCode === 'SUPER_ADMIN');
   const qc = useQueryClient();
   const { ask, dialog: confirmDialog } = useConfirm();
 
@@ -78,6 +80,7 @@ export function EntraUsersPage() {
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
   const [allFields, setAllFields] = useState(false);
+  const showAllFields = isSuperAdmin && allFields;
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkRows, setBulkRows] = useState<EntraDirectoryRow[] | null>(null);
   const [creating, setCreating] = useState<UserFormValues | null>(null);
@@ -294,16 +297,18 @@ export function EntraUsersPage() {
             {t('users.entraSync.matchByUsername')}
           </Label>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setAllFields((prev) => !prev)}
-          className="min-h-11 sm:ml-auto"
-        >
-          {allFields
-            ? t('users.entraSync.coreFields')
-            : t('users.entraSync.allFields', { count: DIRECTORY_COLUMNS.length })}
-        </Button>
+        {isSuperAdmin ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAllFields((prev) => !prev)}
+            className="min-h-11 sm:ml-auto"
+          >
+            {showAllFields
+              ? t('users.entraSync.coreFields')
+              : t('users.entraSync.allFields', { count: DIRECTORY_COLUMNS.length })}
+          </Button>
+        ) : null}
       </DataToolbar>
 
       {matchByUsername ? (
@@ -372,8 +377,8 @@ export function EntraUsersPage() {
         ) : (
           <EntraDirectoryTable
             rows={view.rows}
-            columns={directoryColumns(allFields)}
-            wide={allFields}
+            columns={directoryColumns(showAllFields)}
+            wide={showAllFields}
             selected={selected}
             onToggle={(row) => toggleRows([row], !selected.has(row.id))}
             onTogglePage={toggleRows}
