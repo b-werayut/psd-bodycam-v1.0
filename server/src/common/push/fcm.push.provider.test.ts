@@ -63,6 +63,14 @@ describe('FcmPushProvider', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('rejects a zero OAuth token lifetime before sending a push', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 'oauth-token', expires_in: 0 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(new FcmPushProvider(env).send(['t1'], message)).rejects.toThrow('FCM returned an invalid expires_in');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('sends one message per token with high priority and reuses the access token', async () => {
     const calls = stubFetch(() => new Response('{}', { status: 200 }));
     const provider = new FcmPushProvider(env);
