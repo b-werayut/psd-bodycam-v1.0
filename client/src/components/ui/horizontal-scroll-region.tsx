@@ -28,11 +28,10 @@ export function HorizontalScrollRegion({
   tabIndex,
   ...props
 }: HorizontalScrollRegionProps) {
-  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = React.useState<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = React.useState(INITIAL_SCROLL_STATE);
 
-  const updateScrollState = React.useCallback(() => {
-    const viewport = viewportRef.current!;
+  const updateScrollState = React.useCallback((viewport: HTMLDivElement) => {
     const overflow = viewport.scrollWidth > viewport.clientWidth + 1;
     const nextState = {
       overflow,
@@ -52,29 +51,30 @@ export function HorizontalScrollRegion({
   }, []);
 
   React.useLayoutEffect(() => {
-    updateScrollState();
+    if (viewport) updateScrollState(viewport);
   });
 
   React.useEffect(() => {
-    const viewport = viewportRef.current!;
-    updateScrollState();
-    window.addEventListener('resize', updateScrollState);
+    if (!viewport) return;
+    const update = () => updateScrollState(viewport);
+    update();
+    window.addEventListener('resize', update);
 
     const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollState);
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     observer?.observe(viewport);
     if (viewport.firstElementChild) observer?.observe(viewport.firstElementChild);
 
     return () => {
-      window.removeEventListener('resize', updateScrollState);
+      window.removeEventListener('resize', update);
       observer?.disconnect();
     };
-  }, [updateScrollState]);
+  }, [updateScrollState, viewport]);
 
   return (
     <div className={cn('relative min-w-0', className)} {...props}>
       <div
-        ref={viewportRef}
+        ref={setViewport}
         data-slot="horizontal-scroll-viewport"
         data-overflow={scrollState.overflow ? 'true' : 'false'}
         aria-label={label}
@@ -84,7 +84,7 @@ export function HorizontalScrollRegion({
           viewportClassName,
         )}
         onScroll={(event) => {
-          updateScrollState();
+          updateScrollState(event.currentTarget);
           onScroll?.(event);
         }}
       >

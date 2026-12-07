@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { AlertTriangle, Camera, Clock, Copy, MapPin, Route, Video, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Popup, useMap, useMapEvent } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 
@@ -26,13 +26,15 @@ type CameraPopupProps = {
 
 export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onClose, onLayout }: Omit<CameraPopupProps, 'onClose'> & { onClose?: () => void; onLayout?: () => void }) {
   const { t } = useLanguage();
-  const contentRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!onLayout) return;
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const observeContent = useCallback((element: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!element || !onLayout) return;
     onLayout();
     const observer = new ResizeObserver(onLayout);
-    observer.observe(contentRef.current as HTMLDivElement);
-    return () => observer.disconnect();
+    observer.observe(element);
+    observerRef.current = observer;
   }, [onLayout]);
   const canWatch = usePermission('streaming:view-live') && onWatch !== undefined;
   const canSeeHistory = usePermission('tracking:history');
@@ -51,7 +53,7 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   };
 
   return (
-    <div ref={contentRef} data-slot="map-device-popup" className="relative flex w-56 max-w-full flex-col gap-2.5 text-sm">
+    <div ref={observeContent} data-slot="map-device-popup" className="relative flex w-56 max-w-full flex-col gap-2.5 text-sm">
       {onClose ? <Button type="button" variant="ghost" size="icon" className="absolute -right-2 -top-1 size-6 text-muted-foreground"
         aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" className="size-3.5" /></Button> : null}
       <div className="flex min-w-0 items-start justify-between gap-3 pr-5">
@@ -112,22 +114,22 @@ export function CameraPopup(props: CameraPopupProps) {
 
   const syncVisibility = useCallback(() => {
     const popup = popupRef.current;
-    const element = popup?.getElement();
-    const location = popup?.getLatLng();
-    if (!element || !location) return false;
+    if (!popup) return null;
+    const element = popup.getElement();
+    const location = popup.getLatLng();
+    if (!element || !location) return null;
     const anchor = map.latLngToContainerPoint(location);
     const size = map.getSize();
     const visible = anchor.x + 20 > 0 && anchor.x - 20 < size.x && anchor.y + 2 > 0 && anchor.y - 46 < size.y;
     element.classList.toggle('tracking-camera-popup--offscreen', !visible);
     element.setAttribute('aria-hidden', String(!visible));
     element.inert = !visible;
-    return visible;
+    return visible ? { popup, element, location } : null;
   }, [map]);
   const updatePlacement = useCallback(() => {
-    const popup = popupRef.current;
-    const element = popup?.getElement();
-    if (!popup || !element || !syncVisibility()) return;
-    const location = popup.getLatLng() as L.LatLng;
+    const target = syncVisibility();
+    if (!target) return;
+    const { popup, element, location } = target;
     const size = map.getSize();
     popup.options.autoPan = false;
     popup.options.maxHeight = Math.max(80, Math.min(280, size.y - 180));

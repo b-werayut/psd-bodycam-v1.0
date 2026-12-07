@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Download, Play, TriangleAlert, VideoOff, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -101,8 +101,7 @@ export function EvidencePage() {
 
   const recordings = useQuery({
     queryKey: ['evidence', 'recordings', deviceId, searchRange.from, searchRange.to],
-    queryFn: () => streamingApi.recordings({ deviceId, ...searchRange }),
-    enabled: device !== null,
+    queryFn: device ? () => streamingApi.recordings({ deviceId: device.id, ...searchRange }) : skipToken,
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,

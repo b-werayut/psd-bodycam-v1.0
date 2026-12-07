@@ -9,8 +9,10 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
+import type { LiveTarget } from '@/features/streaming/livePlayer';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import type { DeviceStateFilterValue } from '@/components/status/DeviceStateFilter';
 import { CameraDirectoryPanel } from './components/CameraDirectoryPanel';
 import { CameraPopup, CameraPopupContent } from './components/CameraPopup';
@@ -35,9 +37,13 @@ export function LiveMapPage() {
   const [search, setSearch] = useState('');
   const [state, setState] = useState<DeviceStateFilterValue>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [watching, setWatching] = useState<LiveDevice | null>(null);
+  const [watching, setWatching] = useState<LiveTarget | null>(null);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
+  const watchCamera = (device: LiveDevice) => {
+    const code = deviceCodeSchema.safeParse(device.deviceCode);
+    if (code.success) setWatching({ deviceCode: code.data, deviceName: device.name, onlineStatus: 1 });
+  };
   const focusCamera = useCallback((id: string) => {
     setSelectedId(id);
     setFocusRequest((request) => request + 1);
@@ -91,7 +97,7 @@ export function LiveMapPage() {
       isPending={isPending} unlocatedDetails={selectedDevice && !hasSelectedPosition ? (
         <section aria-label={t('tracking.popup.label', { code: selectedDevice.deviceCode })} className="rounded-lg border border-border bg-card p-3">
           <CameraPopupContent device={selectedDevice} now={now} fixActiveSeconds={fixActiveSeconds}
-            onWatch={() => setWatching(selectedDevice)} onClose={closeSelected} />
+            onWatch={() => watchCamera(selectedDevice)} onClose={closeSelected} />
         </section>
       ) : null} />
   );
@@ -110,7 +116,7 @@ export function LiveMapPage() {
               topPadding={80} />
             {selectedDevice && hasSelectedPosition ? <CameraPopup key={selectedDevice.id} device={selectedDevice}
               now={now} fixActiveSeconds={fixActiveSeconds} focusRequest={focusRequest}
-              onWatch={() => setWatching(selectedDevice)} onClose={closeSelected} /> : null}
+              onWatch={() => watchCamera(selectedDevice)} onClose={closeSelected} /> : null}
           </MapCanvas>
         </div>
         <div className="absolute left-3 top-3 z-[500] lg:hidden">
@@ -136,7 +142,7 @@ export function LiveMapPage() {
     </Dialog>
     {watching ? (
       <LiveStreamDialog
-        device={{ deviceCode: watching.deviceCode, deviceName: watching.name, onlineStatus: 1 }}
+        device={watching}
         onClose={() => setWatching(null)}
       />
     ) : null}

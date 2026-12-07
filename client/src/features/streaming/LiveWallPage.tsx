@@ -62,7 +62,9 @@ export function LiveWallPage() {
   }, []);
   const [callToken, setCallToken] = useState<string | null>(null);
   const selectedCode = slots[selectedIndex] ?? null;
-  const callCode = callToken ? (Object.keys(liveByCode).find((code) => liveByCode[code].sessionToken === callToken) ?? null) : null;
+  const callCode = callToken
+    ? Object.entries(liveByCode).find(([, session]) => session.sessionToken === callToken)?.[0] ?? null
+    : null;
   const selectedSession = selectedCode ? (liveByCode[selectedCode] ?? null) : null;
   const talkToken = callToken ? (callCode ? callToken : null) : (selectedSession?.sessionToken ?? null);
   const talk = useTalkSession(talkToken);
@@ -89,7 +91,10 @@ export function LiveWallPage() {
     else void wallRef.current?.requestFullscreen?.().catch(() => undefined);
   };
   const { columns, rows } = gridShapeFor(slots.length);
-  const gridStyle = { '--wall-cols': columns, '--wall-rows': rows } as CSSProperties;
+  const gridStyle: CSSProperties & { '--wall-cols': number; '--wall-rows': number } = {
+    '--wall-cols': columns,
+    '--wall-rows': rows,
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">

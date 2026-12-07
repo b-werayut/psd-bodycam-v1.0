@@ -28,7 +28,11 @@ export function bangkokInstant(dateYmd: string, timeHm: string): string | null {
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd);
   const time = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeHm);
   if (!date || !time) return null;
-  const [year, month, day, hour, minute] = [date[1], date[2], date[3], time[1], time[2]].map(Number);
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const day = Number(date[3]);
+  const hour = Number(time[1]);
+  const minute = Number(time[2]);
   const second = Number(time[3] ?? 0);
   if (hour > 23 || minute > 59 || second > 59) return null;
   const wall = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
@@ -71,7 +75,7 @@ export function spansDays(window: HistoryWindow): boolean {
 }
 
 function startOfDay(dateYmd: string): number {
-  const [y, m, d] = dateYmd.split('-').map(Number);
+  const [y = NaN, m = NaN, d = NaN] = dateYmd.split('-').map(Number);
   return Date.UTC(y, m - 1, d) - BANGKOK_OFFSET_MS;
 }
 
@@ -107,7 +111,7 @@ export function historySearch(query: HistoryQuery): string {
   return params.toString();
 }
 
-export function historyHref(input: { deviceId: string; startAt?: string; endAt?: string | null; now?: Date }): string {
+export function historyHref(input: { deviceId: string; startAt?: string; endAt?: string | null; now?: Date | undefined }): string {
   const now = input.now ?? new Date();
   let window = dayWindowOf(bangkokDateOf(now));
   if (input.startAt) {

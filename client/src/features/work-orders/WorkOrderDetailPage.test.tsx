@@ -275,6 +275,19 @@ describe('WorkOrderDetailPage', () => {
   describe('live dialog', () => {
     beforeEach(() => signIn(['work-orders:read', 'streaming:view-live']));
 
+    it('leaves the player closed when the camera has an invalid device code', async () => {
+      const longCode = 'X'.repeat(101);
+      getDetail.mockResolvedValue(detail({
+        cameras: detail().cameras.map((camera) => ({ ...camera, deviceCode: longCode })),
+      }));
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole('button', { name: `ดูสด ${longCode}` }));
+
+      expect(screen.queryByTestId('player')).not.toBeInTheDocument();
+    });
+
     it('stays open when the camera list empties on a refresh', async () => {
       const user = userEvent.setup();
       renderPage();

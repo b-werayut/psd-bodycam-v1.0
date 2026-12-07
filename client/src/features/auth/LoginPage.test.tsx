@@ -839,7 +839,7 @@ describe('LoginPage', () => {
   });
 
   describe('ปลายทางหลังเข้าสู่ระบบเมื่อเปลี่ยนบัญชี', () => {
-    function renderWithDestination(from: string) {
+    function renderWithDestination(from: unknown) {
       window.localStorage.setItem('bodycam.language', 'th');
       return render(
         <LanguageProvider>
@@ -886,6 +886,14 @@ describe('LoginPage', () => {
       await signInAs(['settings:manage']);
 
       expect(await screen.findByText('หน้าตั้งค่าระบบ')).toBeInTheDocument();
+      expect(useAuthStore.getState().notice).toBeNull();
+    });
+
+    it('goes home when the router state contains a non-string destination', async () => {
+      renderWithDestination(42);
+      await signInAs(['settings:manage']);
+
+      expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
       expect(useAuthStore.getState().notice).toBeNull();
     });
   });

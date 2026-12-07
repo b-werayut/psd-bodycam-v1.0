@@ -212,7 +212,7 @@ export function UsersPage() {
             </TableHeader>
             <TableBody>
               {rows.map((user) => {
-                const actions = new Set(user.availableActions ?? []);
+                const actions = new Set(user.availableActions);
                 const accessAction = actions.has('restore')
                   ? 'restore'
                   : actions.has('suspend')

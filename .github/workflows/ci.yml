@@ -28,7 +28,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: node --experimental-strip-types scripts/sync-web-response-openapi.mjs --check
+      - run: npm run test:coverage
       - run: npm run build
 
   server:

@@ -74,10 +74,9 @@ function RecordingDateRangeForm({ now, onApply, onCancel }: {
           <Field>
             <FieldLabel htmlFor="evidence-to-day">{t('evidence.day.to')}</FieldLabel>
             <Select id="evidence-to-day" value={toDay} disabled={draft.kind === 'empty'} aria-describedby="evidence-date-range-hint"
-              onChange={(event) => {
-                if (draft.kind === 'empty') return;
+              onChange={draft.kind !== 'empty' ? (event) => {
                 setDraft({ kind: 'complete', range: { fromDay, toDay: event.target.value } });
-              }}>
+              } : undefined}>
               <option value="" disabled>{t(draft.kind === 'empty' ? 'evidence.day.chooseStartFirst' : 'evidence.day.chooseEnd')}</option>
               {days.map((day) => <option key={day} value={day} disabled={day < fromDay}>{formatDayMonthYear(`${day}T12:00:00+07:00`, language)}</option>)}
             </Select>

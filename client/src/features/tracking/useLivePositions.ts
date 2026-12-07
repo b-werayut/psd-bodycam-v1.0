@@ -16,7 +16,7 @@ export function useLivePositions() {
     queryFn: trackingApi.positions,
     refetchInterval: SNAPSHOT_REFRESH_MS,
   });
-  const [devices, setDevices] = useState<LiveDevice[]>([]);
+  const [devices, setDevices] = useState<readonly LiveDevice[]>([]);
   const queue = useRef<GpsPoint[]>([]);
 
   useEffect(() => {
@@ -28,8 +28,8 @@ export function useLivePositions() {
 
   useEffect(
     () =>
-      subscribe<{ points?: GpsPoint[] }>('gps:batch', (payload) => {
-        if (Array.isArray(payload?.points)) queue.current.push(...payload.points);
+      subscribe('gps:batch', ({ points }) => {
+        queue.current.push(...points);
       }),
     [subscribe],
   );

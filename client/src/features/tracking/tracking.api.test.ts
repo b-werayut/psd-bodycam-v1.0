@@ -11,7 +11,13 @@ describe('trackingApi.positions', () => {
   it('reads the live snapshot of every camera', async () => {
     const body: PositionsResponse = { data: [], total: 0, fixActiveSeconds: 150 };
     vi.mocked(api.get).mockResolvedValueOnce({ data: body });
-    await expect(trackingApi.positions()).resolves.toBe(body);
+    await expect(trackingApi.positions()).resolves.toEqual(body);
     expect(api.get).toHaveBeenCalledWith('/tracking/positions');
+  });
+
+  it('rejects a malformed snapshot before it can reach the map', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { data: [null], total: 1, fixActiveSeconds: 150 } });
+
+    await expect(trackingApi.positions()).rejects.toThrow();
   });
 });

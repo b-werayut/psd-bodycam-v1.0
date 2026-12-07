@@ -85,6 +85,13 @@ describe('api client', () => {
     expect(refreshCalls).toBe(1);
   });
 
+  it('keeps the current session when refresh returns a malformed success body', async () => {
+    refreshHandler = (c) => respond(c, 200, { accessToken: 123, user: { id: '2' } });
+
+    await expect(refreshSession()).resolves.toEqual({ kind: 'unreachable' });
+    expect(useAuthStore.getState()).toMatchObject({ accessToken: 'old', user: USER });
+  });
+
   it('ignores a refresh result when the session changed meanwhile (epoch)', async () => {
     const pending = deferred<unknown>();
     refreshHandler = () => pending.promise;

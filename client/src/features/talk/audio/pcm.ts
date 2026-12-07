@@ -11,8 +11,10 @@ export function int16ToFloat(value: number): number {
 export function encodePcm16le(samples: Float32Array): ArrayBuffer {
   const bytes = new ArrayBuffer(samples.length * 2);
   const view = new DataView(bytes);
-  for (let i = 0; i < samples.length; i += 1) {
-    view.setInt16(i * 2, floatToInt16(samples[i]), true);
+  let offset = 0;
+  for (const sample of samples) {
+    view.setInt16(offset, floatToInt16(sample), true);
+    offset += 2;
   }
   return bytes;
 }
@@ -28,8 +30,8 @@ export function decodePcm16le(bytes: ArrayBuffer): Float32Array {
 
 export function peakOf(samples: Float32Array): number {
   let peak = 0;
-  for (let i = 0; i < samples.length; i += 1) {
-    const magnitude = Math.abs(samples[i]);
+  for (const sample of samples) {
+    const magnitude = Math.abs(sample);
     if (magnitude > peak) peak = magnitude;
   }
   return Math.min(1, peak);

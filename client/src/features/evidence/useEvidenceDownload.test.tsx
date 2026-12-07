@@ -133,6 +133,22 @@ describe('useEvidenceDownload', () => {
     expect(result.current.downloading).toBe(false);
   });
 
+  it('keeps a ready export when an earlier ticket request says it was not ready', async () => {
+    const ticket = deferred<DownloadTicket>();
+    api.request.mockResolvedValue(view(1));
+    api.get.mockResolvedValue(view(3));
+    api.ticket.mockReturnValue(ticket.promise);
+    const { result } = renderDownload();
+    act(() => result.current.request(RANGE));
+    await flush();
+    act(() => result.current.download());
+    await poll();
+    expect(result.current.state).toBe('ready');
+
+    await act(async () => ticket.reject(apiError(409, { code: 'EXPORT_NOT_READY' })));
+    expect(result.current).toMatchObject({ state: 'ready', progress: 100, downloading: false });
+  });
+
   it('shows the generic ticket message for errors without a response or not from the API', async () => {
     api.request.mockResolvedValue(view(3));
     api.ticket

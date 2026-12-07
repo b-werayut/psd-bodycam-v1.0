@@ -30,7 +30,7 @@ export function dateRangeToStrings(range: DateRange | undefined): DateRangeStrin
 }
 
 type DateRangePickerProps = {
-  value?: DateRange;
+  value?: DateRange | undefined;
   onChange: (range: DateRange | undefined) => void;
   language: 'th' | 'en';
   ariaLabel: string;
@@ -68,6 +68,7 @@ export function DateRangePicker({
   const label = value?.from
     ? `${dateFormatter.format(value.from)} – ${value.to ? dateFormatter.format(value.to) : selectEndLabel}`
     : placeholder;
+  const defaultMonth = value?.from ?? value?.to;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -93,7 +94,7 @@ export function DateRangePicker({
       >
         <Calendar
           mode="range"
-          defaultMonth={value?.from ?? value?.to}
+          {...(defaultMonth ? { defaultMonth } : {})}
           selected={value}
           onSelect={(nextRange, triggerDate) => {
             if (!value?.from || value.to) {
@@ -106,8 +107,8 @@ export function DateRangePicker({
           locale={locale}
           numberOfMonths={1}
           disabled={outOfRange}
-          startMonth={minDate}
-          endMonth={maxDate}
+          {...(minDate ? { startMonth: minDate } : {})}
+          {...(maxDate ? { endMonth: maxDate } : {})}
           autoFocus
         />
         {value?.from || value?.to ? (

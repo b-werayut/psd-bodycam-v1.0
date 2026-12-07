@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { backendMessage } from '@/lib/apiError';
 import type { TranslationKey } from '@/i18n/locales/th';
 import type { AuthConfig } from './auth.api';
@@ -41,8 +43,14 @@ export function isUserCancelled(error: unknown): boolean {
   return code === 'user_cancelled' || code === 'access_denied';
 }
 
+const msalErrorSchema = z.object({
+  errorCode: z.unknown().optional(),
+  errorMessage: z.unknown().optional(),
+  message: z.unknown().optional(),
+}).catch({});
+
 export function errorCodeOf(error: unknown): string | null {
-  const code = (error as { errorCode?: unknown } | null)?.errorCode;
+  const { errorCode: code } = msalErrorSchema.parse(error);
   return typeof code === 'string' && code ? code : null;
 }
 
@@ -55,8 +63,8 @@ export type SignInError =
   | { key: TranslationKey; detail?: string };
 
 export function aadstsCodeOf(error: unknown): string | null {
-  const source = error as { errorMessage?: unknown; message?: unknown } | null;
-  for (const text of [source?.errorMessage, source?.message]) {
+  const source = msalErrorSchema.parse(error);
+  for (const text of [source.errorMessage, source.message]) {
     if (typeof text !== 'string') continue;
     const found = /AADSTS\d+/.exec(text);
     if (found) return found[0];

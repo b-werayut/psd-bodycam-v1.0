@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 export interface PageTransitionProps {
   transitionKey: string;
-  className?: string;
+  className?: string | undefined;
   children: ReactNode;
 }
 

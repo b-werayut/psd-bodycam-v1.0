@@ -1,24 +1,18 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import type { Socket } from 'socket.io-client';
 
-import { connectRealtime, REALTIME_UNAUTHORIZED } from '@/lib/socket';
+import { createRealtimeSubscribe, type RealtimeSubscribe } from '@/lib/realtimeEvents';
+import { connectRealtime, REALTIME_UNAUTHORIZED, type RealtimeSocket } from '@/lib/socket';
 import { refreshToken, resetRefreshState } from '@/lib/apiClient';
 import { resetQueryCache } from '@/lib/queryClient';
 import { shouldSignOutWeb } from '@/features/auth/sessionRevoked';
 import { useAuthStore } from '@/stores/authStore';
-
-export type RealtimeSubscribe = <T = unknown>(
-  event: string,
-  listener: (payload: T) => void,
-) => () => void;
 
 export type RealtimeContextValue = {
   connected: boolean;
@@ -35,7 +29,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const hasToken = Boolean(useAuthStore((state) => state.accessToken));
   const mobileOnly = useAuthStore((state) => state.user?.roleCode === 'TEAM_LEADER');
   const enabled = hasToken && !mobileOnly;
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const [socket, setSocket] = useState<RealtimeSocket | null>(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -85,16 +79,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     if (socket && accessToken && !socket.active) socket.connect();
   }, [accessToken, socket]);
 
-  const subscribe = useCallback<RealtimeSubscribe>(
-    (event, listener) => {
-      if (!socket) return () => undefined;
-      socket.on(event, listener);
-      return () => {
-        socket.off(event, listener);
-      };
-    },
-    [socket],
-  );
+  const subscribe = useMemo(() => socket ? createRealtimeSubscribe(socket) : idleSubscribe, [socket]);
 
   const value = useMemo(
     () => ({ connected, subscribe }),

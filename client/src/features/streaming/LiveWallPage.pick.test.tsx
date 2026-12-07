@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,7 @@ vi.mock('./components/LiveWallCameraList', async (original) => ({
 }));
 
 const camera = (id: string, extra: Partial<WallDevice> = {}): WallDevice => ({
-  id, deviceCode: `CAM-${id}`, name: `Camera ${id}`, platformState: 'online', status: 1, streamingEnabled: true, ...extra,
+  id: deviceIdSchema.parse(id), deviceCode: deviceCodeSchema.parse(`CAM-${id}`), name: `Camera ${id}`, platformState: 'online', status: 1, streamingEnabled: true, ...extra,
 });
 
 beforeEach(() => {

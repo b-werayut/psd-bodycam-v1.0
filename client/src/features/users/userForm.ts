@@ -45,10 +45,10 @@ export function userFormFrom(user: UserRow): UserFormValues {
 export type EntraPrefillSource = {
   upn: string;
   displayName: string | null;
-  givenName?: string | null;
-  surname?: string | null;
+  givenName?: string | null | undefined;
+  surname?: string | null | undefined;
   mobilePhone?: string | null;
-  businessPhones?: string[];
+  businessPhones?: string[] | undefined;
   mail: string | null;
   oid?: string | null;
 };
@@ -66,7 +66,7 @@ export function userFormFromEntra(source: EntraPrefillSource): UserFormValues {
       (value) => value.length <= EMAIL_MAX && EMAIL_RE.test(value),
     ) ?? '';
   const oid = source.oid?.trim();
-  const [fallbackFirstName, ...rest] = (source.displayName?.trim() || localPart).split(/\s+/);
+  const [fallbackFirstName = '', ...rest] = (source.displayName?.trim() || localPart).split(/\s+/);
   const givenName = source.givenName?.trim();
   const surname = source.surname?.trim();
   const structured = Boolean(givenName || surname);

@@ -12,6 +12,12 @@ afterEach(() => {
 });
 
 describe('auditApi.list', () => {
+  it('rejects malformed rows', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [null], page: 1, pageSize: 50, total: 1 } });
+
+    await expect(auditApi.list({ page: 1, pageSize: 50 })).rejects.toThrow();
+  });
+
   it('sends every filter that has a value', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { data: [], page: 1, pageSize: 50, total: 0 } });
 
@@ -40,5 +46,20 @@ describe('auditApi.list', () => {
         to: '2026-10-01T16:59:59.999Z',
       },
     });
+  });
+});
+
+describe('auditApi.actions', () => {
+  it('reads action names', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: ['CREATE_USER'], total: 1 } });
+
+    await expect(auditApi.actions()).resolves.toEqual(['CREATE_USER']);
+    expect(api.get).toHaveBeenCalledWith('/audit-logs/actions');
+  });
+
+  it('rejects an invalid action name', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [25], total: 1 } });
+
+    await expect(auditApi.actions()).rejects.toThrow();
   });
 });

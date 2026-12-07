@@ -118,8 +118,8 @@ describe('conflictReasonKey', () => {
     );
   });
 
-  it('ค่าที่ server รุ่นใหม่กว่าส่งมาต้องไม่ทำให้หน้าพัง', () => {
-    expect(conflictReasonKey('somethingNewFromServer')).toBe('users.entraSync.conflict.unknown');
+  it('แปลสาเหตุของข้อขัดแย้งที่ไม่รู้จักได้', () => {
+    expect(conflictReasonKey('unknown')).toBe('users.entraSync.conflict.unknown');
   });
 });
 

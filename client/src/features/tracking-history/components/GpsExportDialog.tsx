@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { SearchSelect } from '@/components/ui/search-select';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
+import { deviceIdSchema, type DeviceId } from '@/lib/deviceIdentity';
 import { GPS_EXPORT_MAX_DEVICES, MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportRequest } from '../gpsExports.api';
 import { bangkokToday, earliestExportDay, initialExportRange } from '../gpsExportRange';
 import { historyApi } from '../history.api';
@@ -29,6 +30,7 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFr
   initialToDate: string | null;
 }) {
   const { t } = useLanguage();
+  const parsedId = deviceIdSchema.safeParse(initialDeviceId);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={t('common.close')} className="sm:max-w-xl" onEscapeKeyDown={keepDialogWhileListOpen}>
@@ -36,7 +38,7 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFr
           <DialogTitle>{t('tracking.export.title')}</DialogTitle>
         </DialogHeader>
         <GpsExportForm
-          initialDeviceIds={initialDeviceId ? [initialDeviceId] : []}
+          initialDeviceIds={parsedId.success ? [parsedId.data] : []}
           initialDays={initialExportRange(initialFromDate, initialToDate)}
         />
         <GpsExportList />
@@ -45,7 +47,7 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFr
   );
 }
 
-function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: string[]; initialDays: ExportDays }) {
+function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: DeviceId[]; initialDays: ExportDays }) {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
   const [deviceIds, setDeviceIds] = useState(initialDeviceIds);
@@ -57,12 +59,14 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: st
   });
 
   const now = new Date();
-  const codeOf = new Map((devices.data ?? []).map((item) => [item.id, item.deviceCode]));
+  const cameras = devices.data ?? [];
+  const codeOf = new Map(cameras.map((item) => [item.id, item.deviceCode]));
   const full = deviceIds.length >= GPS_EXPORT_MAX_DEVICES;
   const days = dateRangeToStrings(range);
   const canCreate = deviceIds.length > 0 && days.dateFrom !== '' && days.dateTo !== '' && !create.isPending;
   const add = (id: string) => {
-    if (id) setDeviceIds((current) => current.includes(id) || current.length >= GPS_EXPORT_MAX_DEVICES ? current : [...current, id]);
+    const matchingIds = cameras.filter((camera) => camera.id === id).map((camera) => camera.id);
+    setDeviceIds((current) => [...new Set([...current, ...matchingIds])].slice(0, GPS_EXPORT_MAX_DEVICES));
   };
 
   return (
@@ -78,7 +82,7 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: st
           </span>
         </div>
         <SearchSelect id="gps-export-camera" value="" onChange={add}
-          options={(devices.data ?? []).filter((item) => !deviceIds.includes(item.id)).map((item) => ({ value: item.id,
+          options={cameras.filter((item) => !deviceIds.includes(item.id)).map((item) => ({ value: item.id,
             label: item.name && item.name !== item.deviceCode ? `${item.deviceCode} · ${item.name}` : item.deviceCode }))}
           placeholder={t('evidence.cameraPlaceholder')} emptyText={t('evidence.cameraNone')}
           clearLabel={t('common.pickerClear')} disabled={devices.isPending || full}

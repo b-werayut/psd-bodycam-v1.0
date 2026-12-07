@@ -25,8 +25,8 @@ beforeEach(() => {
     { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
     { id: '3', code: 'VIEWER', name: 'ผู้ดูข้อมูล', isSystem: true },
   ], total: 2 } });
-  vi.mocked(api.patch).mockReset().mockResolvedValue({ data: {} });
-  vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} });
+  vi.mocked(api.patch).mockReset().mockResolvedValue({ data: account() });
+  vi.mocked(api.post).mockReset().mockResolvedValue({ data: account({ id: '8' }) });
 });
 afterEach(signOut);
 
@@ -132,7 +132,7 @@ describe('Microsoft-managed profile fields', () => {
   it('keeps the UPN-derived username disabled when creating from Entra and allows a phone', async () => {
     const events = userEvent.setup();
     const { emptyUserForm } = await import('../userForm');
-    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    vi.mocked(api.post).mockResolvedValue({ data: account({ id: '8', azureLinked: true, phone: '0812345678' }) });
     renderWithProviders(<UserFormDialog prefill={{
       ...emptyUserForm(), username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
       email: 'somchai@example.test', azureObjectId: 'oid-1', roleCode: 'VIEWER',

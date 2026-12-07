@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -39,7 +40,7 @@ vi.mock('@/features/talk/useTalkSession', async (original) => ({
   },
 }));
 const camera = (id: string, platformState: WallDevice['platformState'] = 'online'): WallDevice => ({
-  id, deviceCode: `CAM-${id}`, name: `Camera ${id}`, platformState, status: 1, streamingEnabled: true,
+  id: deviceIdSchema.parse(id), deviceCode: deviceCodeSchema.parse(`CAM-${id}`), name: `Camera ${id}`, platformState, status: 1, streamingEnabled: true,
 });
 const renderWall = (search = '') => renderWithProviders(<MemoryRouter initialEntries={[`/live-wall${search}`]}><LiveWallPage /></MemoryRouter>);
 beforeEach(() => {

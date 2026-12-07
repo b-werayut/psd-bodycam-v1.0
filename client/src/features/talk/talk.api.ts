@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { api, API_BASE } from '@/lib/apiClient';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -16,33 +18,36 @@ export const TALK_CLOSE_CODE = {
 
 export const TALK_START_TIMEOUT_MS = 35_000;
 
-export type TalkStartResponse = {
-  talkSessionId: string;
-  wsUrl: string;
-  uplinkSampleRate: number;
-  downlinkSampleRate: number;
-  frameMs: number;
-  maxSeconds: number;
-};
+const talkStartSchema = z.object({
+  talkSessionId: z.string().min(1),
+  wsUrl: z.string().startsWith('/api/talk/ws?'),
+  uplinkSampleRate: z.number().positive(),
+  downlinkSampleRate: z.number().positive(),
+  frameMs: z.number().positive(),
+  maxSeconds: z.number().int().positive(),
+});
 
-export type TalkStopResponse = {
-  talkSessionId: string;
-  status: number;
-  endReason: number | null;
-  durationSeconds: number | null;
-};
+const talkStopSchema = z.object({
+  talkSessionId: z.string().min(1),
+  status: z.number().int(),
+  endReason: z.number().int().nullable(),
+  durationSeconds: z.number().nonnegative().nullable(),
+});
+
+export type TalkStartResponse = z.infer<typeof talkStartSchema>;
+export type TalkStopResponse = z.infer<typeof talkStopSchema>;
 
 export const talkApi = {
   start: (streamSessionToken: string) =>
     api
-      .post<TalkStartResponse>(
+      .post<unknown>(
         '/talk/sessions',
         { streamSessionToken },
         { timeout: TALK_START_TIMEOUT_MS },
       )
-      .then((r) => r.data),
+      .then(({ data }) => talkStartSchema.parse(data)),
   stop: (talkSessionId: string) =>
-    api.post<TalkStopResponse>(`/talk/sessions/${talkSessionId}/stop`).then((r) => r.data),
+    api.post<unknown>(`/talk/sessions/${talkSessionId}/stop`).then(({ data }) => talkStopSchema.parse(data)),
   stopOnUnload: (talkSessionId: string): void => {
     const token = useAuthStore.getState().accessToken;
     void fetch(`${api.defaults.baseURL ?? '/api'}/talk/sessions/${talkSessionId}/stop`, {

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -22,7 +23,7 @@ const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00+07:00`).toISOString();
 const file = (from: string, to: string): RecordingFile => ({
   startAt: at(from), endAt: at(to), durationSeconds: (Date.parse(at(to)) - Date.parse(at(from))) / 1000, workOrder: null,
 });
-const CAMERA: WallDevice = { id: '1', deviceCode: 'CAM-1', name: 'CAM-1', platformState: 'online', status: 1, streamingEnabled: true };
+const CAMERA: WallDevice = { id: deviceIdSchema.parse('1'), deviceCode: deviceCodeSchema.parse('CAM-1'), name: 'CAM-1', platformState: 'online', status: 1, streamingEnabled: true };
 const LIST_NAME = translate('th', 'evidence.segments.title');
 
 function LocationProbe() {

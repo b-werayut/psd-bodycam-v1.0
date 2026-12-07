@@ -2,24 +2,24 @@ import type { StatusTone } from '@/components/command-center';
 import type { TranslationKey } from '@/i18n/locales/th';
 import type { Language } from '@/i18n/types';
 import { formatDateTime } from '@/lib/time';
+import { workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
 
-export function workOrderStatusView(status: number): { labelKey: TranslationKey; tone: StatusTone } {
-  switch (status) {
-    case 1:
-      return { labelKey: 'workOrders.status.open', tone: 'success' };
-    case 2:
-      return { labelKey: 'workOrders.status.closed', tone: 'neutral' };
-    case 3:
-      return { labelKey: 'workOrders.status.cancelled', tone: 'destructive' };
-    default:
-      return { labelKey: 'workOrders.status.planned', tone: 'info' };
-  }
+type StatusView = { labelKey: TranslationKey; tone: StatusTone };
+
+const STATUS_VIEW = {
+  1: { labelKey: 'workOrders.status.open', tone: 'success' },
+  2: { labelKey: 'workOrders.status.closed', tone: 'neutral' },
+  3: { labelKey: 'workOrders.status.cancelled', tone: 'destructive' },
+  6: { labelKey: 'workOrders.status.planned', tone: 'info' },
+} satisfies Record<WorkOrderStatus, StatusView>;
+
+export function workOrderStatusView(status: number): StatusView {
+  const parsed = workOrderStatusSchema.safeParse(status);
+  return parsed.success ? STATUS_VIEW[parsed.data] : { labelKey: 'common.unknown', tone: 'neutral' };
 }
 
-type WindowSource = {
-  status: number;
-  workWindow: { from: string; to: string | null } | null;
-  booking: { plannedStartAt: string | null };
+type WindowSource = Pick<WorkOrderRow, 'status' | 'workWindow'> & {
+  booking: Pick<WorkOrderRow['booking'], 'plannedStartAt'>;
 };
 
 export function workWindowText(

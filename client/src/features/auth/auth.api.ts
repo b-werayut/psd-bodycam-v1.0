@@ -1,26 +1,18 @@
 import { api } from '@/lib/apiClient';
-import type { AuthUser } from '@/stores/authStore';
+import { authConfigSchema, authUserSchema, loginResponseSchema } from './auth.contract';
 
-export type LoginResp = { accessToken: string; user: AuthUser };
-
-export type AuthConfig = {
-  sso:
-    | { enabled: false }
-    | { enabled: true; clientId: string; tenantId: string; authority: string };
-  passwordLogin: { enabled: boolean };
-};
+export type { AuthConfig, LoginResp } from './auth.contract';
 
 export const authApi = {
-  config: () => api.get<AuthConfig>('/auth/config').then((r) => r.data),
+  config: () => api.get<unknown>('/auth/config').then(({ data }) => authConfigSchema.parse(data)),
   login: (username: string, password: string) =>
-    api.post<LoginResp>('/auth/login', { username, password }).then((r) => r.data),
+    api.post<unknown>('/auth/login', { username, password }).then(({ data }) => loginResponseSchema.parse(data)),
   loginWithAzure: (idToken: string) =>
-    api.post<LoginResp>('/auth/azure', { idToken }).then((r) => r.data),
-  me: () => api.get<AuthUser>('/auth/me').then((r) => r.data),
-  logout: (accessToken?: string | null) =>
-    api
-      .post('/auth/logout', null, {
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-      })
-      .then((r) => r.data),
+    api.post<unknown>('/auth/azure', { idToken }).then(({ data }) => loginResponseSchema.parse(data)),
+  me: () => api.get<unknown>('/auth/me').then(({ data }) => authUserSchema.parse(data)),
+  logout: async (accessToken?: string | null): Promise<void> => {
+    await api.post<unknown>('/auth/logout', null, accessToken ? {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    } : {});
+  },
 };

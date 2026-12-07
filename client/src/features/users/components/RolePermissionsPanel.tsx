@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { TranslationKey } from '@/i18n/locales/th';
+import { translateDynamicKey } from '@/i18n/translate';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
@@ -27,7 +27,7 @@ const GROUPS = groupPermissions();
 const isSuperAdmin = (role: RoleRow) => role.code === 'SUPER_ADMIN';
 
 export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const matrixId = useId();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Record<string, string[]>>({});
@@ -181,13 +181,13 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
               <Fragment key={group.resource}>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableCell colSpan={roleList.length + 1} className="py-2 font-semibold">
-                    {t(`users.resource.${group.resource}` as TranslationKey)}
+                    {translateDynamicKey(language, `users.resource.${group.resource}`)}
                   </TableCell>
                 </TableRow>
                 {group.codes.map((code) => (
                   <TableRow key={code}>
                     <TableCell className="sticky left-0 z-10 max-w-64 bg-card">
-                      <span id={`${matrixId}-${code}`} className="block text-control font-medium">{t(`users.permission.${code}` as TranslationKey)}</span>
+                      <span id={`${matrixId}-${code}`} className="block text-control font-medium">{translateDynamicKey(language, `users.permission.${code}`)}</span>
                       <span className="mt-0.5 block nwl-mono text-xs text-muted-foreground">{code}</span>
                       {reserved.has(code) ? (
                         <span className="block text-xs text-muted-foreground">

@@ -2,7 +2,7 @@ import type { AuthUser } from '@/stores/authStore';
 
 export type RouteAccess = {
   anyOf: readonly string[];
-  allOf?: readonly string[];
+  allOf?: readonly string[] | undefined;
 };
 
 export const ROUTE_ACCESS = {
@@ -29,15 +29,15 @@ export function accessForPath(pathname: string): RouteAccess | undefined {
   if (target.length === 0) return undefined;
 
   let best: { score: number; access: RouteAccess } | undefined;
-  for (const [pattern, access] of Object.entries(ROUTE_ACCESS) as Array<[string, RouteAccess]>) {
+  for (const [pattern, access] of Object.entries<RouteAccess>(ROUTE_ACCESS)) {
     const segments = segmentsOf(pattern);
     if (segments.length !== target.length) continue;
 
     let score = 0;
     let matched = true;
-    for (let i = 0; i < segments.length; i += 1) {
-      if (segments[i].startsWith(':')) continue;
-      if (segments[i] !== target[i]) {
+    for (const [index, segment] of segments.entries()) {
+      if (segment.startsWith(':')) continue;
+      if (segment !== target[index]) {
         matched = false;
         break;
       }

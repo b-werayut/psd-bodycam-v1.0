@@ -1,4 +1,5 @@
 import { StrictMode, type ReactNode } from 'react';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,7 +87,7 @@ const SESSION: LiveSession = {
   idleTimeoutSeconds: 300,
 };
 
-const DEVICE = { deviceCode: '1000027', deviceName: 'Bodytest', onlineStatus: 1 };
+const DEVICE = { deviceCode: deviceCodeSchema.parse('1000027'), deviceName: 'Bodytest', onlineStatus: 1 };
 
 function wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -360,7 +361,7 @@ describe('StreamPlayer — จอย่อยและการคืนโค�
     first.unmount();
     expect(streamingApi.stopLive).toHaveBeenCalledWith(SESSION.sessionToken);
 
-    render(<StreamPlayer device={{ ...DEVICE, deviceCode: '1000057' }} compact />, { wrapper });
+    render(<StreamPlayer device={{ ...DEVICE, deviceCode: deviceCodeSchema.parse('1000057') }} compact />, { wrapper });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(streamingApi.startLive).toHaveBeenCalledTimes(1);
 
@@ -607,7 +608,7 @@ describe('StreamPlayer — remaining edges', () => {
 
   it('labels playback of an unnamed camera by its code and can hide the audit notice', async () => {
     render(
-      <StreamPlayer device={{ deviceCode: '1000027', deviceName: null }} playback={{ startAt: '2026-09-24T01:00:00.000Z', endAt: '2026-09-24T01:10:00.000Z' }} hideAuditNotice />,
+      <StreamPlayer device={{ deviceCode: deviceCodeSchema.parse('1000027'), deviceName: null }} playback={{ startAt: '2026-09-24T01:00:00.000Z', endAt: '2026-09-24T01:10:00.000Z' }} hideAuditNotice />,
       { wrapper },
     );
     expect(await screen.findByLabelText('วิดีโอย้อนหลังจากกล้อง 1000027')).toBeInTheDocument();

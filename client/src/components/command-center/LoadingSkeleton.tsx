@@ -5,8 +5,8 @@ export type LoadingSkeletonVariant = 'table' | 'page' | 'dashboard' | 'form' | '
 
 interface LoadingSkeletonProps {
   loadingLabel: string;
-  className?: string;
-  variant?: LoadingSkeletonVariant;
+  className?: string | undefined;
+  variant?: LoadingSkeletonVariant | undefined;
 }
 
 function Rows() {

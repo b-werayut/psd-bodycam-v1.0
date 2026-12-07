@@ -7,6 +7,11 @@ vi.mock('@/lib/apiClient', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
 const get = vi.mocked(api.get);
 const post = vi.mocked(api.post);
+const queued = {
+  id: '5', status: 1, progress: 0, fromDate: '2026-12-01', toDate: '2026-12-03',
+  deviceCount: 2, rowCount: null, fileName: null, fileSizeBytes: null,
+  requestedAt: '2026-12-03T14:00:00.000Z', expiresAt: null, errorMessage: null,
+};
 
 describe('gpsExportsApi', () => {
   beforeEach(() => {
@@ -20,13 +25,13 @@ describe('gpsExportsApi', () => {
 
   it('requests an export with the cameras and Bangkok days', async () => {
     const body = { deviceIds: ['1', '2'], fromDate: '2026-12-01', toDate: '2026-12-03' };
-    post.mockResolvedValueOnce({ data: { id: '5', status: 1 } });
-    await expect(gpsExportsApi.request(body)).resolves.toEqual({ id: '5', status: 1 });
+    post.mockResolvedValueOnce({ data: queued });
+    await expect(gpsExportsApi.request(body)).resolves.toEqual(queued);
     expect(post).toHaveBeenLastCalledWith('/tracking/exports', body);
   });
 
   it('lists my exports', async () => {
-    const page = { data: [{ id: '5' }], page: 1, pageSize: 20, total: 1 };
+    const page = { data: [queued], page: 1, pageSize: 20, total: 1 };
     get.mockResolvedValueOnce({ data: page });
     await expect(gpsExportsApi.list()).resolves.toEqual(page);
     expect(get).toHaveBeenLastCalledWith('/tracking/exports');
@@ -37,5 +42,15 @@ describe('gpsExportsApi', () => {
     post.mockResolvedValueOnce({ data: ticket });
     await expect(gpsExportsApi.ticket('5')).resolves.toEqual(ticket);
     expect(post).toHaveBeenLastCalledWith('/tracking/exports/5/download-ticket');
+  });
+
+  it('rejects malformed exports and download tickets', async () => {
+    get.mockResolvedValueOnce({ data: { data: [{ ...queued, status: 'queued' }], page: 1, pageSize: 20, total: 1 } });
+    post.mockResolvedValueOnce({ data: { ...queued, deviceCount: null } });
+    post.mockResolvedValueOnce({ data: { url: null, fileName: 'gps.xlsx' } });
+
+    await expect(gpsExportsApi.list()).rejects.toThrow();
+    await expect(gpsExportsApi.request({ deviceIds: ['1'], fromDate: queued.fromDate, toDate: queued.toDate })).rejects.toThrow();
+    await expect(gpsExportsApi.ticket('5')).rejects.toThrow();
   });
 });

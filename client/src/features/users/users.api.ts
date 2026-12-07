@@ -1,32 +1,41 @@
+import { z } from 'zod';
+
 import { api } from '@/lib/apiClient';
-import type { Paged } from '@/lib/paged';
+import { pagedSchema } from '@/lib/paged';
 
 export const USER_STATUS = { ACTIVE: 1, INACTIVE: 2, LOCKED: 3 } as const;
 
-export type UserAction = 'edit' | 'suspend' | 'restore' | 'delete';
+const actionSchema = z.enum(['edit', 'suspend', 'restore', 'delete']);
+const userSchema = z.object({
+  id: z.string(),
+  username: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  roleId: z.string(),
+  roleCode: z.string(),
+  roleName: z.string(),
+  status: z.number().int(),
+  lastLoginAt: z.string().nullable(),
+  azureLinked: z.boolean(),
+  bookingEmployeeRef: z.string().nullable(),
+  availableActions: z.array(actionSchema).default([]),
+});
+const userPageSchema = pagedSchema(userSchema);
+const roleSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), isSystem: z.boolean() });
+const roleListSchema = z.object({
+  data: z.array(roleSchema),
+  total: z.number().int().nonnegative(),
+  reservedPermissions: z.array(z.string()).default([]),
+});
 
-export type UserRow = {
-  id: string;
-  username: string;
-  firstName: string;
-  lastName: string;
-  email: string | null;
-  phone: string | null;
-  roleId: string;
-  roleCode: string;
-  roleName: string;
-  status: number;
-  lastLoginAt: string | null;
-  azureLinked: boolean;
-  bookingEmployeeRef: string | null;
-  availableActions: UserAction[];
-};
+export type UserAction = z.infer<typeof actionSchema>;
+export type UserRow = z.infer<typeof userSchema>;
+export type RoleRow = z.infer<typeof roleSchema>;
+export type RolesResponse = Awaited<ReturnType<typeof rolesApi.list>>;
 
-export type RoleRow = { id: string; code: string; name: string; isSystem: boolean };
-
-export type RolesResponse = { roles: RoleRow[]; reservedPermissions: string[] };
-
-export type UserQuery = { page: number; pageSize: number; q?: string };
+export type UserQuery = { page: number; pageSize: number; q?: string | undefined };
 
 export type CreateUserPayload = {
   username: string;
@@ -52,95 +61,109 @@ export type UpdateUserPayload = {
   bookingEmployeeRef?: string | null;
 };
 
-export type EntraSyncConflictReason =
-  | 'boundToAnotherAzureAccount'
-  | 'duplicateUpnFromEntra'
-  | 'ambiguousLocalMatch'
-  | 'emailTakenOnApply';
+const conflictReasonSchema = z.enum([
+  'boundToAnotherAzureAccount',
+  'duplicateUpnFromEntra',
+  'ambiguousLocalMatch',
+  'emailTakenOnApply',
+  'unknown',
+]);
+const directoryUserSchema = z.object({
+  id: z.string(),
+  userPrincipalName: z.string(),
+  displayName: z.string().nullable(),
+  mail: z.string().nullable(),
+  mobilePhone: z.string().nullable(),
+  accountEnabled: z.boolean().nullable(),
+  userType: z.string().nullable(),
+  givenName: z.string().nullable().optional(),
+  surname: z.string().nullable().optional(),
+  businessPhones: z.array(z.string()).optional(),
+  jobTitle: z.string().nullable().optional(),
+  department: z.string().nullable().optional(),
+  companyName: z.string().nullable().optional(),
+  officeLocation: z.string().nullable().optional(),
+  employeeId: z.string().nullable().optional(),
+  employeeType: z.string().nullable().optional(),
+  onPremisesSamAccountName: z.string().nullable().optional(),
+  createdDateTime: z.string().nullable().optional(),
+});
+const syncUpdateSchema = z.object({
+  userId: z.string(),
+  username: z.string(),
+  upn: z.string(),
+  patch: z.partialRecord(z.enum(['AzureObjectId', 'Email', 'FirstName', 'LastName', 'Phone']), z.string()),
+  keptLocal: z.array(z.string()),
+});
+const syncConflictSchema = z.object({
+  upn: z.string(),
+  username: z.string(),
+  reason: z.string().pipe(conflictReasonSchema.catch('unknown')),
+  detail: z.string(),
+});
+const count = z.number().int().nonnegative();
+const syncResultSchema = z.object({
+  dryRun: z.boolean(),
+  entraTotal: count,
+  entraFetched: count,
+  entraDroppedByDomain: count,
+  filteredAtGraph: z.boolean(),
+  allowedDomains: z.array(z.string()),
+  domainFilteredAtGraph: z.boolean(),
+  domainField: z.string(),
+  applied: count,
+  unchanged: count,
+  updates: z.array(syncUpdateSchema),
+  missingInSystem: z.array(z.object({ upn: z.string(), displayName: z.string().nullable(), oid: z.string() })),
+  notInEntra: z.array(z.object({ username: z.string(), email: z.string().nullable() })),
+  conflicts: z.array(syncConflictSchema),
+  entraUsers: z.array(directoryUserSchema),
+  entraFields: z.array(z.string()),
+});
 
-export type EntraDirectoryUser = {
-  id: string;
-  userPrincipalName: string;
-  displayName: string | null;
-  mail: string | null;
-  mobilePhone: string | null;
-  accountEnabled: boolean | null;
-  userType: string | null;
-  givenName?: string | null;
-  surname?: string | null;
-  businessPhones?: string[];
-  jobTitle?: string | null;
-  department?: string | null;
-  companyName?: string | null;
-  officeLocation?: string | null;
-  employeeId?: string | null;
-  employeeType?: string | null;
-  onPremisesSamAccountName?: string | null;
-  createdDateTime?: string | null;
-};
-
-export type EntraSyncUpdate = {
-  userId: string;
-  username: string;
-  upn: string;
-  patch: Partial<Record<'AzureObjectId' | 'Email' | 'FirstName' | 'LastName' | 'Phone', string>>;
-  keptLocal: string[];
-};
-
-export type EntraSyncConflict = {
-  upn: string;
-  username: string;
-  reason: EntraSyncConflictReason;
-  detail: string;
-};
-
-export type EntraSyncResult = {
-  dryRun: boolean;
-  entraTotal: number;
-  entraFetched: number;
-  entraDroppedByDomain: number;
-  filteredAtGraph: boolean;
-  allowedDomains: string[];
-  domainFilteredAtGraph: boolean;
-  domainField: string;
-  applied: number;
-  unchanged: number;
-  updates: EntraSyncUpdate[];
-  missingInSystem: { upn: string; displayName: string | null; oid: string }[];
-  notInEntra: { username: string; email: string | null }[];
-  conflicts: EntraSyncConflict[];
-  entraUsers: EntraDirectoryUser[];
-  entraFields: string[];
-};
+export type EntraSyncConflictReason = z.infer<typeof conflictReasonSchema>;
+export type EntraDirectoryUser = z.infer<typeof directoryUserSchema>;
+export type EntraSyncUpdate = z.infer<typeof syncUpdateSchema>;
+export type EntraSyncConflict = z.infer<typeof syncConflictSchema>;
+export type EntraSyncResult = z.infer<typeof syncResultSchema>;
 
 export type EntraSyncPayload = { dryRun: boolean; matchByUsername?: boolean };
+
+const rolePermissionsSchema = z.object({ data: z.array(z.string()), total: count });
 
 export const usersApi = {
   list: (query: UserQuery) =>
     api
-      .get<Paged<UserRow>>('/users', {
+      .get<unknown>('/users', {
         params: { page: query.page, pageSize: query.pageSize, ...(query.q ? { q: query.q } : {}) },
       })
-      .then((r) => r.data),
-  create: (payload: CreateUserPayload) => api.post<UserRow>('/users', payload).then((r) => r.data),
+      .then(({ data }) => userPageSchema.parse(data)),
+  create: (payload: CreateUserPayload) => api.post<unknown>('/users', payload).then(({ data }) => userSchema.parse(data)),
   update: (id: string, payload: UpdateUserPayload) =>
-    api.patch<UserRow>(`/users/${id}`, payload).then((r) => r.data),
-  setAccess: (id: string, enabled: boolean) =>
-    api.patch(`/users/${id}/access`, { enabled }).then((r) => r.data),
-  remove: (id: string) => api.delete(`/users/${id}`).then((r) => r.data),
+    api.patch<unknown>(`/users/${id}`, payload).then(({ data }) => userSchema.parse(data)),
+  setAccess: async (id: string, enabled: boolean): Promise<void> => {
+    await api.patch<unknown>(`/users/${id}/access`, { enabled });
+  },
+  remove: async (id: string): Promise<void> => {
+    await api.delete<unknown>(`/users/${id}`);
+  },
   entraDirectory: () =>
-    api.get<EntraSyncResult>('/users/entra-directory').then((r) => r.data),
+    api.get<unknown>('/users/entra-directory').then(({ data }) => syncResultSchema.parse(data)),
   syncEntra: (payload: EntraSyncPayload) =>
-    api.post<EntraSyncResult>('/users/sync-entra', payload).then((r) => r.data),
+    api.post<unknown>('/users/sync-entra', payload).then(({ data }) => syncResultSchema.parse(data)),
 };
 
 export const rolesApi = {
-  list: (): Promise<RolesResponse> =>
+  list: () =>
     api
-      .get<{ data: RoleRow[]; total: number; reservedPermissions?: string[] }>('/roles')
-      .then((r) => ({ roles: r.data.data, reservedPermissions: r.data.reservedPermissions ?? [] })),
+      .get<unknown>('/roles')
+      .then(({ data }) => {
+        const { data: roles, reservedPermissions } = roleListSchema.parse(data);
+        return { roles, reservedPermissions };
+      }),
   permissions: (id: string) =>
-    api.get<{ data: string[]; total: number }>(`/roles/${id}/permissions`).then((r) => r.data.data),
-  savePermissions: (id: string, permissions: string[]) =>
-    api.put(`/roles/${id}/permissions`, { permissions }).then((r) => r.data),
+    api.get<unknown>(`/roles/${id}/permissions`).then(({ data }) => rolePermissionsSchema.parse(data).data),
+  savePermissions: async (id: string, permissions: string[]): Promise<void> => {
+    await api.put<unknown>(`/roles/${id}/permissions`, { permissions });
+  },
 };

@@ -36,6 +36,10 @@ describe('playback.worklet', () => {
     expect(scope.registered.has('talk-playback')).toBe(true);
   });
 
+  it.each([null, {}, { sourceRate: '8000' }])('rejects malformed playback options %j', (options) => {
+    expect(() => scope.create(TALK_PROCESSOR.playback, options)).toThrow(TypeError);
+  });
+
   it('frame จาก port เข้า jitter buffer — เงียบจนครบ 80ms แล้วเล่นที่ rate ของ context', () => {
     const playback = createPlayback();
     receive(playback, downlinkFrame(0.25));
@@ -63,5 +67,14 @@ describe('playback.worklet', () => {
 
     expect(playback.process([], [])).toBe(true);
     expect(playback.process([], [[]])).toBe(true);
+  });
+
+  it('ignores non-audio messages before playing valid data', () => {
+    const playback = createPlayback();
+    expect(() => playback.port.onmessage?.(new MessageEvent('message', { data: 13 }))).not.toThrow();
+
+    for (let i = 0; i < 3; i += 1) receive(playback, downlinkFrame(0.25));
+    render(playback);
+    expect(render(playback)[0][0]).toBeCloseTo(0.25, 3);
   });
 });

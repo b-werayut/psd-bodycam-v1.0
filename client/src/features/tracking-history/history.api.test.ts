@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '@/lib/apiClient';
+import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { historyApi } from './history.api';
 
 vi.mock('@/lib/apiClient', () => ({ api: { get: vi.fn() } }));
@@ -14,16 +15,29 @@ const page = (from: number, count: number, total: number) => ({
   },
 });
 
+const from = '2026-11-22T17:00:00.000Z';
+const to = '2026-11-23T17:00:00.000Z';
+const emptyRoute = {
+  device: { id: '7', code: 'CAM-7', name: null },
+  from, to, rules: { stopRadiusM: 30, stopMinMinutes: 3, gapSeconds: 150 },
+  pointCount: 0, suspectCount: 0, staleStartCount: 0, spikeCount: 0, smoothedCount: 0,
+  truncated: false, start: null, end: null, totalDistanceM: 0, totalDistanceApprox: false,
+  segments: [], gaps: [], timeline: [],
+};
+
 describe('historyApi.history', () => {
   beforeEach(() => vi.mocked(api.get).mockReset());
 
-  it('asks for the route of one camera in the chosen range, escaping the id', async () => {
-    const body = { pointCount: 0 };
-    vi.mocked(api.get).mockResolvedValueOnce({ data: body });
-    await expect(historyApi.history('a/b', '2026-11-22T17:00:00.000Z', '2026-11-23T17:00:00.000Z')).resolves.toBe(body);
-    expect(api.get).toHaveBeenCalledWith('/tracking/devices/a%2Fb/history', {
-      params: { from: '2026-11-22T17:00:00.000Z', to: '2026-11-23T17:00:00.000Z' },
-    });
+  it('asks for the route of one camera by database ID in the chosen range', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: emptyRoute });
+    await expect(historyApi.history(deviceIdSchema.parse('7'), from, to)).resolves.toEqual(emptyRoute);
+    expect(api.get).toHaveBeenCalledWith('/tracking/devices/7/history', { params: { from, to } });
+  });
+
+  it('rejects an unrecognized timeline variant in the API response', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { ...emptyRoute, timeline: [{ kind: 'other' }] } });
+
+    await expect(historyApi.history(deviceIdSchema.parse('7'), from, to)).rejects.toThrow();
   });
 });
 

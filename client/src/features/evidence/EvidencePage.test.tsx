@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -43,8 +44,8 @@ const workOrder = (id: string, from: string, to: string | null, deviceId = '1', 
 });
 
 const device = (id: string, code: string, extra: Partial<WallDevice> = {}): WallDevice => ({
-  id,
-  deviceCode: code,
+  id: deviceIdSchema.parse(id),
+  deviceCode: deviceCodeSchema.parse(code),
   name: `กล้อง ${code}`,
   platformState: 'online',
   status: 1,

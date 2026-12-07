@@ -9,6 +9,11 @@ describe('workOrderStatusView', () => {
     expect(workOrderStatusView(2)).toEqual({ labelKey: 'workOrders.status.closed', tone: 'neutral' });
     expect(workOrderStatusView(3)).toEqual({ labelKey: 'workOrders.status.cancelled', tone: 'destructive' });
   });
+
+  it('does not display an unrecognized work order status as planned', () => {
+    expect(workOrderStatusView(99).tone).toBe('neutral');
+    expect(workOrderStatusView(99).labelKey).not.toBe('workOrders.status.planned');
+  });
 });
 
 describe('workWindowText', () => {

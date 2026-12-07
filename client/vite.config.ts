@@ -7,7 +7,8 @@ const SOCKET_CLOSED_CODES = ['ECONNABORTED', 'ECONNRESET', 'EPIPE'];
 const logger = createLogger();
 const logError = logger.error;
 logger.error = (msg, options) => {
-  const code = (options?.error as { code?: string } | undefined)?.code;
+  const error = options?.error;
+  const code = error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
   const isWsProxyNoise =
     msg.indexOf('ws proxy socket error') !== -1 || msg.indexOf('ws proxy error') !== -1;
   if (isWsProxyNoise && code && SOCKET_CLOSED_CODES.indexOf(code) !== -1) return;
@@ -20,6 +21,16 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'validation-vendor': ['zod'],
+        },
+      },
+    },
+  },
   test: {
     coverage: {
       provider: 'v8',
@@ -27,11 +38,12 @@ export default defineConfig({
       reportsDirectory: 'coverage',
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/**/*.d.ts'],
+      thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
     },
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: true,
-    maxWorkers: process.env.CI ? 2 : undefined,
+    ...(process.env.CI ? { maxWorkers: 2 } : {}),
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

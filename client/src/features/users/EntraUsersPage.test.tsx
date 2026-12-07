@@ -89,12 +89,14 @@ const createdRow = (payload: { username: string; firstName: string; lastName: st
     username: payload.username,
     firstName: payload.firstName, lastName: payload.lastName,
     email: null,
+    phone: null,
     roleId: '3',
     roleCode: payload.roleCode,
     roleName: 'เจ้าหน้าที่ปฏิบัติการ',
     status: 1,
     lastLoginAt: null,
     azureLinked: true,
+    bookingEmployeeRef: null,
     availableActions: ['edit'],
   },
 });
@@ -362,7 +364,9 @@ describe('EntraUsersPage', () => {
         ],
       }),
     );
-    vi.mocked(api.patch).mockResolvedValue({ data: {} });
+    vi.mocked(api.patch).mockResolvedValue(createdRow({
+      username: 'devmeen', firstName: 'Dev', lastName: 'Meen', roleCode: 'OPERATOR',
+    }));
     renderWithProviders(<EntraUsersPage />);
 
     await user.click(
@@ -760,7 +764,7 @@ describe('EntraUsersPage selection, apply and errors', () => {
     await user.click(button);
     await waitFor(() => expect(button).toBeDisabled());
 
-    pending.resolve({ data: {} });
+    pending.resolve(createdRow({ username: 'devmeen', firstName: 'Dev', lastName: 'Meen', roleCode: 'OPERATOR' }));
     await waitFor(() => expect(button).toBeEnabled());
   });
 });

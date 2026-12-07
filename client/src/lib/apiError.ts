@@ -1,4 +1,5 @@
-import { AxiosError } from 'axios';
+import { isAxiosError } from 'axios';
+import { z } from 'zod';
 
 import type { Translate } from '@/i18n/LanguageProvider';
 
@@ -11,12 +12,30 @@ export type ApiErrorInfo = {
   isNetwork: boolean;
 };
 
-type ErrorBody = { code?: unknown; message?: unknown; correlationId?: unknown; details?: unknown };
+const errorBodySchema = z.object({
+  code: z.unknown().optional(),
+  message: z.unknown().optional(),
+  correlationId: z.unknown().optional(),
+  details: z.unknown().optional(),
+});
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
+function errorBody(value: unknown) {
+  const parsed = errorBodySchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function apiErrorCode(error: unknown): string | null {
+  return isAxiosError<unknown>(error) ? str(errorBody(error.response?.data)?.code) : null;
+}
+
+function messageOf(value: unknown): string | null {
+  return Array.isArray(value) ? str(value.filter((item) => typeof item === 'string').join(' · ')) : str(value);
+}
+
 export function apiErrorOf(error: unknown, t: Translate): ApiErrorInfo {
-  if (!(error instanceof AxiosError)) {
+  if (!isAxiosError<unknown>(error)) {
     return {
       status: null,
       code: null,
@@ -27,32 +46,22 @@ export function apiErrorOf(error: unknown, t: Translate): ApiErrorInfo {
     };
   }
   const isNetwork = !error.response;
-  const raw = error.response?.data;
-  const body: ErrorBody = raw && typeof raw === 'object' ? (raw as ErrorBody) : {};
-  const rawMessage = Array.isArray(body.message)
-    ? body.message.filter((m) => typeof m === 'string').join(' · ')
-    : body.message;
+  const body = errorBody(error.response?.data);
   return {
     status: error.response?.status ?? null,
-    code: str(body.code),
-    message: str(rawMessage) ?? (isNetwork ? t('common.error.network') : t('common.error.generic')),
-    correlationId: str(body.correlationId),
-    details: body.details ?? null,
+    code: str(body?.code),
+    message: messageOf(body?.message) ?? (isNetwork ? t('common.error.network') : t('common.error.generic')),
+    correlationId: str(body?.correlationId),
+    details: body?.details ?? null,
     isNetwork,
   };
 }
 
 export function isClientError(error: unknown): boolean {
-  const status = error instanceof AxiosError ? error.response?.status : undefined;
+  const status = isAxiosError<unknown>(error) ? error.response?.status : undefined;
   return status !== undefined && status >= 400 && status < 500;
 }
 
 export function backendMessage(error: unknown): string | null {
-  if (!(error instanceof AxiosError)) return null;
-  const message = (error.response?.data as { message?: unknown } | undefined)?.message;
-  if (Array.isArray(message)) {
-    const parts = message.filter((m): m is string => typeof m === 'string');
-    return parts.length ? parts.join(' · ') : null;
-  }
-  return typeof message === 'string' && message !== '' ? message : null;
+  return isAxiosError<unknown>(error) ? messageOf(errorBody(error.response?.data)?.message) : null;
 }

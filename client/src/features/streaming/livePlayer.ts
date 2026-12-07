@@ -1,5 +1,7 @@
+import type { DeviceCode } from '@/lib/deviceIdentity';
+
 export type PlaybackMode = 'native' | 'hlsjs' | 'none';
-export type LiveTarget = { deviceCode: string; deviceName: string | null; onlineStatus?: number | null };
+export type LiveTarget = { deviceCode: DeviceCode; deviceName: string | null; onlineStatus?: number | null };
 
 export function playbackMode(input: { canPlayNativeHls: boolean; hlsJsSupported: boolean }): PlaybackMode {
   return input.hlsJsSupported ? 'hlsjs' : input.canPlayNativeHls ? 'native' : 'none';

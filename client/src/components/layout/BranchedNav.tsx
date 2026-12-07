@@ -17,7 +17,7 @@ export function BranchedNav({
 }: {
   groups: BranchedNavGroup[];
   rowHeight: number;
-  onNavigate?: () => void;
+  onNavigate?: (() => void) | undefined;
 }) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
@@ -29,7 +29,7 @@ export function BranchedNav({
   const activeIndex = groups.findIndex((group) =>
     group.items.some((item) => isNavItemActive(item, pathname)),
   );
-  const activeGroupId = activeIndex >= 0 ? groups[activeIndex].id : null;
+  const activeGroupId = groups[activeIndex]?.id ?? null;
   const markerShown = activeGroupId !== null;
 
   useLayoutEffect(() => {
@@ -62,11 +62,15 @@ export function BranchedNav({
     return () => observer.disconnect();
   }, [activeIndex, activeGroupId, markerShown, groups, rowHeight]);
 
+  const style: CSSProperties & { '--bn-row': string; '--bn-indent': string } = {
+    '--bn-row': `${rowHeight}px`,
+    '--bn-indent': `${BRANCH_INDENT}px`,
+  };
   return (
     <div
       ref={rootRef}
       className="branched-nav"
-      style={{ '--bn-row': `${rowHeight}px`, '--bn-indent': `${BRANCH_INDENT}px` } as CSSProperties}
+      style={style}
     >
       <span ref={markerRef} className="branched-nav__marker" aria-hidden="true" />
       {groups.map((group, index) => {
@@ -91,11 +95,11 @@ export function BranchedNav({
               >
                 <path className="branched-nav__base" d={geometry.trunk} />
                 {geometry.branches.map((d, k) => (
-                  <path key={`base-${group.items[k].labelKey}`} className="branched-nav__base" d={d} />
+                  <path key={`base-${k}`} className="branched-nav__base" d={d} />
                 ))}
                 {geometry.reaches.map((d, k) => (
                   <path
-                    key={`reach-${group.items[k].labelKey}`}
+                    key={`reach-${k}`}
                     className="branched-nav__reach"
                     data-active={k === activeRow ? '' : undefined}
                     d={d}
@@ -126,7 +130,7 @@ function BranchedNavRow({
   onNavigate,
 }: {
   item: NavItem;
-  onNavigate?: () => void;
+  onNavigate?: (() => void) | undefined;
 }) {
   const { t } = useLanguage();
   const label = t(item.labelKey);
@@ -151,9 +155,9 @@ function BranchedNavRow({
   return (
     <NavLink viewTransition
       to={item.to}
-      end={item.end}
+      end={item.end ?? false}
       aria-label={label}
-      onClick={onNavigate}
+      {...(onNavigate ? { onClick: onNavigate } : {})}
       className="branched-nav__item"
     >
       <span className="branched-nav__icon">{icon}</span>

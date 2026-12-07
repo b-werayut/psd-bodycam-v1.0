@@ -14,7 +14,7 @@ export function RequirePermission({
   children,
 }: {
   anyOf: readonly string[];
-  allOf?: readonly string[];
+  allOf?: readonly string[] | undefined;
   children: ReactNode;
 }) {
   const user = useAuthStore((s) => s.user);

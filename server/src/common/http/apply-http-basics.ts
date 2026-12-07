@@ -6,6 +6,7 @@ export const BODY_LIMIT = '1mb';
 
 export function applyHttpBasics(app: INestApplication): void {
   const express = app as unknown as NestExpressApplication;
+  express.set('query parser', 'extended');
   express.use(BOOKING_INBOUND_PATH, (req: never, res: never, next: never) => {
     if ((req as { method: string }).method !== 'POST') return (next as () => void)();
     bookingInboundRawBody(req, res, next);

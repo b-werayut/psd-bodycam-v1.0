@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { th } from './locales/th';
-import { translate } from './translate';
-import type { TranslationKey } from './locales/th';
+import { translate, translateDynamicKey } from './translate';
 
 describe('translate', () => {
   it('returns the Thai string', () => {
@@ -16,7 +15,7 @@ describe('translate', () => {
   });
 
   it('falls back to the key for unknown keys', () => {
-    expect(translate('th', 'no.such.key' as TranslationKey)).toBe('no.such.key');
+    expect(translateDynamicKey('th', 'no.such.key')).toBe('no.such.key');
   });
 
   it('keeps a placeholder whose param is missing', () => {

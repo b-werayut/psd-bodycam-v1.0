@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cameraSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -119,8 +120,8 @@ describe('HistoryPage', () => {
   beforeEach(() => {
     signIn(['tracking:history', 'devices:read']);
     vi.mocked(historyApi.devices).mockResolvedValue([
-      { id: '1', deviceCode: 'SIM-0001', name: 'กล้องจำลอง 1' },
-      { id: '2', deviceCode: 'SIM-0002', name: null },
+      cameraSchema.parse({ id: '1', deviceCode: 'SIM-0001', name: 'กล้องจำลอง 1' }),
+      cameraSchema.parse({ id: '2', deviceCode: 'SIM-0002', name: null }),
     ]);
     vi.mocked(historyApi.history).mockResolvedValue(route());
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 100, total: 0 });
@@ -678,6 +679,25 @@ describe('HistoryPage', () => {
     expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
+  it('defaults an export to the current Bangkok day when no history range was loaded', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'tracking:export']);
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    vi.mocked(gpsExportsApi.request).mockResolvedValue({
+      id: '9', status: 1, progress: 0, fromDate: todayYmd, toDate: todayYmd, deviceCount: 1, rowCount: null,
+      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+    });
+    renderAt('?deviceId=1');
+
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+      deviceIds: ['1'], fromDate: todayYmd, toDate: todayYmd,
+    }));
+    expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
   it('a 400 INVALID_RANGE shows the server message', async () => {
     vi.mocked(historyApi.history).mockRejectedValue(
       apiError(400, { statusCode: 400, code: 'INVALID_RANGE', message: 'ดูประวัติเส้นทางได้ครั้งละไม่เกิน 24 ชั่วโมง' }),
@@ -691,8 +711,8 @@ describe('HistoryPage edge cases', () => {
   beforeEach(() => {
     signIn(['tracking:history', 'devices:read']);
     vi.mocked(historyApi.devices).mockResolvedValue([
-      { id: '1', deviceCode: 'SIM-0001', name: 'กล้องจำลอง 1' },
-      { id: '2', deviceCode: 'SIM-0002', name: null },
+      cameraSchema.parse({ id: '1', deviceCode: 'SIM-0001', name: 'กล้องจำลอง 1' }),
+      cameraSchema.parse({ id: '2', deviceCode: 'SIM-0002', name: null }),
     ]);
     vi.mocked(historyApi.history).mockResolvedValue(route());
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 100, total: 0 });

@@ -27,6 +27,15 @@ describe('capture.worklet', () => {
     expect(scope.registered.has('talk-capture')).toBe(true);
   });
 
+  it.each([
+    null, {},
+    { targetRate: '8000', frameSamples: 320 },
+    { targetRate: 8000 },
+    { targetRate: 8000, frameSamples: '320' },
+  ])('rejects malformed capture options %j', (options) => {
+    expect(() => scope.create(TALK_PROCESSOR.capture, options)).toThrow(TypeError);
+  });
+
   it('**48 kHz → frame 8 kHz ละ 640 byte พอดี** ส่งแบบ transfer', () => {
     const capture = createCapture();
     for (let i = 0; i < 14; i += 1) capture.process([[quantum(0.5)]], silentOutput());

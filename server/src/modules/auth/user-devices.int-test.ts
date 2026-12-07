@@ -136,12 +136,14 @@ describe('/api/auth/devices', () => {
   it('device changes are audited', async () => {
     const a = await mobileLogin(owner);
     const [{ last }] = await ctx.sql`select coalesce(max("Id"), 0) as last from "AuditLogs"`;
-    await http.patch(`/api/auth/devices/${a.device.id}`).set('Authorization', bearer(a)).send({ pushEnabled: false });
-    await http.delete(`/api/auth/devices/${a.device.id}`).set('Authorization', bearer(a));
-    const rows = await ctx.sql`
-      select "Action" from "AuditLogs"
-      where "Id" > ${last} and "ActorUsername" = ${owner} and "Action" in ('UPDATE_USER_DEVICE', 'REVOKE_USER_DEVICE')`;
-    expect(rows.map((r) => r.Action).sort()).toEqual(['REVOKE_USER_DEVICE', 'UPDATE_USER_DEVICE']);
+    await http.patch(`/api/auth/devices/${a.device.id}`).set('Authorization', bearer(a)).send({ pushEnabled: false }).expect(200);
+    await http.delete(`/api/auth/devices/${a.device.id}`).set('Authorization', bearer(a)).expect(200);
+    await vi.waitFor(async () => {
+      const rows = await ctx.sql`
+        select "Action" from "AuditLogs"
+        where "Id" > ${last} and "ActorUsername" = ${owner} and "Action" in ('UPDATE_USER_DEVICE', 'REVOKE_USER_DEVICE')`;
+      expect(rows.map((r) => r.Action).sort()).toEqual(['REVOKE_USER_DEVICE', 'UPDATE_USER_DEVICE']);
+    });
   });
 });
 

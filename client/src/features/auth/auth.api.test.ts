@@ -5,7 +5,10 @@ import { authApi } from './auth.api';
 
 vi.mock('@/lib/apiClient', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
-const USER = { id: '1', username: 'u' };
+const USER = {
+  id: '1', username: 'u', firstName: 'U', lastName: '', email: null,
+  roleCode: 'VIEWER', roleName: 'Viewer', permissions: [],
+};
 
 describe('authApi', () => {
   beforeEach(() => {
@@ -14,10 +17,17 @@ describe('authApi', () => {
   });
 
   it('reads the auth config', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: { passwordLogin: { enabled: true } } });
+    const data = { sso: { enabled: false }, passwordLogin: { enabled: true } };
+    vi.mocked(api.get).mockResolvedValue({ data });
 
-    await expect(authApi.config()).resolves.toEqual({ passwordLogin: { enabled: true } });
+    await expect(authApi.config()).resolves.toEqual(data);
     expect(api.get).toHaveBeenCalledWith('/auth/config');
+  });
+
+  it('rejects a login response with malformed permissions', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { accessToken: 't', user: { ...USER, permissions: [42] } } });
+
+    await expect(authApi.login('u', 'p')).rejects.toThrow();
   });
 
   it('signs in with username and password', async () => {
@@ -42,9 +52,9 @@ describe('authApi', () => {
   });
 
   it('logs out with the given token as bearer', async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { ok: true } });
+    vi.mocked(api.post).mockResolvedValue({ status: 204, data: '' });
 
-    await expect(authApi.logout('abc')).resolves.toEqual({ ok: true });
+    await expect(authApi.logout('abc')).resolves.toBeUndefined();
     expect(api.post).toHaveBeenCalledWith('/auth/logout', null, {
       headers: { Authorization: 'Bearer abc' },
     });
@@ -54,6 +64,6 @@ describe('authApi', () => {
     vi.mocked(api.post).mockResolvedValue({ data: null });
 
     await authApi.logout(null);
-    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, { headers: undefined });
+    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, {});
   });
 });

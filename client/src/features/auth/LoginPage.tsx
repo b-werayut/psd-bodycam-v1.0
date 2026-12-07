@@ -1,6 +1,7 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { z } from 'zod';
 import {
   AlertCircle,
   ArrowRight,
@@ -49,13 +50,14 @@ const FIELD_INVALID =
 
 type Phase = 'preparing' | 'idle' | 'redirecting' | 'exchanging' | 'submitting';
 type ConfigStatus = 'loading' | 'ready' | 'unavailable';
+const loginLocationSchema = z.object({ from: z.string().default('/') }).catch({ from: '/' });
 
 export function LoginPage() {
   const accessToken = useAuthStore((state) => state.accessToken);
   const currentUser = useAuthStore((state) => state.user);
   const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useAppNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+  const location = useLocation();
   const { t } = useLanguage();
 
   const [config, setConfig] = useState<AuthConfig | undefined>();
@@ -74,7 +76,7 @@ export function LoginPage() {
     if (signedOutNotice) useAuthStore.getState().consumeNotice();
   }, [signedOutNotice]);
 
-  const destinationRef = useRef(location.state?.from ?? '/');
+  const destinationRef = useRef(loginLocationSchema.parse(location.state).from);
   const methods = loginMethodsOf(config);
   const noMethodsConfigured = Boolean(config && !methods.sso && !methods.password);
   const busy = phase !== 'idle';

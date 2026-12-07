@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
+import type { LiveTarget } from '@/features/streaming/livePlayer';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { WorkOrderLiveCameraLocation } from './WorkOrderLiveCameraLocation';
 import type { WorkOrderCamera } from './workOrders.api';
 
-type Watching = { deviceId: string | null; deviceCode: string; deviceName: string | null };
+type Watching = LiveTarget & { deviceId: string | null };
 
 export function useWorkOrderLiveWatch(): {
   onWatch: (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => void;
@@ -22,8 +24,10 @@ export function useWorkOrderLiveWatch(): {
     return () => window.clearTimeout(timer);
   }, [open]);
   const onWatch = (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => {
+    const code = deviceCodeSchema.safeParse(camera.deviceCode);
+    if (!code.success) return;
     triggerRef.current = trigger;
-    setWatching({ deviceId: camera.deviceId, deviceCode: camera.deviceCode, deviceName: camera.name });
+    setWatching({ deviceId: camera.deviceId, deviceCode: code.data, deviceName: camera.name });
   };
   const liveDialog = watching ? (
     <LiveStreamDialog

@@ -1,32 +1,33 @@
+import { z } from 'zod';
+
 import { api } from '@/lib/apiClient';
 
-export type DashboardPlatformState = 'online' | 'offline' | 'unknown';
+const count = z.number().int().nonnegative();
+const platformStateSchema = z.enum(['online', 'offline', 'unknown']);
+const cameraSchema = z.object({
+  deviceId: z.string(),
+  deviceCode: z.string(),
+  deviceName: z.string().nullable(),
+});
+const overviewSchema = z.object({
+  generatedAt: z.string(),
+  cameras: z.object({ total: count, online: count, offline: count, unknown: count }),
+  activeSessions: z.array(cameraSchema.extend({
+    sessionId: z.string(),
+    platformState: platformStateSchema,
+    startedAt: z.string(),
+    idleOrCharging: z.boolean(),
+  })),
+  workOrders: z.object({ planned: count, open: count, closedToday: count, cancelledToday: count }),
+  usage: z.object({
+    days: z.array(z.object({ date: z.string(), usageSeconds: z.number().nonnegative(), camerasUsed: count, sessions: count })),
+    topCameras: z.array(cameraSchema.extend({ usageSeconds: z.number().nonnegative(), sessions: count })),
+  }),
+});
 
-export type DashboardOverview = {
-  generatedAt: string;
-  cameras: { total: number; online: number; offline: number; unknown: number };
-  activeSessions: {
-    sessionId: string;
-    deviceId: string;
-    deviceCode: string;
-    deviceName: string | null;
-    platformState: DashboardPlatformState;
-    startedAt: string;
-    idleOrCharging: boolean;
-  }[];
-  workOrders: { planned: number; open: number; closedToday: number; cancelledToday: number };
-  usage: {
-    days: { date: string; usageSeconds: number; camerasUsed: number; sessions: number }[];
-    topCameras: {
-      deviceId: string;
-      deviceCode: string;
-      deviceName: string | null;
-      usageSeconds: number;
-      sessions: number;
-    }[];
-  };
-};
+export type DashboardPlatformState = z.infer<typeof platformStateSchema>;
+export type DashboardOverview = z.infer<typeof overviewSchema>;
 
 export const dashboardApi = {
-  overview: () => api.get<DashboardOverview>('/dashboard/overview').then((r) => r.data),
+  overview: () => api.get<unknown>('/dashboard/overview').then(({ data }) => overviewSchema.parse(data)),
 };

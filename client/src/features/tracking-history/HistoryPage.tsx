@@ -1,5 +1,5 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { FileSpreadsheet, ListFilter, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -18,6 +18,7 @@ import type { WorkOrderRow } from '@/features/work-orders/workOrders.api';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
+import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { GpsExportDialog } from './components/GpsExportDialog';
@@ -55,7 +56,9 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const query = useMemo(() => parseHistoryQuery(params), [params]);
   const hasLoadedRange = Date.parse(params.get('from') ?? '') === Date.parse(query.from)
     && Date.parse(params.get('to') ?? '') === Date.parse(query.to);
-  const hasCamera = Boolean(query.deviceId);
+  const parsedId = deviceIdSchema.safeParse(query.deviceId);
+  const deviceId = parsedId.success ? parsedId.data : null;
+  const hasCamera = deviceId !== null;
   const today = bangkokDateOf(new Date());
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
@@ -79,7 +82,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const problem = rangeProblem(draftWindow);
   const edit = (edge: 'start' | 'end') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const [date = '', time = ''] = e.target.value.split('T');
-    const wallTime = time.split('.')[0];
+    const [wallTime = ''] = time.split('.', 1);
     setWorkOrderChoice(null);
     setDraft((current) => edge === 'start'
       ? { ...current, startDate: date, startTime: wallTime }
@@ -91,36 +94,42 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const canReadWorkOrders = usePermission('work-orders:read');
   const cameraWorkOrders = useQuery({
     queryKey: ['evidence', 'work-orders', query.deviceId],
-    queryFn: () => loadCameraWorkOrders(query.deviceId!),
-    enabled: device !== null && canReadWorkOrders,
+    queryFn: device && canReadWorkOrders ? () => loadCameraWorkOrders(device.id) : skipToken,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const searchWindow = windowOfFields(workOrderChoice?.searchFields ?? draft);
+  const workOrderSearchFields = workOrderChoice?.searchFields ?? draft;
+  const searchWindow = windowOfFields(workOrderSearchFields);
   const workOrderWindow = searchWindow && rangeProblem(searchWindow) === null
     ? { from: searchWindow.from, to: new Date(Math.min(Date.parse(searchWindow.to), Date.now())).toISOString() }
     : null;
   const rangeForOrder = (order: WorkOrderRow) => workOrderRange(order, workOrderWindow ?? {
     from: order.workWindow?.from ?? '', to: new Date().toISOString(),
   });
-  const availableWorkOrders = (cameraWorkOrders.data ?? []).filter((order) =>
-    order.cameras.some((camera) => camera.deviceId === query.deviceId) && rangeForOrder(order) !== null);
+  const availableWorkOrders = (cameraWorkOrders.data ?? []).flatMap((order) => {
+    if (!order.cameras.some((camera) => camera.deviceId === query.deviceId)) return [];
+    const period = rangeForOrder(order);
+    if (!period) return [];
+    return [{
+      value: order.id,
+      label: [order.workOrderNo, order.title].filter(Boolean).join(' · '),
+      range: { from: period.startAt, to: period.endAt },
+    }];
+  });
   const chooseWorkOrder = (id: string) => {
-    if (!id) {
-      setDraft(workOrderChoice!.searchFields);
+    const choice = availableWorkOrders.find((item) => item.value === id);
+    if (!choice) {
+      setDraft(workOrderSearchFields);
       setWorkOrderChoice(null);
       return;
     }
-    const period = rangeForOrder(availableWorkOrders.find((item) => item.id === id)!)!;
-    const range = { from: period.startAt, to: period.endAt };
-    setWorkOrderChoice({ id, searchFields: workOrderChoice?.searchFields ?? draft, range });
-    setDraft(rangeFieldsOf(range));
+    setWorkOrderChoice({ id, searchFields: workOrderSearchFields, range: choice.range });
+    setDraft(rangeFieldsOf(choice.range));
   };
   const history = useQuery({
     queryKey: ['tracking', 'history', query.deviceId, query.from, query.to],
-    queryFn: () => historyApi.history(query.deviceId!, query.from, query.to),
-    enabled: hasCamera && hasLoadedRange,
+    queryFn: deviceId && hasLoadedRange ? () => historyApi.history(deviceId, query.from, query.to) : skipToken,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -185,7 +194,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           <Field className="min-w-0">
             <FieldLabel htmlFor={`${idPrefix}-camera`}>{t('tracking.history.camera')}</FieldLabel>
             <SearchSelect id={`${idPrefix}-camera`} value={query.deviceId ?? ''}
-              onChange={(value) => go({ deviceId: value || null, window: problem ? undefined : draftWindow! })}
+              onChange={(value) => go({
+                deviceId: value || null,
+                ...(!problem && draftWindow ? { window: draftWindow } : {}),
+              })}
               options={(devices.data ?? []).map((item) => ({ value: item.id,
                 label: item.name && item.name !== item.deviceCode ? `${item.deviceCode} · ${item.name}` : item.deviceCode }))}
               placeholder={t('evidence.cameraPlaceholder')} emptyText={t('evidence.cameraNone')}
@@ -195,7 +207,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
         <Field className="min-w-0">
           <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
           <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
-            options={availableWorkOrders.map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
+            options={availableWorkOrders}
             wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
             emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
             disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}

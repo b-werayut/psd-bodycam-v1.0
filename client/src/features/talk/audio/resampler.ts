@@ -14,23 +14,27 @@ export class LinearResampler {
   }
 
   process(input: Float32Array): Float32Array {
-    const length = input.length;
-    if (length === 0) return new Float32Array(0);
-
-    const limit = (length - 1) * this.to;
+    const limit = (input.length - 1) * this.to;
     const count = this.offset < limit ? Math.ceil((limit - this.offset) / this.from) : 0;
     const output = new Float32Array(count);
     let offset = this.offset;
-    for (let k = 0; k < count; k += 1) {
-      const index = Math.floor(offset / this.to);
-      const fraction = (offset - index * this.to) / this.to;
-      const left = index < 0 ? this.previous : input[index];
-      output[k] = left + (input[index + 1] - left) * fraction;
-      offset += this.from;
+    let left = this.previous;
+    let start = -this.to;
+    let written = 0;
+    for (const right of input) {
+      const end = start + this.to;
+      while (offset < end) {
+        const fraction = (offset - start) / this.to;
+        output[written] = left + (right - left) * fraction;
+        written += 1;
+        offset += this.from;
+      }
+      left = right;
+      start = end;
     }
 
-    this.offset = offset - length * this.to;
-    this.previous = input[length - 1];
+    this.offset = offset - input.length * this.to;
+    this.previous = left;
     return output;
   }
 }

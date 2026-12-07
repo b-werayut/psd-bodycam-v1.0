@@ -1,20 +1,10 @@
 import { create } from 'zustand';
+import type { AuthUser } from '@/features/auth/auth.contract';
 import type { TranslationKey } from '@/i18n/locales/th';
 
+export type { AuthUser, RoleCode } from '@/features/auth/auth.contract';
+
 export type AuthNotice = { key: TranslationKey; params?: Record<string, string> };
-
-export type RoleCode = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR' | 'VIEWER' | 'TEAM_LEADER';
-
-export type AuthUser = {
-  id: string;
-  username: string;
-  firstName: string;
-  lastName: string;
-  email: string | null;
-  roleCode: RoleCode;
-  roleName: string;
-  permissions: string[];
-};
 
 type AuthState = {
   accessToken: string | null;

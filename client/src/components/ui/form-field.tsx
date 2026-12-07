@@ -9,8 +9,8 @@ import {
 import { cn } from '@/lib/utils';
 
 type DescribedControlProps = {
-  'aria-describedby'?: string;
-  'aria-invalid'?: boolean | 'false' | 'true';
+  'aria-describedby'?: string | undefined;
+  'aria-invalid'?: boolean | 'false' | 'true' | undefined;
 };
 
 interface FormFieldProps {

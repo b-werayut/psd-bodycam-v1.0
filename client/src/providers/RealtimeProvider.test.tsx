@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { refreshToken, resetRefreshState } from '@/lib/apiClient';
 import { resetQueryCache } from '@/lib/queryClient';
+import type { RealtimeEvent } from '@/lib/realtimeEvents';
 import { connectRealtime } from '@/lib/socket';
 import { useAuthStore } from '@/stores/authStore';
 import { RealtimeProvider, useRealtime } from './RealtimeProvider';
@@ -59,7 +60,7 @@ function Subscriber({
   onEvent,
   onRender,
 }: {
-  event?: string;
+  event?: RealtimeEvent;
   onEvent: Listener;
   onRender?: () => void;
 }) {
@@ -81,17 +82,23 @@ describe('RealtimeProvider', () => {
   it('creates one authenticated socket for multiple subscribers and exposes connection state', async () => {
     const fake = makeFakeSocket();
     vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);
+    const first = vi.fn();
+    const second = vi.fn();
 
     render(
       <RealtimeProvider>
-        <Subscriber onEvent={vi.fn()} />
-        <Subscriber onEvent={vi.fn()} />
+        <Subscriber onEvent={first} />
+        <Subscriber onEvent={second} />
       </RealtimeProvider>,
     );
 
     await waitFor(() => expect(connectRealtime).toHaveBeenCalledTimes(1));
     expect(connectRealtime).toHaveBeenCalledWith(expect.any(Function));
-    await waitFor(() => expect(fake.listenerCount('alert:new')).toBe(2));
+    await waitFor(() => expect(fake.listenerCount('alert:new')).toBe(1));
+    const alert = { title: 'Alert', message: 'Camera offline' };
+    act(() => fake.emit('alert:new', alert));
+    expect(first).toHaveBeenCalledWith(alert);
+    expect(second).toHaveBeenCalledWith(alert);
 
     act(() => fake.emit('connect'));
     expect(screen.getAllByLabelText('socket status')[0]).toHaveTextContent('connected');
@@ -121,6 +128,25 @@ describe('RealtimeProvider', () => {
 
     expect(screen.getByLabelText('socket status')).toHaveTextContent('offline');
     expect(connectRealtime).not.toHaveBeenCalled();
+  });
+
+  it('only forwards GPS batches whose points match the realtime contract', async () => {
+    const fake = makeFakeSocket();
+    vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);
+    const onEvent = vi.fn();
+    const point = {
+      deviceId: '1', lat: 13.75, lng: 100.5, speedKph: null, heading: null,
+      recordedAt: '2026-11-23T03:00:00.000Z', isValidFix: true,
+    };
+    render(<RealtimeProvider><Subscriber event="gps:batch" onEvent={onEvent} /></RealtimeProvider>);
+    await waitFor(() => expect(fake.listenerCount('gps:batch')).toBe(1));
+
+    act(() => {
+      fake.emit('gps:batch', { points: [point, { ...point, lat: '13.75' }] });
+      fake.emit('gps:batch', { points: [point] });
+    });
+
+    expect(onEvent.mock.calls).toEqual([[{ points: [point] }]]);
   });
 
   it('อ่าน token สดจาก store ทุกครั้งที่ต่อ (ไม่ใช่ค่าที่จับไว้ตอนแรก)', async () => {
@@ -385,9 +411,13 @@ describe('RealtimeProvider', () => {
     act(() => fake.emit('connect'));
     const rendersAfterConnect = onRender.mock.calls.length;
 
-    act(() => fake.emit('gps:batch', [{ deviceId: 'd1', lat: 13, lng: 100 }]));
+    const batch = { points: [{
+      deviceId: '1', lat: 13, lng: 100, speedKph: null, heading: null,
+      recordedAt: '2026-11-23T03:00:00.000Z', isValidFix: true,
+    }] };
+    act(() => fake.emit('gps:batch', batch));
 
-    expect(onGps).toHaveBeenCalledWith([{ deviceId: 'd1', lat: 13, lng: 100 }]);
+    expect(onGps).toHaveBeenCalledWith(batch);
     expect(onRender).toHaveBeenCalledTimes(rendersAfterConnect);
   });
 

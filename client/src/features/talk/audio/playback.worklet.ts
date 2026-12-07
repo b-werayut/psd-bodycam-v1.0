@@ -1,5 +1,5 @@
 import { DownlinkPlayer } from './downlink';
-import { TALK_PROCESSOR, type PlaybackProcessorOptions } from './workletProtocol';
+import { playbackProcessorOptions, TALK_PROCESSOR } from './workletProtocol';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {
@@ -16,17 +16,20 @@ class TalkPlaybackProcessor extends AudioWorkletProcessor {
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
-    const { sourceRate } = options.processorOptions as PlaybackProcessorOptions;
+    const { sourceRate } = playbackProcessorOptions(options.processorOptions);
     this.player = new DownlinkPlayer(sourceRate, sampleRate);
-    this.port.onmessage = (event: MessageEvent<ArrayBuffer>) => this.player.push(event.data);
+    this.port.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data instanceof ArrayBuffer) this.player.push(event.data);
+    };
   }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const output = outputs[0];
-    if (output && output.length > 0) {
-      this.player.render(output[0]);
+    const firstChannel = output?.[0];
+    if (output && firstChannel) {
+      this.player.render(firstChannel);
       for (let channel = 1; channel < output.length; channel += 1) {
-        output[channel].set(output[0]);
+        output[channel]?.set(firstChannel);
       }
     }
     return true;

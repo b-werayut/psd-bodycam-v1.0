@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -30,7 +29,7 @@ export type SearchSelectProps = {
   emptyText: string;
   clearLabel: string;
   ariaLabel?: string;
-  'aria-describedby'?: string;
+  'aria-describedby'?: string | undefined;
   'aria-invalid'?: boolean | 'false' | 'true';
   disabled?: boolean;
   className?: string;
@@ -55,7 +54,7 @@ export function SearchSelect({
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [input, setInput] = useState<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -67,23 +66,20 @@ export function SearchSelect({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      if (event.composedPath().some((target) => target === rootRef.current || target === listRef.current)) return;
       setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
-  const measure = useCallback(() => {
-    setAnchor(anchorFor(inputRef.current!.getBoundingClientRect(), window.innerHeight));
-  }, []);
-
   useLayoutEffect(() => {
+    if (!input) return;
     if (!open) {
       setAnchor(null);
       return;
     }
+    const measure = () => setAnchor(anchorFor(input.getBoundingClientRect(), window.innerHeight));
     measure();
     window.addEventListener('scroll', measure, true);
     window.addEventListener('resize', measure);
@@ -91,14 +87,14 @@ export function SearchSelect({
       window.removeEventListener('scroll', measure, true);
       window.removeEventListener('resize', measure);
     };
-  }, [open, measure]);
+  }, [input, open]);
 
   const commit = (option: SearchOption) => {
     if (option.disabled) return;
     onChange(option.value);
     setQuery('');
     setOpen(false);
-    inputRef.current?.focus();
+    input?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -133,7 +129,7 @@ export function SearchSelect({
     <div ref={rootRef} className={cn('relative', className)}>
       <Input
         id={id}
-        ref={inputRef}
+        ref={setInput}
         role="combobox"
         type="text"
         autoComplete="off"
@@ -167,7 +163,7 @@ export function SearchSelect({
             onClick={() => {
               onChange('');
               setQuery('');
-              inputRef.current?.focus();
+              input?.focus();
             }}
             className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:fine)]:size-8"
           >

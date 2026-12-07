@@ -12,9 +12,9 @@ describe('evidenceDownload helpers', () => {
       .toBe('WO-202611-00002_2026-12-01.mp4');
   });
 
-  it('maps statuses to states, unknown = queued', () => {
+  it('treats an unsupported status as failed so the export stops polling', () => {
     expect([1, 2, 3, 4, 5].map(stateOfStatus)).toEqual(['queued', 'processing', 'ready', 'failed', 'expired']);
-    expect(stateOfStatus(99)).toBe('queued');
+    expect(stateOfStatus(99)).toBe('failed');
     expect(isPending('processing')).toBe(true);
     expect(isPending('ready')).toBe(false);
   });

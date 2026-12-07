@@ -204,7 +204,7 @@ export function AuditLogsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((log) => (
+              {rows.map(({ correlationId, ...log }) => (
                 <TableRow key={log.id}>
                   <TableCell className="whitespace-nowrap nwl-mono text-xs">
                     {formatDateTime(log.occurredAt, language, { seconds: true })}
@@ -243,14 +243,14 @@ export function AuditLogsPage() {
                   </TableCell>
                   <TableCell className="nwl-mono text-xs">{log.ip ?? '—'}</TableCell>
                   <TableCell>
-                    {log.correlationId ? (
+                    {correlationId ? (
                       <div className="flex items-center gap-1.5">
-                        <span className="nwl-mono text-xs">{log.correlationId}</span>
+                        <span className="nwl-mono text-xs">{correlationId}</span>
                         <ToolButton
                           tone="neutral"
-                          aria-label={t('audit.copyCorrelation', { id: log.correlationId })}
-                          title={t('audit.copyCorrelation', { id: log.correlationId })}
-                          onClick={() => void copyCorrelation(log.correlationId as string)}
+                          aria-label={t('audit.copyCorrelation', { id: correlationId })}
+                          title={t('audit.copyCorrelation', { id: correlationId })}
+                          onClick={() => void copyCorrelation(correlationId)}
                         >
                           <Copy aria-hidden="true" />
                         </ToolButton>

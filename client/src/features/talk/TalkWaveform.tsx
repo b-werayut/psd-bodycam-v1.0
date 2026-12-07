@@ -32,10 +32,9 @@ function paint(
   const shift = (tick / WAVE_PUSH_EVERY_FRAMES) * step;
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = color;
-  for (let i = 0; i < history.length; i += 1) {
-    const level = history[history.length - 1 - i];
-    const x = width - (i + 1) * step - shift;
-    if (x + barWidth < 0) break;
+  history.forEach((level, index) => {
+    const x = width - (history.length - index) * step - shift;
+    if (x + barWidth < 0) return;
     const barHeight = Math.max(barWidth, barScale(level) * height);
     const t = Math.min(1, Math.max(0, (x + barWidth / 2) / (width * 0.55)));
     ctx.globalAlpha = (0.35 + 0.65 * level) * (t * t * (3 - 2 * t));
@@ -46,7 +45,7 @@ function paint(
       ctx.rect(x, (height - barHeight) / 2, barWidth, barHeight);
     }
     ctx.fill();
-  }
+  });
   ctx.globalAlpha = 1;
 }
 

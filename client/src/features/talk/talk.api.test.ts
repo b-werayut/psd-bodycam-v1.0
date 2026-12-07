@@ -52,6 +52,20 @@ describe('talkApi', () => {
     expect(post).toHaveBeenCalledWith('/talk/sessions/77/stop');
   });
 
+  it('rejects invalid timing data from the talk start response', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({ data: { ...START, uplinkSampleRate: 0 } });
+
+    await expect(talkApi.start('live-1')).rejects.toThrow();
+  });
+
+  it('rejects a talk stop response with a nonnumeric duration', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({
+      data: { talkSessionId: '77', status: 3, endReason: null, durationSeconds: '12' },
+    });
+
+    await expect(talkApi.stop('77')).rejects.toThrow();
+  });
+
   it('**stopOnUnload ใช้ fetch แบบ keepalive พร้อม Bearer token** (axios ถูกยกเลิกเมื่อปิดหน้า)', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);

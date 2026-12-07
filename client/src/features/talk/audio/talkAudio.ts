@@ -2,6 +2,7 @@ import captureWorkletUrl from './capture.worklet.ts?worker&url';
 import playbackWorkletUrl from './playback.worklet.ts?worker&url';
 import type { PcmFrame } from './pcm';
 import {
+  isPcmFrame,
   TALK_PROCESSOR,
   type CaptureProcessorOptions,
   type PlaybackProcessorOptions,
@@ -54,7 +55,9 @@ export function createTalkAudio(): TalkAudio {
         channelCountMode: 'explicit',
         processorOptions: captureOptions,
       });
-      capture.port.onmessage = (event: MessageEvent<PcmFrame>) => config.onFrame(event.data);
+      capture.port.onmessage = (event: MessageEvent<unknown>) => {
+        if (isPcmFrame(event.data)) config.onFrame(event.data);
+      };
       source.connect(lowpass).connect(capture).connect(context.destination);
 
       const playbackOptions: PlaybackProcessorOptions = { sourceRate: config.downlinkSampleRate };

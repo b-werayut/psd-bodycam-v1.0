@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actionToast } from '@/components/ui/action-toast';
 import { Toaster } from '@/components/ui/sonner';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { createRealtimeSubscribe } from '@/lib/realtimeEvents';
 import { AlertRealtimeBridge } from './AlertRealtimeBridge';
 
 type Listener = (payload: unknown) => void;
@@ -21,14 +22,18 @@ vi.mock('@/lib/useAppNavigate', () => ({ useAppNavigate: () => navigate }));
 vi.mock('@/providers/RealtimeProvider', () => ({
   useRealtime: () => ({
     connected: realtime.connected,
-    subscribe: (event: string, listener: Listener) => {
-      const set = realtime.listeners.get(event) ?? new Set();
-      set.add(listener);
-      realtime.listeners.set(event, set);
-      return () => set.delete(listener);
-    },
+    subscribe,
   }),
 }));
+
+const subscribe = createRealtimeSubscribe({
+  on: (event, listener: Listener) => {
+    const set = realtime.listeners.get(event) ?? new Set<Listener>();
+    set.add(listener);
+    realtime.listeners.set(event, set);
+  },
+  off: (event, listener) => realtime.listeners.get(event)?.delete(listener),
+});
 
 const emit = (event: string, payload: unknown = {}) =>
   realtime.listeners.get(event)?.forEach((listener) => listener(payload));

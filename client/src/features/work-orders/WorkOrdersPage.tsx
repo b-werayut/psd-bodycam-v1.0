@@ -30,7 +30,7 @@ import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
 import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
-import { workOrdersApi, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
+import { workOrdersApi, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
 import { CAMERA_STATUS_FALLBACK_MS, useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
 import { workOrderStatusView, workWindowText } from './workOrderView';
@@ -46,9 +46,8 @@ const TABS: { value: string; labelKey: TranslationKey }[] = [
 ];
 
 function parseStatus(value: string | null): WorkOrderStatus | undefined {
-  return value === '1' || value === '2' || value === '3' || value === '6'
-    ? (Number(value) as WorkOrderStatus)
-    : undefined;
+  const parsed = workOrderStatusSchema.safeParse(Number(value));
+  return parsed.success && String(parsed.data) === value ? parsed.data : undefined;
 }
 
 export function WorkOrdersPage() {

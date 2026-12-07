@@ -33,7 +33,7 @@ export function groupPermissions(
 ): PermissionGroup[] {
   const groups = new Map<string, string[]>();
   for (const code of codes) {
-    const resource = code.split(':')[0];
+    const [resource = code] = code.split(':', 1);
     const list = groups.get(resource);
     if (list) list.push(code);
     else groups.set(resource, [code]);

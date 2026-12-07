@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 
 export type ClusterMarker = {
@@ -14,7 +14,7 @@ export type ClusterMarker = {
   onClick?: () => void;
 };
 
-type Entry = L.Marker & { __onClick?: () => void };
+const clickHandlers = new WeakMap<L.Marker, () => void>();
 
 export function syncClusterMarkers(
   group: L.MarkerClusterGroup,
@@ -24,18 +24,19 @@ export function syncClusterMarkers(
   const out = new Map<string, L.Marker>();
   const added: L.Marker[] = [];
   for (const item of next) {
-    const existing = current.get(item.id) as Entry | undefined;
+    const existing = current.get(item.id);
     if (existing) {
       const at = existing.getLatLng();
       if (at.lat !== item.lat || at.lng !== item.lng) existing.setLatLng([item.lat, item.lng]);
       if (existing.options.icon !== item.icon) existing.setIcon(item.icon);
-      existing.__onClick = item.onClick;
+      if (item.onClick) clickHandlers.set(existing, item.onClick);
+      else clickHandlers.delete(existing);
       out.set(item.id, existing);
       continue;
     }
-    const marker = L.marker([item.lat, item.lng], { icon: item.icon, title: item.title, keyboard: true }) as Entry;
-    marker.__onClick = item.onClick;
-    marker.on('click', () => marker.__onClick?.());
+    const marker = L.marker([item.lat, item.lng], { icon: item.icon, title: item.title, keyboard: true });
+    if (item.onClick) clickHandlers.set(marker, item.onClick);
+    marker.on('click', () => clickHandlers.get(marker)?.());
     out.set(item.id, marker);
     added.push(marker);
   }
@@ -47,24 +48,23 @@ export function syncClusterMarkers(
 
 export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarker[] }) {
   const map = useMap();
-  const groupRef = useRef<L.MarkerClusterGroup | null>(null);
+  const [group] = useState(() =>
+    L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50, animate: false }),
+  );
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
 
   useEffect(() => {
-    const group = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50, animate: false });
-    groupRef.current = group;
     map.addLayer(group);
     return () => {
       map.removeLayer(group);
-      groupRef.current = null;
+      group.clearLayers();
       markersRef.current = new Map();
     };
-  }, [map]);
+  }, [map, group]);
 
   useEffect(() => {
-    const group = groupRef.current as L.MarkerClusterGroup;
     markersRef.current = syncClusterMarkers(group, markersRef.current, markers);
-  }, [markers]);
+  }, [map, group, markers]);
 
   return null;
 }

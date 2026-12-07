@@ -13,10 +13,11 @@ const CONFLICT_KEY: Record<EntraSyncConflictReason, TranslationKey> = {
   duplicateUpnFromEntra: 'users.entraSync.conflict.duplicateUpnFromEntra',
   ambiguousLocalMatch: 'users.entraSync.conflict.ambiguousLocalMatch',
   emailTakenOnApply: 'users.entraSync.conflict.emailTakenOnApply',
+  unknown: 'users.entraSync.conflict.unknown',
 };
 
-export function conflictReasonKey(reason: string): TranslationKey {
-  return CONFLICT_KEY[reason as EntraSyncConflictReason] ?? 'users.entraSync.conflict.unknown';
+export function conflictReasonKey(reason: EntraSyncConflictReason): TranslationKey {
+  return CONFLICT_KEY[reason];
 }
 
 const FIELD_KEY: Record<string, TranslationKey> = {

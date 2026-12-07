@@ -1,6 +1,6 @@
 import { Pcm16Framer } from './pcm';
 import { LinearResampler } from './resampler';
-import { TALK_PROCESSOR, type CaptureProcessorOptions } from './workletProtocol';
+import { captureProcessorOptions, TALK_PROCESSOR } from './workletProtocol';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {
@@ -18,7 +18,7 @@ class TalkCaptureProcessor extends AudioWorkletProcessor {
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
-    const { targetRate, frameSamples } = options.processorOptions as CaptureProcessorOptions;
+    const { targetRate, frameSamples } = captureProcessorOptions(options.processorOptions);
     this.resampler = new LinearResampler(sampleRate, targetRate);
     this.framer = new Pcm16Framer(frameSamples);
   }

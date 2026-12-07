@@ -24,7 +24,7 @@ export function resolveLoginDestination(
   const to = safeDestination(raw);
   if (to === HOME) return { to: HOME, blocked: false };
 
-  const pathname = to.split(/[?#]/)[0];
+  const [pathname = HOME] = to.split(/[?#]/, 1);
   const access = accessForPath(pathname);
   if (!access) return { to: HOME, blocked: false };
 

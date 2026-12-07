@@ -6,8 +6,6 @@ import { useRealtime } from '@/providers/RealtimeProvider';
 const DEBOUNCE_MS = 800;
 export const CAMERA_STATUS_FALLBACK_MS = 60_000;
 
-type WorkOrderChangedPayload = { workOrderId?: unknown };
-
 export function useWorkOrderLiveRefresh(workOrderId?: string): void {
   const { connected, subscribe } = useRealtime();
   const queryClient = useQueryClient();
@@ -34,8 +32,8 @@ export function useWorkOrderLiveRefresh(workOrderId?: string): void {
         });
       }, DEBOUNCE_MS);
     });
-    const off = subscribe<WorkOrderChangedPayload | null | undefined>('workorder:changed', (payload) => {
-      if (workOrderId !== undefined && payload?.workOrderId !== workOrderId) return;
+    const off = subscribe('workorder:changed', (payload) => {
+      if (workOrderId !== undefined && payload.workOrderId !== workOrderId) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (workOrderId === undefined) {

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createRealtimeSubscribe } from '@/lib/realtimeEvents';
 import { trackingApi, type PositionsResponse } from './tracking.api';
 import { useLivePositions } from './useLivePositions';
 
@@ -15,14 +16,18 @@ const realtime = vi.hoisted(() => ({
 vi.mock('@/providers/RealtimeProvider', () => ({
   useRealtime: () => ({
     connected: realtime.connected,
-    subscribe: (event: string, listener: Listener) => {
-      const set = realtime.listeners.get(event) ?? new Set();
-      set.add(listener);
-      realtime.listeners.set(event, set);
-      return () => set.delete(listener);
-    },
+    subscribe,
   }),
 }));
+
+const subscribe = createRealtimeSubscribe({
+  on: (event, listener: Listener) => {
+    const set = realtime.listeners.get(event) ?? new Set<Listener>();
+    set.add(listener);
+    realtime.listeners.set(event, set);
+  },
+  off: (event, listener) => realtime.listeners.get(event)?.delete(listener),
+});
 
 vi.mock('./tracking.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./tracking.api')>();

@@ -17,7 +17,6 @@ import { API_BASE } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
 import { formatDayMonthYear } from '@/lib/time';
 import { MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportView } from '../gpsExports.api';
-import { bangkokInstant } from '../historyRange';
 
 const POLL_MS = 2000;
 
@@ -46,10 +45,7 @@ export function GpsExportList() {
     onSuccess: (ticket) => triggerBrowserDownload(resolveDownloadUrl(ticket.url, API_BASE), ticket.fileName),
     onError: () => queryClient.invalidateQueries({ queryKey: MY_GPS_EXPORTS_KEY }),
   });
-  const dayLabel = (day: string) => {
-    const at = bangkokInstant(day, '00:00');
-    return at ? formatDayMonthYear(at, language) : day;
-  };
+  const dayLabel = (day: string) => formatDayMonthYear(day, language);
   const rows = exports.data?.data ?? [];
 
   return (

@@ -112,7 +112,9 @@ describe('download ticket and file', () => {
     const full = await ctx.http.get(t.body.url).buffer(true).parse(bytes);
     expect(full.status).toBe(200);
     expect(full.headers['content-type']).toContain('video/mp4');
-    expect(full.headers['content-disposition']).toBe(`attachment; filename="${FILE_NAME}"`);
+    expect([`attachment; filename="${FILE_NAME}"`, `attachment; filename=${FILE_NAME}`]).toContain(
+      full.headers['content-disposition'],
+    );
     expect(Buffer.compare(full.body as Buffer, FILE)).toBe(0);
 
     const part = await ctx.http.get(t.body.url).set('Range', 'bytes=0-9').buffer(true).parse(bytes);

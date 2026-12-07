@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +8,7 @@ import type { WallDevice } from '../streaming.api';
 import { LiveWallCameraList, WALL_CAMERA_MIME } from './LiveWallCameraList';
 
 const camera = (id: string, extra: Partial<WallDevice> = {}): WallDevice => ({
-  id, deviceCode: `CAM-${id}`, name: `Camera ${id}`, platformState: 'online', status: 1, streamingEnabled: true, ...extra,
+  id: deviceIdSchema.parse(id), deviceCode: deviceCodeSchema.parse(`CAM-${id}`), name: `Camera ${id}`, platformState: 'online', status: 1, streamingEnabled: true, ...extra,
 });
 
 const onRetry = vi.fn();

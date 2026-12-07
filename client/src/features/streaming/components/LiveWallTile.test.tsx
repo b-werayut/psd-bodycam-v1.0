@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +20,7 @@ vi.mock('./StreamPlayer', () => ({
 }));
 
 const device = (extra: Partial<WallDevice> = {}): WallDevice => ({
-  id: '1', deviceCode: 'CAM-1', name: 'Camera 1', platformState: 'online', status: 1, streamingEnabled: true, ...extra,
+  id: deviceIdSchema.parse('1'), deviceCode: deviceCodeSchema.parse('CAM-1'), name: 'Camera 1', platformState: 'online', status: 1, streamingEnabled: true, ...extra,
 });
 
 const handlers = {
@@ -86,7 +87,7 @@ describe('LiveWallTile states', () => {
 
   it('plays a ready camera, shows live and talking badges and reports the session', () => {
     const ready = device();
-    renderTile({ kind: 'ready', code: 'CAM-1', device: ready, target: { deviceCode: 'CAM-1', deviceName: 'Camera 1' } }, { talking: true, muteAll: true });
+    renderTile({ kind: 'ready', code: 'CAM-1', device: ready, target: { deviceCode: deviceCodeSchema.parse('CAM-1'), deviceName: 'Camera 1' } }, { talking: true, muteAll: true });
     expect(screen.getByRole('region', { name: 'จอ 2 · Camera 1' })).toBeInTheDocument();
     expect(screen.getByText('Playing CAM-1')).toHaveAttribute('data-muted', 'true');
     expect(screen.getByText('สด')).toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('LiveWallTile states', () => {
 
   it('hides the live badge until the player has a session and clears the session on unmount', () => {
     player.live = false;
-    const { unmount } = renderTile({ kind: 'ready', code: 'CAM-1', device: device(), target: { deviceCode: 'CAM-1', deviceName: 'Camera 1' } });
+    const { unmount } = renderTile({ kind: 'ready', code: 'CAM-1', device: device(), target: { deviceCode: deviceCodeSchema.parse('CAM-1'), deviceName: 'Camera 1' } });
     expect(screen.queryByText('สด')).toBeNull();
     expect(screen.queryByText('กำลังคุย')).toBeNull();
     unmount();

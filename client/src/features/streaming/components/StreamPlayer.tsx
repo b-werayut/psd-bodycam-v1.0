@@ -24,7 +24,6 @@ import {
   STREAM_STATUS,
   streamingApi,
   type LiveSession,
-  type StreamStatusEvent,
 } from '../streaming.api';
 import { settlePendingStops, stopStream, stopStreamOnPageHide } from '../streamStops';
 
@@ -164,7 +163,7 @@ export function StreamPlayer({
   const { subscribe } = useRealtime();
   useEffect(() => {
     if (!session) return;
-    return subscribe<StreamStatusEvent>('stream:status', (event) => {
+    return subscribe('stream:status', (event) => {
       if (event.sessionToken !== session.sessionToken) return;
       if (event.status !== STREAM_STATUS.ENDED) return;
       tokenRef.current = null;

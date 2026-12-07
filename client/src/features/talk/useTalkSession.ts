@@ -176,7 +176,7 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
       }
     };
 
-    const onMessage = (event: MessageEvent) => {
+    const onMessage = (event: MessageEvent<unknown>) => {
       if (typeof event.data === 'string') {
         if (call.ready || !isTalkReadyMessage(event.data)) return;
         call.ready = true;

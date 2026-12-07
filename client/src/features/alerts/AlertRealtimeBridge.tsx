@@ -9,10 +9,6 @@ import { ALERTS_KEY } from './alertQueries';
 
 const CHANGED_DEBOUNCE_MS = 500;
 
-type AlertNewPayload = { title?: unknown; message?: unknown };
-
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
 export function AlertRealtimeBridge(): null {
   const { connected, subscribe } = useRealtime();
   const queryClient = useQueryClient();
@@ -27,8 +23,8 @@ export function AlertRealtimeBridge(): null {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const offNew = subscribe<AlertNewPayload>('alert:new', (payload) => {
-      actionToast.alert(text(payload?.title), text(payload?.message) || undefined, {
+    const offNew = subscribe('alert:new', ({ title, message }) => {
+      actionToast.alert(title, message || undefined, {
         label: t('alerts.toast.view'),
         onClick: () => navigate('/notifications?status=1'),
       });

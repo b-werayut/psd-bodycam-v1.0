@@ -52,7 +52,7 @@ export function UserFormDialog({
   prefill,
   onClose,
 }: {
-  user?: UserRow;
+  user?: UserRow | undefined;
   prefill?: UserFormValues;
   onClose: () => void;
 }) {

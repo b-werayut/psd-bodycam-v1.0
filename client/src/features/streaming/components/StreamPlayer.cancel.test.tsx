@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +66,7 @@ describe('StreamPlayer closed while hls.js is still loading', () => {
     vi.mocked(streamingApi.stopLive).mockResolvedValue({ success: true });
     vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 4 });
 
-    const { unmount } = render(<StreamPlayer device={{ deviceCode: '1000027', deviceName: 'Bodytest' }} />, { wrapper });
+    const { unmount } = render(<StreamPlayer device={{ deviceCode: deviceCodeSchema.parse('1000027'), deviceName: 'Bodytest' }} />, { wrapper });
     await screen.findByLabelText('ภาพสดจากกล้อง');
     unmount();
 

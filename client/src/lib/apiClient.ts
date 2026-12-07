@@ -1,8 +1,10 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { loginResponseSchema } from '../features/auth/auth.contract';
 import { useAuthStore } from '../stores/authStore';
+import { apiErrorCode } from './apiError';
 import { isAuthEndpoint } from './authEndpoints';
 
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
+const BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
 export const API_BASE = BASE;
 
@@ -33,11 +35,6 @@ export type RefreshOutcome =
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function refreshErrorCode(error: AxiosError): string | undefined {
-  const code = (error.response?.data as { code?: unknown } | undefined)?.code;
-  return typeof code === 'string' ? code : undefined;
-}
-
 async function doRefresh(): Promise<RefreshOutcome> {
   const { epoch, accessToken } = useAuthStore.getState();
   const hadSession = accessToken !== null;
@@ -45,16 +42,17 @@ async function doRefresh(): Promise<RefreshOutcome> {
 
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const r = await axios.post(`${BASE}/auth/refresh`, null, { withCredentials: true });
+      const { data } = await axios.post<unknown>(`${BASE}/auth/refresh`, null, { withCredentials: true });
       if (stale()) return { kind: 'stale' };
-      useAuthStore.getState().setAuth(r.data.accessToken, r.data.user);
-      return { kind: 'ok', token: r.data.accessToken as string };
+      const { accessToken: token, user } = loginResponseSchema.parse(data);
+      useAuthStore.getState().setAuth(token, user);
+      return { kind: 'ok', token };
     } catch (error) {
       if (stale()) return { kind: 'stale' };
       if (!(error instanceof AxiosError) || error.response?.status !== 401) {
         return { kind: 'unreachable' };
       }
-      if (refreshErrorCode(error) === 'REFRESH_RACE' && attempt === 1) {
+      if (apiErrorCode(error) === 'REFRESH_RACE' && attempt === 1) {
         await wait(REFRESH_RACE_RETRY_MS);
         if (stale()) return { kind: 'stale' };
         continue;
@@ -91,8 +89,9 @@ export function resetRefreshState(): void {
 
 api.interceptors.response.use(
   (res) => res,
-  async (error: AxiosError) => {
-    const original = error.config as TrackedConfig | undefined;
+  async (error: unknown) => {
+    if (!axios.isAxiosError<unknown>(error)) throw error;
+    const original: TrackedConfig | undefined = error.config;
     if (
       error.response?.status === 401 &&
       original &&

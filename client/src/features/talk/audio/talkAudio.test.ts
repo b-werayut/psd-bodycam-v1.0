@@ -126,6 +126,20 @@ describe('createTalkAudio', () => {
     expect(onFrame).toHaveBeenCalledWith(frame);
   });
 
+  it('ignores malformed messages from the capture worklet', async () => {
+    const onFrame = vi.fn<(frame: PcmFrame) => void>();
+    const audio = createTalkAudio();
+    await audio.connect(stream, config(onFrame));
+    const receive = workletNamed('talk-capture')?.port.onmessage;
+
+    for (const data of [null, 'frame', {}, { bytes: [], peak: 0 }, { bytes: new ArrayBuffer(640) },
+      { bytes: new ArrayBuffer(640), peak: '0.4' }, { bytes: new ArrayBuffer(640), peak: Number.NaN }]) {
+      receive?.(new MessageEvent('message', { data }));
+    }
+
+    expect(onFrame).not.toHaveBeenCalled();
+  });
+
   it('play ส่ง frame ขาลงเข้า playback worklet แบบ transfer', async () => {
     const audio = createTalkAudio();
     await audio.connect(stream, config());

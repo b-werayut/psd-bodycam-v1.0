@@ -9,7 +9,7 @@ export type WallSlots = ReadonlyArray<string | null>;
 export function slotsFromParams(params: URLSearchParams): (string | null)[] {
   const values = params.getAll('c');
   const seen = new Set<string>();
-  if (values.length === 0) return Array(6).fill(null) as null[];
+  if (values.length === 0) return Array.from({ length: 6 }, () => null);
   return values.slice(0, 16).map((value) => {
     const code = value.trim();
     if (!code || seen.has(code)) return null;
@@ -79,8 +79,8 @@ export function wallSlotState(code: string | null, devices: readonly WallDevice[
   if (!devices) return { kind: 'loading', code };
   const device = devices.find((row) => row.deviceCode === code);
   if (!device) return { kind: 'missing', code };
-  const reason = wallCameraBlocker(device);
-  if (device.status === 4 || !device.streamingEnabled) return { kind: 'blocked', code, device, reason: reason! };
+  if (device.status === 4) return { kind: 'blocked', code, device, reason: 'streaming.blocked.retired' };
+  if (!device.streamingEnabled) return { kind: 'blocked', code, device, reason: 'streaming.blocked.disabled' };
   if (device.platformState !== 'online') return { kind: 'offline', code, device, status: device.platformState };
-  return { kind: 'ready', code, device, target: { deviceCode: code, deviceName: device.name } };
+  return { kind: 'ready', code, device, target: { deviceCode: device.deviceCode, deviceName: device.name } };
 }

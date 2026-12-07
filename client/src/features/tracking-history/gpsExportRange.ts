@@ -7,7 +7,7 @@ export function bangkokToday(now: Date = new Date()): string {
 }
 
 export function earliestExportDay(now: Date = new Date()): string {
-  const [year, month, day] = bangkokToday(now).split('-').map(Number);
+  const [year = NaN, month = NaN, day = NaN] = bangkokToday(now).split('-').map(Number);
   const monthIndex = month - 1 - 3;
   const lastDayOfTarget = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const target = new Date(Date.UTC(year, monthIndex, Math.min(day, lastDayOfTarget)));

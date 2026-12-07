@@ -1,8 +1,10 @@
+import { z } from 'zod';
+
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLanguage } from '@/i18n/useLanguage';
-import type { DeviceDisplayState } from './deviceStateTone';
 
-export type DeviceStateFilterValue = 'all' | DeviceDisplayState;
+const filterSchema = z.enum(['all', 'online', 'offline', 'unknown']);
+export type DeviceStateFilterValue = z.infer<typeof filterSchema>;
 
 export function DeviceStateFilter({ value, onValueChange, disabled = false }: {
   value: DeviceStateFilterValue;
@@ -11,7 +13,7 @@ export function DeviceStateFilter({ value, onValueChange, disabled = false }: {
 }) {
   const { t } = useLanguage();
   return (
-    <Tabs value={value} onValueChange={(next) => onValueChange(next as DeviceStateFilterValue)}>
+    <Tabs value={value} onValueChange={(next) => onValueChange(filterSchema.parse(next))}>
       <TabsList aria-label={t('tracking.list.status')} className="grid w-full grid-cols-4 gap-0 overflow-hidden rounded-md border border-border bg-card p-0">
         {([
           ['all', t('tracking.list.all')], ['online', t('tracking.state.online')],

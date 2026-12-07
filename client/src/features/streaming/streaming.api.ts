@@ -1,62 +1,83 @@
-import { api } from '@/lib/apiClient';
-import type { Paged } from '@/lib/paged';
+import { z } from 'zod';
 
-export type WallDevice = {
-  id: string;
-  deviceCode: string;
-  name: string | null;
-  platformState: 'online' | 'offline' | 'unknown';
-  platformStatusFetchedAt?: string | null;
-  status: number;
-  streamingEnabled: boolean;
-};
+import { api } from '@/lib/apiClient';
+import { cameraSchema, type DeviceCode, type DeviceId } from '@/lib/deviceIdentity';
+import { pagedSchema } from '@/lib/paged';
+
+const wallDeviceSchema = cameraSchema.extend({
+  platformState: z.enum(['online', 'offline', 'unknown']),
+  platformStatusFetchedAt: z.string().nullable().optional(),
+  status: z.number().int(),
+  streamingEnabled: z.boolean(),
+});
+const devicePageSchema = pagedSchema(wallDeviceSchema);
+export type WallDevice = z.infer<typeof wallDeviceSchema>;
 
 export const STREAM_STATUS = { REQUESTED: 1, ACTIVE: 2, ENDED: 3, FAILED: 4 } as const;
 export const STREAM_END_REASON = { USER_STOPPED: 1, EXPIRED: 2, VENDOR_ERROR: 3, POLICY_DISABLED: 4 } as const;
 
 export const RECORDINGS_SEARCH_TIMEOUT_MS = 35_000;
 
-export type LiveSession = {
-  sessionToken: string;
-  protocol: number;
-  device: { id: string; deviceCode: string; deviceName: string | null };
-  channel: number;
-  playbackUrl: string;
-  idleTimeoutSeconds: number;
-};
-export type StreamSessionRow = {
-  sessionToken: string; deviceId: string; status: number; channel: number; protocol: number;
-  requestedAt: string; startedAt: string | null; lastAccessAt: string | null; endedAt: string | null;
-  durationSeconds: number | null; endReason: number | null; errorMessage: string | null;
-  sessionType: 1 | 2;
-};
-export type StreamStatusEvent = Pick<StreamSessionRow, 'sessionToken' | 'deviceId' | 'status'> & { endReason?: number | null };
+const liveSessionSchema = z.object({
+  sessionToken: z.string().min(1),
+  protocol: z.number().int(),
+  device: z.object({ id: z.string(), deviceCode: z.string(), deviceName: z.string().nullable() }),
+  channel: z.number().int(),
+  playbackUrl: z.string().min(1),
+  idleTimeoutSeconds: z.number().int(),
+});
+export type LiveSession = z.infer<typeof liveSessionSchema>;
 
-export type RecordingFile = {
-  startAt: string;
-  endAt: string;
-  durationSeconds: number;
-  workOrder: { id: string; workOrderNo: string } | null;
-};
-export type RecordingsResult = { data: RecordingFile[]; from: string; to: string };
+const streamSessionSchema = z.object({
+  sessionToken: z.string().min(1),
+  deviceId: z.string(),
+  status: z.number().int(),
+  channel: z.number().int(),
+  protocol: z.number().int(),
+  requestedAt: z.string(),
+  startedAt: z.string().nullable(),
+  lastAccessAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+  durationSeconds: z.number().nullable(),
+  endReason: z.number().int().nullable(),
+  errorMessage: z.string().nullable(),
+  sessionType: z.literal([1, 2]),
+});
+const sessionsSchema = z.object({ data: z.array(streamSessionSchema), limit: z.number().int().nonnegative() });
+const stopSchema = z.object({ success: z.literal(true) });
+export type StreamSessionRow = z.infer<typeof streamSessionSchema>;
+
+const recordingFileSchema = z.object({
+  startAt: z.string(),
+  endAt: z.string(),
+  durationSeconds: z.number(),
+  workOrder: z.object({ id: z.string(), workOrderNo: z.string() }).nullable(),
+});
+const recordingsResultSchema = z.object({ data: z.array(recordingFileSchema), from: z.string(), to: z.string() });
+export type RecordingFile = z.infer<typeof recordingFileSchema>;
+export type RecordingsResult = z.infer<typeof recordingsResultSchema>;
 
 export const streamingApi = {
   devices: async (): Promise<WallDevice[]> => {
     const devices: WallDevice[] = [];
     for (let page = 1; ; page += 1) {
-      const { data } = await api.get<Paged<WallDevice>>('/devices', { params: { page, pageSize: 100 } });
-      devices.push(...data.data);
-      if (data.data.length === 0 || devices.length >= data.total) return devices;
+      const response = await api.get<unknown>('/devices', { params: { page, pageSize: 100 } });
+      const { data, total } = devicePageSchema.parse(response.data);
+      devices.push(...data);
+      if (data.length === 0 || devices.length >= total) return devices;
     }
   },
-  startLive: (payload: { DeviceCode: string; Channel?: number }) =>
-    api.post<LiveSession>('/streams/live', { deviceCode: payload.DeviceCode, channel: payload.Channel ?? 1 }).then((response) => response.data),
-  startPlayback: (payload: { DeviceCode: string; StartAt: string; EndAt: string; Channel?: number }) =>
-    api.post<LiveSession>('/streams/playback', { deviceCode: payload.DeviceCode, startAt: payload.StartAt, endAt: payload.EndAt, channel: payload.Channel ?? 1 }).then((response) => response.data),
-  recordings: (query: { deviceId: string; from: string; to: string }) =>
+  startLive: (payload: { DeviceCode: DeviceCode; Channel?: number }) =>
+    api.post<unknown>('/streams/live', { deviceCode: payload.DeviceCode, channel: payload.Channel ?? 1 })
+      .then(({ data }) => liveSessionSchema.parse(data)),
+  startPlayback: (payload: { DeviceCode: DeviceCode; StartAt: string; EndAt: string; Channel?: number }) =>
+    api.post<unknown>('/streams/playback', {
+      deviceCode: payload.DeviceCode, startAt: payload.StartAt, endAt: payload.EndAt, channel: payload.Channel ?? 1,
+    }).then(({ data }) => liveSessionSchema.parse(data)),
+  recordings: (query: { deviceId: DeviceId; from: string; to: string }) =>
     api
-      .get<RecordingsResult>('/streams/recordings', { params: query, timeout: RECORDINGS_SEARCH_TIMEOUT_MS })
-      .then((response) => response.data),
-  stopLive: (token: string) => api.post<{ success: boolean }>(`/streams/${encodeURIComponent(token)}/stop`).then((response) => response.data),
-  mySessions: () => api.get<{ data: StreamSessionRow[]; limit: number }>('/streams/sessions').then((response) => response.data),
+      .get<unknown>('/streams/recordings', { params: query, timeout: RECORDINGS_SEARCH_TIMEOUT_MS })
+      .then(({ data }) => recordingsResultSchema.parse(data)),
+  stopLive: (token: string) => api.post<unknown>(`/streams/${encodeURIComponent(token)}/stop`).then(({ data }) => stopSchema.parse(data)),
+  mySessions: () => api.get<unknown>('/streams/sessions').then(({ data }) => sessionsSchema.parse(data)),
 };

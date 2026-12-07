@@ -36,8 +36,8 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
   const clock = (file: RecordingFile) => recordingClock(file, language, { includeDate });
   const selected = selectedRange;
   const position = selected ? recordingRangePosition(selected, range) : null;
-  const tickLabel = (index: number) => {
-    const at = new Date(ticks[index]!);
+  const tickLabel = (timestamp: number, index: number) => {
+    const at = new Date(timestamp);
     if (!includeDate && index === 8 && bangkokDateOf(at) !== bangkokDateOf(new Date(range.from))) return '24:00';
     return includeDate
       ? <><span className="block">{formatDayMonth(at, language)}</span><span className="block">{formatTime(at, language, { seconds: preciseTicks })}</span></>
@@ -75,7 +75,7 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
                   <span className={cn('absolute top-1 whitespace-nowrap text-caption tabular-nums text-muted-foreground',
                     index === 0 ? 'left-0' : index === ticks.length - 1 ? 'right-0' : '-translate-x-1/2',
                     !includeDate && index % 4 !== 0 && 'hidden md:block')}>
-                    {tickLabel(index)}
+                    {tickLabel(at, index)}
                   </span>
                   <span className="absolute bottom-0 h-3 border-l border-border" />
                 </div>

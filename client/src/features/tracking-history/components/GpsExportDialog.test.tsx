@@ -1,9 +1,12 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cameraSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { triggerBrowserDownload } from '@/features/evidence/evidenceDownload';
+import { formatDayMonthYear } from '@/lib/time';
+import { deferred } from '@/test/deferred';
 import { apiError, renderWithProviders } from '@/test/renderPage';
 import { historyApi } from '../history.api';
 import { gpsExportsApi, type GpsExportView } from '../gpsExports.api';
@@ -28,7 +31,7 @@ const exportsApi = vi.mocked(gpsExportsApi);
 const today = bangkokToday();
 const d1 = shiftDay(today, -1);
 const d2 = shiftDay(today, -2);
-const cameras = Array.from({ length: 31 }, (_, i) => ({
+const cameras = Array.from({ length: 31 }, (_, i) => cameraSchema.parse({
   id: String(i + 1),
   deviceCode: `SIM-${String(i + 1).padStart(4, '0')}`,
   name: i === 0 ? 'กล้องจำลอง 1' : null,
@@ -139,6 +142,20 @@ describe('GpsExportDialog', () => {
     expect(screen.queryByRole('list', { name: 'กล้องที่เลือก' })).toBeNull();
     expect(screen.getByText('0 / 30')).toBeInTheDocument();
     expect(createButton()).toBeDisabled();
+
+    const form = createButton().closest('form');
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    expect(exportsApi.request).not.toHaveBeenCalled();
+  });
+
+  it('allows Escape to close the dialog when focus falls outside the picker', async () => {
+    renderWithProviders(<Harness />);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('creates the file and lists it as queued', async () => {
@@ -205,6 +222,29 @@ describe('GpsExportDialog', () => {
       'gps-history_20261201-20261203.xlsx',
     ));
     expect(exportsApi.ticket).toHaveBeenCalledWith('9');
+  });
+
+  it('labels multi-day files and disables only the download with a pending ticket', async () => {
+    const user = userEvent.setup();
+    const ticket = deferred<{ url: string; fileName: string }>();
+    exportsApi.list.mockResolvedValue(paged([
+      view({ id: '9', status: 3, fromDate: d2, toDate: d1 }),
+      view({ id: '8', status: 3 }),
+    ]));
+    exportsApi.ticket.mockReturnValue(ticket.promise);
+    renderWithProviders(<Harness />);
+    const files = screen.getByRole('region', { name: 'ไฟล์ของฉัน (24 ชม.)' });
+    const range = `${formatDayMonthYear(d2, 'th')} – ${formatDayMonthYear(d1, 'th')}`;
+    const file = (await within(files).findByText(range)).closest('li');
+    expect(file).not.toBeNull();
+    const download = within(file!).getByRole('button', { name: 'ดาวน์โหลด' });
+
+    await user.click(download);
+
+    await waitFor(() => expect(download).toBeDisabled());
+    expect(within(files).getAllByRole('button', { name: 'ดาวน์โหลด' }).filter((button) => button !== download)[0]).toBeEnabled();
+    await act(async () => ticket.resolve({ url: '/api/tracking/exports/download?ticket=abc', fileName: 'gps.xlsx' }));
+    await waitFor(() => expect(download).toBeEnabled());
   });
 
   it('a failed download ticket shows the server message and reloads the list', async () => {

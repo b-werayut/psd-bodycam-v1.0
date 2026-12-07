@@ -39,11 +39,10 @@ export class JitterBuffer {
       this.size -= overflow;
     }
 
-    let write = (this.readIndex + this.size) % capacity;
-    for (let i = 0; i < incoming.length; i += 1) {
-      this.ring[write] = incoming[i];
-      write = write + 1 === capacity ? 0 : write + 1;
-    }
+    const write = (this.readIndex + this.size) % capacity;
+    const first = Math.min(incoming.length, capacity - write);
+    this.ring.set(incoming.subarray(0, first), write);
+    this.ring.set(incoming.subarray(first), 0);
     this.size += incoming.length;
     if (this.buffering && this.size >= this.prebuffer) this.buffering = false;
   }
@@ -54,10 +53,10 @@ export class JitterBuffer {
 
     const capacity = this.ring.length;
     const available = Math.min(target.length, this.size);
-    for (let i = 0; i < available; i += 1) {
-      target[i] = this.ring[this.readIndex];
-      this.readIndex = this.readIndex + 1 === capacity ? 0 : this.readIndex + 1;
-    }
+    const first = Math.min(available, capacity - this.readIndex);
+    target.set(this.ring.subarray(this.readIndex, this.readIndex + first));
+    target.set(this.ring.subarray(0, available - first), first);
+    this.readIndex = (this.readIndex + available) % capacity;
     this.size -= available;
     if (available < target.length) this.buffering = true;
   }

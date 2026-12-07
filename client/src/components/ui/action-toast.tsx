@@ -40,8 +40,8 @@ function ActionToastCard({
 }: {
   tone: ActionToastTone;
   title: string;
-  description?: string;
-  action?: ActionToastAction;
+  description: string | undefined;
+  action: ActionToastAction | undefined;
 }) {
   const meta = TONE[tone];
   const Icon = meta.icon;

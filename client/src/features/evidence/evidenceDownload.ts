@@ -1,18 +1,19 @@
 import { bangkokDateOf } from '@/features/tracking-history/historyRange';
-import { EVIDENCE_EXPORT_STATUS } from './evidenceExports.api';
+import { EVIDENCE_EXPORT_STATUS, evidenceExportStatusSchema, type EvidenceExportStatus } from './evidenceExports.api';
 
 export type DownloadState = 'idle' | 'queued' | 'processing' | 'ready' | 'failed' | 'expired';
 
-const STATE_BY_STATUS: Record<number, DownloadState> = {
+const STATE_BY_STATUS = {
   [EVIDENCE_EXPORT_STATUS.QUEUED]: 'queued',
   [EVIDENCE_EXPORT_STATUS.PROCESSING]: 'processing',
   [EVIDENCE_EXPORT_STATUS.READY]: 'ready',
   [EVIDENCE_EXPORT_STATUS.FAILED]: 'failed',
   [EVIDENCE_EXPORT_STATUS.EXPIRED]: 'expired',
-};
+} as const satisfies Record<EvidenceExportStatus, Exclude<DownloadState, 'idle'>>;
 
-export function stateOfStatus(status: number): DownloadState {
-  return STATE_BY_STATUS[status] ?? 'queued';
+export function stateOfStatus(status: number): Exclude<DownloadState, 'idle'> {
+  const parsed = evidenceExportStatusSchema.safeParse(status);
+  return parsed.success ? STATE_BY_STATUS[parsed.data] : 'failed';
 }
 
 export const isPending = (state: DownloadState): boolean => state === 'queued' || state === 'processing';

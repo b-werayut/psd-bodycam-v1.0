@@ -27,11 +27,11 @@ type AlertTab = {
   count?: keyof AlertCounts;
 };
 
-const TABS: readonly AlertTab[] = [
-  { status: 1, labelKey: 'alerts.tab.new', emptyKey: 'alerts.empty.new', count: 'new' },
-  { status: 2, labelKey: 'alerts.tab.acknowledged', emptyKey: 'alerts.empty.acknowledged', count: 'acknowledged' },
-  { status: 3, labelKey: 'alerts.tab.resolved', emptyKey: 'alerts.empty.resolved' },
-];
+const TABS: Record<AlertStatus, AlertTab> = {
+  1: { status: 1, labelKey: 'alerts.tab.new', emptyKey: 'alerts.empty.new', count: 'new' },
+  2: { status: 2, labelKey: 'alerts.tab.acknowledged', emptyKey: 'alerts.empty.acknowledged', count: 'acknowledged' },
+  3: { status: 3, labelKey: 'alerts.tab.resolved', emptyKey: 'alerts.empty.resolved' },
+};
 
 const SUCCESS_KEY: Readonly<Record<AlertAction, TranslationKey>> = {
   acknowledge: 'alerts.toast.acknowledged',
@@ -50,7 +50,7 @@ export function AlertsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseAlertStatus(params.get('status'));
   const page = parsePage(params.get('page'));
-  const tab = TABS[status - 1];
+  const tab = TABS[status];
   const counts = useAlertCounts();
 
   const query = useQuery({
@@ -151,7 +151,7 @@ export function AlertsPage() {
       <Tabs value={String(status)} onValueChange={setStatus} className="max-w-full">
         <div className="max-w-full overflow-x-auto">
           <TabsList aria-label={t('alerts.tabs')}>
-            {TABS.map((item) => {
+            {Object.values(TABS).map((item) => {
               const count = item.count && counts.data ? counts.data[item.count] : undefined;
               return (
                 <TabsTrigger key={item.status} value={String(item.status)} className="gap-2">

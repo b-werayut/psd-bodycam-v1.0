@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -85,7 +86,7 @@ const TALK: TalkStartResponse = {
   maxSeconds: 600,
 };
 
-const DEVICE = { deviceCode: 'BC-001', deviceName: 'หน่วยลาดตระเวน 1', onlineStatus: 1 };
+const DEVICE = { deviceCode: deviceCodeSchema.parse('BC-001'), deviceName: 'หน่วยลาดตระเวน 1', onlineStatus: 1 };
 
 function Harness({ withLocation = false }: { withLocation?: boolean }) {
   const [open, setOpen] = useState(true);
@@ -304,7 +305,7 @@ describe('LiveStreamDialog — camera identity', () => {
     render(
       <QueryClientProvider client={qc}>
         <LanguageProvider>
-          <LiveStreamDialog device={{ deviceCode: 'BC-009', deviceName: '  ' }} onClose={() => undefined} />
+          <LiveStreamDialog device={{ deviceCode: deviceCodeSchema.parse('BC-009'), deviceName: '  ' }} onClose={() => undefined} />
         </LanguageProvider>
       </QueryClientProvider>,
     );

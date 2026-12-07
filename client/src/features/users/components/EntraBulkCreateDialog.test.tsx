@@ -9,6 +9,7 @@ import { deferred } from '@/test/deferred';
 import { BULK_MAX } from '../entraBulk';
 import type { EntraDirectoryRow } from '../entraSync';
 import { renderWithProviders, signIn, signOut } from '../testUtils';
+import type { UserRow } from '../users.api';
 import { EntraBulkCreateDialog } from './EntraBulkCreateDialog';
 
 vi.mock('@/lib/apiClient', () => ({
@@ -50,7 +51,7 @@ describe('EntraBulkCreateDialog', () => {
   it('lists skipped rows with their reason and creates the rest without closing mid-run', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const created = deferred<{ data: object }>();
+    const created = deferred<{ data: UserRow }>();
     vi.mocked(api.post).mockReturnValue(created.promise);
     renderWithProviders(
       <EntraBulkCreateDialog
@@ -91,7 +92,11 @@ describe('EntraBulkCreateDialog', () => {
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
 
-    created.resolve({ data: {} });
+    created.resolve({ data: {
+      id: '25', username: 'somchai', firstName: 'somchai', lastName: '', email: 'somchai@psd.co.th',
+      phone: null, roleId: '3', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่ปฏิบัติการ',
+      status: 1, lastLoginAt: null, azureLinked: true, bookingEmployeeRef: null, availableActions: ['edit'],
+    } });
     const summary = await within(dialog).findByText(
       t('users.entraSync.bulk.doneSummary', { created: 1, failed: 0 }),
     );

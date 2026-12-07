@@ -241,6 +241,18 @@ describe('LiveMapPage', () => {
     expect(screen.queryByTestId('player')).not.toBeInTheDocument();
   });
 
+  it('does not open a stream for an invalid device code', async () => {
+    const user = userEvent.setup();
+    const invalidCode = 'X'.repeat(101);
+    live.devices = [device('3', { deviceCode: invalidCode })];
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: `แสดง ${invalidCode} บนแผนที่` }));
+    const camera = screen.getByRole('region', { name: `ข้อมูลกล้อง ${invalidCode}` });
+    await user.click(within(camera).getByRole('button', { name: 'ดูภาพสด' }));
+    expect(screen.queryByTestId('player')).not.toBeInTheDocument();
+  });
+
   it('an empty system says so', async () => {
     live.devices = [];
     renderPage();

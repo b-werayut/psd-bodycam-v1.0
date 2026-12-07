@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 
 import {
   gridShapeFor, nextEmptySlot, paramsWithSlots, slotsFromParams,
@@ -7,7 +8,7 @@ import {
 import type { WallDevice } from './streaming.api';
 
 const camera = (deviceCode: string, extra: Partial<WallDevice> = {}): WallDevice => ({
-  id: deviceCode, deviceCode, name: `กล้อง ${deviceCode}`, platformState: 'online',
+  id: deviceIdSchema.parse('1'), deviceCode: deviceCodeSchema.parse(deviceCode), name: `กล้อง ${deviceCode}`, platformState: 'online',
   streamingEnabled: true, status: 1, ...extra,
 });
 

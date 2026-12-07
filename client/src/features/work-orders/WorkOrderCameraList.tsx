@@ -14,7 +14,7 @@ const isWatchable = (camera: WorkOrderCamera): camera is WatchableCamera =>
 export function WorkOrderCameraList({ cameras, detailed = false, onWatch }: {
   cameras: WorkOrderCamera[];
   detailed?: boolean;
-  onWatch?: (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => void;
+  onWatch?: ((camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => void) | undefined;
 }) {
   const { t } = useLanguage();
   const canWatch = usePermission('streaming:view-live');

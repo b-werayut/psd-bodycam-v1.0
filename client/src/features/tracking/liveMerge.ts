@@ -35,7 +35,7 @@ const timeOf = (iso: string | null) => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly GpsPoint[]): LiveDevice[] {
+export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly GpsPoint[]): readonly LiveDevice[] {
   const newest = new Map<string, { point: GpsPoint; at: number }>();
   for (const point of points) {
     const at = timeOf(point.recordedAt);
@@ -61,7 +61,7 @@ export function mergeGpsPoints(devices: readonly LiveDevice[], points: readonly 
       live: true,
     };
   });
-  return changed ? next : (devices as LiveDevice[]);
+  return changed ? next : devices;
 }
 
 export function mergeSnapshot(prev: readonly LiveDevice[], snapshot: readonly LiveDevice[]): LiveDevice[] {

@@ -1,8 +1,9 @@
 import { AxiosError } from 'axios';
+import { z } from 'zod';
 
 import type { TranslationKey } from '@/i18n/locales/th';
 import type { TranslationParams } from '@/i18n/types';
-import { backendMessage } from '@/lib/apiError';
+import { apiErrorCode, backendMessage } from '@/lib/apiError';
 import { TALK_CLOSE_CODE } from './talk.api';
 
 export const TALK_PERMISSION = 'streaming:talk';
@@ -61,7 +62,7 @@ export function formatPillClock(totalSeconds: number): string {
 export function micErrorKey(error: unknown): TranslationKey {
   const name =
     typeof error === 'object' && error !== null && 'name' in error
-      ? String((error as { name: unknown }).name)
+      ? String(error.name)
       : '';
   switch (name) {
     case 'NotAllowedError':
@@ -98,8 +99,8 @@ const RETRY_LATER_CODES: ReadonlySet<string> = new Set([
 
 export function isTalkRetryLaterError(error: unknown): boolean {
   if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
-  const code = (error.response.data as { code?: unknown } | undefined)?.code;
-  return typeof code === 'string' && RETRY_LATER_CODES.has(code);
+  const code = apiErrorCode(error);
+  return code !== null && RETRY_LATER_CODES.has(code);
 }
 
 type TalkCapabilityScope = {
@@ -133,10 +134,12 @@ export function uplinkFrameSamples(session: { uplinkSampleRate: number; frameMs:
   return Math.round((session.uplinkSampleRate * session.frameMs) / 1000);
 }
 
+const readyMessageSchema = z.object({ type: z.literal('ready') });
+
 export function isTalkReadyMessage(data: string): boolean {
   try {
-    const message = JSON.parse(data) as { type?: unknown } | null;
-    return message?.type === 'ready';
+    const message: unknown = JSON.parse(data);
+    return readyMessageSchema.safeParse(message).success;
   } catch {
     return false;
   }
