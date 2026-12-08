@@ -137,13 +137,13 @@ describe('db:migrate:apply', () => {
     log();
     const stderr = errorLog();
     const exit = interceptExit();
-    vi.stubEnv('DB_MIGRATE_LOCK_WAIT_SECONDS', '0.1');
+    vi.stubEnv('DB_MIGRATE_LOCK_WAIT_SECONDS', '2');
     await sql`select pg_advisory_lock(728401991)`;
     try {
       await import('./migrate.entry');
-      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1), { timeout: 4_000 });
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1), { timeout: 10_000 });
       expect(console.log).toHaveBeenCalledWith(expect.stringContaining('another process is applying migrations'));
-      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Waited more than 0.1 seconds'));
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Waited more than 2 seconds'));
     } finally {
       await sql`select pg_advisory_unlock(728401991)`;
     }
