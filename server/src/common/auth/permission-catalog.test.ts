@@ -89,6 +89,7 @@ describe('permission catalog', () => {
     for (const role of ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER'] as const) expect(ROLE_SCOPE[role]).toBe('all');
     expect(ROLE_SCOPE.TEAM_LEADER).toBe('team');
     expect(ROLE_PERMISSIONS.TEAM_LEADER).toEqual([
+      'tracking:view',
       'work-orders:read',
       'booking:read',
       'devices:read',

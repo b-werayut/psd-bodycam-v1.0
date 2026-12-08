@@ -70,7 +70,7 @@ npm run db:seed
 npm run db:prepare:test
 ```
 
-- `db:migrate` สร้างตารางและข้อมูลอ้างอิง (role 4 ตัว, permission 24 ตัว, setting การล็อกบัญชี) — รันซ้ำได้ผลเดิม
+- `db:migrate` สร้างตารางและข้อมูลอ้างอิง (role 4 ตัว, permission 25 ตัว, setting การล็อกบัญชี) — รันซ้ำได้ผลเดิม
 - `db:seed` สร้างบัญชีทดสอบและพนักงาน 2 คน (ใช้บนเครื่อง dev เท่านั้น · รันซ้ำ = รีเซ็ตรหัสผ่านและปลดล็อกบัญชีทดสอบ)
 - `db:prepare:test` สร้าง `bwc_test` + migrate สำหรับ integration test
 - ทุกครั้งที่รัน `npm run test:int` จะสร้าง partition รายเดือนของ `GpsLocations` / `AuditLogs` (เดือนนี้ถึงอีก 2 เดือนข้างหน้า) ใน `bwc_test` ให้ก่อนเสมอ (`src/test/int-global-setup.ts` ใช้ logic เดียวกับงาน PartitionMaintenance) จึงไม่ต้องสร้าง test DB ใหม่เมื่อข้ามเดือน
@@ -122,6 +122,14 @@ API ทุก replica ต้องใช้ `STREAM_URL_SECRET` เดียว�
 - ลอง: เมนู วิดีโอย้อนหลัง → กล้อง `1000027` วัน 2026-11-25 → ปรับช่วงเป็น 17:06:30–17:11:30 (5 นาที) → กด ดาวน์โหลด MP4 → เห็น รอคิว / กำลังแปลง n% → พร้อม → กดดาวน์โหลด แล้วเปิดไฟล์ต้องเล่นได้ · สั่งช่วงเดิมซ้ำต้องได้ไฟล์เดิมทันที ไม่แปลงใหม่
 - ช่วงเกิน 120 นาทีกดไม่ได้ (ปรับที่ `streaming.download-max-minutes` ในหน้า ตั้งค่าระบบ · 5–1440) · ผู้ใช้ต้องมี `evidence:export` (ปุ่ม) และ `evidence:download` (ดาวน์โหลดไฟล์) · ถ้าไม่รัน worker `media` งานจะค้างสถานะ รอคิว
 - env ที่เกี่ยวข้อง (ดู `.env.example`): `EVIDENCE_EXPORT_CONCURRENCY`, `EVIDENCE_EXPORT_TIMEOUT_MINUTES`, `EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR` (ต่อผู้ใช้), `EVIDENCE_DOWNLOAD_RATE_LIMIT_PER_MIN` (ต่อ IP)
+
+### ทดสอบ Export Excel พิกัด GPS (`/tracking/history` · DL106)
+
+- ต้องรัน worker ที่มี role `media` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) และมี Redis (คิว BullMQ `gps-export`) · ไม่ต้องใช้ ffmpeg หรือ VPN ถ้ามีจุด GPS อยู่ใน DB แล้ว
+- ผู้ใช้ต้องมี `tracking:export` (`admin`, `companyadmin1`, `operator1` ของ seed มี · `viewer1` ไม่มี ⇒ ไม่เห็นปุ่ม)
+- เปิดเมนู ประวัติเส้นทาง → กด Export Excel → เลือกกล้อง 1–30 ตัว + ช่วงวัน (ย้อนได้ 3 เดือน) → สร้างไฟล์ → รอ → ดาวน์โหลด · ไฟล์อยู่ที่ `STORAGE_LOCAL_DIR/gps-exports` ลบเองหลัง 24 ชม. โดย `GpsExportCleanup` (ทุก 60 วินาที)
+- ถ้ามีงานค้างอยู่ สั่งใหม่ไม่ได้ (409 `GPS_EXPORT_IN_PROGRESS`) · พื้นที่ว่างของดิสก์ต่ำกว่า `GPS_EXPORT_MIN_FREE_MB` (2048) งานไม่เริ่ม ⇒ ลดค่านี้ใน `server/.env` ถ้าเครื่อง dev ดิสก์ใกล้เต็ม
+- env ที่เกี่ยวข้อง (ดู `.env.example`): `GPS_EXPORT_CONCURRENCY`, `GPS_EXPORT_TIMEOUT_MINUTES`, `GPS_EXPORT_MIN_FREE_MB`, `GPS_EXPORT_RATE_LIMIT_PER_HOUR` (ต่อผู้ใช้), `GPS_DOWNLOAD_RATE_LIMIT_PER_MIN` (ต่อ IP)
 
 ### โปรเซสสำหรับพัฒนา
 

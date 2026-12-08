@@ -1,5 +1,6 @@
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
-import { MobileTeamDto } from './mobile-me.dto';
+import type { DisplayState } from '../../device-status/observation';
+import { MobileTeamDto, PLATFORM_STATE_PROPERTY, PLATFORM_STATUS_FETCHED_AT_PROPERTY } from './mobile-me.dto';
 
 const WORK_ORDER_STATUS = 'สถานะใบงาน: 6 = รอเริ่ม · 1 = กำลังทำ · 2 = ปิดแล้ว · 3 = ยกเลิก';
 
@@ -181,6 +182,12 @@ export class MobileLeaderDto {
 export class MobileJobDetailCameraDto extends MobileJobCameraDto {
   @ApiProperty({ example: 1 })
   kind!: number;
+
+  @ApiProperty(PLATFORM_STATE_PROPERTY)
+  platformState!: DisplayState | null;
+
+  @ApiProperty(PLATFORM_STATUS_FETCHED_AT_PROPERTY)
+  platformStatusFetchedAt!: string | null;
 
   @ApiProperty({ type: [String], enum: ['viewLive'], description: 'viewLive = เปิดภาพสดได้ (POST /streams/live)' })
   availableActions!: 'viewLive'[];

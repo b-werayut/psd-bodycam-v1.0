@@ -56,7 +56,7 @@ production รัน worker 2 Deployment (DL98 · แทน 3 Deployment ขอ�
 | Deployment | `WORKER_ROLES` | งานที่รันตอนนี้ | replicas | PVC | resources (requests → limits) |
 |---|---|---|---|---|---|
 | worker เดิม | `tracking,integration` | tracking: DeviceSync, GpsPoll, CameraStatusRefresh, SessionSweep, PartitionMaintenance, Retention · integration: consumer ของ queue `booking-inbox` (4 งานพร้อมกันต่อ pod), InboxRetry ทุก 5 นาที, consumer ของ queue `notification-push` (4 งานพร้อมกันต่อ pod · ส่ง push แอปมือถือ — P5), PushSweep ทุก 60 วินาที | **1** · งาน tracking ทุกตัวอยู่ใต้ Redis lock ⇒ pod ที่ 2 ไม่ได้ช่วยอะไร | ไม่ต้อง · mount secret `service_account.json` ของ Firebase ที่ `FCM_SERVICE_ACCOUNT_FILE` (เฉพาะ worker ที่มี role `integration`) | CPU 100m → 1 · memory 256Mi → 1Gi |
-| `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod), EvidenceCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 256Mi → 1Gi (DL39) |
+| `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod) และ `gps-export` (`GPS_EXPORT_CONCURRENCY` งานต่อ pod · เขียนไฟล์ Excel ลง `gps-exports/` บน PVC เดียวกัน — DL106), EvidenceCleanup และ GpsExportCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 256Mi → 1Gi (DL39) |
 
 - worker เดิมคงชื่อเดิมไว้ (pipeline รู้จักชื่อนี้อยู่แล้ว)
 - แยก `integration` ออกเป็น Deployment ของตัวเองภายหลังได้โดยไม่แก้ code: worker เดิมเปลี่ยนเป็น `tracking` แล้วเพิ่ม Deployment ที่ `WORKER_ROLES=integration`
@@ -155,6 +155,7 @@ worker เดิม: เพิ่ม `env` ใน manifest
 | `BOOKING_INBOUND_SECRETS` | สุ่ม ≥ 32 ตัวอักษร (`openssl rand -base64 48`) · ไม่ตั้ง = endpoint รับใบงานตอบ 401 ทุกคำขอ |
 | `BOOKING_INBOUND_MAPPER` | `v1` |
 | `WORKER_ROLES` | เฉพาะ worker และ**ต่างกันต่อ Deployment** (DL98 · §3.1): worker เดิม `tracking,integration` · `worker-media` `media` · ห้ามใส่ในชุด env กลาง · ไม่ตั้ง = รันครบ 3 role |
+| ไม่บังคับ (Export Excel พิกัด GPS — DL106 · ตั้งที่ pod ที่รัน api / `worker-media`) | `GPS_EXPORT_CONCURRENCY` (default 1, ≤ 4), `GPS_EXPORT_TIMEOUT_MINUTES` (default 60, ≤ 1440), `GPS_EXPORT_MIN_FREE_MB` (default 2048 · พื้นที่ว่างของ PVC ต่ำกว่านี้งานไม่เริ่ม), `GPS_EXPORT_RATE_LIMIT_PER_HOUR` (default 10 ต่อผู้ใช้ · api), `GPS_DOWNLOAD_RATE_LIMIT_PER_MIN` (default 60 ต่อ IP · api) · ไฟล์อยู่ที่ `STORAGE_LOCAL_DIR/gps-exports` บน PVC เดียวกับ MP4 (ต้องมีที่ว่างสำหรับไฟล์ ≤ 3 ไฟล์ต่อผู้ใช้ · ขนาดเคสใหญ่สุดดูท้ายแผน `docs/superpowers/plans/2026-12-03-gps-history-export.md`) |
 | ไม่บังคับ | `DSS_TIMEOUT_MS`, `LOG_LEVEL`, `SWAGGER_ENABLED`, `DB_MIGRATION_CHECK`, `DB_MIGRATE_LOCK_WAIT_SECONDS`, `BOOKING_INBOUND_ALLOWED_CIDRS`, `BOOKING_INBOUND_RATE_LIMIT_PER_MIN`, `SESSION_SWEEP_ENABLED`, `RETENTION_ENABLED` |
 
 ### คงไว้ชื่อเดิม (ตรวจค่า)

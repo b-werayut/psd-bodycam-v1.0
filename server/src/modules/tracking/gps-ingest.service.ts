@@ -6,6 +6,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { GpsLocations } from '../../db/schema.partitioned';
 import { Depots, DeviceState } from '../../db/schema';
+import { TeamGpsPublisher } from '../mobile/team-gps.publisher';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM } from '../realtime/realtime-rooms';
 import { fixMaxAgeSeconds, isFreshFix } from './fix-freshness';
@@ -59,6 +60,7 @@ export class GpsIngestService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly settings: SettingsService,
     private readonly realtime: RealtimeGateway,
+    private readonly teamGps: TeamGpsPublisher,
   ) {}
 
   async ingest(fixes: readonly GpsFix[]): Promise<IngestResult> {
@@ -184,7 +186,12 @@ export class GpsIngestService {
         recordedAt: (row.RecordedAt as Date).toISOString(),
         isValidFix: true,
       }));
-    if (points.length > 0) this.realtime.bus?.to(TRACKING_ROOM).emit('gps:batch', { points });
+    if (points.length > 0) {
+      this.realtime.bus?.to(TRACKING_ROOM).emit('gps:batch', { points });
+      await this.teamGps.publish(points).catch((error: unknown) => {
+        this.logger.warn(`Could not push GPS points to team leaders: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
 
     if (result.suspect > 0) this.logger.warn(`${result.suspect} suspect GPS point(s) (faster than ${MAX_PLAUSIBLE_SPEED_KPH} km/h) - stored but not used`);
     if (result.future > 0) this.logger.warn(`Dropped ${result.future} GPS point(s) timestamped in the future - the camera clock may be off`);

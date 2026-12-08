@@ -22,6 +22,7 @@
 | `TrackingSessions` | 3 เดือนหลังจบ | `EndedAt` < `now − 3 months` (ที่ผูกใบงานถูกลบพร้อมใบงาน · ตอนนี้ทุกแถว `WorkOrderId` null) · session ที่ยังเปิดไม่ลบ · session ที่ปิดล่าสุดของกล้องแต่ละตัวไม่ลบ (จุดเริ่มต่ำสุด `lastEndedAt` ของ SessionSweep) และใบงานที่ผูกมันรอจนกล้องปิด session ที่ใหม่กว่า — final review M5 | DELETE ชุด |
 | `StreamingSessions` + `TalkSessions` | 12 เดือน | `RequestedAt` < `now − 12 months` และจบแล้ว (`EndedAt` ไม่ null) | DELETE ชุด (talk ก่อน) |
 | `EvidenceExports` (แถว) | 12 เดือน | `RequestedAt` < `now − 12 months` และ Status 4 Failed / 5 Expired | DELETE ชุด (ไฟล์ MP4 ลบหลัง 24 ชม. โดย `EvidenceCleanup` อยู่แล้ว) |
+| `GpsExports` (แถว · เพิ่มโดย DL106) | 12 เดือน | `RequestedAt` < `now − 12 months` และ Status 4 Failed / 5 Expired | DELETE ชุด (ไฟล์ Excel ลบหลัง 24 ชม. โดย `GpsExportCleanup` อยู่แล้ว · FK `RequestedBy` → `Users`) |
 | `Alerts` | 90 วัน | `OccurredAt` < `now − 90 days` (ทุกสถานะ — ถ้าเงื่อนไขยังอยู่ ระบบสร้าง alert ใหม่เอง) | DELETE ชุด |
 | `IntegrationInbox` | 30 วัน | `ReceivedAt` < `now − 30 days` และ Status 2 Processed / 4 Ignored เท่านั้น (Pending / Failed / Dead ไม่ลบ — Dead เก็บจนกว่าจะประมวลผลใหม่ DL54 · Pending / Failed ค้างนานได้เมื่อ worker `integration` หยุด — final review I1) | DELETE ชุด |
 | `IntegrationCallLogs` | 30 วัน | `OccurredAt` < `now − 30 days` | DELETE ชุด |
@@ -53,7 +54,7 @@ FK ที่เกี่ยวข้อง (จาก `schema.ts`): `TrackingSes
 ลำดับต่อรอบ:
 1. `IntegrationCallLogs` · `IntegrationInbox` · `Alerts` · `DeviceStatusHistory`
 2. `TalkSessions` แล้ว `StreamingSessions`
-3. `EvidenceExports`
+3. `EvidenceExports` · `GpsExports`
 4. ใบงาน (ต่อชุดของ `WorkOrders.Id` ที่ถึงกำหนด, ใน transaction เดียวต่อชุด):
    - `TrackingSessions` ที่ `WorkOrderId` อยู่ในชุด (ตัดลิงก์ `PrevSessionId` ของ session อื่นที่ชี้มาก่อน — ข้อ 5)
    - `WorkOrderEvents` ที่ `WorkOrderId` อยู่ในชุด

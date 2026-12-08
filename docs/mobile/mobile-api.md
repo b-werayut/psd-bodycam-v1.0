@@ -97,7 +97,7 @@
     "email": null,
     "roleCode": "TEAM_LEADER",
     "roleName": "หัวหน้าทีม",
-    "permissions": ["work-orders:read", "booking:read", "devices:read", "streaming:view-live", "notifications:read"]
+    "permissions": ["tracking:view", "work-orders:read", "booking:read", "devices:read", "streaming:view-live", "notifications:read"]
   },
   "device": {
     "id": "1",
@@ -164,7 +164,7 @@
 {
   "accessToken": "eyJhbGciOi…",
   "refreshToken": "9f2c4b…",
-  "user": { "id": "7", "username": "teamleader1", "firstName": "สมหญิง", "lastName": "รักงาน", "email": null, "roleCode": "TEAM_LEADER", "roleName": "หัวหน้าทีม", "permissions": ["work-orders:read", "booking:read", "devices:read", "streaming:view-live", "notifications:read"] }
+  "user": { "id": "7", "username": "teamleader1", "firstName": "สมหญิง", "lastName": "รักงาน", "email": null, "roleCode": "TEAM_LEADER", "roleName": "หัวหน้าทีม", "permissions": ["tracking:view", "work-orders:read", "booking:read", "devices:read", "streaming:view-live", "notifications:read"] }
 }
 ```
 
@@ -317,13 +317,24 @@ UI ห้ามบอกแหล่งข้อมูล ไม่เขีย�
   },
   "team": { "id": "1", "code": "TEAM-DEMO", "name": "TEAM-DEMO" },
   "cameras": [
-    { "deviceId": "101", "deviceCode": "1000027", "name": "Bodytest", "kind": 1 }
+    {
+      "deviceId": "101",
+      "deviceCode": "1000027",
+      "name": "Bodytest",
+      "kind": 1,
+      "platformState": "online",
+      "platformStatusFetchedAt": "2026-12-08T09:41:05.123Z"
+    }
   ]
 }
 ```
 
 - `team` เป็น `null` เมื่อผู้ใช้ยังไม่ได้เป็นหัวหน้าทีมที่ active
 - `cameras` คือกล้องของฉัน `kind` 1 คือกล้องหลัก และ 2 คือกล้องสำรอง ใช้ `deviceCode` ตอนขอภาพสด
+- `platformState` คือสถานะของกล้อง: `online` เปิดอยู่, `offline` ปิดอยู่, `unknown` ระบบไม่รู้สถานะ เช่น ไม่ได้ข้อมูลจากกล้องนานเกินกำหนด ถ้าเป็น `null` แปลว่าบัญชีไม่มีสิทธิ์ `devices:read` ให้ซ่อนสถานะ
+- `platformStatusFetchedAt` คือเวลาที่ server ได้สถานะจากระบบกล้อง ถ้าเป็น `null` แปลว่าตอนนั้นระบบกล้องไม่ตอบ server จึงใช้สถานะล่าสุดที่บันทึกไว้ ซึ่งอาจเก่ากว่าปกติ
+- server เก็บสถานะไว้ใน cache ไม่เกิน 10 วินาที และไม่ push สถานะกล้องทาง socket ให้แอปดึง `/mobile/me` ใหม่ตอนเปิดหน้า ตอนแอปกลับมาจาก background ตอนผู้ใช้ดึงรีเฟรช และตอนได้ `workorder:changed` อย่า poll ถี่กว่า 15 วินาที
+- `availableActions` ใน `/mobile/jobs/{id}` ไม่ได้ดูสถานะกล้อง ถ้า `platformState` เป็น `offline` การขอภาพสดมักไม่สำเร็จ แอปควรปิดปุ่มดูภาพสดหรือเตือนผู้ใช้ก่อน
 - `employeeRef` คือรหัสพนักงานที่ผู้ดูแลผูกไว้ ถ้าเป็น `null` แปลว่ายังไม่ผูก ใบงานที่ระบุชื่อหัวหน้าทีมจะไม่มาถึงบัญชีนี้ ให้ผู้ใช้แจ้งผู้ดูแล _อาจเปลี่ยน_
 
 ### 5.2 `GET /mobile/jobs?status=&page=&pageSize=`
@@ -442,7 +453,15 @@ UI ห้ามบอกแหล่งข้อมูล ไม่เขีย�
   "team": { "id": "1", "code": "TEAM-DEMO", "name": "TEAM-DEMO" },
   "leader": { "id": "7", "name": "สมหญิง รักงาน" },
   "cameras": [
-    { "deviceId": "101", "deviceCode": "1000027", "name": "Bodytest", "kind": 1, "availableActions": ["viewLive"] }
+    {
+      "deviceId": "101",
+      "deviceCode": "1000027",
+      "name": "Bodytest",
+      "kind": 1,
+      "platformState": "online",
+      "platformStatusFetchedAt": "2026-12-08T09:41:05.123Z",
+      "availableActions": ["viewLive"]
+    }
   ],
   "sessions": []
 }
@@ -450,7 +469,7 @@ UI ห้ามบอกแหล่งข้อมูล ไม่เขีย�
 
 - object `booking` ทั้งหมด _อาจเปลี่ยน_ ค่า `booking.status` มี 1 Planned, 2 Confirmed, 3 InProgress, 4 Completed, 5 Cancelled และ 9 Unknown ส่วน `rawStatus` เป็นค่าดิบจาก Booking อย่าใช้ค่านี้ตัดสินใจ ให้ใช้ `status` ของใบงานแทน
 - ถ้า `cameras[].availableActions` มี `viewLive` ให้แสดงปุ่มดูภาพสด ถ้าไม่มี แปลว่ากล้องไม่อยู่ในความดูแลของทีมตอนนี้ กล้องปิดการดูภาพ หรือระบบปิดภาพสดไว้
-- แอปไม่แสดงสถานะออนไลน์หรือออฟไลน์ของกล้อง ถ้ากล้องออฟไลน์ ผู้ใช้จะได้ error ตอนกดขอภาพ (หัวข้อ 6)
+- `platformState` และ `platformStatusFetchedAt` มีความหมายเหมือนใน `/mobile/me` (หัวข้อ 5.1) และมีให้ทุกกล้องของใบงาน รวมกล้องที่ไม่มี `viewLive`
 - `sessions` คือช่วงที่กล้องเปิดใช้ในใบงานนี้ แต่ละรายการมี `deviceCode`, `startedAt` และ `endedAt` ตอนนี้ค่านี้ว่างเสมอ จนกว่าระบบจับคู่ช่วงใช้กล้องกับใบงานจะเสร็จ
 - การเรียกแต่ละครั้งบันทึก audit `VIEW_WORK_ORDER` ให้เรียกเมื่อผู้ใช้เปิดหน้า ไม่ต้อง poll
 - ถ้าใบงานอยู่นอก scope ไม่มีอยู่ หรือ id ผิดรูปแบบ server ตอบ 404
@@ -546,10 +565,15 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 | `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` ค่า `change` เป็น `created`, `statusChanged` หรือ `updated` | โหลดรายการใหม่ และโหลดรายละเอียดใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 | `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขของกล่องข้อความจาก `/notifications/unread-count` |
 | `session:revoked` | `{ scope: "account", reason }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login |
+| `gps:batch` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix }] }` | อัปเดตตำแหน่งกล้องบนแผนที่ โดยจับคู่ `deviceId` กับ `cameras[].deviceId` |
 
 - `scope: "account"` หมายถึงทั้งบัญชีถูกตัด เช่น ผู้ดูแลระงับบัญชี ลบบัญชี หรือตั้งรหัสผ่านใหม่
 - `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว เกิดจากการเพิกถอนเครื่องหรือการ logout ของเครื่องนั้น ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
-- event อื่นของเว็บ เช่น `gps:batch`, `alert:*` และ `session:opened` ไม่ส่งมาที่แอป
+- `gps:batch` ของแอปมีเฉพาะจุดของกล้องที่อยู่ใน `cameras` ของ `/mobile/me` ตอนนั้น server ส่งเข้า room `user:{id}` ในรอบที่ดึงพิกัดได้จุดใหม่ (ปกติทุก 15 วินาที) รอบที่ไม่มีจุดใหม่ของกล้องเราจะไม่มี event
+- ได้รับ `gps:batch` เฉพาะบัญชีที่มีสิทธิ์ `tracking:view` ค่าเริ่มต้นของหัวหน้าทีมมีสิทธิ์นี้ ถ้าผู้ดูแลถอนสิทธิ์ event จะหยุดในรอบถัดไปโดยไม่ต้องต่อ socket ใหม่
+- `speedKph` และ `heading` เป็น `null` ได้ เพราะระบบกล้องตอนนี้ไม่ส่งค่า
+- กล้องที่ไม่มีสัญญาณ GPS เช่น อยู่ในอาคาร จะไม่มีจุดส่งมา และตอนนี้ยังไม่มี endpoint ตำแหน่งล่าสุดสำหรับแอป แผนที่ในแอปจึงว่างจนกว่าจะได้จุดแรก
+- event อื่นของเว็บ เช่น `alert:*` และ `session:opened` ไม่ส่งมาที่แอป
 
 ## 8. Push notification
 

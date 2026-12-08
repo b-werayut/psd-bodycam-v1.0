@@ -674,6 +674,10 @@ describe('HistoryPage', () => {
     await user.click(screen.getByRole('button', { name: 'Export Excel' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
     expect(within(dialog).getByRole('list', { name: 'กล้องที่เลือก' })).toHaveTextContent('SIM-0001');
+    const exportPicker = within(dialog).getByRole('combobox', { name: 'กล้อง' });
+    expect(exportPicker).toBeEnabled();
+    expect(exportPicker).toHaveAttribute('aria-expanded', 'false');
+    expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
     await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({ deviceIds: ['1'], fromDate: d1, toDate: d1 }));
     expect(historyApi.history).toHaveBeenCalledTimes(1);

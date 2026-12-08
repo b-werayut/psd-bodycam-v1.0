@@ -58,7 +58,7 @@ export function GpsExportList() {
         <div role="status" aria-label={t('common.loading')} aria-busy="true">
           <Skeleton aria-hidden="true" className="h-14 w-full" />
         </div>
-      ) : exports.isError ? (
+      ) : exports.isError && !exports.data ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
           <p>{t('tracking.export.loadFailed')}</p>
           <Button type="button" size="sm" variant="outline" onClick={() => void exports.refetch()}>{t('common.retry')}</Button>

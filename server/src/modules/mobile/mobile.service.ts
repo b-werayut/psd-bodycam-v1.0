@@ -9,6 +9,8 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, TrackingSessions, Users, WorkOrders } from '../../db/schema';
 import { resolveDeviceRefs } from '../devices/device-refs';
+import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
+import type { DisplayState } from '../device-status/observation';
 import { selectWorkOrderRecords } from '../work-orders/work-order-records.query';
 import { bookingFullOf, bookingSummaryOf, type WorkOrderRecord } from '../work-orders/work-order.view';
 import type {
@@ -52,6 +54,10 @@ const ACTIVE_ORDER = [
 
 const RECENT_ORDER = [desc(WorkOrders.ClosedAt), desc(WorkOrders.Id)];
 
+type CameraStatus = { platformState: DisplayState | null; platformStatusFetchedAt: string | null };
+
+const NO_STATUS: CameraStatus = { platformState: null, platformStatusFetchedAt: null };
+
 const teamOf = (r: WorkOrderRecord): MobileTeamDto | null =>
   r.teamId !== null ? { id: String(r.teamId), code: r.teamCode ?? '', name: r.teamName ?? '' } : null;
 
@@ -61,6 +67,7 @@ export class MobileService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly scope: TeamScopeService,
     private readonly settings: SettingsService,
+    private readonly display: DeviceStatusDisplayService,
   ) {}
 
   async me(user: AuthUser): Promise<MobileMeDto> {
@@ -76,10 +83,17 @@ export class MobileService {
       .where(eq(Users.Id, user.id));
     const team = await this.scope.teamOf(user.id);
     const cameras = await this.scope.cameras(user.id);
+    const statusOf = await this.cameraStatuses(user, cameras);
     return {
       user: { id: String(user.id), ...account },
       team: team ? { id: String(team.id), code: team.code, name: team.name } : null,
-      cameras: cameras.map((c) => ({ deviceId: String(c.id), deviceCode: c.deviceCode, name: c.name, kind: c.kind })),
+      cameras: cameras.map((c) => ({
+        deviceId: String(c.id),
+        deviceCode: c.deviceCode,
+        name: c.name,
+        kind: c.kind,
+        ...statusOf(c.id),
+      })),
     };
   }
 
@@ -149,12 +163,19 @@ export class MobileService {
     const cameras = (await this.jobCameras([record]))(record);
     if (!cameras.length) return [];
     const devices = await this.db
-      .select({ id: Devices.Id, kind: Devices.Kind, streamingEnabled: Devices.StreamingEnabled, status: Devices.Status })
+      .select({
+        id: Devices.Id,
+        vendorDeviceId: Devices.VendorDeviceId,
+        kind: Devices.Kind,
+        streamingEnabled: Devices.StreamingEnabled,
+        status: Devices.Status,
+      })
       .from(Devices)
       .where(inArray(Devices.Id, cameras.map((c) => BigInt(c.deviceId))));
     const byId = new Map(devices.map((d) => [String(d.id), d]));
     const liveAllowed = hasPermission(user, 'streaming:view-live') && (await this.settings.getBool('streaming.enabled'));
     const scoped = liveAllowed ? new Set((await this.scope.cameras(user.id)).map((c) => String(c.id))) : new Set<string>();
+    const statusOf = await this.cameraStatuses(user, devices);
 
     return cameras.map((camera) => {
       const device = byId.get(camera.deviceId);
@@ -162,9 +183,25 @@ export class MobileService {
       return {
         ...camera,
         kind: device?.kind ?? 1,
+        ...statusOf(device?.id ?? null),
         availableActions: canView ? ['viewLive' as const] : [],
       };
     });
+  }
+
+  private async cameraStatuses(
+    user: AuthUser,
+    devices: readonly { id: bigint; vendorDeviceId: string }[],
+  ): Promise<(deviceId: bigint | null) => CameraStatus> {
+    if (!hasPermission(user, 'devices:read')) return () => NO_STATUS;
+    const statuses = await this.display.statuses(devices);
+    return (deviceId) => {
+      const status = deviceId === null ? undefined : statuses.get(String(deviceId));
+      return {
+        platformState: status?.platformState ?? 'unknown',
+        platformStatusFetchedAt: status?.platformStatusFetchedAt ?? null,
+      };
+    };
   }
 
   private async sessionsOf(workOrderId: bigint) {

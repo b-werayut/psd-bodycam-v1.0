@@ -60,6 +60,7 @@ describe('POST /api/users', () => {
     const login = await http.post('/api/auth/login').send({ username, password: PASSWORD });
     expect(login.status).toBe(200);
     expect(login.body.user.permissions).toEqual([
+      'tracking:view',
       'work-orders:read',
       'booking:read',
       'devices:read',

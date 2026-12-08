@@ -1,5 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RedisClientType } from 'redis';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
+import { DSS_CLIENT, type DssClient } from '../../common/dss/dss-client';
+import { deviceStatusCacheKey } from '../../common/redis/cache-key';
+import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -35,6 +39,38 @@ const setStreaming = async (value: 'true' | 'false') => {
   await ctx.sql`update "Settings" set "SettingValue" = ${value} where "SettingKey" = 'streaming.enabled'`;
   ctx.app.get(SettingsService).invalidate('streaming.enabled');
 };
+const FETCHED_AT = new Date('2097-04-10T03:00:05Z');
+const dssSays = (online: Record<string, boolean>) =>
+  vi.spyOn(ctx.app.get<DssClient>(DSS_CLIENT), 'listDevices').mockResolvedValue({
+    devices: Object.entries(online).map(([vendorDeviceId, value]) => ({
+      vendorDeviceId,
+      deviceName: null,
+      vendorType: null,
+      model: null,
+      serialNo: null,
+      online: value,
+    })),
+    complete: true,
+    fetchedAt: FETCHED_AT,
+  });
+const setStatusCacheSeconds = async (value: string) => {
+  await ctx.sql`update "Settings" set "SettingValue" = ${value} where "SettingKey" = 'status.display-cache-seconds'`;
+  ctx.app.get(SettingsService).invalidate('status.display-cache-seconds');
+};
+const clearStatusCache = async () => {
+  const redis = ctx.app.get<RedisClientType | null>(REDIS_CLIENT);
+  if (redis?.isReady) await redis.del(Object.values(cams).map((id) => deviceStatusCacheKey(id)));
+};
+const setLeaderGrant = (code: string, granted: boolean) =>
+  granted
+    ? ctx.sql`
+        insert into "RolePermissions" ("RoleId", "PermissionId")
+        select r."Id", p."Id" from "Roles" r join "Permissions" p on p."Code" = ${code}
+        where r."Code" = 'TEAM_LEADER' on conflict do nothing`
+    : ctx.sql`
+        delete from "RolePermissions"
+        where "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER')
+          and "PermissionId" = (select "Id" from "Permissions" where "Code" = ${code})`;
 const closeAt = (workOrderId: string, status: 2 | 3, daysAgo: number) =>
   ctx.sql`update "WorkOrders" set "Status" = ${status}, "ClosedAt" = now() - make_interval(days => ${daysAgo})
           where "Id" = ${workOrderId}`;
@@ -72,6 +108,11 @@ beforeEach(async () => {
   await dropSessions();
   await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1, "StreamingEnabled" = true where "DeviceCode" like ${PREFIX + '%'}`;
   await setStreaming('true');
+  await clearStatusCache();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -93,7 +134,8 @@ describe('GET /api/mobile/me', () => {
     });
   });
 
-  it('me shows the team and cameras after check-in', async () => {
+  it('me shows the team and cameras with their status after check-in', async () => {
+    dssSays({ 'T5M-CAM-1': true });
     await ingest({
       jobId: 'T5M-J0',
       status: 'IN_PROGRESS',
@@ -104,7 +146,43 @@ describe('GET /api/mobile/me', () => {
     });
     const r = await get('/api/mobile/me', tokenA);
     expect(r.body.team).toEqual({ id: expect.any(String), code: 'T5M-TEAM-A', name: expect.any(String) });
-    expect(r.body.cameras).toEqual([{ deviceId: String(cams.one), deviceCode: 'T5M-CAM-1', name: 'กล้อง T5M-CAM-1', kind: 1 }]);
+    expect(r.body.cameras).toEqual([
+      {
+        deviceId: String(cams.one),
+        deviceCode: 'T5M-CAM-1',
+        name: 'กล้อง T5M-CAM-1',
+        kind: 1,
+        platformState: 'online',
+        platformStatusFetchedAt: FETCHED_AT.toISOString(),
+      },
+    ]);
+  });
+
+  it('camera status falls back to the stored state when the camera system is down', async () => {
+    await setStatusCacheSeconds('0');
+    try {
+      vi.spyOn(ctx.app.get<DssClient>(DSS_CLIENT), 'listDevices').mockRejectedValue(new Error('DSS down'));
+      await ingest({ jobId: 'T5M-J0B', leaderRef: 'T5M-EMP-A', deviceRefs: ['T5M-CAM-1'] });
+
+      const r = await get('/api/mobile/me', tokenA);
+      expect(r.body.cameras).toMatchObject([{ deviceCode: 'T5M-CAM-1', platformState: 'unknown', platformStatusFetchedAt: null }]);
+    } finally {
+      await setStatusCacheSeconds('10');
+    }
+  });
+
+  it('camera status is null without devices:read', async () => {
+    await ingest({ jobId: 'T5M-J0C', leaderRef: 'T5M-EMP-A', deviceRefs: ['T5M-CAM-1'] });
+    await setLeaderGrant('devices:read', false);
+    try {
+      const spy = vi.spyOn(ctx.app.get<DssClient>(DSS_CLIENT), 'listDevices');
+      const token = await bearerFor(ctx.http, leadA, PASSWORD);
+      const r = await get('/api/mobile/me', token);
+      expect(r.body.cameras).toMatchObject([{ deviceCode: 'T5M-CAM-1', platformState: null, platformStatusFetchedAt: null }]);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      await setLeaderGrant('devices:read', true);
+    }
   });
 });
 
@@ -202,7 +280,8 @@ describe('GET /api/mobile/jobs/:id', () => {
     }
   });
 
-  it('job detail shows booking without raw and cameras with viewLive', async () => {
+  it('job detail shows booking without raw and cameras with status and viewLive', async () => {
+    dssSays({ 'T5M-CAM-1': false });
     const id = await ingest({
       jobId: 'T5M-J11',
       status: 'IN_PROGRESS',
@@ -224,11 +303,29 @@ describe('GET /api/mobile/jobs/:id', () => {
       booking: { externalJobId: 'T5M-J11', doNo: 'DO-T5M', checkInAt: '2097-04-10T02:00:00.000Z', detail: true },
       team: { code: 'T5M-TEAM-A' },
       leader: { id: String(leaderA), name: expect.any(String) },
-      cameras: [{ deviceId: String(cams.one), deviceCode: 'T5M-CAM-1', name: 'กล้อง T5M-CAM-1', kind: 1, availableActions: ['viewLive'] }],
+      cameras: [
+        {
+          deviceId: String(cams.one),
+          deviceCode: 'T5M-CAM-1',
+          name: 'กล้อง T5M-CAM-1',
+          kind: 1,
+          platformState: 'offline',
+          platformStatusFetchedAt: FETCHED_AT.toISOString(),
+          availableActions: ['viewLive'],
+        },
+      ],
       sessions: [{ deviceCode: 'T5M-CAM-1', startedAt: expect.any(String), endedAt: expect.any(String) }],
     });
     expect(r.body.booking.raw).toBeUndefined();
-    expect(Object.keys(r.body.cameras[0]).sort()).toEqual(['availableActions', 'deviceCode', 'deviceId', 'kind', 'name']);
+    expect(Object.keys(r.body.cameras[0]).sort()).toEqual([
+      'availableActions',
+      'deviceCode',
+      'deviceId',
+      'kind',
+      'name',
+      'platformState',
+      'platformStatusFetchedAt',
+    ]);
   });
 
   it('viewLive hidden when streaming disabled or camera retired or camera in other team open job', async () => {

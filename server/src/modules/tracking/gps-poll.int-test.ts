@@ -5,7 +5,7 @@ import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { bootHttpContext, recordingGateway, resetDevices, type HttpContext } from '../../test/int-helpers';
+import { bootHttpContext, noTeamGps, recordingGateway, resetDevices, type HttpContext } from '../../test/int-helpers';
 import { AlertPublisher } from '../alerts/alert-publisher.service';
 import { AlertWriterService } from '../alerts/alert-writer.service';
 import { DeviceStatusService } from '../device-status/device-status.service';
@@ -43,7 +43,7 @@ const build = (dss: DssClient, lock?: RedisLockService) => {
     db,
     dss,
     new DeviceStatusService(db, settings),
-    new GpsIngestService(db, settings, gateway),
+    new GpsIngestService(db, settings, gateway, noTeamGps()),
     lock ?? realLock,
     settings,
   );

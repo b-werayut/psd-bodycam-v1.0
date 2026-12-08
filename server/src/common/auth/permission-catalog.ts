@@ -80,6 +80,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   OPERATOR: OPERATOR_PERMISSIONS,
   TEAM_LEADER: PERMISSION_CODES.filter(
     (p) =>
+      p === 'tracking:view' ||
       p === 'work-orders:read' ||
       p === 'booking:read' ||
       p === 'devices:read' ||

@@ -6,6 +6,7 @@ import supertest from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../bootstrap/configure-app';
 import type { AuthUserLike } from '../common/auth/auth-user';
+import type { TeamGpsPublisher } from '../modules/mobile/team-gps.publisher';
 import { requestContext } from '../common/context/request-context';
 
 export type TestSql = Sql<{ bigint: bigint }>;
@@ -132,6 +133,10 @@ export async function resetDevices(sql: TestSql): Promise<void> {
   await sql`delete from "DeviceStatusHistory"`;
   await sql`delete from "DeviceState"`;
   await sql`delete from "Devices"`;
+}
+
+export function noTeamGps(): TeamGpsPublisher {
+  return { publish: () => Promise.resolve() } as unknown as TeamGpsPublisher;
 }
 
 export function recordingGateway(): {

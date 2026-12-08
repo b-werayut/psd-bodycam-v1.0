@@ -1,4 +1,19 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
+import type { DisplayState } from '../../device-status/observation';
+
+export const PLATFORM_STATE_PROPERTY: ApiPropertyOptions = {
+  type: String,
+  enum: ['online', 'offline', 'unknown'],
+  nullable: true,
+  description: 'สถานะเปิด / ปิดของกล้อง · null = ไม่มีสิทธิ์ devices:read',
+};
+
+export const PLATFORM_STATUS_FETCHED_AT_PROPERTY: ApiPropertyOptions = {
+  type: String,
+  format: 'date-time',
+  nullable: true,
+  description: 'เวลาที่ได้สถานะจากระบบกล้อง · null = ระบบกล้องไม่ตอบ ใช้สถานะล่าสุดที่บันทึกไว้ หรือไม่มีสิทธิ์',
+};
 
 export class MobileUserDto {
   @ApiProperty({ example: '12' })
@@ -40,6 +55,12 @@ export class MobileCameraDto {
 
   @ApiProperty({ example: 1 })
   kind!: number;
+
+  @ApiProperty(PLATFORM_STATE_PROPERTY)
+  platformState!: DisplayState | null;
+
+  @ApiProperty(PLATFORM_STATUS_FETCHED_AT_PROPERTY)
+  platformStatusFetchedAt!: string | null;
 }
 
 export class MobileMeDto {

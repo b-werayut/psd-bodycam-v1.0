@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { cameraSchema } from '@/lib/deviceIdentity';
 import userEvent from '@testing-library/user-event';
@@ -68,6 +69,17 @@ function Harness({ deviceId = '1', fromDate = null, toDate = null }: {
   );
 }
 
+function LoadedPageHarness() {
+  const devices = useQuery({ queryKey: ['tracking', 'history-devices'], queryFn: historyApi.devices });
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" disabled={!devices.data} onClick={() => setOpen(true)}>เปิด</button>
+      <GpsExportDialog open={open} onOpenChange={setOpen} initialDeviceId="1" initialFromDate={null} initialToDate={null} />
+    </>
+  );
+}
+
 const createButton = () => screen.getByRole('button', { name: 'สร้างไฟล์' });
 
 describe('GpsExportDialog', () => {
@@ -92,6 +104,37 @@ describe('GpsExportDialog', () => {
 
     await user.click(createButton());
     await waitFor(() => expect(exportsApi.request).toHaveBeenCalledWith({ deviceIds: ['1'], fromDate: d2, toDate: d1 }));
+  });
+
+  it('opening with the cameras already loaded keeps the camera list closed and focuses the title', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoadedPageHarness />);
+    const opener = screen.getByRole('button', { name: 'เปิด' });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    const picker = within(dialog).getByRole('combobox', { name: 'กล้อง' });
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
+  });
+
+  it('the first Escape closes only the camera list and the second closes the dialog', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Harness />);
+    const picker = screen.getByRole('combobox', { name: 'กล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    expect(picker).toHaveAttribute('aria-expanded', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(picker).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('without a page camera or range it starts empty with today', async () => {
@@ -128,9 +171,11 @@ describe('GpsExportDialog', () => {
     expect(picker).toBeDisabled();
     expect(screen.getByText('เลือกได้สูงสุด 30 กล้อง')).toBeInTheDocument();
     expect(picker).toHaveAccessibleDescription('เลือกได้สูงสุด 30 กล้อง');
+    expect(createButton()).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: 'นำ SIM-0002 ออก' }));
     expect(screen.getByText('29 / 30')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'นำ SIM-0003 ออก' })).toHaveFocus();
     expect(picker).toBeEnabled();
     expect(screen.queryByText('เลือกได้สูงสุด 30 กล้อง')).toBeNull();
   });
@@ -142,6 +187,7 @@ describe('GpsExportDialog', () => {
     expect(screen.queryByRole('list', { name: 'กล้องที่เลือก' })).toBeNull();
     expect(screen.getByText('0 / 30')).toBeInTheDocument();
     expect(createButton()).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'กล้อง' })).toHaveFocus();
 
     const form = createButton().closest('form');
     expect(form).not.toBeNull();
@@ -290,6 +336,45 @@ describe('GpsExportDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน');
     await user.click(createButton());
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('ย้อนหลังได้ไม่เกิน 3 เดือน (เริ่มได้ตั้งแต่ 03/09/2026)'));
+  });
+
+  it('a create error clears once the dates change', async () => {
+    const user = userEvent.setup();
+    exportsApi.request.mockRejectedValue(apiError(409, { statusCode: 409, code: 'GPS_EXPORT_IN_PROGRESS', message: 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน' }));
+    renderWithProviders(<Harness />);
+
+    await user.click(createButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน');
+    await user.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
+    await user.click(screen.getByRole('button', { name: 'ล้างช่วงวันที่' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a create error clears when a camera is removed', async () => {
+    const user = userEvent.setup();
+    exportsApi.request.mockRejectedValue(apiError(409, { statusCode: 409, code: 'GPS_EXPORT_IN_PROGRESS', message: 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน' }));
+    renderWithProviders(<Harness />);
+
+    await user.click(createButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน');
+    await user.click(screen.getByRole('button', { name: 'นำ SIM-0001 ออก' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a failed poll keeps the files already on screen', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    exportsApi.list
+      .mockResolvedValueOnce(paged([view({ status: 2, progress: 40 })]))
+      .mockRejectedValue(apiError(503, { statusCode: 503, message: 'Service unavailable' }));
+    renderWithProviders(<Harness />);
+    const files = screen.getByRole('region', { name: 'ไฟล์ของฉัน (24 ชม.)' });
+    expect(await within(files).findByText('กำลังสร้าง 40%')).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(exportsApi.list).toHaveBeenCalledTimes(2);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(within(files).getByText('กำลังสร้าง 40%')).toBeInTheDocument();
+    expect(within(files).queryByText('โหลดรายการไฟล์ไม่สำเร็จ')).toBeNull();
   });
 
   it('loads nothing while closed', () => {

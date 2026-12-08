@@ -201,7 +201,7 @@ Docs
 
 - [ ] **Step 1: เขียนเทส** `gps-export-http.int-test.ts` (prefix `gpsx-http-` · กล้องทดสอบ 31 ตัว · queue ปิด หรือ stub `add`)
   - สิทธิ์: `VIEWER` POST ⇒ 403 · `TEAM_LEADER` POST ⇒ 403 · `OPERATOR` / `ADMIN` ⇒ 201 view `status 1`, `deviceCount`, `fromDate`/`toDate` ตามที่ส่ง · ถ้า grant `tracking:export` ให้ `VIEWER` ใน DB ⇒ 201
-  - validation: 31 id ⇒ 400 `VALIDATION_ERROR` · id ซ้ำ ⇒ 400 · `[]` ⇒ 400 · `fromDate` ก่อน `earliestExportDay` ⇒ 400 `INVALID_RANGE` · id ไม่มี / ถูก soft-delete ⇒ 404 `DEVICE_NOT_FOUND` · กล้อง retired (Status 4) ⇒ 201
+  - validation: 31 id ⇒ 400 `VALIDATION_FAILED` · id ซ้ำ ⇒ 400 · `[]` ⇒ 400 · `fromDate` ก่อน `earliestExportDay` ⇒ 400 `INVALID_RANGE` · id ไม่มี / ถูก soft-delete ⇒ 404 `DEVICE_NOT_FOUND` · กล้อง retired (Status 4) ⇒ 201
   - `second request while one is queued is 409`: `GPS_EXPORT_IN_PROGRESS` ข้อความ `'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน'` · พอแถวแรกเป็น Ready ⇒ ขอใหม่ได้
   - audit: POST สำเร็จมีแถว `REQUEST_GPS_EXPORT` `ResourceType 'GpsExports'` `ResourceId` = id, `Changes` มี `deviceIds`, `fromDate`, `toDate`
   - `GET /tracking/exports` คืนเฉพาะของตัวเองใน 24 ชม. ล่าสุดก่อน (แถวอายุ 25 ชม. ไม่อยู่) · envelope
@@ -322,3 +322,23 @@ Docs
 - [ ] **Step 4: วัดเคสใหญ่สุด** บน `bwc_test` (`$env:DATABASE_URL` ชี้ `bwc_test` ชัดเจน): สร้างกล้องทดสอบ 30 ตัว + `GpsLocations` ทุก 15 วินาที 92 วันด้วย `generate_series` (~16 ล้านแถว · ต้องมี partition ของเดือนเหล่านั้น: `ensureMonthlyPartitions`) แล้วเรียก `GpsExportProcessor.process` ผ่าน script ชั่วคราวใน scratchpad (ไม่เก็บใน repo) · บันทึก เวลา · ขนาดไฟล์ · RSS สูงสุดของ process ลงท้ายแผนนี้ · ลบข้อมูลทดสอบทิ้ง · **ถ้า** ไฟล์ > 1 GB หรือ RSS > 768 MB (pod `worker-media` limit 1Gi) หรือเวลา > 60 นาที ⇒ หยุดแล้วรายงานผู้ใช้ก่อนทำต่อ
 - [ ] **Step 5: รัน** `cd server; npm run ci` และ `cd client; npm run lint; npm run typecheck; npm test; npm run build` — Expected: ผ่านทั้งหมด
 - [ ] **Step 6:** สรุปไฟล์ที่เปลี่ยน + เสนอ commit message ให้ผู้ใช้ · ไม่ commit
+
+
+## ผลวัดเคสใหญ่สุด
+
+- วันที่วัด: 2026-12-08 · เครื่อง: local dev machine (Windows 11, 16 logical CPU) · PostgreSQL + Redis local · database `bwc_test` เท่านั้น
+- ข้อมูล: กล้องทดสอบ 30 ตัว (`MEASURE-GPSX-01`…`30`) · `GpsLocations` ทุก 15 วินาที ย้อนหลัง 92 วัน ใส่ด้วย `generate_series` ทีละกล้อง รวม 15,897,600 แถว (529,920 ต่อกล้อง · `IsValidFix = true` ทั้งหมด) · ใส่ข้อมูลใช้เวลา ~5 นาที
+- วิธีรัน: script ชั่วคราวใน scratchpad (ไม่อยู่ใน repo) สร้างแถว `GpsExports` สถานะ Queued ช่วง `now − 92 วัน` ถึงพรุ่งนี้ แล้วเรียก `GpsExportProcessor.process` ตรง ๆ ใน process เดียว · `STORAGE_LOCAL_DIR` ชี้โฟลเดอร์ชั่วคราว · สุ่มอ่าน `process.memoryUsage().rss` ทุก 500 ms
+- ผล:
+
+| ตัวชี้วัด | ค่า | เพดานที่ตั้งไว้ |
+|---|---|---|
+| จำนวนแถวที่เขียน (`RowCount`) | 15,896,910 | — |
+| เวลา (ตั้งแต่ claim ถึง Ready) | 104.9 วินาที (~1.7 นาที) | 60 นาที |
+| ขนาดไฟล์ `.xlsx` | 708,616,284 ไบต์ (~676 MiB) | 1 GB |
+| RSS สูงสุดของ process | 354.7 MB (คงที่ ~349–354 MB ตลอดการเขียน) | 768 MB (pod `worker-media` limit 1Gi) |
+| จำนวน tab | 31 (สรุป + 30 กล้อง · ไม่มีกล้องใดเกิน 1,048,575 แถว จึงไม่แยก tab) | — |
+
+- ผ่านทุกเพดาน จึงไม่ปรับอะไร · ข้อสังเกต: ไฟล์ใหญ่สุดเข้าใกล้เพดาน 1 GB พอสมควร (~70%) ⇒ PVC ต้องมีที่ว่างอย่างน้อย `GPS_EXPORT_MIN_FREE_MB` ก่อนเริ่มงาน และผู้ใช้เก็บไฟล์ Ready ได้ 3 ไฟล์ล่าสุดต่อคน (ผู้ใช้ 3 คนที่แต่ละคนเก็บไฟล์เคสใหญ่สุดครบ 3 ไฟล์จะกินราว 6 GB)
+- เวลาจริงบน pod จะนานกว่านี้ (disk / network ของ PVC และ CPU 1 core ของ `worker-media`) · ยังไม่ได้วัดบน pod
+- ล้างข้อมูลทดสอบแล้ว: ลบแถว `GpsLocations`, กล้อง, ผู้ใช้, แถว `GpsExports` และไฟล์ออกจาก `bwc_test` · query นับหลังลบ: `GpsLocations` = 0, กล้อง `MEASURE-GPSX-%` = 0, ผู้ใช้ทดสอบ = 0, `GpsExports` = 0 · partition ว่างของเดือน 2026-08 ถึง 2026-10 ที่สร้างเพิ่มถูกลบด้วย เพราะ `retention.int-test.ts` สร้าง partition ชื่อปลอมที่ช่วงเวลาทับเดือนเหล่านั้น (ชน `would overlap`) · หลังลบข้อมูลต้อง `VACUUM FULL` partition เดือนปัจจุบัน + `ANALYZE "GpsLocations"` ไม่งั้น `history-plan.int-test.ts` เห็น Bitmap Heap Scan แทน Index Scan จากสถิติค้าง ⇒ ใครวัดซ้ำบน `bwc_test` ให้ทำสองข้อนี้

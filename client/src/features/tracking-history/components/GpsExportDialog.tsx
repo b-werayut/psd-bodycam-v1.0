@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseISO } from 'date-fns';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DateRangePicker, dateRangeFromStrings, dateRangeToStrings } from '@/components/ui/calendar-range-select';
@@ -18,8 +18,15 @@ import { GpsExportList } from './GpsExportList';
 
 type ExportDays = { fromDate: string; toDate: string };
 
+const PICKER_ID = 'gps-export-camera';
+const CREATE_ID = 'gps-export-create';
+const removeButtonId = (id: string) => `gps-export-remove-${id}`;
+
 const keepDialogWhileListOpen = (event: KeyboardEvent) => {
-  if (event.target instanceof HTMLElement && event.target.getAttribute('aria-expanded') === 'true') event.preventDefault();
+  const target = event.target;
+  if (target instanceof HTMLElement && target.getAttribute('role') === 'combobox' && target.getAttribute('aria-expanded') === 'true') {
+    event.preventDefault();
+  }
 };
 
 export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFromDate, initialToDate }: {
@@ -30,12 +37,17 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFr
   initialToDate: string | null;
 }) {
   const { t } = useLanguage();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const parsedId = deviceIdSchema.safeParse(initialDeviceId);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t('common.close')} className="sm:max-w-xl" onEscapeKeyDown={keepDialogWhileListOpen}>
+      <DialogContent closeLabel={t('common.close')} className="sm:max-w-xl" onEscapeKeyDown={keepDialogWhileListOpen}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleRef.current?.focus();
+        }}>
         <DialogHeader>
-          <DialogTitle>{t('tracking.export.title')}</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">{t('tracking.export.title')}</DialogTitle>
         </DialogHeader>
         <GpsExportForm
           initialDeviceIds={parsedId.success ? [parsedId.data] : []}
@@ -57,16 +69,38 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
     mutationFn: (body: GpsExportRequest) => gpsExportsApi.request(body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: MY_GPS_EXPORTS_KEY }),
   });
+  const focusAfterChange = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (focusAfterChange.current) document.getElementById(focusAfterChange.current)?.focus();
+    focusAfterChange.current = null;
+  }, [deviceIds]);
 
   const now = new Date();
   const cameras = devices.data ?? [];
   const codeOf = new Map(cameras.map((item) => [item.id, item.deviceCode]));
   const full = deviceIds.length >= GPS_EXPORT_MAX_DEVICES;
   const days = dateRangeToStrings(range);
-  const canCreate = deviceIds.length > 0 && days.dateFrom !== '' && days.dateTo !== '' && !create.isPending;
+  const rangeComplete = days.dateFrom !== '' && days.dateTo !== '';
+  const canCreate = deviceIds.length > 0 && rangeComplete && !create.isPending;
+  const clearCreateError = () => {
+    if (create.isError) create.reset();
+  };
   const add = (id: string) => {
     const matchingIds = cameras.filter((camera) => camera.id === id).map((camera) => camera.id);
+    const added = matchingIds.find((match) => !deviceIds.includes(match));
+    if (added && deviceIds.length === GPS_EXPORT_MAX_DEVICES - 1) {
+      focusAfterChange.current = rangeComplete && !create.isPending ? CREATE_ID : removeButtonId(added);
+    }
+    clearCreateError();
     setDeviceIds((current) => [...new Set([...current, ...matchingIds])].slice(0, GPS_EXPORT_MAX_DEVICES));
+  };
+  const remove = (id: DeviceId) => {
+    const index = deviceIds.indexOf(id);
+    const rest = deviceIds.filter((item) => item !== id);
+    const neighbour = rest[index] ?? rest[index - 1];
+    focusAfterChange.current = neighbour ? removeButtonId(neighbour) : PICKER_ID;
+    clearCreateError();
+    setDeviceIds((current) => current.filter((item) => item !== id));
   };
 
   return (
@@ -76,12 +110,12 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
     }}>
       <Field className="min-w-0">
         <div className="flex items-baseline justify-between gap-3">
-          <FieldLabel htmlFor="gps-export-camera">{t('tracking.export.cameras')}</FieldLabel>
+          <FieldLabel htmlFor={PICKER_ID}>{t('tracking.export.cameras')}</FieldLabel>
           <span aria-live="polite" className="text-caption tabular-nums text-muted-foreground">
             {t('tracking.export.cameraCount', { count: deviceIds.length, max: GPS_EXPORT_MAX_DEVICES })}
           </span>
         </div>
-        <SearchSelect id="gps-export-camera" value="" onChange={add}
+        <SearchSelect id={PICKER_ID} value="" onChange={add}
           options={cameras.filter((item) => !deviceIds.includes(item.id)).map((item) => ({ value: item.id,
             label: item.name && item.name !== item.deviceCode ? `${item.deviceCode} · ${item.name}` : item.deviceCode }))}
           placeholder={t('evidence.cameraPlaceholder')} emptyText={t('evidence.cameraNone')}
@@ -99,8 +133,8 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
               return (
                 <li key={id} className="inline-flex max-w-full items-center rounded-full border border-border bg-muted pl-3 text-control">
                   <span className="truncate tabular-nums">{code}</span>
-                  <button type="button" aria-label={t('tracking.export.removeCamera', { code })}
-                    onClick={() => setDeviceIds((current) => current.filter((item) => item !== id))}
+                  <button type="button" id={removeButtonId(id)} aria-label={t('tracking.export.removeCamera', { code })}
+                    onClick={() => remove(id)}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:fine)]:size-8">
                     <X aria-hidden="true" className="size-3.5" />
                   </button>
@@ -112,7 +146,7 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
       </Field>
       <Field className="min-w-0">
         <FieldLabel asChild><p>{t('tracking.export.range')}</p></FieldLabel>
-        <DateRangePicker value={range} onChange={setRange} language={language}
+        <DateRangePicker value={range} onChange={(next) => { clearCreateError(); setRange(next); }} language={language}
           ariaLabel={t('tracking.export.range')} placeholder={t('common.dateRange.placeholder')}
           selectEndLabel={t('common.dateRange.selectEnd')} clearLabel={t('common.dateRange.clear')}
           minDate={parseISO(earliestExportDay(now))} maxDate={parseISO(bangkokToday(now))} className="sm:w-full" />
@@ -122,7 +156,7 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
       {create.isError ? (
         <p role="alert" className="break-words text-caption text-destructive">{apiErrorOf(create.error, t).message}</p>
       ) : null}
-      <Button type="submit" className="self-end" disabled={!canCreate}>{t('tracking.export.create')}</Button>
+      <Button type="submit" id={CREATE_ID} className="self-end" disabled={!canCreate}>{t('tracking.export.create')}</Button>
     </form>
   );
 }

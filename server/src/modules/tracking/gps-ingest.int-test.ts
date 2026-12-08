@@ -3,8 +3,9 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, recordingGateway, resetDevices, type HttpContext } from '../../test/int-helpers';
+import type { TeamGpsPublisher } from '../mobile/team-gps.publisher';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
-import { GpsIngestService, type GpsFix } from './gps-ingest.service';
+import { GpsIngestService, type GpsBatchPoint, type GpsFix } from './gps-ingest.service';
 
 let ctx: HttpContext;
 let dev: bigint;
@@ -26,14 +27,22 @@ const fix = (deviceId: bigint, place: Place, at: Date | null, extra: Partial<Gps
   ...extra,
 });
 
-const build = () => {
+const build = (teamPublish: (points: readonly GpsBatchPoint[]) => Promise<void> = () => Promise.resolve()) => {
   const recorder = recordingGateway();
+  const published: GpsBatchPoint[][] = [];
+  const teamGps = {
+    publish: (points: readonly GpsBatchPoint[]) => {
+      published.push([...points]);
+      return teamPublish(points);
+    },
+  } as unknown as TeamGpsPublisher;
   const service = new GpsIngestService(
     ctx.app.get<DrizzleDB>(DRIZZLE),
     ctx.app.get(SettingsService),
     recorder.gateway as unknown as RealtimeGateway,
+    teamGps,
   );
-  return { service, emits: recorder.emits };
+  return { service, emits: recorder.emits, published };
 };
 const stateOf = async (id: bigint) => (await ctx.sql`select * from "DeviceState" where "DeviceId" = ${id}`)[0];
 const pointsOf = (id: bigint) =>
@@ -99,6 +108,30 @@ describe('GpsIngestService.ingest', () => {
       recordedAt: new Date(t).toISOString(),
       isValidFix: true,
     });
+  });
+
+  it('hands the same points to the team leader fan-out', async () => {
+    const t = base();
+    const { service, emits, published } = build();
+    await service.ingest([fix(dev, A, new Date(t)), fix(other, B, new Date(t))]);
+
+    const [, , payload] = emits[0] as [string, string, { points: GpsBatchPoint[] }];
+    expect(published).toEqual([payload.points]);
+  });
+
+  it('a failing team leader fan-out does not fail the ingest', async () => {
+    const t = base();
+    const { service, emits } = build(() => Promise.reject(new Error('team fan-out down')));
+    const result = await service.ingest([fix(dev, A, new Date(t))]);
+
+    expect(result).toMatchObject({ received: 1, stored: 1 });
+    expect(emits.map(([room, event]) => [room, event])).toEqual([['tracking', 'gps:batch']]);
+  });
+
+  it('nothing reaches the fan-out when no point is valid', async () => {
+    const { service, published } = build();
+    await service.ingest([]);
+    expect(published).toEqual([]);
   });
 
   it('the same batch twice: nothing new is stored (Review Focus 4)', async () => {

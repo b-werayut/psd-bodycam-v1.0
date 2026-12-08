@@ -9,6 +9,7 @@ import {
   createTestUsers,
   dropTestUsers,
   eventually,
+  noTeamGps,
   recordingGateway,
   resetDevices,
   type HttpContext,
@@ -53,6 +54,7 @@ beforeAll(async () => {
     ctx.app.get<DrizzleDB>(DRIZZLE),
     ctx.app.get(SettingsService),
     recordingGateway().gateway as unknown as RealtimeGateway,
+    noTeamGps(),
   );
   const fixes: { at: number; lat: number }[] = [];
   for (let s = 0; s <= 600; s += 30) fixes.push({ at: s, lat: 13.75 });
