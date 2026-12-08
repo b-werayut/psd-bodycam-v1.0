@@ -114,6 +114,7 @@ export const tracking = {
   'tracking.export.rangeHint': 'Up to 3 months back',
   'tracking.export.note': 'Large files can take several minutes. You can close this window; the file stays in the list below for 24 hours.',
   'tracking.export.create': 'Create file',
+  'tracking.export.pendingHint': 'A file is still being created. Wait for it to finish first.',
   'tracking.export.mine': 'My files (24 h)',
   'tracking.export.empty': 'No files yet',
   'tracking.export.loadFailed': 'Could not load your files',

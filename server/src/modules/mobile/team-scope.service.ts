@@ -1,11 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, or, type SQL } from 'drizzle-orm';
+import type { PermissionCode, RoleCode } from '../../common/auth/permission-catalog';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { BookingJobs, Devices, WorkOrders } from '../../db/schema';
+import { BookingJobs, Devices, Permissions, RolePermissions, Roles, Users, WorkOrders } from '../../db/schema';
+import { USER_STATUS } from '../auth/lockout';
 import { resolveDeviceRefs } from '../devices/device-refs';
 import { camerasInScope, WORK_ORDER_OPEN, WORK_ORDER_PLANNED, type ScopeJob, type ScopeOwner } from './scope-cameras';
-import { activeLeaderTeam, type TeamRef } from './team-scope.query';
+import { activeLeaderTeam, activeLeaderTeams, type TeamRef } from './team-scope.query';
+
+const TEAM_LEADER: RoleCode = 'TEAM_LEADER';
 
 export type ScopedCamera = {
   id: bigint;
@@ -56,8 +60,33 @@ export class TeamScopeService {
     return new Map(owners.map((owner) => [owner.userId, camerasInScope(owner, jobs)]));
   }
 
+  async cameraIdsOfLeadersWith(permission: PermissionCode): Promise<Map<bigint, bigint[]>> {
+    const userIds = await this.activeLeadersWith(permission);
+    if (!userIds.length) return new Map();
+    const teams = await activeLeaderTeams(this.db, userIds);
+    return this.cameraIdsByOwner(userIds.map((userId) => ({ userId, teamId: teams.get(userId)?.id ?? null })));
+  }
+
   async canViewDevice({ userId, deviceId }: { userId: bigint; deviceId: bigint }): Promise<boolean> {
     return (await this.cameras(userId)).some((c) => c.id === deviceId);
+  }
+
+  private async activeLeadersWith(permission: PermissionCode): Promise<bigint[]> {
+    const rows = await this.db
+      .select({ id: Users.Id })
+      .from(Users)
+      .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
+      .innerJoin(RolePermissions, eq(RolePermissions.RoleId, Roles.Id))
+      .innerJoin(Permissions, eq(Permissions.Id, RolePermissions.PermissionId))
+      .where(
+        and(
+          eq(Roles.Code, TEAM_LEADER),
+          eq(Permissions.Code, permission),
+          eq(Users.Status, USER_STATUS.ACTIVE),
+          eq(Users.IsDeleted, false),
+        ),
+      );
+    return rows.map((r) => r.id);
   }
 
   private async activeJobs(): Promise<ScopeJob[]> {

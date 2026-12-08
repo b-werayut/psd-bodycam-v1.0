@@ -4,6 +4,7 @@ import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices } from '../../db/schema';
+import { TeamCameraStatusPublisher } from '../mobile/team-camera-status.publisher';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM, WORK_ORDERS_ROOM } from '../realtime/realtime-rooms';
 import { DeviceStatusDisplayService, type DisplayStatus } from './device-status-display.service';
@@ -24,6 +25,7 @@ export class CameraStatusRefreshJob implements OnApplicationBootstrap, OnApplica
     private readonly display: DeviceStatusDisplayService,
     private readonly lock: RedisLockService,
     private readonly realtime: RealtimeGateway,
+    private readonly teamStatus: TeamCameraStatusPublisher,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -45,16 +47,21 @@ export class CameraStatusRefreshJob implements OnApplicationBootstrap, OnApplica
         .where(eq(Devices.IsDeleted, false));
       const statuses = await this.display.statuses(devices);
       if (this.stopped) return;
-      const changed = statuses.size !== this.lastStatuses.size || [...statuses].some(([id, status]) => {
-        const previous = this.lastStatuses.get(id);
-        return previous?.platformState !== status.platformState
-          || (previous.platformStatusFetchedAt === null) !== (status.platformStatusFetchedAt === null);
-      });
-      if (changed) {
+      const changedIds = [...statuses]
+        .filter(([id, status]) => {
+          const previous = this.lastStatuses.get(id);
+          return previous?.platformState !== status.platformState
+            || (previous.platformStatusFetchedAt === null) !== (status.platformStatusFetchedAt === null);
+        })
+        .map(([id]) => id);
+      if (statuses.size !== this.lastStatuses.size || changedIds.length > 0) {
         bus.to(WORK_ORDERS_ROOM).emit('workorder:camera-status-changed');
         bus.to(TRACKING_ROOM).emit('tracking:camera-status-changed');
       }
       this.lastStatuses = statuses;
+      await this.teamStatus.publish(changedIds).catch((error: unknown) => {
+        this.logger.warn(`Could not notify team leaders of camera status changes: ${error instanceof Error ? error.message : String(error)}`);
+      });
     });
   }
 

@@ -14,12 +14,14 @@ import { deviceIdSchema, type DeviceId } from '@/lib/deviceIdentity';
 import { GPS_EXPORT_MAX_DEVICES, MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportRequest } from '../gpsExports.api';
 import { bangkokToday, earliestExportDay, initialExportRange } from '../gpsExportRange';
 import { historyApi } from '../history.api';
+import { hasPendingGpsExport, useMyGpsExports } from '../useMyGpsExports';
 import { GpsExportList } from './GpsExportList';
 
 type ExportDays = { fromDate: string; toDate: string };
 
 const PICKER_ID = 'gps-export-camera';
 const CREATE_ID = 'gps-export-create';
+const PENDING_HINT_ID = 'gps-export-pending-hint';
 const removeButtonId = (id: string) => `gps-export-remove-${id}`;
 
 const keepDialogWhileListOpen = (event: KeyboardEvent) => {
@@ -65,6 +67,8 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
   const [deviceIds, setDeviceIds] = useState(initialDeviceIds);
   const [range, setRange] = useState(() => dateRangeFromStrings(initialDays.fromDate, initialDays.toDate));
   const devices = useQuery({ queryKey: ['tracking', 'history-devices'], queryFn: historyApi.devices });
+  const myExports = useMyGpsExports();
+  const exportPending = hasPendingGpsExport(myExports.data?.data);
   const create = useMutation({
     mutationFn: (body: GpsExportRequest) => gpsExportsApi.request(body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: MY_GPS_EXPORTS_KEY }),
@@ -81,7 +85,8 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
   const full = deviceIds.length >= GPS_EXPORT_MAX_DEVICES;
   const days = dateRangeToStrings(range);
   const rangeComplete = days.dateFrom !== '' && days.dateTo !== '';
-  const canCreate = deviceIds.length > 0 && rangeComplete && !create.isPending;
+  const blocked = create.isPending || exportPending;
+  const canCreate = deviceIds.length > 0 && rangeComplete && !blocked;
   const clearCreateError = () => {
     if (create.isError) create.reset();
   };
@@ -89,7 +94,7 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
     const matchingIds = cameras.filter((camera) => camera.id === id).map((camera) => camera.id);
     const added = matchingIds.find((match) => !deviceIds.includes(match));
     if (added && deviceIds.length === GPS_EXPORT_MAX_DEVICES - 1) {
-      focusAfterChange.current = rangeComplete && !create.isPending ? CREATE_ID : removeButtonId(added);
+      focusAfterChange.current = rangeComplete && !blocked ? CREATE_ID : removeButtonId(added);
     }
     clearCreateError();
     setDeviceIds((current) => [...new Set([...current, ...matchingIds])].slice(0, GPS_EXPORT_MAX_DEVICES));
@@ -156,7 +161,13 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
       {create.isError ? (
         <p role="alert" className="break-words text-caption text-destructive">{apiErrorOf(create.error, t).message}</p>
       ) : null}
-      <Button type="submit" id={CREATE_ID} className="self-end" disabled={!canCreate}>{t('tracking.export.create')}</Button>
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        <p id={PENDING_HINT_ID} aria-live="polite" className="text-caption text-muted-foreground">
+          {exportPending ? t('tracking.export.pendingHint') : null}
+        </p>
+        <Button type="submit" id={CREATE_ID} disabled={!canCreate}
+          aria-describedby={exportPending ? PENDING_HINT_ID : undefined}>{t('tracking.export.create')}</Button>
+      </div>
     </form>
   );
 }

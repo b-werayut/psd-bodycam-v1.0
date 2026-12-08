@@ -135,6 +135,11 @@ export function gpsExportFileName(input: {
   return `gps-history_${span}.xlsx`;
 }
 
+export function byDeviceCode(a: { code: string; deviceId: bigint }, b: { code: string; deviceId: bigint }): number {
+  if (a.code !== b.code) return a.code < b.code ? -1 : 1;
+  return Number(a.deviceId - b.deviceId);
+}
+
 export function writeProgress(done: number, total: number): number {
   if (total <= 0) {
     return 0;

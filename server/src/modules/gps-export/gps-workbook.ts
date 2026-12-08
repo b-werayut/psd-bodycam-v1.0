@@ -114,7 +114,6 @@ function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: 
   summary.commit();
 }
 
-
 function rejectWhenAborted(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {
     if (signal.aborted) {

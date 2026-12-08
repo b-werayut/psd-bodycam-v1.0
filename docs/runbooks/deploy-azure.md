@@ -56,11 +56,12 @@ production รัน worker 2 Deployment (DL98 · แทน 3 Deployment ขอ�
 | Deployment | `WORKER_ROLES` | งานที่รันตอนนี้ | replicas | PVC | resources (requests → limits) |
 |---|---|---|---|---|---|
 | worker เดิม | `tracking,integration` | tracking: DeviceSync, GpsPoll, CameraStatusRefresh, SessionSweep, PartitionMaintenance, Retention · integration: consumer ของ queue `booking-inbox` (4 งานพร้อมกันต่อ pod), InboxRetry ทุก 5 นาที, consumer ของ queue `notification-push` (4 งานพร้อมกันต่อ pod · ส่ง push แอปมือถือ — P5), PushSweep ทุก 60 วินาที | **1** · งาน tracking ทุกตัวอยู่ใต้ Redis lock ⇒ pod ที่ 2 ไม่ได้ช่วยอะไร | ไม่ต้อง · mount secret `service_account.json` ของ Firebase ที่ `FCM_SERVICE_ACCOUNT_FILE` (เฉพาะ worker ที่มี role `integration`) | CPU 100m → 1 · memory 256Mi → 1Gi |
-| `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod) และ `gps-export` (`GPS_EXPORT_CONCURRENCY` งานต่อ pod · เขียนไฟล์ Excel ลง `gps-exports/` บน PVC เดียวกัน — DL106), EvidenceCleanup และ GpsExportCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 256Mi → 1Gi (DL39) |
+| `psd-bwc-web-backend-worker-media` | `media` | consumer ของ queue `evidence-export` (`EVIDENCE_EXPORT_CONCURRENCY` งานต่อ pod) และ `gps-export` (`GPS_EXPORT_CONCURRENCY` งานต่อ pod · เขียนไฟล์ Excel ลง `gps-exports/` บน PVC เดียวกัน — DL106), EvidenceCleanup และ GpsExportCleanup ทุก 60 วินาที | 1..N | PVC evidence ตัวเดียวกับ api + `emptyDir` ที่ `/tmp` (ffmpeg เขียนไฟล์ชั่วคราวก่อนคัดลอกเข้า PVC) | CPU 250m → 1 · memory 512Mi → 1Gi (DL39 · request ≥ 512Mi ตามหมายเหตุ memory ด้านล่าง) |
 
 - worker เดิมคงชื่อเดิมไว้ (pipeline รู้จักชื่อนี้อยู่แล้ว)
 - แยก `integration` ออกเป็น Deployment ของตัวเองภายหลังได้โดยไม่แก้ code: worker เดิมเปลี่ยนเป็น `tracking` แล้วเพิ่ม Deployment ที่ `WORKER_ROLES=integration`
 - memory: worker แต่ละ role ใช้ RSS ราว 120 MB ตอนว่าง และสูงสุดราว 200–220 MB ตอน boot (วัดบน dev 2026-12-02) · tracking โตตามจำนวนกล้อง · media นับ ffmpeg ที่เป็น process ลูกด้วย
+- memory ของ `worker-media` ตอน export GPS (DL106): เคสใหญ่สุด 30 กล้อง × 92 วัน (~15.9 ล้านแถว) ที่ `GPS_EXPORT_CONCURRENCY=1` ใช้ RSS สูงสุด 355 MB คงที่ตลอดการเขียน (วัดบนเครื่อง dev 2026-12-08 · รายละเอียดท้าย `docs/superpowers/plans/2026-12-03-gps-history-export.md`) ⇒ request 256Mi ต่ำกว่าที่ใช้จริง · **แนะนำ request memory อย่างน้อย 512Mi** (limit 1Gi เท่าเดิม) · ถ้า manifest ตั้ง 256Mi ไปแล้วให้แจ้ง DevOps ปรับ · **ยังไม่ได้วัด memory** เมื่อตั้ง `GPS_EXPORT_CONCURRENCY` มากกว่า 1, เมื่อมี `worker-media` มากกว่า 1 replica หรือเมื่องาน MP4 (ffmpeg) รันพร้อมกับ export GPS ใน pod เดียวกัน ⇒ ถ้าจะเพิ่มค่าเหล่านี้ให้วัดก่อน
 - งานใน diagram ที่ยังไม่มีใน code (มาพร้อม P3b / P3c): AlertSweep, recording-index, matching, reconcile · StreamIdle / TalkIdle ไม่ได้ผูกกับ role ใด รันทุก 30 วินาทีในทุก process (api และ worker ทุกตัว) ซ้ำกันได้
 
 **`WORKER_ROLES` ต้องต่างกันต่อ Deployment** ⇒ ห้ามใส่ในชุด env กลางที่ api และ worker ทุกตัวใช้ร่วม (ทุก worker จะได้ค่าเดียวกัน แล้ว role ที่เหลือไม่มีใครรัน) · ใส่เป็น `env` ใน manifest ของแต่ละ worker แทน (Kubernetes ให้ `env` ชนะ `envFrom` เมื่อชื่อซ้ำ) · ถ้า env ตั้งแยกต่อ Deployment ได้อยู่แล้ว ตั้งตรงนั้นได้เลย
@@ -97,7 +98,7 @@ spec:
           resources:
             requests:
               cpu: 250m
-              memory: 256Mi
+              memory: 512Mi
             limits:
               cpu: "1"
               memory: 1Gi

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
@@ -14,9 +14,11 @@ import { openDownloadTicket, sealDownloadTicket } from '../evidence-export/downl
 import { exportNotFound, resolveReadyFile, userHasLiveGrant } from '../evidence-export/export-download';
 import { streamUrlKey } from '../streaming/url-seal';
 import type { RequestGpsExportDto } from './dto/request-gps-export.dto';
-import { GPS_EXPORT_STATUS, GPS_EXPORT_TTL_MS, parseExportDays } from './gps-export-rules';
+import { GPS_EXPORT_STATUS, GPS_EXPORT_TTL_MS, byDeviceCode, parseExportDays } from './gps-export-rules';
 
 type ExportRow = typeof GpsExports.$inferSelect;
+
+const PENDING_STATUSES = [GPS_EXPORT_STATUS.QUEUED, GPS_EXPORT_STATUS.PROCESSING];
 
 export type GpsExportView = {
   id: string;
@@ -65,13 +67,13 @@ export class GpsExportService {
     const days = parseExportDays(dto.fromDate, dto.toDate);
     const wanted = dto.deviceIds.map((id) => BigInt(id));
     const devices = await this.db
-      .select({ id: Devices.Id, code: Devices.DeviceCode })
+      .select({ deviceId: Devices.Id, code: Devices.DeviceCode })
       .from(Devices)
       .where(and(inArray(Devices.Id, wanted), eq(Devices.IsDeleted, false)));
     if (devices.length !== wanted.length) {
       throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
     }
-    const deviceIds = [...devices].sort((a, b) => a.code.localeCompare(b.code)).map((d) => d.id);
+    const deviceIds = devices.sort(byDeviceCode).map((d) => d.deviceId);
 
     const lockKey = `gps-export:user:${user.id}`;
     const row = await this.db.transaction(async (tx) => {
@@ -82,7 +84,7 @@ export class GpsExportService {
         .where(
           and(
             eq(GpsExports.RequestedBy, user.id),
-            inArray(GpsExports.Status, [GPS_EXPORT_STATUS.QUEUED, GPS_EXPORT_STATUS.PROCESSING]),
+            inArray(GpsExports.Status, PENDING_STATUSES),
           ),
         )
         .limit(1);
@@ -117,8 +119,15 @@ export class GpsExportService {
   }
 
   async listMine(user: AuthUser, page: number, pageSize: number): Promise<Paged<GpsExportView>> {
-    const since = new Date(Date.now() - GPS_EXPORT_TTL_MS);
-    const where = and(eq(GpsExports.RequestedBy, user.id), gt(GpsExports.RequestedAt, since));
+    const now = new Date();
+    const where = and(
+      eq(GpsExports.RequestedBy, user.id),
+      or(
+        gt(GpsExports.RequestedAt, new Date(now.getTime() - GPS_EXPORT_TTL_MS)),
+        gt(GpsExports.ExpiresAt, now),
+        inArray(GpsExports.Status, PENDING_STATUSES),
+      ),
+    );
     const [{ total }] = await this.db.select({ total: count() }).from(GpsExports).where(where);
     const rows = await this.db
       .select()

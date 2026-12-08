@@ -5,6 +5,7 @@ import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bootHttpContext, createTestUsers, dropTestUsers, recordingGateway, type HttpContext } from '../../test/int-helpers';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
+import { MOBILE_CAMERA_STATUS_CHANGED, TeamCameraStatusPublisher } from './team-camera-status.publisher';
 import { TeamGpsPublisher } from './team-gps.publisher';
 import { TeamScopeService } from './team-scope.service';
 
@@ -26,27 +27,30 @@ const ingest = (job: Parameters<typeof ingestJob>[3]) => ingestJob(ctx.sql, db, 
 const dropDevices = () => ctx.sql`delete from "Devices" where "DeviceCode" like ${PREFIX + '%'}`;
 const pointsFor = (...ids: bigint[]): Point[] => ids.map((id) => ({ deviceId: String(id), lat: 13.75 }));
 
-const publish = async (points: Point[]) => {
+const record = async (send: (gateway: RealtimeGateway) => Promise<void>) => {
   const recorder = recordingGateway();
-  const publisher = new TeamGpsPublisher(
-    db,
-    ctx.app.get(TeamScopeService),
-    recorder.gateway as unknown as RealtimeGateway,
-  );
-  await publisher.publish(points);
+  await send(recorder.gateway as unknown as RealtimeGateway);
   return (recorder.emits as Emit[]).sort((a, b) => a[0].localeCompare(b[0]));
 };
+const publish = (points: Point[]) =>
+  record((gateway) => new TeamGpsPublisher(ctx.app.get(TeamScopeService), gateway).publish(points));
+const statusChanged = (...ids: bigint[]) =>
+  record((gateway) => new TeamCameraStatusPublisher(ctx.app.get(TeamScopeService), gateway).publish(ids.map(String)));
 
-const setLeaderGps = (granted: boolean) =>
+const setLeaderGrant = (code: string, granted: boolean) =>
   granted
     ? ctx.sql`
         insert into "RolePermissions" ("RoleId", "PermissionId")
-        select r."Id", p."Id" from "Roles" r join "Permissions" p on p."Code" = 'tracking:view'
+        select r."Id", p."Id" from "Roles" r join "Permissions" p on p."Code" = ${code}
         where r."Code" = 'TEAM_LEADER' on conflict do nothing`
     : ctx.sql`
         delete from "RolePermissions"
         where "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER')
-          and "PermissionId" = (select "Id" from "Permissions" where "Code" = 'tracking:view')`;
+          and "PermissionId" = (select "Id" from "Permissions" where "Code" = ${code})`;
+const restoreLeaderGrants = async () => {
+  await setLeaderGrant('tracking:view', true);
+  await setLeaderGrant('devices:read', true);
+};
 
 const twoTeamsWorking = async () => {
   await ingest({ jobId: 'T5G-J1', leaderRef: 'T5G-EMP-A', deviceRefs: ['T5G-CAM-1'] });
@@ -86,12 +90,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
-  await setLeaderGps(true);
+  await restoreLeaderGrants();
   await ctx.sql`update "Users" set "Status" = 1 where "Id" in (${leaderA}, ${leaderB})`;
 });
 
 afterAll(async () => {
-  await setLeaderGps(true);
+  await restoreLeaderGrants();
   await cleanupBooking(ctx.sql, PREFIX);
   await dropTestUsers(ctx.sql, [`${USER_PREFIX}%`]);
   await dropDevices();
@@ -123,7 +127,7 @@ describe('TeamGpsPublisher', () => {
 
   it('nothing is pushed when TEAM_LEADER lacks tracking:view', async () => {
     await twoTeamsWorking();
-    await setLeaderGps(false);
+    await setLeaderGrant('tracking:view', false);
 
     expect(await publish(pointsFor(cams.one, cams.two))).toEqual([]);
   });
@@ -135,5 +139,36 @@ describe('TeamGpsPublisher', () => {
     expect(await publish(pointsFor(cams.one, cams.two))).toEqual([
       [`user:${leaderB}`, 'gps:batch', { points: pointsFor(cams.two) }],
     ]);
+  });
+});
+
+describe('TeamCameraStatusPublisher', () => {
+  it('tells only the leaders whose cameras changed, without a payload', async () => {
+    await twoTeamsWorking();
+
+    expect(await statusChanged(cams.one, cams.three)).toEqual([[`user:${leaderA}`, MOBILE_CAMERA_STATUS_CHANGED, undefined]]);
+  });
+
+  it('each leader is told once even when several of their cameras changed', async () => {
+    await twoTeamsWorking();
+    await ingest({ jobId: 'T5G-J4', leaderRef: 'T5G-EMP-A', deviceRefs: ['T5G-CAM-3'] });
+
+    expect(await statusChanged(cams.one, cams.two, cams.three)).toEqual([
+      [`user:${leaderA}`, MOBILE_CAMERA_STATUS_CHANGED, undefined],
+      [`user:${leaderB}`, MOBILE_CAMERA_STATUS_CHANGED, undefined],
+    ]);
+  });
+
+  it('nothing is sent when TEAM_LEADER lacks devices:read', async () => {
+    await twoTeamsWorking();
+    await setLeaderGrant('devices:read', false);
+
+    expect(await statusChanged(cams.one, cams.two)).toEqual([]);
+  });
+
+  it('no changed camera means no query and no notice', async () => {
+    await twoTeamsWorking();
+
+    expect(await statusChanged()).toEqual([]);
   });
 });

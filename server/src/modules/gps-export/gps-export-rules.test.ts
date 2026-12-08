@@ -7,6 +7,7 @@ import {
   GPS_EXPORT_STATUS,
   GPS_EXPORT_TTL_MS,
   SUMMARY_SHEET_NAME,
+  byDeviceCode,
   createSheetNamer,
   earliestExportDay,
   gpsExportFileName,
@@ -137,6 +138,19 @@ describe('gpsExportFileName ascii', () => {
   it('falls back to the no-code form when nothing safe remains', () => {
     expect(gpsExportFileName({ ...span, deviceCodes: ['กล้อง'] })).toBe('gps-history_20260903-20261203.xlsx');
     expect(gpsExportFileName({ ...span, deviceCodes: ['/\\:*?'] })).toBe('gps-history_20260903-20261203.xlsx');
+  });
+});
+
+describe('byDeviceCode', () => {
+  it('orders by code unit, then by id', () => {
+    const devices = [
+      { deviceId: 4n, code: 'sim-1' },
+      { deviceId: 3n, code: 'SIM-9' },
+      { deviceId: 2n, code: 'SIM-10' },
+      { deviceId: 5n, code: 'SIM-10' },
+      { deviceId: 1n, code: 'SIM-10' },
+    ];
+    expect(devices.sort(byDeviceCode).map((d) => d.deviceId)).toEqual([1n, 2n, 5n, 3n, 4n]);
   });
 });
 

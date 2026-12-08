@@ -215,6 +215,26 @@ describe('GpsExportDialog', () => {
     await waitFor(() => expect(exportsApi.request).toHaveBeenCalledWith({ deviceIds: ['1'], fromDate: today, toDate: today }));
     expect(await within(files).findByText('รอคิว')).toBeInTheDocument();
     expect(within(files).queryByText('ยังไม่มีไฟล์')).toBeNull();
+    expect(createButton()).toBeDisabled();
+  });
+
+  it('blocks a new file while mine is being created and allows it once that file is ready', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const hint = 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน';
+    exportsApi.list.mockResolvedValue(paged([view({ status: 2, progress: 40 })]));
+    renderWithProviders(<Harness />);
+    const files = screen.getByRole('region', { name: 'ไฟล์ของฉัน (24 ชม.)' });
+    expect(await within(files).findByText('กำลังสร้าง 40%')).toBeInTheDocument();
+    expect(createButton()).toBeDisabled();
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    expect(createButton()).toHaveAccessibleDescription(hint);
+
+    exportsApi.list.mockResolvedValue(paged([view({ status: 3, progress: 100, fileName: 'gps-history_20261203-20261203.xlsx', fileSizeBytes: '2048' })]));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(await within(files).findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
+    expect(createButton()).toBeEnabled();
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(exportsApi.request).not.toHaveBeenCalled();
   });
 
   it('reopening the dialog shows the running export', async () => {

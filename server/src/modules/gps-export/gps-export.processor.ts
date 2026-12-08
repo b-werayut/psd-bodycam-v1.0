@@ -17,6 +17,7 @@ import {
   GPS_EXPORT_KEEP_READY_PER_USER,
   GPS_EXPORT_STATUS,
   GPS_EXPORT_TTL_MS,
+  byDeviceCode,
   gpsExportFileName,
   writeProgress,
 } from './gps-export-rules';
@@ -31,11 +32,6 @@ const TIMEOUT_MESSAGE = 'ใช้เวลานานเกินกำหน�
 const BYTES_PER_MB = 1024 * 1024;
 
 type ClaimedExport = typeof GpsExports.$inferSelect;
-
-function byDeviceCode(a: WorkbookDevice, b: WorkbookDevice): number {
-  if (a.code !== b.code) return a.code < b.code ? -1 : 1;
-  return Number(a.deviceId - b.deviceId);
-}
 
 function megabytes(bytes: number): number {
   return Math.floor(bytes / BYTES_PER_MB);

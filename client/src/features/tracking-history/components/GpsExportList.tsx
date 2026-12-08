@@ -1,11 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   formatFileSize,
-  isPending,
   resolveDownloadUrl,
   stateOfStatus,
   triggerBrowserDownload,
@@ -16,9 +15,8 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { API_BASE } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
 import { formatDayMonthYear } from '@/lib/time';
-import { MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportView } from '../gpsExports.api';
-
-const POLL_MS = 2000;
+import { MY_GPS_EXPORTS_KEY, gpsExportsApi } from '../gpsExports.api';
+import { useMyGpsExports } from '../useMyGpsExports';
 
 const STATUS_KEY: Record<DownloadState, TranslationKey> = {
   idle: 'tracking.export.status.queued',
@@ -29,17 +27,10 @@ const STATUS_KEY: Record<DownloadState, TranslationKey> = {
   expired: 'tracking.export.status.expired',
 };
 
-const hasPendingRow = (rows: readonly GpsExportView[] | undefined) =>
-  rows?.some((row) => isPending(stateOfStatus(row.status))) ?? false;
-
 export function GpsExportList() {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
-  const exports = useQuery({
-    queryKey: MY_GPS_EXPORTS_KEY,
-    queryFn: () => gpsExportsApi.list(),
-    refetchInterval: (query) => (hasPendingRow(query.state.data?.data) ? POLL_MS : false),
-  });
+  const exports = useMyGpsExports();
   const download = useMutation({
     mutationFn: (id: string) => gpsExportsApi.ticket(id),
     onSuccess: (ticket) => triggerBrowserDownload(resolveDownloadUrl(ticket.url, API_BASE), ticket.fileName),

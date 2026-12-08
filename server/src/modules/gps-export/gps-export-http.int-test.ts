@@ -44,17 +44,18 @@ const clearExports = async () => {
   await ctx.sql`delete from "GpsExports" where "RequestedBy" in (select "Id" from "Users" where "Username" like ${`${PREFIX}%`})`;
 };
 
-const insertRow = async (overrides: { status?: number; expired?: boolean; withFile?: boolean; userId?: bigint; ageHours?: number } = {}) => {
+const insertRow = async (overrides: { status?: number; expired?: boolean; withFile?: boolean; userId?: bigint; ageHours?: number; expiresInHours?: number } = {}) => {
   const rel = `gps-exports/test-${Date.now()}-${Math.random().toString(36).slice(2)}.xlsx`;
   const status = overrides.status ?? 3;
   if (status === 3 && overrides.withFile !== false) writeFileSync(join(storageDir, rel), FILE);
   const expires = overrides.expired ? new Date(Date.now() - 60_000) : new Date(Date.now() + 3_600_000);
   const requestedAt = new Date(Date.now() - (overrides.ageHours ?? 0) * 3_600_000);
   const ready = status === 3;
+  const expiresAt = overrides.expiresInHours === undefined ? (ready ? expires : null) : new Date(Date.now() + overrides.expiresInHours * 3_600_000);
   const [row] = await ctx.sql`
     insert into "GpsExports" ("Status", "DeviceIds", "FromDate", "ToDate", "StartAt", "EndAt", "FilePath", "FileName", "FileSizeBytes", "RequestedBy", "RequestedAt", "ExpiresAt")
     values (${status}, ${ctx.sql.array([deviceIds[0]], 20)}, ${today()}, ${today()}, now() - interval '1 day', now(),
-      ${ready ? rel : null}, ${ready ? FILE_NAME : null}, ${ready ? FILE.length : null}, ${overrides.userId ?? operatorId}, ${requestedAt}, ${ready ? expires : null})
+      ${ready ? rel : null}, ${ready ? FILE_NAME : null}, ${ready ? FILE.length : null}, ${overrides.userId ?? operatorId}, ${requestedAt}, ${expiresAt})
     returning "Id"`;
   return String(row.Id);
 };
@@ -231,7 +232,7 @@ describe('POST /tracking/exports', () => {
 });
 
 describe('GET /tracking/exports', () => {
-  it('lists only my exports from the last 24 hours, newest first, in the envelope', async () => {
+  it('lists only my recent exports, newest first, in the envelope', async () => {
     const older = await insertRow({ status: 4 });
     const newer = await insertRow({ status: 3 });
     await insertRow({ ageHours: 25, status: 4 });
@@ -242,6 +243,30 @@ describe('GET /tracking/exports', () => {
     expect(res.body.page).toBe(1);
     expect(res.body.pageSize).toBe(20);
     expect(res.body.data.map((r: { id: string }) => r.id)).toEqual([newer, older]);
+  });
+
+  it('keeps a file requested over 24 hours ago that has not expired yet', async () => {
+    const id = await insertRow({ status: 3, ageHours: 25 });
+    const res = await ctx.http.get('/api/tracking/exports').set('Authorization', operator);
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((r: { id: string }) => r.id)).toEqual([id]);
+  });
+
+  it('keeps a queued or processing export however old it is', async () => {
+    const processing = await insertRow({ status: 2, ageHours: 28 });
+    const queued = await insertRow({ status: 1, ageHours: 30 });
+    const res = await ctx.http.get('/api/tracking/exports').set('Authorization', operator);
+    expect(res.body.total).toBe(2);
+    expect(res.body.data.map((r: { id: string }) => r.id)).toEqual([processing, queued]);
+  });
+
+  it('drops expired and failed exports requested over 24 hours ago', async () => {
+    await insertRow({ status: 5, ageHours: 25, expiresInHours: -1 });
+    await insertRow({ status: 4, ageHours: 25 });
+    const recent = await insertRow({ status: 4, ageHours: 23 });
+    const res = await ctx.http.get('/api/tracking/exports').set('Authorization', operator);
+    expect(res.body.total).toBe(1);
+    expect(res.body.data.map((r: { id: string }) => r.id)).toEqual([recent]);
   });
 
   it('forbids a role without tracking:export', async () => {

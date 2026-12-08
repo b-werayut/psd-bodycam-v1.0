@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RedisLockService } from '../../common/lock/redis-lock.service';
 import type { BroadcastBus } from '../../common/realtime-bus/realtime-bus.types';
 import type { DrizzleDB } from '../../db/db.types';
+import type { TeamCameraStatusPublisher } from '../mobile/team-camera-status.publisher';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { CameraStatusRefreshJob } from './camera-status-refresh.job';
 import type { DeviceStatusDisplayService, DisplayStatus } from './device-status-display.service';
@@ -10,7 +11,7 @@ import type { DeviceStatusDisplayService, DisplayStatus } from './device-status-
 const ONLINE = { platformState: 'online', platformStatusFetchedAt: '2026-11-25T01:00:00.000Z' } satisfies DisplayStatus;
 const FALLBACK = { ...ONLINE, platformStatusFetchedAt: null } satisfies DisplayStatus;
 
-function setup(withBus = true) {
+function setup(withBus = true, teamPublish: TeamCameraStatusPublisher['publish'] = async () => undefined) {
   const devices = [{ id: 1n, vendorDeviceId: 'camera-1' }];
   const select = vi.fn(() => ({ from: () => ({ where: async () => devices }) }));
   const statuses = vi.fn<DeviceStatusDisplayService['statuses']>().mockResolvedValue(new Map([['1', ONLINE]]));
@@ -22,13 +23,20 @@ function setup(withBus = true) {
     }),
   };
   const withLock: RedisLockService['withLock'] = async (_key, _ttl, work) => work();
+  const teamChanges: string[][] = [];
   const job = new CameraStatusRefreshJob(
     { select } as unknown as DrizzleDB,
     { statuses } as unknown as DeviceStatusDisplayService,
     { withLock } as unknown as RedisLockService,
     { bus: withBus ? bus : null } as RealtimeGateway,
+    {
+      publish: (ids: readonly string[]) => {
+        teamChanges.push([...ids]);
+        return teamPublish(ids);
+      },
+    } as unknown as TeamCameraStatusPublisher,
   );
-  return { job, devices, statuses, broadcasts };
+  return { job, devices, statuses, broadcasts, teamChanges };
 }
 
 const CHANGE_EVENTS = [
@@ -90,6 +98,29 @@ describe('CameraStatusRefreshJob', () => {
     job.onApplicationShutdown();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(statuses).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands team leaders only the cameras whose state changed', async () => {
+    const { job, statuses, teamChanges } = setup();
+    statuses.mockResolvedValue(new Map<string, DisplayStatus>([['1', ONLINE], ['2', ONLINE]]));
+    await job.runOnce();
+    statuses.mockResolvedValue(new Map<string, DisplayStatus>([['1', ONLINE], ['2', { ...ONLINE, platformState: 'offline' }]]));
+    await job.runOnce();
+    statuses.mockResolvedValue(
+      new Map<string, DisplayStatus>([['1', { ...ONLINE, platformStatusFetchedAt: '2026-11-25T01:02:00.000Z' }], ['2', FALLBACK]]),
+    );
+    await job.runOnce();
+
+    expect(teamChanges).toEqual([['1', '2'], ['2'], ['2']]);
+  });
+
+  it('a failed team leader notice is logged and does not stop the web events', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { job, broadcasts } = setup(true, () => Promise.reject(new Error('scope query failed')));
+    await job.runOnce();
+
+    expect(broadcasts).toEqual(CHANGE_EVENTS);
+    expect(warn).toHaveBeenCalledWith('Could not notify team leaders of camera status changes: scope query failed');
   });
 
   it('discards an in-flight observation and does not reschedule after shutdown', async () => {

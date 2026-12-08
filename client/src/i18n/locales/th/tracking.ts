@@ -114,6 +114,7 @@ export const tracking = {
   'tracking.export.rangeHint': 'ย้อนหลังได้ไม่เกิน 3 เดือน',
   'tracking.export.note': 'ไฟล์ใหญ่อาจใช้เวลาหลายนาที ปิดหน้าต่างได้ ไฟล์จะอยู่ในรายการด้านล่าง 24 ชั่วโมง',
   'tracking.export.create': 'สร้างไฟล์',
+  'tracking.export.pendingHint': 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน',
   'tracking.export.mine': 'ไฟล์ของฉัน (24 ชม.)',
   'tracking.export.empty': 'ยังไม่มีไฟล์',
   'tracking.export.loadFailed': 'โหลดรายการไฟล์ไม่สำเร็จ',
