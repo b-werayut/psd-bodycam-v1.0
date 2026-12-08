@@ -7,7 +7,7 @@
 | repo บน Azure DevOps (`PSD-Body-Worn-Camera`) | เนื้อหา | ไฟล์ของ Azure ที่คงไว้ |
 |---|---|---|
 | `psd-bwc-web-backend` (branch `develop`) | ทุกไฟล์ใน `server/` ที่ git ติดตาม | `azure-pipelines.yml`, `sonar-project.properties`, `.dockerignore` |
-| `psd-bwc-frontend` (branch `develop`) | ทุกไฟล์ใน `client/` ที่ git ติดตาม | `azure-pipelines.yml`, `sonar-project.properties` |
+| `psd-bwc-frontend` (branch `develop`) | ทุกไฟล์ใน `client/` ที่ git ติดตาม ยกเว้น `DESIGN.md`, `design-qa.md`, `components.json` (ใช้ตอนพัฒนาเท่านั้น ไม่ใช้ใน build / test / pipeline) | `azure-pipelines.yml`, `sonar-project.properties` |
 
 - repo นี้ (`psd-bodycam-v1.0`) คือต้นฉบับ แก้โค้ดที่นี่เท่านั้น แล้วค่อยแทนเนื้อหา repo บน Azure ทั้งก้อน
 - commit สุดท้ายของระบบเดิมติด tag `pre-psd-bodycam` ไว้ในทั้งสอง repo บน Azure (ใช้ rollback)

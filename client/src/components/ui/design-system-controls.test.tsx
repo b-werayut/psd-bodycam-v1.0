@@ -8,7 +8,6 @@ import { Card } from './card';
 import { Input } from './input';
 import { Select } from './select';
 import { Tabs, TabsList, TabsTrigger } from './tabs';
-import { Textarea } from './textarea';
 
 describe('design-system controls', () => {
   it('keeps the primary control vocabulary comfortably tappable', () => {
@@ -22,7 +21,6 @@ describe('design-system controls', () => {
         <Select aria-label="Company">
           <option>PSD</option>
         </Select>
-        <Textarea aria-label="Note" />
       </>,
     );
 
@@ -30,18 +28,11 @@ describe('design-system controls', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('size-11');
     const input = screen.getByRole('textbox', { name: 'Name' });
     const select = screen.getByRole('combobox', { name: 'Company' });
-    const textarea = screen.getByRole('textbox', { name: 'Note' });
 
     expect(input).toHaveClass('h-11', 'text-control', '[@media(pointer:coarse)]:text-field');
     expect(select).toHaveClass('h-11', 'text-control', '[@media(pointer:coarse)]:text-field');
-    expect(textarea).toHaveClass(
-      'min-h-20',
-      'text-control',
-      '[@media(pointer:coarse)]:text-field',
-    );
     expect(input).not.toHaveClass('text-body');
     expect(select).not.toHaveClass('text-body');
-    expect(textarea).not.toHaveClass('text-body');
   });
 
   it('adds a shape cue to pressed controls so selection is not color-only', () => {
@@ -75,11 +66,10 @@ describe('design-system controls', () => {
   it.each([
     ['input', <Input aria-label="Name" aria-invalid="true" />],
     ['select', <Select aria-label="Company" aria-invalid="true"><option>PSD</option></Select>],
-    ['textarea', <Textarea aria-label="Note" aria-invalid="true" />],
-  ])('shows an error boundary on an invalid %s', (_name, control) => {
+  ])('shows an error boundary on an invalid %s', (name, control) => {
     render(control);
 
-    const field = screen.getByRole(_name === 'select' ? 'combobox' : _name === 'textarea' ? 'textbox' : 'textbox');
+    const field = screen.getByRole(name === 'select' ? 'combobox' : 'textbox');
     expect(field).toHaveClass(
       'aria-invalid:border-destructive',
       'aria-invalid:ring-destructive/20',

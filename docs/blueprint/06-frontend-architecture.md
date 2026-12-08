@@ -51,7 +51,7 @@ client/src/
   features/
     auth/                   # LoginPage, msalClient, loginDestination, sessionRevoked (port)
     dashboard/
-    tracking/               # LiveMapPage, useLivePositions, liveMerge, positionAge, CameraDirectoryPanel, CameraCard, CameraPopup (port + refactor)
+    tracking/               # LiveMapPage, useLivePositions, liveMerge, positionAge, CameraDirectoryPanel, CameraPopup (port + refactor)
     tracking-history/       # HistoryPage, historyRange, historyTimeline, RouteLayers (port, ตัด roadMatch) + Export Excel: GpsExportDialog, GpsExportList, gpsExports.api, gpsExportRange (DL106)
     live-wall/              # LiveWallPage — ภาพสดหลายจอ (port)
     streaming/              # StreamPlayer, LiveStreamDialog, streamStops (port — LiveStreamDialog ใช้กับปุ่ม ดูสด ทุกจุด: หน้า ใบงาน, รายละเอียดใบงาน, การ์ดกล้องบนแผนที่ติดตาม · มีปุ่ม talk ในตัวเมื่อผู้ใช้มี `streaming:talk` · ปิด dialog = วางสาย + หยุดสตรีม · วิดีโอ mute ขณะคุย · ปุ่มดูสดแสดงเฉพาะกล้องออนไลน์และผู้ใช้มี `streaming:view-live`: การ์ดกล้องบนแผนที่ติดตาม, คอลัมน์กล้องในตารางใบงาน (ปุ่มไอคอน), รายการกล้องในรายละเอียดใบงาน · กล้องที่มีคนพูดอยู่รู้หลังกดเริ่มคุยเท่านั้น: แสดงข้อความของเซิร์ฟเวอร์ข้างปุ่มและกดซ้ำได้ — DL62, DL86)
