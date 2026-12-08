@@ -19,6 +19,16 @@ describe('RateLimiterService', () => {
     expect(evaluate).toHaveBeenCalledWith(expect.any(String), { keys: ['rl:default:login'], arguments: ['60'] });
   });
 
+  it('names counters after the database so environments sharing one Redis keep separate counts', async () => {
+    vi.stubEnv('LOCK_PREFIX', undefined);
+    vi.stubEnv('DATABASE_URL', 'postgres://user@localhost:5432/bwc_uat');
+    const evaluate = vi.fn().mockResolvedValue([1, 60]);
+    const service = new RateLimiterService({ isReady: true, eval: evaluate } as unknown as RedisClientType);
+
+    await expect(service.hit('login', 3, 60)).resolves.toEqual({ allowed: true, count: 1, retryAfterSeconds: 60 });
+    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { keys: ['rl:bwc_uat:login'], arguments: ['60'] });
+  });
+
   it.each([new Error('Redis unavailable'), 'Redis unavailable'])('allows the request after a Redis command failure', async (failure) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const evaluate = vi.fn().mockRejectedValue(failure);
