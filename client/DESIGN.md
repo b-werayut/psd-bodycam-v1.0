@@ -70,10 +70,10 @@ spacing:
   control: "12px"
   panel: "16px"
   section: "24px"
-  page: "32px"
+  page: "24px"
   page-compact-mobile: "16px"
-  page-compact-tablet: "24px"
-  page-compact-wide: "32px"
+  page-compact-tablet: "20px"
+  page-compact-wide: "24px"
 touchTargets:
   coarse: "44px"
   fine-dense: "36-40px"
@@ -110,16 +110,16 @@ components:
   form-control:
     typography-fine: "14px/20px"
     typography-coarse: "16px/24px"
-    height: "44px"
+    height: "36px fine pointer, 44px coarse pointer"
     horizontal-padding: "12px"
     rounded: "{rounded.control}"
   operational-table:
     header-typography: "12px/18px, 600"
     primary-typography: "14px/20px"
     secondary-typography: "12px/18px"
-    cell-padding: "12px 16px"
-    header-height: "44px"
-    two-line-row-height: "64-72px"
+    cell-padding: "8px 16px fine pointer, 12px 16px coarse pointer"
+    header-height: "36px fine pointer, 44px coarse pointer"
+    two-line-row-height: "content-dependent; preserve action targets"
 ---
 
 # Design System: PSD Body worn camera Precision Plate
@@ -160,6 +160,31 @@ The detailed contracts below describe the resulting implementation. CSS tokens a
 ### Prism Glass Login
 
 The login follows the approved original Prism Glass reference: use the existing background without an extra blue/teal light layer. Preserve the frosted translucent card with 44% white in light mode, 58% navy in dark mode, a 32px backdrop blur, soft edge highlights and depth shadows. Inputs use the original pale blue borders in light mode and subtle white borders in dark mode. Retain clear field labels, visible keyboard focus and inline validation feedback. Keep the centered footer, existing layout, copy, navigation sizing and authentication behavior.
+
+## Compact operational layout — 8 December 2026
+
+Operational pages use 36px inputs, selects, buttons, and tabs with a fine pointer.
+Coarse pointers retain 44px controls. Use 4px between a label and its field on desktop,
+8px between related filters, and 16px between page sections. Standard page titles use
+22px at every breakpoint. Full-bleed map and video workspace titles remain 18px.
+The Prism Glass login retains its 46px credential fields and existing composition.
+The user create/edit dialog uses 40px controls, 6px label gaps, and 16px row gaps
+with a fine pointer. Its two-column desktop layout and 44px touch controls remain.
+
+Page insets are 16px vertically and 16/20/24px horizontally at the base, small,
+and extra-large breakpoints. Table headers are 36px on desktop. Cells use 8px vertical
+padding on desktop and grow to fit content and action targets. Map and live-wall
+camera lists use 8px gaps. Evidence controls retain independent scrolling and a visible
+action footer.
+
+`node scripts/verify-compact-layout.cjs --compact --interactions` checks all 13 routes at 1440, 1024,
+and 390px with isolated API fixtures. Run it from `client` against a local Vite server.
+Set `LAYOUT_QA_URL`, `LAYOUT_QA_OUTPUT`, and `LAYOUT_QA_BROWSER` for the server, screenshots,
+and optional browser executable. `PLAYWRIGHT_MODULE_PATH` can point to an existing
+Playwright installation. Screenshots and `results.json` go outside the repository by default.
+`LAYOUT_QA_PAGES` limits a run to comma-separated page names. `LAYOUT_QA_WIDTHS` overrides
+the viewport widths. This check covers layout
+and browser interactions; it does not validate live camera hardware or production APIs.
 
 ## Decision Priority and Source of Truth
 
@@ -231,7 +256,7 @@ The palette is a cool neutral instrument field with graphite structure and a sin
 - **Caption** (12px/18px): Metadata, compact labels, timestamps, and secondary descriptions.
 
 Metrics, timestamps, identifiers, and other changing numeric data use tabular numerals. Dashboard titles use the standard page hierarchy and do not add an eyebrow merely for decoration.
-Shared page descriptions use 14px/24px with an 8px gap below the title and a maximum width of 70ch. Longer explanatory prose retains the 16px/24px body role. Use heading levels to describe the document structure; visual size alone does not establish hierarchy.
+Shared page descriptions use 14px/20px with a 4px gap below the title and a maximum width of 70ch. Longer explanatory prose retains the 16px/24px body role. Use heading levels to describe the document structure; visual size alone does not establish hierarchy.
 Use `nwl-mono` for operational identifiers and technical metadata: it retains Noto Sans Thai
 with aligned numerals, as in Internal-BodyCam. Do not substitute the `font-mono` family.
 Work-order numbers use the `work-order-id` style at 14px/20px semibold in the readable brand-link color;
@@ -268,7 +293,7 @@ Headings normally use a 1.2–1.3 line-height; labels, body copy, and Thai prose
 
 ## Layout
 
-The desktop shell uses a fixed graphite navy navigation rail that is 232px wide and always expanded. The solid card-surface application header is at least 56px high. Standard content routes use horizontal page insets of 16px, 24px from the small breakpoint and 32px from the extra-large breakpoint. Vertical insets are 24px, 28px and 32px at the same breakpoints. The usual content width is capped at 1600px; settings and direct work-order detail use 1200px. Major page regions are separated by 24px.
+The desktop shell uses a fixed graphite navy navigation rail that is 232px wide and always expanded. The solid card-surface application header is at least 56px high. Standard content routes use horizontal page insets of 16px, 20px from the small breakpoint and 24px from the extra-large breakpoint. Vertical insets are 16px at every breakpoint. The usual content width is capped at 1600px; settings and direct work-order detail use 1200px. Major page regions are separated by 16px.
 
 The home route begins with the welcome title and signed-in user's name, followed by permitted workspace destinations. Groups reflow from one to two to three columns, with 32px between groups and a shared divided list inside each group. Routes without a destination are omitted. The home route has no fleet aggregates, GPS chart or invented activity totals.
 
@@ -339,7 +364,7 @@ All interactive components provide relevant default, hover, focus, active, selec
 - Mark optional fields with localized “optional” text when helpful; do not add repetitive required markers to every field when most fields are required.
 - The field sequence is `label → control → hint or error`. Error text occupies the same message position as the hint and is programmatically associated through `aria-describedby`; invalid controls expose `aria-invalid`.
 - Errors state what happened and how to recover. Prefer “เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก” over “ข้อมูลไม่ถูกต้อง”. Show the error next to the affected control and provide a page/form summary only when several errors would otherwise be missed.
-- Inputs, selects, textareas, and comboboxes use the shared 44px control rhythm, 12px horizontal padding, 8px radius, visible border, and explicit focus ring.
+- Inputs, selects, and comboboxes use a 36px control rhythm on fine pointers and 44px on coarse pointers, with 12px horizontal padding, 8px radius, visible border, and explicit focus ring. Textareas grow to fit multiline input.
 - Disabled fields remain legible but clearly unavailable. Read-only data must not be styled as a disabled field when users still need to copy or inspect it.
 - Use native or purpose-built controls that match the data: radio for one choice, checkbox for independent multiple choices, date/time controls for dates, and structured entry only when the structure helps recognition.
 - Default to a single vertical form flow. Two columns are allowed only for short, strongly related values on sufficiently wide screens; collapse them without changing reading order.

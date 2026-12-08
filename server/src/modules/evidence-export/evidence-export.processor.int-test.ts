@@ -365,6 +365,61 @@ describe('EvidenceExportProcessor.process', () => {
     expect(row.ErrorMessage).not.toMatch(/ffmpeg|Temp|exit|Invalid|FFMPEG/i);
   });
 
+  it('writes progress at most every 2 s, but always for the last segment', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+    const seen: number[] = [];
+    processor.remux = async (input) => {
+      writeFileSync(input.outFile, '....ftyp');
+      for (const [done, total] of [[1, 4], [1, 4], [2, 4], [4, 4]]) {
+        await input.onProgress(done, total);
+        seen.push((await rowOf(id)).Progress as number);
+      }
+    };
+
+    await processor.process(id);
+
+    expect(seen).toEqual([23, 23, 23, 95]);
+    expect((await rowOf(id)).Status).toBe(3);
+  });
+
+  it('a failure that is not an Error is logged by a generic name and fails the row with the generic message', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    processor.remux = vi.fn<typeof remuxToMp4>().mockRejectedValue('ffmpeg vanished');
+    try {
+      await processor.process(id);
+      expect(log).toHaveBeenCalledWith(`Evidence export ${id} failed at 'remux' (error)`);
+    } finally {
+      log.mockRestore();
+    }
+
+    expect(await rowOf(id)).toMatchObject({ Status: 4, ErrorMessage: 'แปลงไฟล์ไม่สำเร็จ', FilePath: null });
+  });
+
+  it('removes the stored file and fails the row when marking it Ready fails', async () => {
+    const id = await insertExport();
+    const processor = makeProcessor();
+    const update = vi.spyOn(db, 'update');
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    processor.remux = async ({ outFile }) => {
+      writeFileSync(outFile, '....ftyp');
+      const readyFailure = { set: () => ({ where: () => ({ returning: () => Promise.reject(new Error('database offline')) }) }) };
+      update.mockReturnValueOnce(readyFailure as unknown as ReturnType<DrizzleDB['update']>);
+    };
+    try {
+      await processor.process(id);
+      expect(log).toHaveBeenCalledWith(`Evidence export ${id} failed at 'store' (Error): database offline`);
+    } finally {
+      update.mockRestore();
+      log.mockRestore();
+    }
+
+    expect(await rowOf(id)).toMatchObject({ Status: 4, FilePath: null, ErrorMessage: 'แปลงไฟล์ไม่สำเร็จ' });
+    expect(evidenceFiles()).toEqual([]);
+  });
+
   it('a store-phase failure removes the .part, leaves a pre-existing final-name file alone, row Failed', async () => {
     const id = await insertExport();
     const dir = join(storageDir, 'evidence');

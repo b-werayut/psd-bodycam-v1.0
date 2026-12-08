@@ -62,7 +62,6 @@ export class RecordingProvider {
       }
       return files.filter(overlaps);
     }
-    if (!config.baseUrl || !config.apiKey) throw new Error('DSS recording search requires DSS_BASE_URL and DSS_API_KEY');
     const dss = { baseUrl: config.baseUrl, apiKey: config.apiKey, timeoutMs: config.timeoutMs };
     try {
       return await this.searchOnce(dss, vendorDeviceId, from, to);

@@ -318,6 +318,25 @@ describe('WS /api/talk/ws', () => {
     expect(probe.ws.readyState).toBe(WebSocket.OPEN);
   });
 
+  it('ignores downlink audio that arrives after the browser has hung up', async () => {
+    let receive!: (frame: Buffer) => void;
+    const close = vi.fn();
+    vi.spyOn(provider, 'openAudio').mockResolvedValueOnce({
+      close, send: vi.fn(), onClose: vi.fn(), onMessage: (listener) => { receive = listener; },
+    });
+    const talk = await openCallFor();
+    const probe = openWs(talk.wsUrl);
+    await waitReady(probe);
+
+    probe.ws.close(1000);
+    await within(probe.closed, 3_000);
+    expect((await endedRow(talk.id)).EndReason).toBe(TALK_END_REASON.USER_STOPPED);
+    receive(Buffer.alloc(FRAME_BYTES, 0x44));
+
+    expect(probe.frames).toEqual([]);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('keeps a live call through one failed policy check and retries the check', async () => {
     const service = kit.ctx.app.get(TalkService);
     const revalidate = vi.spyOn(service, 'revalidate').mockRejectedValueOnce(new Error('database temporarily unavailable'));

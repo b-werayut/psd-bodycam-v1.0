@@ -18,7 +18,7 @@ export function bangkokDateOf(date: Date): string {
   return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
 }
 
-function bangkokTimeOf(date: Date): string {
+export function bangkokTimeOf(date: Date): string {
   const shifted = new Date(date.getTime() + BANGKOK_OFFSET_MS);
   const hm = `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
   return shifted.getUTCSeconds() ? `${hm}:${pad(shifted.getUTCSeconds())}` : hm;

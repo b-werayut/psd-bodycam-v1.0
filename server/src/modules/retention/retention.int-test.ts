@@ -682,6 +682,47 @@ describe('RetentionService', () => {
     expect(await rowOf('TrackingSessions', reopenedSession)).toMatchObject({ WorkOrderId: reopened.id });
   });
 
+  it('a batch whose every picked work order was reopened before the lock deletes nothing and keeps its job and events', async () => {
+    await service.apply();
+    const reopened = await addWorkOrder(2, OLD_3M);
+    const event = await addEvent(reopened.id, { jobId: reopened.jobId });
+    let reopenedAfterPick = false;
+    spyBatches(trackCurrentTable(), async (table, statementIndex) => {
+      if (table !== 'WorkOrders' || statementIndex !== 0 || reopenedAfterPick) return;
+      reopenedAfterPick = true;
+      await sql`update "WorkOrders" set "Status" = 1, "ClosedAt" = null where "Id" = ${reopened.id}`;
+    });
+
+    const report = await service.apply();
+
+    expect(reopenedAfterPick).toBe(true);
+    expect(tableOf(report, 'WorkOrders')).toEqual({
+      table: 'WorkOrders',
+      rows: 0,
+      partitions: [],
+      cascaded: { BookingJobs: 0, WorkOrderEvents: 0, TrackingSessions: 0 },
+    });
+    expect(await rowOf('WorkOrders', reopened.id)).toMatchObject({ Status: 1, ClosedAt: null });
+    expect(await exists('BookingJobs', reopened.jobId)).toBe(true);
+    expect(await exists('WorkOrderEvents', event)).toBe(true);
+  });
+
+  it('a failure that is not an Error is reported by its text and the other tables still run', async () => {
+    const oldCallLog = await addCallLog(OLD_30D);
+    const runner = service as unknown as TableRunner;
+    const originalRunTable = runner.runTable.bind(service);
+    vi.spyOn(runner, 'runTable').mockImplementation((table: string, ...rest: unknown[]) =>
+      table === 'Alerts' ? Promise.reject('Alerts storage offline') : originalRunTable(table, ...rest),
+    );
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    const report = await service.apply();
+
+    expect(tableOf(report, 'Alerts')).toEqual({ table: 'Alerts', rows: 0, partitions: [], error: 'Alerts storage offline' });
+    expect(report.tables.filter((t) => t.error).map((t) => t.table)).toEqual(['Alerts']);
+    expect(await exists('IntegrationCallLogs', oldCallLog)).toBe(false);
+  });
+
   it.each(['TrackingSessions', 'WorkOrders'] as const)('rolls back %s reference changes if the guarded delete affects no rows', async (table) => {
     await service.apply();
     const device = await addDevice();

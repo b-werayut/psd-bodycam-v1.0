@@ -95,4 +95,37 @@ describe('MockTalkProvider', () => {
 
     expect(received).toHaveLength(0);
   });
+
+  it('หลังปิดแล้ว ส่ง frame ไม่ได้ และปิดซ้ำไม่แจ้ง close อีกรอบ', async () => {
+    const provider = new MockTalkProvider();
+    const { talkId } = await provider.start({ vendorDeviceId: 'VENDOR-1', maxSeconds: 600 });
+    const channel = await provider.openAudio(talkId);
+    const received: Buffer[] = [];
+    const closed: Array<[number, string]> = [];
+    channel.onMessage((frame) => received.push(frame));
+    channel.onClose((code, reason) => closed.push([code, reason]));
+
+    channel.close(1000, 'hangup');
+    channel.send(Buffer.alloc(640, 2));
+    channel.close(4004, 'stopped');
+    await wait(400);
+
+    expect(received).toHaveLength(0);
+    expect(closed).toEqual([[1000, 'hangup']]);
+  });
+
+  it('frame ที่ timer ยังยิงหลังปิดแล้วไม่ถูกส่งต่อ', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const provider = new MockTalkProvider();
+    const { talkId } = await provider.start({ vendorDeviceId: 'VENDOR-1', maxSeconds: 600 });
+    const channel = await provider.openAudio(talkId);
+    const received: Buffer[] = [];
+    channel.onMessage((frame) => received.push(frame));
+
+    channel.send(Buffer.alloc(640, 1));
+    channel.close(1000, 'hangup');
+    vi.advanceTimersByTime(300);
+
+    expect(received).toHaveLength(0);
+  });
 });

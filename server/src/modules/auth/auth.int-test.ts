@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import supertest from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuditWriterService } from '../../common/audit/audit-writer.service';
 import { hashPassword } from '../../common/auth/password';
 import { LoginOnly } from '../../common/auth/login-only.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
@@ -217,6 +218,17 @@ describe('GET /api/auth/config and /api/auth/me', () => {
     expect(anonymous.body.code).toBe('UNAUTHORIZED');
     expect((await http.get('/api/auth/me').set('Authorization', 'Bearer junk')).status).toBe(401);
   });
+
+  it('me rejects an access token of an account disabled after sign-in', async () => {
+    const { body } = await login('t4a_locker');
+    await sql`update "Users" set "Status" = 2 where "Username" = 't4a_locker'`;
+    try {
+      const me = await http.get('/api/auth/me').set('Authorization', `Bearer ${body.accessToken}`);
+      expect([me.status, me.body.code]).toEqual([401, 'UNAUTHORIZED']);
+    } finally {
+      await sql`update "Users" set "Status" = 1 where "Username" = 't4a_locker'`;
+    }
+  });
 });
 
 describe('refresh token rotation', () => {
@@ -286,6 +298,32 @@ describe('logout and change-password', () => {
 
   it('logout without a cookie is still 204', async () => {
     expect((await http.post('/api/auth/logout')).status).toBe(204);
+  });
+
+  it('logout with an already revoked cookie is still 204 and writes no second LOGOUT', async () => {
+    const a = refreshCookieOf(await login('t4a_viewer'));
+    expect((await http.post('/api/auth/logout').set('Cookie', a)).status).toBe(204);
+    const write = vi.spyOn(ctx.app.get(AuditWriterService), 'write');
+    try {
+      expect((await http.post('/api/auth/logout').set('Cookie', a)).status).toBe(204);
+      expect(write).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGOUT' }));
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('change-password of an account deleted after sign-in ⇒ 401', async () => {
+    const { body } = await login('t4a_locker');
+    await sql`update "Users" set "IsDeleted" = true where "Username" = 't4a_locker'`;
+    try {
+      const r = await http
+        .post('/api/auth/change-password')
+        .set('Authorization', `Bearer ${body.accessToken}`)
+        .send({ oldPassword: PASSWORD, newPassword: 'New-Password-1' });
+      expect([r.status, r.body.code]).toEqual([401, 'UNAUTHORIZED']);
+    } finally {
+      await sql`update "Users" set "IsDeleted" = false where "Username" = 't4a_locker'`;
+    }
   });
 
   it('change-password: wrong current password ⇒ 400; success revokes other sessions', async () => {

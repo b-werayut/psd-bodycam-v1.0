@@ -48,4 +48,13 @@ describe('readDssConfig', () => {
       /DSS_BASE_URL/,
     );
   });
+
+  it('accepts an https base URL and rejects any other protocol', () => {
+    expect(readDssConfig({ DSS_DRIVER: 'dss', DSS_BASE_URL: 'https://dss.local', DSS_API_KEY: 'k' }).baseUrl).toBe(
+      'https://dss.local',
+    );
+    expect(() => readDssConfig({ DSS_DRIVER: 'dss', DSS_BASE_URL: 'ftp://dss.local', DSS_API_KEY: 'k' })).toThrow(
+      /DSS_BASE_URL='ftp:\/\/dss\.local' is not a valid http\(s\) URL/,
+    );
+  });
 });

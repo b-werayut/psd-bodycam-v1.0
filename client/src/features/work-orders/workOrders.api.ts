@@ -5,9 +5,10 @@ import {
   workOrderEventsSchema,
   workOrderListSchema,
   type WorkOrderStatus,
+  type WorkOrderCameraStatus,
 } from './workOrders.contract';
 
-export { workOrderStatusSchema } from './workOrders.contract';
+export { workOrderStatusSchema, workOrderCameraStatusSchema } from './workOrders.contract';
 export type {
   BookingFull,
   BookingSummary,
@@ -21,6 +22,7 @@ export type {
 export type WorkOrderListParams = {
   deviceId?: string;
   status?: WorkOrderStatus;
+  cameraStatus?: WorkOrderCameraStatus;
   q?: string;
   page: number;
   pageSize: number;
@@ -33,6 +35,7 @@ export const workOrdersApi = {
         params: {
           ...(params.deviceId ? { deviceId: params.deviceId } : {}),
           ...(params.status ? { status: params.status } : {}),
+          ...(params.cameraStatus ? { cameraStatus: params.cameraStatus } : {}),
           ...(params.q ? { q: params.q } : {}),
           page: params.page,
           pageSize: params.pageSize,

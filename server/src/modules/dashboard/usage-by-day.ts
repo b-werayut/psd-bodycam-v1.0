@@ -87,7 +87,7 @@ export function usageByDay(
     }))
     .filter((d) => d.usageSeconds > 0)
     .sort((a, b) =>
-      b.usageSeconds !== a.usageSeconds ? b.usageSeconds - a.usageSeconds : a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0,
+      b.usageSeconds !== a.usageSeconds ? b.usageSeconds - a.usageSeconds : Number(a.deviceId - b.deviceId),
     );
 
   return { days, perDevice };

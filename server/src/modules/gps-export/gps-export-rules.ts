@@ -1,5 +1,6 @@
 import { AppException } from '../../common/errors/app-exception';
 import { EXPORT_JOB_STATUS } from '../evidence-export/export-job-status';
+import { retentionCutoffs } from '../retention/retention-rules';
 
 export const GPS_EXPORT_STATUS = EXPORT_JOB_STATUS;
 export const GPS_EXPORT_MAX_DEVICES = 30;
@@ -15,6 +16,9 @@ const FALLBACK_SHEET_NAME = 'กล้อง';
 const FORBIDDEN_SHEET_CHARS = '[]:*?/\\';
 const ASCII_FILE_CHARS = /^[A-Za-z0-9._-]$/;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export const GPS_EXPORT_INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+type ExportRange = { fromDate: string; toDate: string; startAt: Date; endAt: Date };
 
 function pad(value: number, length = 2): string {
   return String(value).padStart(length, '0');
@@ -61,7 +65,7 @@ export function parseExportDays(
   fromDate: string,
   toDate: string,
   now: Date = new Date(),
-): { fromDate: string; toDate: string; startAt: Date; endAt: Date } {
+): ExportRange {
   const from = parseDay(fromDate);
   const to = parseDay(toDate);
   if (!from || !to) {
@@ -82,6 +86,32 @@ export function parseExportDays(
     toDate,
     startAt: new Date(from.getTime() - BANGKOK_OFFSET_MS),
     endAt: new Date(to.getTime() + DAY_MS - BANGKOK_OFFSET_MS),
+  };
+}
+
+function parseInstant(value: string): Date | null {
+  if (!GPS_EXPORT_INSTANT_PATTERN.test(value)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString() === value ? date : null;
+}
+
+export function parseExportInstants(start: string, end: string, now = new Date()): ExportRange {
+  const startAt = parseInstant(start);
+  const endAt = parseInstant(end);
+  if (!startAt || !endAt) throw invalidRange('วันหรือเวลาไม่ถูกต้อง');
+  if (endAt <= startAt) throw invalidRange('เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น');
+  if (endAt > now) throw invalidRange('เลือกวันและเวลาในอนาคตไม่ได้');
+
+  const earliestDay = earliestExportDay(now);
+  const startOfEarliestDay = new Date(`${earliestDay}T00:00:00+07:00`);
+  if (startAt < startOfEarliestDay || startAt < retentionCutoffs(now).gpsPartitionBefore) {
+    throw invalidRange('เวลาเริ่มต้นอยู่นอกช่วงเก็บข้อมูล GPS ย้อนหลัง 3 เดือน');
+  }
+  return {
+    startAt,
+    endAt,
+    fromDate: bangkokToday(startAt),
+    toDate: bangkokToday(new Date(endAt.getTime() - 1)),
   };
 }
 

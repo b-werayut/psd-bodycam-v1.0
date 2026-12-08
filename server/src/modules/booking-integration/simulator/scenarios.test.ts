@@ -35,6 +35,14 @@ describe('buildScenario', () => {
     expect(Date.parse(closed!.checkOutAt as string)).toBeGreaterThan(Date.parse(closed!.checkInAt as string));
   });
 
+  it('demo late in the Bangkok day plans its Planned job at 23:00 that day, not after midnight', () => {
+    const lateEvening = new Date('2026-11-25T15:30:00Z');
+    const [planned] = buildScenario('demo', opts, lateEvening).map((i) => i.envelope.job);
+    expect(planned!.plannedStartAt).toBe('2026-11-25T23:00:00+07:00');
+    expect(planned!.plannedEndAt).toBe('2026-11-26T01:00:00+07:00');
+    expect(planned!.scheduledDate).toBe('2026-11-25');
+  });
+
   it('every envelope passes the server body validation', () => {
     for (const name of ['new', 'duplicate', 'out-of-order', 'bad-signature', 'burst', 'demo'] as const) {
       for (const { envelope } of buildScenario(name, { ...opts, count: 5 }, NOW)) {

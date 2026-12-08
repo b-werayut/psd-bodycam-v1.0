@@ -178,6 +178,11 @@ describe('readGraphConfig — โดเมนและโหมด', () => {
     expect(config.includeAll).toBe(false);
   });
 
+  it('GRAPH_DOMAIN_FIELD=mail ไม่สนตัวพิมพ์และช่องว่าง', () => {
+    expect(readGraphConfig({ ...BASE, GRAPH_DOMAIN_FIELD: ' Mail ' }).domainField).toBe('mail');
+    expect(readGraphConfig({ ...BASE, GRAPH_DOMAIN_FIELD: 'upn' }).domainField).toBe('userPrincipalName');
+  });
+
   it('lists missing tenant, client ID, and secret together', () => {
     expect(() => readGraphConfig({})).toThrow(/GRAPH_TENANT_ID.*GRAPH_CLIENT_ID.*GRAPH_CLIENT_SECRET/);
   });
@@ -233,6 +238,14 @@ describe('fetchEntraUsers', () => {
     await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/\(200\)/);
   });
 
+  it('rejects a token response that is not a JSON object before requesting the directory', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(['fixture-token']));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/ขอ token จาก Microsoft/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('rejects an access token with the wrong type before requesting the directory', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 123 }));
     vi.stubGlobal('fetch', fetch);
@@ -241,7 +254,7 @@ describe('fetchEntraUsers', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it.each([{ value: {} }, { value: [], '@odata.nextLink': 42 }])('rejects a malformed directory page', async (page) => {
+  it.each([{ value: {} }, { value: [], '@odata.nextLink': 42 }, null])('rejects a malformed directory page', async (page) => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
       .mockResolvedValueOnce(Response.json(page)));
@@ -267,5 +280,42 @@ describe('fetchEntraUsers', () => {
     await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl, onPage })).resolves.toMatchObject({ users: [], fetched: 0 });
     expect(onPage).toHaveBeenCalledOnce();
     expect(onPage).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('filters allowed domains at Graph with an advanced query and keeps every returned user', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(Response.json({ value: [{ id: 'member-1', userPrincipalName: 'member@other.example' }] }));
+    vi.stubGlobal('fetch', fetch);
+
+    const result = await fetchEntraUsers({ ...config, allowedDomains: ['psd.co.th'] }, { loginBaseUrl, graphBaseUrl });
+
+    const [url, init] = fetch.mock.calls[1];
+    expect(String(url)).toContain('&$filter=');
+    expect(String(url)).toContain('&$count=true');
+    expect(init?.headers).toMatchObject({ ConsistencyLevel: 'eventual' });
+    expect(result).toMatchObject({ fetched: 1, droppedByDomain: 0, filteredAtGraph: true, domainFilteredAtGraph: true });
+  });
+
+  it('GRAPH_INCLUDE_ALL sends no $filter and drops other domains locally', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
+      .mockResolvedValueOnce(Response.json({ value: [
+        { id: 'member-1', userPrincipalName: 'member@psd.co.th' },
+        { id: 'guest-1', userPrincipalName: 'guest@other.example' },
+      ] }));
+    vi.stubGlobal('fetch', fetch);
+
+    const result = await fetchEntraUsers(
+      { ...config, includeAll: true, allowedDomains: ['psd.co.th'] },
+      { loginBaseUrl, graphBaseUrl },
+    );
+
+    const [url, init] = fetch.mock.calls[1];
+    expect(String(url)).not.toContain('$filter');
+    expect(String(url)).not.toContain('$count');
+    expect(init?.headers).not.toHaveProperty('ConsistencyLevel');
+    expect(result.users.map((u) => u.id)).toEqual(['member-1']);
+    expect(result).toMatchObject({ fetched: 2, droppedByDomain: 1, filteredAtGraph: false, domainFilteredAtGraph: false });
   });
 });

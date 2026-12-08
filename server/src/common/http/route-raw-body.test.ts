@@ -5,7 +5,7 @@ import { bookingInboundRawBody, BOOKING_INBOUND_PATH, type RawBodyRequest } from
 
 function app() {
   const server = express();
-  server.post(BOOKING_INBOUND_PATH, bookingInboundRawBody, (req, res) => {
+  server.all(BOOKING_INBOUND_PATH, bookingInboundRawBody, (req, res) => {
     res.json({ body: (req as RawBodyRequest).rawBody?.toString('utf8') });
   });
   const errors: ErrorRequestHandler = (err, _req, res, next) => {
@@ -19,6 +19,12 @@ function app() {
 describe('booking raw body middleware', () => {
   it('provides an empty raw buffer when there was no body to parse', async () => {
     const response = await request(app()).post(BOOKING_INBOUND_PATH);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ body: '' });
+  });
+
+  it('provides an empty raw buffer for a request that carries no body at all', async () => {
+    const response = await request(app()).get(BOOKING_INBOUND_PATH);
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ body: '' });
   });

@@ -59,7 +59,7 @@ type CameraStatus = { platformState: DisplayState | null; platformStatusFetchedA
 const NO_STATUS: CameraStatus = { platformState: null, platformStatusFetchedAt: null };
 
 const teamOf = (r: WorkOrderRecord): MobileTeamDto | null =>
-  r.teamId !== null ? { id: String(r.teamId), code: r.teamCode ?? '', name: r.teamName ?? '' } : null;
+  r.teamId !== null ? { id: String(r.teamId), code: r.teamCode!, name: r.teamName! } : null;
 
 @Injectable()
 export class MobileService {

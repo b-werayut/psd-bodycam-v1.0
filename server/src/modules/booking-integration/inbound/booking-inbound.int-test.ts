@@ -3,6 +3,9 @@ import type { Queue } from 'bullmq';
 import { bootHttpContext, type HttpContext } from '../../../test/int-helpers';
 import { BOOKING_INBOX_QUEUE } from '../../../common/queue/queue.module';
 import type { BookingInboxJob } from '../../../common/queue/queue.constants';
+import { DRIZZLE } from '../../../db/db.constants';
+import type { DrizzleDB } from '../../../db/db.types';
+import { BookingInboxService } from './booking-inbox.service';
 import { signBody } from './inbound-auth';
 
 const URL = '/api/integration/booking/jobs';
@@ -158,6 +161,18 @@ describe('POST /api/integration/booking/jobs', () => {
     );
     expect(logs.map((l) => l.HttpStatus)).toEqual([415, 413]);
     expect(logs.every((l) => (l.RequestExcerpt ?? '').length <= 4096)).toBe(true);
+  });
+
+  it('without a queue a job is still stored Pending for the retry sweep', async () => {
+    const service = new BookingInboxService(ctx.app.get<DrizzleDB>(DRIZZLE), null);
+    const envelope = { eventId: 'evt-no-queue', job: { jobId: 'J-NO-QUEUE', status: 'NEW', version: 1 } };
+
+    await expect(service.receive(envelope, envelope)).resolves.toMatchObject({ status: 'accepted', externalJobId: 'J-NO-QUEUE' });
+
+    const rows = await ctx.sql.unsafe(`select "Status", "ExternalEventId" from "IntegrationInbox" where "Source"='BOOKING'`);
+    expect(rows).toEqual([{ Status: 1, ExternalEventId: 'evt-no-queue' }]);
+    const counts = await queue.getJobCounts('waiting', 'delayed', 'active', 'completed', 'failed');
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(0);
   });
 
   it('a job is still accepted when the queue is unavailable', async () => {

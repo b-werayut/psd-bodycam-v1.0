@@ -53,6 +53,14 @@ describe('DssMockClient (simulator, DSS_DRIVER=mock)', () => {
       location: null,
     });
   });
+
+  it('an id that is not a simulator code is unknown (null)', async () => {
+    expect(await new DssMockClient(3).fetchReading('CAM-1')).toEqual({
+      vendorDeviceId: 'CAM-1',
+      online: null,
+      location: null,
+    });
+  });
 });
 
 describe('DssMockClient spread', () => {

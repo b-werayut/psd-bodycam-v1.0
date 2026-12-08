@@ -10,7 +10,7 @@ export type ScopeJob = { status: number; teamId: bigint | null; leaderUserId: bi
 export function scopedCameraIds({ myOpen, myPlanned, othersOpen }: ScopeCameraInput): bigint[] {
   const taken = new Set(othersOpen);
   const ids = new Set([...myOpen, ...myPlanned.filter((id) => !taken.has(id))]);
-  return [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...ids].sort((a, b) => Number(a - b));
 }
 
 export function camerasInScope(owner: ScopeOwner, jobs: readonly ScopeJob[]): bigint[] {

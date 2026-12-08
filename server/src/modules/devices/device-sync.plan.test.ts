@@ -93,6 +93,23 @@ describe('planDeviceSync', () => {
     expect(plan.seenIds).toEqual([1n, 2n]);
   });
 
+  it('ignores a vendor row with a blank id', () => {
+    const plan = planDeviceSync([vendor('   ')], []);
+    expect(plan).toMatchObject({ creates: [], updates: [], skips: [], seenIds: [], unchanged: 0 });
+  });
+
+  it('fills an empty local name and clips vendor text to the column length', () => {
+    const longName = 'N'.repeat(250);
+    const plan = planDeviceSync(
+      [vendor('A1', { deviceName: 'vendor name' }), vendor('B1', { deviceName: longName, serialNo: 'S'.repeat(120) })],
+      [local(1, 'A1', { name: '  ' })],
+    );
+    expect(plan.updates).toEqual([{ id: 1n, patch: { Name: 'vendor name', Model: 'MPT' } }]);
+    expect(plan.creates).toEqual([
+      { vendorDeviceId: 'B1', deviceCode: 'B1', name: 'N'.repeat(200), serialNo: 'S'.repeat(100), model: 'MPT' },
+    ]);
+  });
+
   it('a live local device missing from the vendor list is reported, not deleted', () => {
     const plan = planDeviceSync(
       [vendor('A1')],

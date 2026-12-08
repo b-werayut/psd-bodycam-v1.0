@@ -122,6 +122,12 @@ describe('GET /api/devices', () => {
     expect(page2.body.data[0].deviceCode).toBe('SIM-0021');
   });
 
+  it('filters by camera status and kind', async () => {
+    expect((await list('pageSize=100&status=1&kind=1')).body.total).toBe(100);
+    expect((await list('status=4')).body.total).toBe(0);
+    expect((await list('kind=2')).body.total).toBe(0);
+  });
+
   it('rejects a bad filter and an anonymous caller', async () => {
     expect((await list('online=maybe')).status).toBe(400);
     expect((await ctx.http.get('/api/devices')).status).toBe(401);

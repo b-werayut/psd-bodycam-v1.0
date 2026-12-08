@@ -58,10 +58,10 @@ export function EvidencePage() {
   const today = bangkokDateOf(now);
   const dates = recordingDatesFromParams(params, now);
   const deviceId = params.get('deviceId')?.trim() ?? '';
-  const cameraDateContext = `${deviceId}|${dates.fromDay}|${dates.toDay}|${today}`;
   // Work-order selection changes playback bounds, not the loaded recording list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchRange = useMemo(() => recordingDateRange(dates, now), [deviceId, dates.fromDay, dates.toDay, today]);
+  const cameraDateContext = `${deviceId}|${dates.fromDay}|${dates.toDay}|${today}`;
 
   const devices = useQuery({ queryKey: ['evidence', 'devices'], queryFn: streamingApi.devices });
   const device = devices.data?.find((d) => d.id === deviceId) ?? null;
@@ -187,7 +187,7 @@ export function EvidencePage() {
   const noRecordings = segments.kind === 'ready' && segments.files.length === 0;
 
   return (
-    <div className="evidence-page mx-auto flex w-full flex-col gap-6">
+    <div className="evidence-page mx-auto flex w-full flex-col gap-4">
       <PageHeader title={t('evidence.title')} description={t('evidence.description')} className="mb-0" />
 
       <div className="evidence-workspace grid gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(360px,1fr)]">
@@ -234,7 +234,8 @@ export function EvidencePage() {
                 </Field>
                 <Field className="min-w-0">
                   <FieldLabel htmlFor="evidence-day">{t('evidence.day')}</FieldLabel>
-                  <RecordingDatePicker value={dates} now={now} onChange={(dates) => go({ dates })} />
+                  <RecordingDatePicker key={device?.id ?? ''} value={dates} now={now} disabled={!device}
+                    onChange={(dates) => go({ dates })} />
                 </Field>
               </div>
               <Field className="min-w-0">

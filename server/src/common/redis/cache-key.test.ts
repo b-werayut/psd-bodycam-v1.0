@@ -14,5 +14,6 @@ describe('cache keys', () => {
   it('no or broken DATABASE_URL ⇒ plain cache prefix', () => {
     expect(cacheKey('x', {})).toBe('cache:x');
     expect(cacheKey('x', { DATABASE_URL: 'not a url' })).toBe('cache:x');
+    expect(cacheKey('x', { DATABASE_URL: 'postgres://u:p@localhost:5432' })).toBe('cache:x');
   });
 });

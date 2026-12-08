@@ -99,9 +99,13 @@ const chooseWorkOrder = async (no: string) => {
 const chooseDay = async (day: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'ช่วงวันที่' }));
   const picker = screen.getByRole('dialog', { name: 'ช่วงวันที่' });
-  await userEvent.selectOptions(within(picker).getByRole('combobox', { name: 'วันเริ่มต้น' }), day);
-  await userEvent.selectOptions(within(picker).getByRole('combobox', { name: 'วันสิ้นสุด' }), day);
-  await userEvent.click(within(picker).getByRole('button', { name: 'ใช้ช่วงวันที่' }));
+  const selector = `[data-day="${new Date(`${day}T12:00:00`).toLocaleDateString()}"]`;
+  if (!picker.querySelector(selector)) await userEvent.click(within(picker).getByRole('button', { name: 'ไปเดือนก่อนหน้า' }));
+  const cell = picker.querySelector<HTMLElement>(selector);
+  if (!cell) throw new Error(`Day ${day} is not displayed`);
+  await userEvent.click(cell);
+  await userEvent.click(cell);
+  await userEvent.click(within(picker).getByRole('button', { name: 'ยืนยัน' }));
 };
 
 describe('EvidencePage daily segments', () => {

@@ -187,6 +187,35 @@ describe('POST /api/streams/playback', () => {
     expect(recordings.requestPlayback).not.toHaveBeenCalled();
   });
 
+  it('grants revoked in the DB while the token still carries them are refused by the service for playback, recordings and live', async () => {
+    const grants = await ctx.sql`
+      select rp."RoleId" as role, rp."PermissionId" as perm from "RolePermissions" rp
+      join "Permissions" p on p."Id" = rp."PermissionId" join "Roles" r on r."Id" = rp."RoleId"
+      where r."Code" = 'OPERATOR' and p."Code" in ('playback:view', 'streaming:view-live')`;
+    expect(grants).toHaveLength(2);
+    const [device] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = ${CODE}`;
+    const w = windowOf();
+    for (const grant of grants) await ctx.sql`delete from "RolePermissions" where "RoleId" = ${grant.role} and "PermissionId" = ${grant.perm}`;
+    try {
+      const playback = await play(w);
+      const search = await ctx.http
+        .get('/api/streams/recordings')
+        .set('Authorization', operator)
+        .query({ deviceId: String(device.Id), from: w.startAt, to: w.endAt });
+      const liveView = await ctx.http.post('/api/streams/live').set('Authorization', operator).send({ deviceCode: CODE });
+      expect([playback.status, playback.body.code]).toEqual([403, 'FORBIDDEN']);
+      expect([search.status, search.body.code]).toEqual([403, 'FORBIDDEN']);
+      expect([liveView.status, liveView.body.code]).toEqual([403, 'FORBIDDEN']);
+    } finally {
+      for (const grant of grants) {
+        await ctx.sql`insert into "RolePermissions" ("RoleId", "PermissionId") values (${grant.role}, ${grant.perm}) on conflict do nothing`;
+      }
+    }
+    expect(recordings.requestPlayback).not.toHaveBeenCalled();
+    expect(live.requestLive).not.toHaveBeenCalled();
+    expect(await rows()).toEqual([]);
+  });
+
   it('media of a playback row needs playback:view only; a live row needs streaming:view-live', async () => {
     const grant = `select rp."RoleId" as role, rp."PermissionId" as perm from "RolePermissions" rp join "Permissions" p on p."Id" = rp."PermissionId" join "Roles" r on r."Id" = rp."RoleId" where r."Code" = 'OPERATOR' and p."Code" = 'streaming:view-live'`;
     const [row] = await ctx.sql.unsafe(grant);

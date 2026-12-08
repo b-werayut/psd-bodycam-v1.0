@@ -61,6 +61,14 @@ describe('compareMigrations', () => {
     expect(status.pending.map((r) => r.tag)).toEqual(['0003_later']);
   });
 
+  it('แถวใน DB ไม่เรียงตามเวลา = ยังใช้เวลาล่าสุดจริงตัดสิน pending กับ skipped', () => {
+    const M3 = file('0003_later', 4_000);
+    const status = compareMigrations([M0, M1, M2, M3], [applied(M2), applied(M0)]);
+    expect(status.verdict).toBe('skipped');
+    expect(status.skipped.map((r) => r.tag)).toEqual(['0001_next']);
+    expect(status.pending.map((r) => r.tag)).toEqual(['0003_later']);
+  });
+
   it('เรียง pending ตามเวลา ไม่ตามลำดับที่ส่งเข้ามา', () => {
     const status = compareMigrations([M2, M0, M1], []);
     expect(status.pending.map((r) => r.tag)).toEqual([

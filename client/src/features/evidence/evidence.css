@@ -15,6 +15,13 @@
   container-type: inline-size;
 }
 
+@media (pointer: fine) {
+  .evidence-search #evidence-day {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+
 .evidence-file-panel {
   container-type: inline-size;
 }
@@ -66,7 +73,7 @@
 
   .evidence-inspector {
     contain: size;
-    min-height: 36rem;
+    min-height: 30rem;
   }
 
   .evidence-file-panel {

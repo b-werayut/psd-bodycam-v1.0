@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../common/errors/app-exception';
 import { likePattern } from '../../common/http/page-query.dto';
 import { paged, type Paged } from '../../common/http/paged';
@@ -32,13 +32,13 @@ export class WorkOrdersService {
     return selectWorkOrderRecords(this.db);
   }
 
-  private async camerasFor(records: WorkOrderRecord[]) {
+  private async camerasFor(records: Pick<WorkOrderRecord, 'deviceRefs'>[]) {
     const refs = [...new Set(records.flatMap((r) => r.deviceRefs ?? []))];
     const resolved = await resolveDeviceRefs(this.db, refs);
     const devices = new Map<string, { id: bigint; vendorDeviceId: string }>();
     for (const d of resolved.values()) devices.set(String(d.id), { id: d.id, vendorDeviceId: d.vendorDeviceId });
     const statuses = await this.display.statuses([...devices.values()]);
-    return (record: WorkOrderRecord) => camerasOf(record.deviceRefs, resolved, statuses);
+    return (record: Pick<WorkOrderRecord, 'deviceRefs'>) => camerasOf(record.deviceRefs, resolved, statuses);
   }
 
   async list(query: QueryWorkOrdersDto): Promise<Paged<WorkOrderRow>> {
@@ -59,7 +59,14 @@ export class WorkOrdersService {
         )!,
       );
     }
-    const condition = where.length ? and(...where) : undefined;
+    let condition = where.length ? and(...where) : undefined;
+    const cameraMatches = query.cameraStatus
+      ? await this.cameraStatusMatches(condition, query.cameraStatus)
+      : null;
+    if (cameraMatches) {
+      if (!cameraMatches.ids.length) return paged([], 0, query.page, query.pageSize);
+      condition = and(condition, inArray(WorkOrders.Id, cameraMatches.ids));
+    }
 
     const [{ total }] = await this.db
       .select({ total: sql<number>`count(*)::int` })
@@ -78,7 +85,7 @@ export class WorkOrdersService {
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize);
 
-    const camerasOf = await this.camerasFor(records);
+    const camerasOf = cameraMatches?.camerasOf ?? await this.camerasFor(records);
     return paged(
       records.map((r) => toWorkOrderRow(r, camerasOf(r))),
       total,
@@ -91,6 +98,20 @@ export class WorkOrdersService {
     const record = await this.find(id);
     const camerasOf = await this.camerasFor([record]);
     return toWorkOrderDetail(record, camerasOf(record), fullBooking);
+  }
+
+  private async cameraStatusMatches(condition: SQL | undefined, status: 'online' | 'offline') {
+    const candidates = await this.db
+      .select({ id: WorkOrders.Id, deviceRefs: BookingJobs.DeviceRefs })
+      .from(WorkOrders)
+      .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId))
+      .leftJoin(Teams, eq(Teams.Id, WorkOrders.TeamId))
+      .where(condition);
+    const camerasOf = await this.camerasFor(candidates);
+    const ids = candidates
+      .filter((record) => camerasOf(record).some((camera) => camera.platformState === status))
+      .map((record) => record.id);
+    return { ids, camerasOf };
   }
 
   async cameras(id: string) {

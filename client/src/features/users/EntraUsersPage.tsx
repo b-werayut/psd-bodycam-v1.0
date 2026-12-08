@@ -175,7 +175,7 @@ export function EntraUsersPage() {
     });
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
       <PageHeader
         title={t('users.entraSync.title')}
         description={t('users.entraSync.description')}

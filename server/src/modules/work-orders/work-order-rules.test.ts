@@ -80,6 +80,15 @@ describe('decideWorkOrderStatus (design §4.7)', () => {
     const d = decideWorkOrderStatus(cur(3, now), job({ status: 3, checkInAt: t('2026-11-25T02:00:00Z') }), now);
     expect(d).toEqual({ status: 1, closeReason: null, openedAt: t('2026-11-25T02:00:00Z'), closedAt: null, flagChangedAfterClose: false });
   });
+  it('cancel again on a Cancelled order without closedAt ⇒ closedAt = now', () => {
+    expect(decideWorkOrderStatus(cur(3, null), job({ status: 5 }), now))
+      .toEqual({ status: 3, closeReason: null, openedAt: null, closedAt: now, flagChangedAfterClose: false });
+  });
+  it('canonical 4 again on a Closed order without closeReason ⇒ closeReason BookingCheckout (1)', () => {
+    const closedAt = t('2026-11-24T00:00:00Z');
+    expect(decideWorkOrderStatus(cur(2, closedAt, null), job({ status: 4 }), now))
+      .toEqual({ status: 2, closeReason: 1, openedAt: null, closedAt, flagChangedAfterClose: false });
+  });
   it('cancel on a Cancelled order keeps its closedAt', () => {
     const closedAt = t('2026-11-24T00:00:00Z');
     expect(decideWorkOrderStatus(cur(3, closedAt), job({ status: 5 }), now).closedAt).toEqual(closedAt);

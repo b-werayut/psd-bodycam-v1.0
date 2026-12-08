@@ -29,6 +29,14 @@ vi.mock('@/features/dashboard/DashboardPage', () => ({
   DashboardPage: () => <h1>{translate('th', 'dashboard.title')}</h1>,
 }));
 
+vi.mock('@/features/tracking/TrackingViews', () => ({
+  TrackingRoute: () => <h1>{translate('th', 'navigation.tracking')}</h1>,
+}));
+
+vi.mock('@/features/tracking-history/HistoryPage', () => ({
+  HistoryPage: () => <h1>{translate('th', 'navigation.trackingHistory')}</h1>,
+}));
+
 vi.mock('@/features/alerts/alerts.api', () => ({
   alertsApi: {
     list: vi.fn(() => new Promise(() => {})),
@@ -164,6 +172,7 @@ describe('router', () => {
     signIn(['tracking:view']);
     renderAt('/tracking/history');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: t('navigation.trackingHistory') })).not.toBeInTheDocument();
   });
 
   it('renders the alerts page on /notifications with alerts:view', async () => {

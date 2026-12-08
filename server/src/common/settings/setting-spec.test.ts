@@ -67,6 +67,7 @@ describe('setting spec', () => {
 
   it('bool and string settings', () => {
     expect(checkSettingValue('x.flag', SETTING_VALUE_TYPE.BOOL, 'YES')).toEqual({ ok: true, normalized: 'true' });
+    expect(checkSettingValue('x.flag', SETTING_VALUE_TYPE.BOOL, ' No ')).toEqual({ ok: true, normalized: 'false' });
     expect(checkSettingValue('x.flag', SETTING_VALUE_TYPE.BOOL, 'maybe')).toMatchObject({ ok: false });
     expect(checkSettingValue('x.name', SETTING_VALUE_TYPE.STRING, '  a ')).toEqual({ ok: true, normalized: 'a' });
     expect(checkSettingValue('x.name', SETTING_VALUE_TYPE.STRING, '  ')).toMatchObject({ ok: false });

@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 import { Label } from './label';
 
-const fieldVariants = cva('group/field flex w-full gap-2', {
+const fieldVariants = cva('group/field flex w-full gap-2 [@media(pointer:fine)]:gap-1', {
   variants: {
     orientation: {
       vertical: 'flex-col',

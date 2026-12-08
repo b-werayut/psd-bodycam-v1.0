@@ -191,6 +191,13 @@ describe('planEntraUserSync — กรณีขอบ', () => {
     expect(missing.updates[0].patch).not.toHaveProperty('LastName');
   });
 
+  it('keeps the local surname when Microsoft sends a given name but no surname field', () => {
+    const user = local({ Email: 'somchai@psd.co.th', FirstName: 'สมชาย', LastName: 'ใจดี' });
+    const plan = planEntraUserSync([entra({ givenName: 'สมชาย' })], [user]);
+    expect(plan.updates[0].patch).not.toHaveProperty('FirstName');
+    expect(plan.updates[0].patch).not.toHaveProperty('LastName');
+  });
+
   it('prefers structured Entra names and updates changed name parts', () => {
     const plan = planEntraUserSync(
       [entra({ givenName: 'Mary Jane', surname: 'Watson', displayName: 'Watson, Mary Jane' })],

@@ -60,18 +60,18 @@ describe('parsePlaylist — media playlist', () => {
 
   it('**เข้ารหัส (AES-128) = แปลงไม่ได้ พร้อมเหตุผล** — METHOD=NONE ผ่าน', () => {
     const encrypted = media('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:2,\na.ts');
-    expect(encrypted.unsupported).toBe('playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง');
-    expect(encrypted.unsupportedDetail).toContain('METHOD=AES-128');
+    expect(encrypted.unsupported?.message).toBe('playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง');
+    expect(encrypted.unsupported?.detail).toContain('METHOD=AES-128');
     expect(media('#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:2,\na.ts').unsupported).toBeNull();
   });
 
   it('byte-range / init หลายชุด = แปลงไม่ได้', () => {
-    expect(media('#EXTM3U\n#EXTINF:2,\n#EXT-X-BYTERANGE:100@0\na.ts').unsupported).toMatch(
+    expect(media('#EXTM3U\n#EXTINF:2,\n#EXT-X-BYTERANGE:100@0\na.ts').unsupported?.message).toMatch(
       /byte-range/,
     );
     expect(
       media('#EXT-X-MAP:URI="a.mp4"\n#EXTINF:2,\nx.m4s\n#EXT-X-MAP:URI="b.mp4"\n#EXTINF:2,\ny.m4s')
-        .unsupported,
+        .unsupported?.message,
     ).toMatch(/EXT-X-MAP/);
   });
 

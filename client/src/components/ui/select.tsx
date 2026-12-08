@@ -10,7 +10,7 @@ const Select = React.forwardRef<
     <div className="relative">
       <select
         className={cn(
-          'flex h-11 w-full appearance-none rounded-lg border border-input bg-background px-3 py-1 pr-9 text-control [@media(pointer:coarse)]:text-field ring-offset-background transition-[border-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 motion-reduce:transition-none',
+          'flex h-11 w-full appearance-none rounded-lg border border-input bg-background px-3 py-1 pr-9 text-control [@media(pointer:fine)]:h-9 [@media(pointer:fine)]:min-h-9 [@media(pointer:coarse)]:text-field ring-offset-background transition-[border-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 motion-reduce:transition-none',
           className,
         )}
         ref={ref}

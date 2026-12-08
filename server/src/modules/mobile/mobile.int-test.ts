@@ -357,6 +357,48 @@ describe('GET /api/mobile/jobs/:id', () => {
     expect((await actions())['T5M-CAM-1']).toEqual([]);
   });
 
+  it('job detail without booking:read shows only the booking summary', async () => {
+    const id = await ingest({ jobId: 'T5M-J15', leaderRef: 'T5M-EMP-A', doNo: 'DO-T5M-S' });
+    await setLeaderGrant('booking:read', false);
+    try {
+      const token = await bearerFor(ctx.http, leadA, PASSWORD);
+      const r = await get(`/api/mobile/jobs/${id}`, token);
+      expect(r.status).toBe(200);
+      expect(r.body.booking).toEqual({
+        id: expect.any(String),
+        externalJobNo: null,
+        doNo: 'DO-T5M-S',
+        shNo: null,
+        plannedStartAt: null,
+        plannedEndAt: null,
+        siteName: null,
+        detail: false,
+      });
+    } finally {
+      await setLeaderGrant('booking:read', true);
+    }
+  });
+
+  it('a team job without a leader or camera refs shows neither', async () => {
+    const id = await ingest({
+      jobId: 'T5M-J16',
+      status: 'IN_PROGRESS',
+      teamRef: 'T5M-TEAM-A',
+      leaderRef: 'T5M-EMP-A',
+      checkInAt: CHECK_IN,
+      deviceRefs: ['T5M-CAM-1'],
+    });
+    await ctx.sql`update "WorkOrders" set "LeaderUserId" = null where "Id" = ${id}`;
+    await ctx.sql`update "BookingJobs" set "DeviceRefs" = null where "ExternalJobId" = 'T5M-J16'`;
+
+    const detail = await get(`/api/mobile/jobs/${id}`, tokenA);
+    expect(detail.body).toMatchObject({ workOrderId: id, team: { code: 'T5M-TEAM-A' }, leader: null, cameras: [] });
+    const list = await get('/api/mobile/jobs', tokenA);
+    expect(list.body.data).toMatchObject([{ workOrderId: id, cameras: [] }]);
+    const me = await get('/api/mobile/me', tokenA);
+    expect(me.body).toMatchObject({ team: { code: 'T5M-TEAM-A' }, cameras: [] });
+  });
+
   it('job detail writes VIEW_WORK_ORDER audit', async () => {
     const id = await ingest({ jobId: 'T5M-J14', leaderRef: 'T5M-EMP-A' });
     const [{ last }] = await ctx.sql`select coalesce(max("Id"), 0) as last from "AuditLogs"`;

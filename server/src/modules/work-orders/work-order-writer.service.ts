@@ -45,8 +45,11 @@ const STATUS_REASON: Record<WoStatus, string> = {
 };
 
 const sameTime = (a: Date | null, b: Date | null) => (a === null || b === null ? a === b : a.getTime() === b.getTime());
-const sameList = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
-  (a ?? []).length === (b ?? []).length && (a ?? []).every((v, i) => v === (b ?? [])[i]);
+const sameList = (a: readonly unknown[] | null, b: readonly unknown[] | null) => {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((v, i) => v === right[i]);
+};
 const sameSet = (a: readonly string[], b: readonly string[]) => {
   const left = new Set(a);
   const right = new Set(b);

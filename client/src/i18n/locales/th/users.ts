@@ -210,7 +210,7 @@ export const users = {
   'users.roles.description': 'ติ๊กสิทธิ์ที่แต่ละบทบาทใช้ได้ แล้วกดบันทึก',
   'users.roles.matrix': 'ตารางสิทธิ์ตามบทบาท',
   'users.roles.permission': 'สิทธิ์',
-  'users.roles.adminReadOnly': 'บทบาทผู้ดูแลระบบมีสิทธิ์ทั้งหมด',
+  'users.roles.adminReadOnly': 'ผู้ดูแลระบบสูงสุดมีทุกสิทธิ์',
   'users.roles.cell': '{permission} สำหรับ {role}',
   'users.roles.save': 'บันทึกสิทธิ์',
   'users.roles.unchanged': 'ยังไม่มีการแก้ไขสิทธิ์',

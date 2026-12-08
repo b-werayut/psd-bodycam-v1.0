@@ -144,6 +144,41 @@ describe('live wall HTTP sessions', () => {
     const [row] = await ctx.sql`select "Status", "EndReason" from "StreamingSessions" where "SessionToken" = ${session.sessionToken}`;
     expect(row).toMatchObject({ Status: 3, EndReason: 2 });
   });
+  it('measures idleness from the start, then the request time, when a row has no last access', async () => {
+    const fromStart = (await start()).body;
+    await ctx.sql`update "StreamingSessions" set "LastAccessAt" = null, "StartedAt" = now() - interval '10 minutes' where "SessionToken" = ${fromStart.sessionToken}`;
+    expect((await ctx.http.get(fromStart.playbackUrl)).status).toBe(404);
+    const fromRequest = (await start()).body;
+    await ctx.sql`
+      update "StreamingSessions" set "LastAccessAt" = null, "StartedAt" = null, "RequestedAt" = now() - interval '10 minutes'
+      where "SessionToken" = ${fromRequest.sessionToken}`;
+    expect((await ctx.http.get(fromRequest.playbackUrl)).status).toBe(404);
+    const ended = await ctx.sql`
+      select "Status", "EndReason" from "StreamingSessions"
+      where "SessionToken" in (${fromStart.sessionToken}, ${fromRequest.sessionToken})`;
+    expect(ended).toEqual([{ Status: 3, EndReason: 2 }, { Status: 3, EndReason: 2 }]);
+  });
+  it('refuses a malformed token, a missing seal and an oversized seal before looking anything up', async () => {
+    const session = (await start()).body;
+    const sealed = new URL(session.playbackUrl, 'http://x').searchParams.get('s') as string;
+    expect((await ctx.http.get(`/api/streams/short/playlist.m3u8?s=${sealed}`)).status).toBe(404);
+    expect((await ctx.http.get(`/api/streams/${session.sessionToken}/playlist.m3u8`)).status).toBe(404);
+    expect((await ctx.http.get(`/api/streams/${session.sessionToken}/playlist.m3u8?s=${'A'.repeat(8193)}`)).status).toBe(404);
+    expect(provider.fetchMedia).not.toHaveBeenCalled();
+    expect((await ctx.http.get(session.playbackUrl)).status).toBe(200);
+  });
+  it('passes a partial segment through with its status and Content-Range', async () => {
+    const opened = (await start()).body;
+    const playlist = await ctx.http.get(opened.playbackUrl);
+    const refs = [...playlist.text.matchAll(/\/api\/streams\/[^"\s]+/g)].map(([ref]) => ref);
+    vi.mocked(provider.fetchMedia).mockImplementationOnce(async (url, range) => ({
+      url, status: 206, contentRange: `bytes 0-2/10 (${range})`, contentType: 'video/mp2t', body: Buffer.from([0, 1, 2]),
+    }));
+    const partial = await ctx.http.get(refs[1]).set('Range', 'bytes=0-2');
+    expect(partial.status).toBe(206);
+    expect(partial.headers['content-range']).toBe('bytes 0-2/10 (bytes=0-2)');
+    expect(partial.body).toEqual(Buffer.from([0, 1, 2]));
+  });
   it('checks current device and account policy on every media request', async () => {
     const session = (await start()).body;
     await ctx.sql`update "Devices" set "StreamingEnabled" = false where "DeviceCode" = ${CODE}`;

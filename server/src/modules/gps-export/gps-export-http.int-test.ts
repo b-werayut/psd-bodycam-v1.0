@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { hashPassword } from '../../common/auth/password';
+import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { GPS_EXPORT_QUEUE } from '../../common/queue/queue.module';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, eventually, type HttpContext } from '../../test/int-helpers';
 import { sealDownloadTicket } from '../evidence-export/download-ticket';
 import { streamUrlKey } from '../streaming/url-seal';
 import { bangkokToday, earliestExportDay } from './gps-export-rules';
+import { GpsExportService } from './gps-export.service';
 
 const PREFIX = 'gpsx-http-';
 const CODE_PREFIX = 'TEST-GPSX-';
@@ -179,6 +185,44 @@ describe('POST /tracking/exports', () => {
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('INVALID_RANGE');
     expect(earliestExportDay() > '2000-01-01').toBe(true);
+  });
+
+  it('only queues a timed export when at least one selected camera has a valid point inside the interval', async () => {
+    const startAt = new Date(Date.now() - 86_400_000).toISOString();
+    const endAt = new Date(Date.parse(startAt) + 600_000).toISOString();
+    const payload = { deviceIds: [deviceIds[0], deviceIds[1]], startAt, endAt };
+
+    try {
+      await ctx.sql`
+        insert into "GpsLocations" ("DeviceId", "RecordedAt", "Lat", "Lng", "IsValidFix") values
+        (${deviceIds[0]}, ${endAt}, 13, 100, true),
+        (${deviceIds[1]}, ${startAt}, 13, 100, false),
+        (${deviceIds[2]}, ${startAt}, 13, 100, true)`;
+      const refused = await post(operator, payload);
+      expect(refused.status).toBe(400);
+      expect(refused.body.code).toBe('GPS_EXPORT_NO_DATA');
+      expect(queueAdd).not.toHaveBeenCalled();
+
+      await ctx.sql`
+        update "GpsLocations" set "IsValidFix" = true
+        where "DeviceId" = ${deviceIds[1]} and "RecordedAt" = ${startAt}`;
+      const accepted = await post(operator, payload);
+      expect(accepted.status).toBe(201);
+      expect(accepted.body).toMatchObject({ startAt, endAt, deviceCount: 2 });
+      const [stored] = await ctx.sql`select "StartAt", "EndAt" from "GpsExports" where "Id" = ${accepted.body.id as string}`;
+      expect(stored).toEqual({ StartAt: new Date(startAt), EndAt: new Date(endAt) });
+      expect(queueAdd).toHaveBeenCalledOnce();
+    } finally {
+      await ctx.sql`delete from "GpsLocations" where "DeviceId" in ${ctx.sql(deviceIds.slice(0, 3))}`;
+    }
+  });
+
+  it('rejects incomplete or mixed date and time bounds', async () => {
+    const startAt = new Date(Date.now() - 86_400_000).toISOString();
+    const endAt = new Date().toISOString();
+    expect((await post(operator, { deviceIds: [deviceIds[0]], startAt })).status).toBe(400);
+    expect((await post(operator, { ...body([deviceIds[0]]), startAt, endAt })).status).toBe(400);
+    expect(queueAdd).not.toHaveBeenCalled();
   });
 
   it('404 DEVICE_NOT_FOUND for unknown and soft-deleted cameras, 201 for retired', async () => {
@@ -353,5 +397,58 @@ describe('download ticket and file', () => {
     expect(res.body.code).toBe('EXPORT_EXPIRED');
     const [row] = await ctx.sql`select "Status" from "GpsExports" where "Id" = ${id}`;
     expect(row.Status).toBe(5);
+  });
+});
+
+describe('queue trouble', () => {
+  it('logs a non-Error enqueue failure as unknown and keeps the export Queued', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    queueAdd.mockRejectedValueOnce('queue temporarily unavailable');
+    try {
+      const response = await post(operator, body([deviceIds[0]]));
+      expect(response.status).toBe(201);
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue GPS export ${response.body.id}: unknown error`);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('without a queue (REDIS_URL missing) the export is still created and stays Queued', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const service = new GpsExportService(ctx.app.get<DrizzleDB>(DRIZZLE), null, ctx.app.get(PermissionCheckService));
+    try {
+      const view = await service.request({ id: operatorId } as AuthUser, body([deviceIds[0]]));
+      expect(view).toMatchObject({ status: 1, rowCount: null, deviceCount: 1 });
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue GPS export ${view.id}: queue not configured (REDIS_URL missing)`);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(queueAdd).not.toHaveBeenCalled();
+  });
+});
+
+describe('ready export view and download edge cases', () => {
+  it('GET :id of a Ready export shows the row count and file size as strings', async () => {
+    const id = await insertRow();
+    await ctx.sql`update "GpsExports" set "RowCount" = 12345 where "Id" = ${id}`;
+    const res = await ctx.http.get(`/api/tracking/exports/${id}`).set('Authorization', operator);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id, status: 3, rowCount: '12345', fileSizeBytes: String(FILE.length) });
+  });
+
+  it('a download without a ticket is 400 and a ticket over 2048 characters is 404', async () => {
+    expect((await ctx.http.get('/api/tracking/exports/download')).status).toBe(400);
+    const long = await ctx.http.get(`/api/tracking/exports/download?ticket=${'a'.repeat(2049)}`);
+    expect(long.status).toBe(404);
+    expect(long.body.code).toBe('EXPORT_NOT_FOUND');
+  });
+
+  it('a ticket whose export row is gone is 404 EXPORT_NOT_FOUND', async () => {
+    const id = await insertRow();
+    const t = await ticketFor(id);
+    await ctx.sql`delete from "GpsExports" where "Id" = ${id}`;
+    const res = await ctx.http.get(t.body.url);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('EXPORT_NOT_FOUND');
   });
 });

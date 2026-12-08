@@ -661,7 +661,7 @@ describe('HistoryPage', () => {
     expect(screen.queryByRole('button', { name: 'Export Excel' })).toBeNull();
   });
 
-  it('Export Excel opens the export dialog with the page camera and the loaded days', async () => {
+  it('exports exact Bangkok times selected through both date pickers', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'tracking:export']);
     vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
@@ -673,33 +673,70 @@ describe('HistoryPage', () => {
     await screen.findByTestId('route');
     await user.click(screen.getByRole('button', { name: 'Export Excel' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
-    expect(within(dialog).getByRole('list', { name: 'กล้องที่เลือก' })).toHaveTextContent('SIM-0001');
-    const exportPicker = within(dialog).getByRole('combobox', { name: 'กล้อง' });
-    expect(exportPicker).toBeEnabled();
-    expect(exportPicker).toHaveAttribute('aria-expanded', 'false');
+    expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked();
     expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
+
+    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
+    await user.keyboard('{Escape}');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('00:00');
+    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
+    await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+    expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('09:00');
+    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาสิ้นสุด' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '01');
+    await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
-    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({ deviceIds: ['1'], fromDate: d1, toDate: d1 }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+      deviceIds: ['1'], startAt: bangkokInstant(d1, '09:00'), endAt: bangkokInstant(todayYmd, '01:00'),
+    }));
     expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults an export to the current Bangkok day when no history range was loaded', async () => {
-    const user = userEvent.setup();
-    signIn(['tracking:history', 'devices:read', 'tracking:export']);
-    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
-    vi.mocked(gpsExportsApi.request).mockResolvedValue({
-      id: '9', status: 1, progress: 0, fromDate: todayYmd, toDate: todayYmd, deviceCount: 1, rowCount: null,
-      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
-    });
-    renderAt('?deviceId=1');
+  it('asks for both export times when no history range was loaded', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T05:00:00Z'));
+    try {
+      const user = userEvent.setup();
+      signIn(['tracking:history', 'devices:read', 'tracking:export']);
+      vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+      vi.mocked(gpsExportsApi.request).mockResolvedValue({
+        id: '9', status: 1, progress: 0, fromDate: '2026-12-08', toDate: '2026-12-08', deviceCount: 1, rowCount: null,
+        fileName: null, fileSizeBytes: null, requestedAt: '2026-12-08T05:00:00.000Z', expiresAt: null, errorMessage: null,
+      });
+      renderAt('?deviceId=1');
+      const day = () => {
+        const button = document.querySelector<HTMLElement>(`[data-day="${new Date('2026-12-08T12:00:00').toLocaleDateString()}"]`);
+        if (!button) throw new Error('8 Dec 2026 is not displayed');
+        return button;
+      };
 
-    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
-    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
-    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
-      deviceIds: ['1'], fromDate: todayYmd, toDate: todayYmd,
-    }));
-    expect(historyApi.history).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+      const create = within(dialog).getByRole('button', { name: 'สร้างไฟล์' });
+      expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('เลือกวันและเวลา');
+      expect(within(dialog).getByRole('button', { name: 'วันและเวลาสิ้นสุด' })).toHaveTextContent('เลือกวันและเวลา');
+      await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
+      expect(create).toBeDisabled();
+
+      await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
+      await user.click(day());
+      await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+      await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาสิ้นสุด' }));
+      await user.click(day());
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '11');
+      await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+      await waitFor(() => expect(create).toBeEnabled());
+      await user.click(create);
+      await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+        deviceIds: ['1'], startAt: bangkokInstant('2026-12-08', '00:00'), endAt: bangkokInstant('2026-12-08', '11:00'),
+      }));
+      expect(historyApi.history).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a 400 INVALID_RANGE shows the server message', async () => {

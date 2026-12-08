@@ -29,12 +29,14 @@ const isSuperAdmin = (role: RoleRow) => role.code === 'SUPER_ADMIN';
 export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
   const { t, language } = useLanguage();
   const matrixId = useId();
+  const superAdminHintId = `${matrixId}-super-admin`;
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   const roles = useQuery({ queryKey: ['roles'], queryFn: rolesApi.list });
   const roleList = roles.data?.roles ?? [];
+  const hasSuperAdmin = roleList.some(isSuperAdmin);
   const reserved = new Set(roles.data?.reservedPermissions ?? []);
   const editable = roleList.filter((role) => !isSuperAdmin(role));
   const permissionQueries = useQueries({
@@ -131,13 +133,17 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {readOnly ? (
-        <p className="text-sm text-muted-foreground">{t('users.permissions.readOnlyHint')}</p>
-      ) : (
-        <div className="flex justify-end">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {readOnly || hasSuperAdmin ? (
+          <div className="space-y-1 text-sm text-muted-foreground">
+            {readOnly ? <p>{t('users.permissions.readOnlyHint')}</p> : null}
+            {hasSuperAdmin ? <p id={superAdminHintId}>{t('users.roles.adminReadOnly')}</p> : null}
+          </div>
+        ) : null}
+        {!readOnly ? (
           <Button
             type="button"
-            className="min-h-11 gap-2"
+            className="ml-auto min-h-11 gap-2"
             disabled={dirtyRoles.length === 0 || save.isPending}
             onClick={() => save.mutate()}
           >
@@ -146,8 +152,8 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
             ) : null}
             {t('users.roles.save')}
           </Button>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       {error ? (
         <Alert variant="destructive" feedbackScope="page">
@@ -157,21 +163,26 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
       ) : null}
 
       <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)]">
-        <Table className="min-w-[640px]">
+        <Table
+          className="table-fixed [--permission-column-width:8.5rem] [--role-column-width:6.5rem] sm:[--permission-column-width:clamp(13rem,18vw,20rem)] sm:[--role-column-width:8rem]"
+          style={{ minWidth: `calc(var(--permission-column-width) + ${roleList.length} * var(--role-column-width))` }}
+        >
           <TableCaption className="sr-only">{t('users.roles.matrix')}</TableCaption>
+          <colgroup>
+            <col className="w-[var(--permission-column-width)]" />
+          </colgroup>
           <TableHeader>
             <TableRow>
-              <TableHead className="sticky left-0 top-0 z-30 min-w-48 bg-muted">{t('users.roles.permission')}</TableHead>
+              <TableHead className="sticky left-0 top-0 z-30 bg-muted px-3 text-control text-foreground shadow-[inset_-1px_0_oklch(var(--border))] sm:px-4">
+                {t('users.roles.permission')}
+              </TableHead>
               {roleList.map((role) => (
-                <TableHead key={role.id} className="sticky top-0 z-20 min-w-28 bg-muted text-center align-top">
-                  <div className="flex flex-col items-center gap-1">
-                    <span>{role.name}</span>
-                    {isSuperAdmin(role) ? (
-                      <span className="max-w-40 text-xs font-normal text-muted-foreground">
-                        {t('users.roles.adminReadOnly')}
-                      </span>
-                    ) : null}
-                  </div>
+                <TableHead
+                  key={role.id}
+                  aria-describedby={isSuperAdmin(role) ? superAdminHintId : undefined}
+                  className="sticky top-0 z-20 bg-muted px-1 py-2 text-center text-control text-foreground [overflow-wrap:anywhere] sm:px-3"
+                >
+                  {role.name}
                 </TableHead>
               ))}
             </TableRow>
@@ -180,13 +191,15 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
             {GROUPS.map((group) => (
               <Fragment key={group.resource}>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableCell colSpan={roleList.length + 1} className="py-2 font-semibold">
-                    {translateDynamicKey(language, `users.resource.${group.resource}`)}
+                  <TableCell colSpan={roleList.length + 1} className="px-3 py-2 font-semibold sm:px-4">
+                    <span className="sticky left-3 inline-block sm:left-4">
+                      {translateDynamicKey(language, `users.resource.${group.resource}`)}
+                    </span>
                   </TableCell>
                 </TableRow>
                 {group.codes.map((code) => (
                   <TableRow key={code}>
-                    <TableCell className="sticky left-0 z-10 max-w-64 bg-card">
+                    <TableCell className="sticky left-0 z-10 bg-card px-3 shadow-[inset_-1px_0_oklch(var(--border))] [overflow-wrap:anywhere] sm:px-4">
                       <span id={`${matrixId}-${code}`} className="block text-control font-medium">{translateDynamicKey(language, `users.permission.${code}`)}</span>
                       <span className="mt-0.5 block nwl-mono text-xs text-muted-foreground">{code}</span>
                       {reserved.has(code) ? (
@@ -196,7 +209,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                       ) : null}
                     </TableCell>
                     {roleList.map((role) => (
-                      <TableCell key={role.id} className="text-center">
+                      <TableCell key={role.id} className="px-0 text-center">
                         <Checkbox
                           aria-describedby={`${matrixId}-${code}`}
                           aria-label={t('users.roles.cell', {

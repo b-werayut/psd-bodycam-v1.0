@@ -110,7 +110,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
 
   return (
     <div className={cn('grid min-h-0 min-w-0', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog && 'lg:h-full')}>
-      <div className={cn('min-w-0 space-y-5 p-5 sm:p-6', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
+      <div className={cn('min-w-0 space-y-4 p-4', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
           <dl className="space-y-1.5">
             <Field label={t('workOrders.detail.field.site')}>{(booking.detail ? booking.site.name : booking.siteName) ?? none}</Field>

@@ -91,6 +91,39 @@ describe('RetentionJob scheduling', () => {
     job.stop();
   });
 
+  it('logs a failure that is not an Error by its text and keeps scheduling', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { job, apply } = build();
+    apply.mockRejectedValueOnce('database restarting');
+    try {
+      job.start();
+      await vi.advanceTimersByTimeAsync(10.5 * HOUR_MS);
+      expect(error).toHaveBeenCalledWith('Retention run failed: database restarting');
+      await vi.advanceTimersByTimeAsync(24 * HOUR_MS);
+      expect(apply).toHaveBeenCalledTimes(2);
+    } finally {
+      job.stop();
+      error.mockRestore();
+    }
+  });
+
+  it('stop() during a run lets the run finish and schedules nothing after it', async () => {
+    const { job, apply } = build();
+    let finish!: (value: RetentionReport) => void;
+    apply.mockImplementationOnce(() => new Promise<RetentionReport>((resolve) => (finish = resolve)));
+    job.start();
+    await vi.advanceTimersByTimeAsync(10.5 * HOUR_MS);
+    expect(apply).toHaveBeenCalledTimes(1);
+
+    job.stop();
+    finish(report);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(48 * HOUR_MS);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
   it('reports a skipped scheduled run and stays scheduled for the following day', async () => {
     const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     const { job, apply, withLock } = build('busy');

@@ -155,6 +155,16 @@ describe('MockPushProvider', () => {
 });
 
 describe('FCM failure handling', () => {
+  it('reports a transport failure that rejects with a non-Error value as a failure', async () => {
+    stubFetch((token) => {
+      if (token === 'offline') throw 'socket hang up';
+      return new Response('{}');
+    });
+    await expect(new FcmPushProvider(env).send(['offline', 'ok'], message)).resolves.toEqual({
+      sent: 1, failed: 1, invalidTokens: [],
+    });
+  });
+
   it('reports a transport failure without invalidating tokens that can be retried', async () => {
     stubFetch((token) => {
       if (token === 'offline') throw new Error('network unavailable');

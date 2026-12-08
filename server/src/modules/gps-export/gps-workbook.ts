@@ -13,7 +13,13 @@ import { EXCEL_MAX_DATA_ROWS, SUMMARY_SHEET_NAME, createSheetNamer } from './gps
 
 export type GpsPoint = { at: Date; lat: number; lng: number };
 export type WorkbookDevice = { deviceId: bigint; code: string; name: string | null };
-export type WorkbookMeta = { fromDate: string; toDate: string; requestedByName: string; generatedAt: Date };
+export type WorkbookMeta = {
+  fromDate: string;
+  toDate: string;
+  requestedByName: string;
+  generatedAt: Date;
+  range?: { startAt: Date; endAt: Date };
+};
 export type WorkbookResult = { rowCount: number; devices: { deviceId: bigint; rows: number; sheets: string[] }[] };
 
 export type WriteGpsWorkbookInput = {
@@ -93,7 +99,10 @@ function openDeviceSheet(workbook: StreamingWorkbook, name: string): ExcelJS.Wor
 function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: readonly DeviceOutcome[]): void {
   summary.columns = SUMMARY_COLUMN_WIDTHS.map((width) => ({ width }));
   addCommittedRow(summary, [SUMMARY_TITLE], TITLE);
-  addCommittedRow(summary, ['ช่วงวันที่', `${displayDay(meta.fromDate)} – ${displayDay(meta.toDate)}`]);
+  const period = meta.range
+    ? ['ช่วงวันและเวลา', `${displayBangkokTime(meta.range.startAt)} – ${displayBangkokTime(meta.range.endAt)}`]
+    : ['ช่วงวันที่', `${displayDay(meta.fromDate)} – ${displayDay(meta.toDate)}`];
+  addCommittedRow(summary, period);
   addCommittedRow(summary, ['ผู้ export', meta.requestedByName]);
   addCommittedRow(summary, ['สร้างไฟล์เมื่อ', displayBangkokTime(meta.generatedAt)]);
   addCommittedRow(summary, []);

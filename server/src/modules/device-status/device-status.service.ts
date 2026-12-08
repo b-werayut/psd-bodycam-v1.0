@@ -23,7 +23,7 @@ export class DeviceStatusService {
   ): Promise<{ changed: StateChange[] }> {
     const latest = new Map<bigint, Observation>();
     for (const item of items) latest.set(item.deviceId, item);
-    const ordered = [...latest.values()].sort((x, y) => (x.deviceId < y.deviceId ? -1 : x.deviceId > y.deviceId ? 1 : 0));
+    const ordered = [...latest.values()].sort((x, y) => Number(x.deviceId - y.deviceId));
 
     const staleAfterSeconds = await this.settings.getInt('status.unknown-after-seconds');
     const gapped = sql`"LastObservedAt" is not null and "LastObservedAt" < now() - make_interval(secs => ${staleAfterSeconds})`;

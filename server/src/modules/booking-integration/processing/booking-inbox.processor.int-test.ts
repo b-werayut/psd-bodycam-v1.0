@@ -366,6 +366,36 @@ describe('BookingInboxProcessor.process', () => {
     expect(await inboxRow(id)).toMatchObject({ Status: 1, Attempts: 0 });
     expect(await jobRows('T7P-9')).toHaveLength(0);
   });
+
+  it('an attempt that fails after another worker finished the row ⇒ skipped, the other outcome kept', async () => {
+    const { processor, emits } = makeProcessor();
+    const id = await insertInbox(envelope({ jobId: 'T7P-LOST-RACE', version: 1 }));
+    const transaction = vi.spyOn(db, 'transaction').mockImplementationOnce(async () => {
+      await ctx.sql`update "IntegrationInbox" set "Status" = 2, "ProcessedAt" = now() where "Id" = ${id}`;
+      throw new Error('could not serialize access');
+    });
+    try {
+      expect(await processor.process(id, NOW)).toBe('skipped');
+    } finally {
+      transaction.mockRestore();
+    }
+    expect(await inboxRow(id)).toMatchObject({ Status: 2, Attempts: 0 });
+    expect(emits).toEqual([]);
+  });
+
+  it('no work order change and no work order to read back ⇒ processed without workorder:changed', async () => {
+    const writer = new WorkOrderWriter();
+    vi.spyOn(writer, 'upsertFromBooking').mockResolvedValueOnce(null);
+    const { processor, emits } = makeProcessor(writer);
+    const id = await insertInbox(envelope({ jobId: 'T7P-NO-WO', version: 1 }));
+
+    expect(await processor.process(id, NOW)).toBe('processed');
+
+    expect(await inboxRow(id)).toMatchObject({ Status: 2, Attempts: 0 });
+    expect(await jobRows('T7P-NO-WO')).toHaveLength(1);
+    expect(await woRows('T7P-NO-WO')).toEqual([]);
+    expect(changedEmits(emits)).toEqual([]);
+  });
 });
 
 describe('BookingInboxWorker', () => {

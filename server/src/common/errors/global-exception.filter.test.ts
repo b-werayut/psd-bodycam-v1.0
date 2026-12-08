@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -24,6 +25,12 @@ import { applyHttpBasics } from '../http/apply-http-basics';
 import { AppException } from './app-exception';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import { ERROR_CODE_BY_STATUS } from './error-codes';
+
+class PlainTextBadRequest extends BadRequestException {
+  override getResponse(): string {
+    return 'plain text';
+  }
+}
 
 class EchoDto {
   @IsString()
@@ -56,6 +63,10 @@ class TestController {
   sent(@Res() res: Response): never {
     res.status(202).json({ accepted: true });
     throw new Error('post-response callback failed');
+  }
+  @Get('plain-bad-request')
+  plainBadRequest(): never {
+    throw new PlainTextBadRequest();
   }
   @Get('parser-failure')
   parserFailure(): never {
@@ -127,6 +138,13 @@ describe('GlobalExceptionFilter', () => {
     const res = await http.post('/api/t/echo').send({ name: 'x'.repeat(1024 * 1024 + 10) });
     expect(res.status).toBe(413);
     expect(res.body.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('a bad request without a message list maps like any other HttpException', async () => {
+    const res = await http.get('/api/t/plain-bad-request');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ statusCode: 400, code: ERROR_CODE_BY_STATUS[400], message: 'Bad Request' });
+    expect(res.body.details).toBeUndefined();
   });
 
   it('other HttpException maps by status', async () => {

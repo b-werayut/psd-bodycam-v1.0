@@ -22,6 +22,12 @@ const DESC_MAX = 200;
 
 type FastApiBody = { code?: number; desc?: string; data?: unknown };
 
+type FastApiReply = FastApiBody & { code: number };
+
+function isFastApiReply(body: FastApiBody | null): body is FastApiReply {
+  return body !== null && typeof body.code === 'number';
+}
+
 export class DssTalkProvider implements TalkProvider {
   private readonly logger = new Logger(DssTalkProvider.name);
 
@@ -51,7 +57,7 @@ export class DssTalkProvider implements TalkProvider {
     if (body.code !== DSS_SUCCESS_CODE) {
       throw new TalkProviderError(
         TALK_MESSAGE.SYSTEM_ERROR,
-        body.code ?? null,
+        body.code,
         `FastAPI rejected stop (code=${String(body.code)}${body.desc ? `: ${body.desc.trim().slice(0, DESC_MAX)}` : ''})`,
       );
     }
@@ -83,7 +89,7 @@ export class DssTalkProvider implements TalkProvider {
     action: 'start' | 'stop',
     payload: Record<string, unknown>,
     timeoutMs: number = this.config.timeoutMs,
-  ): Promise<FastApiBody> {
+  ): Promise<FastApiReply> {
     const url = `${this.baseUrl}/api/v1/talk/${action}`;
     let res: { status: number; text: string };
     try {
@@ -109,7 +115,7 @@ export class DssTalkProvider implements TalkProvider {
     } catch {
       body = null;
     }
-    if (body !== null && typeof body.code === 'number') return body;
+    if (isFastApiReply(body)) return body;
     throw new TalkProviderError(
       TALK_MESSAGE.SYSTEM_ERROR,
       null,

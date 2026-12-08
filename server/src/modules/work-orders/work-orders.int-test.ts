@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -13,6 +13,7 @@ import {
 } from '../../test/int-helpers';
 import { bookingProcessor } from '../../test/booking-fixtures';
 import type { InboundJobV1 } from '../booking-integration/inbound/inbound-body';
+import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
 
 const PREFIX = 'T9W-';
 const USER_PREFIX = 't9w_';
@@ -90,6 +91,42 @@ afterAll(async () => {
 });
 
 describe('GET /api/work-orders', () => {
+  it('filters by displayed camera status before counting and pagination, matching any assigned camera', async () => {
+    await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind")
+      values ('T9W-OFFLINE', 'T9W-OFFLINE', 1), ('T9W-UNKNOWN', 'T9W-UNKNOWN', 1)`;
+    const display = vi.spyOn(ctx.app.get(DeviceStatusDisplayService), 'statuses').mockImplementation(async (devices) =>
+      new Map(devices.map((device) => [String(device.id), {
+        platformState: device.vendorDeviceId === 'SIM-0001' ? 'online' : device.vendorDeviceId === 'T9W-OFFLINE' ? 'offline' : 'unknown',
+        platformStatusFetchedAt: null,
+      }])),
+    );
+    try {
+      const online = await ingest({ jobId: 'T9W-ONLINE', deviceRefs: [' sim-0001 '] });
+      const mixed = await ingest({ jobId: 'T9W-MIXED', deviceRefs: ['SIM-0001', 'T9W-OFFLINE'] });
+      const offline = await ingest({ jobId: 'T9W-OFFLINE', deviceRefs: ['T9W-OFFLINE'] });
+      await ingest({ jobId: 'T9W-UNKNOWN', deviceRefs: ['T9W-UNKNOWN', 'MISSING'] });
+      await ingest({ jobId: 'T9W-NO-CAMERAS', deviceRefs: [] });
+      for (const [cameraStatus, expected] of [['online', [online, mixed]], ['offline', [offline, mixed]]] as const) {
+        const first = await get('').query({ q: 'T9W-', status: 6, cameraStatus, pageSize: 1 });
+        expect(first.status).toBe(200);
+        expect(first.body.total).toBe(2);
+        expect(first.body.data).toHaveLength(1);
+        const second = await get('').query({ q: 'T9W-', status: 6, cameraStatus, pageSize: 1, page: 2 });
+        expect(second.body.total).toBe(2);
+        expect([...first.body.data, ...second.body.data].map((r: { id: string }) => r.id).sort()).toEqual([...expected].sort());
+        expect(first.body.data[0].cameras.some((c: { platformState: string }) => c.platformState === cameraStatus)).toBe(true);
+      }
+      expect((await get('').query({ q: 'T9W-ONLINE', cameraStatus: 'offline' })).body.total).toBe(0);
+      expect((await get('').query({ q: 'T9W-', status: 1, cameraStatus: 'online' })).body.total).toBe(0);
+      expect((await get('?cameraStatus=invalid')).status).toBe(400);
+      expect((await get('?cameraStatus=unknown')).status).toBe(400);
+    } finally {
+      display.mockRestore();
+      await cleanup();
+      await ctx.sql`delete from "Devices" where "DeviceCode" in ('T9W-OFFLINE', 'T9W-UNKNOWN')`;
+    }
+  });
+
   it('filters camera references before counting and pagination, with normalised refs and resolver precedence', async () => {
     const [camera] = await ctx.sql`
       insert into "Devices" ("DeviceCode", "VendorDeviceId", "SerialNo", "Kind")
@@ -120,6 +157,47 @@ describe('GET /api/work-orders', () => {
       await cleanup();
       await ctx.sql`delete from "Devices" where "DeviceCode" in ('T9W-CAM-A', 'T9W-SERIAL-A')`;
     }
+  });
+
+  it('a camera whose every reference resolves to another camera matches no work order', async () => {
+    await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind") values ('t9w-shadow', 'T9W-SHADOW-Y', 1)`;
+    await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind") values ('T9W-SHADOW-V', 'T9W-SHADOW-Z', 1)`;
+    const [shadowed] = await ctx.sql`
+      insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind") values ('T9W-SHADOW', 'T9W-SHADOW-V', 1) returning "Id"`;
+    const [owner] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = 't9w-shadow'`;
+    try {
+      const id = await ingest({ jobId: 'T9W-SHADOWED', deviceRefs: ['T9W-SHADOW'] });
+
+      const none = await get('').query({ deviceId: String(shadowed.Id) });
+      expect(none.status).toBe(200);
+      expect(none.body.total).toBe(0);
+      const found = await get('').query({ deviceId: String(owner.Id) });
+      expect(found.body.data.map((x: { id: string }) => x.id)).toEqual([id]);
+    } finally {
+      await cleanup();
+      await ctx.sql`delete from "Devices" where "DeviceCode" in ('t9w-shadow', 'T9W-SHADOW-V', 'T9W-SHADOW')`;
+    }
+  });
+
+  it('without any filter lists every work order', async () => {
+    await ingest({ jobId: 'T9W-ALL' });
+    const [{ count }] = await ctx.sql`select count(*)::int as "count" from "WorkOrders"`;
+    const r = await get('?pageSize=1');
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(count);
+    expect(r.body.data).toHaveLength(1);
+  });
+
+  it('a job stored without deviceRefs lists no cameras', async () => {
+    const id = await ingest({ jobId: 'T9W-NULL-REFS', deviceRefs: ['SIM-0001'] });
+    await ctx.sql`update "BookingJobs" set "DeviceRefs" = null where "ExternalJobId" = 'T9W-NULL-REFS'`;
+
+    const list = await get('?q=T9W-NULL-REFS');
+    expect(list.body.data.map((x: { id: string; cameras: unknown[] }) => [x.id, x.cameras])).toEqual([[id, []]]);
+    const detail = await get(`/${id}`, operator);
+    expect(detail.status).toBe(200);
+    expect(detail.body.cameras).toEqual([]);
+    expect(detail.body.booking.deviceRefs).toEqual([]);
   });
 
   it('lists Planned and Open first with workWindow, booking summary and cameras with platformState', async () => {
@@ -309,6 +387,16 @@ describe('GET /api/work-orders/:id', () => {
     expect(r.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
     expect((await get('/999999999/events')).status).toBe(404);
     expect((await get('/999999999/cameras')).status).toBe(404);
+  });
+
+  it('an id that is not a whole number of at most 18 digits ⇒ 404 NOT_FOUND on every work order route', async () => {
+    for (const id of ['abc', '12a', '1234567890123456789']) {
+      for (const path of [`/${id}`, `/${id}/events`, `/${id}/cameras`]) {
+        const r = await get(path);
+        expect(r.status, path).toBe(404);
+        expect(r.body, path).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+      }
+    }
   });
 });
 

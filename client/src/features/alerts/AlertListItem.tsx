@@ -52,7 +52,7 @@ export function AlertListItem({ alert, busy, onAcknowledge, onResolve }: AlertLi
   const camera = alert.device ? cameraText(alert.device, t) : null;
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:px-5">
+    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="flex min-w-0 gap-3">
         <span
           aria-hidden="true"

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
@@ -10,11 +10,12 @@ import { GPS_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, GpsExports } from '../../db/schema';
+import { GpsLocations } from '../../db/schema.partitioned';
 import { openDownloadTicket, sealDownloadTicket } from '../evidence-export/download-ticket';
 import { exportNotFound, resolveReadyFile, userHasLiveGrant } from '../evidence-export/export-download';
 import { streamUrlKey } from '../streaming/url-seal';
 import type { RequestGpsExportDto } from './dto/request-gps-export.dto';
-import { GPS_EXPORT_STATUS, GPS_EXPORT_TTL_MS, byDeviceCode, parseExportDays } from './gps-export-rules';
+import { GPS_EXPORT_STATUS, GPS_EXPORT_TTL_MS, byDeviceCode, parseExportDays, parseExportInstants } from './gps-export-rules';
 
 type ExportRow = typeof GpsExports.$inferSelect;
 
@@ -26,6 +27,8 @@ export type GpsExportView = {
   progress: number;
   fromDate: string;
   toDate: string;
+  startAt: string;
+  endAt: string;
   deviceCount: number;
   rowCount: string | null;
   fileName: string | null;
@@ -42,6 +45,8 @@ function toView(row: ExportRow): GpsExportView {
     progress: row.Progress,
     fromDate: row.FromDate,
     toDate: row.ToDate,
+    startAt: row.StartAt.toISOString(),
+    endAt: row.EndAt.toISOString(),
     deviceCount: row.DeviceIds.length,
     rowCount: row.RowCount === null ? null : String(row.RowCount),
     fileName: row.FileName,
@@ -50,6 +55,16 @@ function toView(row: ExportRow): GpsExportView {
     expiresAt: row.ExpiresAt ? row.ExpiresAt.toISOString() : null,
     errorMessage: row.ErrorMessage,
   };
+}
+
+function requestRange(dto: RequestGpsExportDto) {
+  if (dto.startAt && dto.endAt && dto.fromDate === undefined && dto.toDate === undefined) {
+    return { ...parseExportInstants(dto.startAt, dto.endAt), timed: true };
+  }
+  if (dto.fromDate && dto.toDate && dto.startAt === undefined && dto.endAt === undefined) {
+    return { ...parseExportDays(dto.fromDate, dto.toDate), timed: false };
+  }
+  throw new AppException(400, 'INVALID_RANGE', 'กรุณาระบุวันและเวลาเริ่มต้นกับสิ้นสุดให้ครบ');
 }
 
 @Injectable()
@@ -64,7 +79,7 @@ export class GpsExportService {
   ) {}
 
   async request(user: AuthUser, dto: RequestGpsExportDto): Promise<GpsExportView> {
-    const days = parseExportDays(dto.fromDate, dto.toDate);
+    const range = requestRange(dto);
     const wanted = dto.deviceIds.map((id) => BigInt(id));
     const devices = await this.db
       .select({ deviceId: Devices.Id, code: Devices.DeviceCode })
@@ -91,14 +106,29 @@ export class GpsExportService {
       if (running) {
         throw new AppException(409, 'GPS_EXPORT_IN_PROGRESS', 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน');
       }
+      if (range.timed) {
+        const [point] = await tx
+          .select({ at: GpsLocations.RecordedAt })
+          .from(GpsLocations)
+          .where(and(
+            inArray(GpsLocations.DeviceId, deviceIds),
+            eq(GpsLocations.IsValidFix, true),
+            gte(GpsLocations.RecordedAt, range.startAt),
+            lt(GpsLocations.RecordedAt, range.endAt),
+          ))
+          .limit(1);
+        if (!point) {
+          throw new AppException(400, 'GPS_EXPORT_NO_DATA', 'ไม่พบข้อมูล GPS ของกล้องที่เลือกในช่วงเวลานี้');
+        }
+      }
       const [created] = await tx
         .insert(GpsExports)
         .values({
           DeviceIds: deviceIds,
-          FromDate: days.fromDate,
-          ToDate: days.toDate,
-          StartAt: days.startAt,
-          EndAt: days.endAt,
+          FromDate: range.fromDate,
+          ToDate: range.toDate,
+          StartAt: range.startAt,
+          EndAt: range.endAt,
           RequestedBy: user.id,
         })
         .returning();

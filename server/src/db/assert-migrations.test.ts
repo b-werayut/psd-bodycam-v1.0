@@ -89,3 +89,18 @@ describe('guardMigrationsOrExit', () => {
     expect(end).toHaveBeenCalledWith({ timeout: 5 });
   });
 });
+
+describe('checkMigrationsForBoot', () => {
+  it('checks over one short-lived connection that discards server notices', async () => {
+    consoleLog('error');
+    const warn = consoleLog('warn');
+    query.mockResolvedValueOnce([{ present: false }]);
+
+    await expect(checkMigrationsForBoot({ DATABASE_URL: url })).resolves.toMatchObject({ blocked: true });
+
+    const options = vi.mocked(postgres).mock.calls[0]?.[1] as postgres.Options<Record<string, never>> | undefined;
+    expect(options).toMatchObject({ max: 1, connect_timeout: 10 });
+    expect(options?.onnotice?.({ severity: 'NOTICE', message: 'relation already exists, skipping' })).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

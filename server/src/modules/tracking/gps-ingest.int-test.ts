@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -66,6 +67,10 @@ beforeEach(async () => {
   other = await addDevice('T5-B');
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 afterAll(async () => {
   await resetDevices(ctx.sql);
   await ctx.sql`delete from "Depots" where "Code" like 'T5_%'`;
@@ -119,13 +124,15 @@ describe('GpsIngestService.ingest', () => {
     expect(published).toEqual([payload.points]);
   });
 
-  it('a failing team leader fan-out does not fail the ingest', async () => {
+  it.each([new Error('team fan-out down'), 'team fan-out down'])('a failing team leader fan-out does not fail the ingest', async (failure) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const t = base();
-    const { service, emits } = build(() => Promise.reject(new Error('team fan-out down')));
+    const { service, emits } = build(() => Promise.reject(failure));
     const result = await service.ingest([fix(dev, A, new Date(t))]);
 
     expect(result).toMatchObject({ received: 1, stored: 1 });
     expect(emits.map(([room, event]) => [room, event])).toEqual([['tracking', 'gps:batch']]);
+    expect(warn).toHaveBeenCalledWith('Could not push GPS points to team leaders: team fan-out down');
   });
 
   it('nothing reaches the fan-out when no point is valid', async () => {

@@ -1,17 +1,24 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { hashPassword } from '../../common/auth/password';
+import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { SettingsService } from '../../common/settings/settings.service';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { EvidenceExportService } from './evidence-export.service';
 
 const PREFIX = 't_evx_';
 const CODE = 'TEST-EVX-CAM';
 const PASSWORD = 'Test@12345';
 let ctx: HttpContext;
 let operator: string;
+let operatorId: bigint;
 let viewer: string;
 let quota1: string;
 let quota2: string;
@@ -40,13 +47,14 @@ beforeAll(async () => {
   await ctx.sql`delete from "EvidenceExports" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
   await ctx.sql`delete from "Devices" where "DeviceCode" = ${CODE}`;
   await ctx.sql`insert into "Devices" ("DeviceCode", "VendorDeviceId", "Name", "Kind") values (${CODE}, 'vendor-test-evx', 'Test export camera', 1)`;
-  await createTestUsers(ctx.sql, [
+  const ids = await createTestUsers(ctx.sql, [
     { username: `${PREFIX}operator`, role: 'OPERATOR' },
     { username: `${PREFIX}quota1`, role: 'OPERATOR' },
     { username: `${PREFIX}quota2`, role: 'OPERATOR' },
     { username: `${PREFIX}viewer`, role: 'VIEWER' },
     { username: `${PREFIX}leader`, role: 'TEAM_LEADER' },
   ], await hashPassword(PASSWORD));
+  operatorId = ids.get(`${PREFIX}operator`)!;
   operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
   quota1 = await bearerFor(ctx.http, `${PREFIX}quota1`, PASSWORD);
   quota2 = await bearerFor(ctx.http, `${PREFIX}quota2`, PASSWORD);
@@ -116,11 +124,39 @@ describe('POST /api/evidence-exports', () => {
     expect((await post(w)).body.id).not.toBe(third.body.id);
   });
 
-  it('still returns the row when the queue is down', async () => {
-    add.mockRejectedValueOnce(new Error('redis down'));
-    const res = await post();
-    expect(res.status).toBe(201);
-    expect((await rows()).length).toBe(1);
+  it.each([
+    [new Error('redis down'), 'redis down'],
+    ['redis down', 'unknown error'],
+  ])('still returns the row when the queue is down (%s)', async (failure, logged) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    add.mockRejectedValueOnce(failure);
+    try {
+      const res = await post();
+      expect(res.status).toBe(201);
+      expect((await rows()).length).toBe(1);
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue evidence export ${res.body.id}: ${logged}`);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('without a queue (REDIS_URL missing) the row is still created and stays Queued', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const service = new EvidenceExportService(
+      ctx.app.get<DrizzleDB>(DRIZZLE),
+      null,
+      ctx.app.get(SettingsService),
+      ctx.app.get(PermissionCheckService),
+    );
+    try {
+      const view = await service.request({ id: operatorId } as AuthUser, { deviceCode: CODE, ...win() });
+      expect(view).toMatchObject({ status: 1, fileSizeBytes: null });
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue evidence export ${view.id}: queue not configured (REDIS_URL missing)`);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(add).not.toHaveBeenCalled();
+    expect((await rows()).map((r) => r.Status)).toEqual([1]);
   });
 
   it('rejects a range over the cap with INVALID_RANGE naming the minutes', async () => {

@@ -115,4 +115,17 @@ describe('usageByDay', () => {
       { deviceId: 3n, usageSeconds: 3600, sessions: 1 },
     ]);
   });
+
+  it('cameras with equal usage are ordered by deviceId', () => {
+    const r = usageByDay(
+      [
+        session(7, '2026-11-30T01:00:00Z', '2026-11-30T02:00:00Z'),
+        session(3, '2026-11-30T03:00:00Z', '2026-11-30T04:00:00Z'),
+        session(5, '2026-11-30T05:00:00Z', '2026-11-30T06:00:00Z'),
+      ],
+      NOW,
+      7,
+    );
+    expect(r.perDevice.map((d) => d.deviceId)).toEqual([3n, 5n, 7n]);
+  });
 });

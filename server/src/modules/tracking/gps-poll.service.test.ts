@@ -64,6 +64,18 @@ describe('GpsPollService scheduling', () => {
     expect(withLock).toHaveBeenCalledTimes(2);
   });
 
+  it.each([new Error('camera timeout'), 'camera timeout'])('counts a camera that fails and logs the first reason', async (failure) => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { poll, fetchReading, observations } = setup();
+    fetchReading.mockRejectedValueOnce(failure);
+
+    const result = await poll.tick();
+
+    expect(result).toMatchObject({ devices: 2, observed: 1, failed: 1 });
+    expect(observations).toHaveBeenCalledWith([{ deviceId: 2n, state: 1 }]);
+    expect(error).toHaveBeenCalledWith('Failed to fetch GPS/status for 1/2 cameras: camera timeout');
+  });
+
   it('finishes a slow round without overlapping and stops after shutdown', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { poll, fetchReading, observations, withLock } = setup();

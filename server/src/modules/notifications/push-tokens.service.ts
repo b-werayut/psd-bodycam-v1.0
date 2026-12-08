@@ -35,8 +35,8 @@ export class PushTokensService {
       .insert(PushTokens)
       .values({ Token: dto.token, ...owner })
       .onConflictDoUpdate({ target: PushTokens.Token, set: owner })
-      .returning({ id: PushTokens.Id, platform: PushTokens.Platform, createdAt: PushTokens.CreatedAt });
-    return { id: String(row.id), platform: row.platform ?? dto.platform, userDeviceId: String(device.id), createdAt: row.createdAt.toISOString() };
+      .returning({ id: PushTokens.Id, createdAt: PushTokens.CreatedAt });
+    return { id: String(row.id), platform: dto.platform, userDeviceId: String(device.id), createdAt: row.createdAt.toISOString() };
   }
 
   async list(userId: bigint): Promise<PushTokenListDto> {

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuditWriterService } from '../../common/audit/audit-writer.service';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -240,6 +241,68 @@ describe('start', () => {
     });
     expect(failed.ErrorMessage).toContain('code=1002');
     expect((await kit.startTalk(kit.auth.owner, liveToken)).status).toBe(200);
+  });
+
+  it.each([
+    ['an error that is not from the provider', new Error('socket hang up'), 'socket hang up'],
+    ['a thrown string', 'socket hang up', 'socket hang up'],
+  ])('middleware fails with %s -> 502 TALK_START_FAILED with the generic message, row FAILED with the detail', async (_case, failure, detail) => {
+    const device = await kit.makeDevice();
+    const liveToken = await kit.openLive(kit.auth.owner, device.code);
+    vi.spyOn(provider, 'start').mockRejectedValueOnce(failure);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    const res = await kit.startTalk(kit.auth.owner, liveToken);
+
+    expect([res.status, res.body.code, res.body.message]).toEqual([502, 'TALK_START_FAILED', TALK_MESSAGE.SYSTEM_ERROR]);
+    const [failed] = await sql()`select "Status", "ErrorMessage" from "TalkSessions" where "DeviceId" = ${device.id}`;
+    expect(failed).toEqual({ Status: TALK_STATUS.FAILED, ErrorMessage: detail });
+  });
+
+  it('the service itself refuses a team leader and an account that is no longer active', async () => {
+    const token = 'x'.repeat(43);
+    await expect(talk.start({ id: kit.ids.leader } as AuthUser, token)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await sql()`update "Users" set "Status" = 2 where "Id" = ${kit.ids.owner}`;
+    await expect(talk.start({ id: kit.ids.owner } as AuthUser, token)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('own call on the device that appears after the initial checks -> 409 TALK_ALREADY_STARTING', async () => {
+    const device = await kit.makeDevice();
+    const mine = await kit.openLive(kit.auth.owner, device.code);
+    const [live] = await sql()`select "Id" from "StreamingSessions" where "SessionToken" = ${mine}`;
+    const getInt = settings.getInt.bind(settings);
+    vi.spyOn(settings, 'getInt').mockImplementation(async (key) => {
+      if (key === 'streaming.talk-max-seconds') {
+        await sql()`insert into "TalkSessions" ("DeviceId", "UserId", "StreamingSessionId", "Status")
+          values (${device.id}, ${kit.ids.owner}, ${live.Id}, ${TALK_STATUS.REQUESTED})`;
+      }
+      return getInt(key);
+    });
+    const open = vi.spyOn(provider, 'start');
+
+    const response = await kit.startTalk(kit.auth.owner, mine);
+
+    expect([response.status, response.body.code, response.body.message]).toEqual([409, 'TALK_ALREADY_STARTING', TALK_MESSAGE.ALREADY_STARTING]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('a device conflict whose winner is already gone when looked up -> 409 TALK_DEVICE_BUSY without a name', async () => {
+    const device = await kit.makeDevice();
+    const mine = await kit.openLive(kit.auth.owner, device.code);
+    const db = kit.ctx.app.get<DrizzleDB>(DRIZZLE);
+    const conflict = Object.assign(new Error('duplicate key value violates unique constraint "UX_Talk_Device_Open"'), {
+      code: '23505',
+      constraint_name: 'UX_Talk_Device_Open',
+    });
+    vi.spyOn(db, 'insert').mockImplementationOnce(() => {
+      throw conflict;
+    });
+    const open = vi.spyOn(provider, 'start');
+
+    const response = await kit.startTalk(kit.auth.owner, mine);
+
+    expect([response.status, response.body.code, response.body.message]).toEqual([409, 'TALK_DEVICE_BUSY', talkBusyMessage(null)]);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('middleware says the device already has a call (1004) -> 409 TALK_DEVICE_BUSY, row FAILED', async () => {

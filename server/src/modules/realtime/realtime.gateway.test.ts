@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BroadcastBus } from '../../common/realtime-bus/realtime-bus.types';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import type { DrizzleDB } from '../../db/db.types';
-import { RealtimeGateway } from './realtime.gateway';
+import { REALTIME_UNAUTHORIZED, RealtimeGateway } from './realtime.gateway';
 
 function setup(bus: BroadcastBus | null = null) {
   const emitter = new RealtimeEmitterService();
@@ -31,6 +31,20 @@ describe('RealtimeGateway', () => {
     await setup().handleConnection(socket as unknown as Socket);
 
     expect(socket.join).toHaveBeenCalledWith(['org', 'user:31']);
+  });
+
+  it.each([null, 'token-as-text'])('refuses a handshake whose auth payload is %j without reading the database', async (auth) => {
+    const select = vi.fn();
+    const gateway = new RealtimeGateway({ select } as unknown as DrizzleDB, new RealtimeEmitterService());
+    let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
+    gateway.afterInit({ use: (fn: typeof middleware) => { middleware = fn; } } as unknown as Parameters<RealtimeGateway['afterInit']>[0]);
+    const next = vi.fn();
+
+    middleware({ handshake: { auth }, data: {} }, next);
+
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(next.mock.calls[0][0]).toMatchObject({ message: REALTIME_UNAUTHORIZED });
+    expect(select).not.toHaveBeenCalled();
   });
 
   it('warns only once if a worker has no way to broadcast', () => {

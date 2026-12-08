@@ -133,7 +133,13 @@ export class GpsExportProcessor {
       let lastPercent = 0;
       const result = await this.writeWorkbook({
         filePath: part,
-        meta: { fromDate: claimed.FromDate, toDate: claimed.ToDate, requestedByName, generatedAt: new Date() },
+        meta: {
+          fromDate: claimed.FromDate,
+          toDate: claimed.ToDate,
+          requestedByName,
+          generatedAt: new Date(),
+          range: { startAt: claimed.StartAt, endAt: claimed.EndAt },
+        },
         devices,
         readBatches: (device) => this.readBatches(device.deviceId, claimed.StartAt, claimed.EndAt, signal),
         onRows: async (rows) => {
@@ -203,7 +209,7 @@ export class GpsExportProcessor {
       .select({ firstName: Users.FirstName, lastName: Users.LastName })
       .from(Users)
       .where(eq(Users.Id, userId));
-    return user ? `${user.firstName} ${user.lastName}`.trim() : '';
+    return `${user.firstName} ${user.lastName}`.trim();
   }
 
   private async countPoints(claimed: ClaimedExport): Promise<number> {

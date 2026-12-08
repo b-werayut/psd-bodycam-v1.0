@@ -9,6 +9,8 @@ const integer = z.number().int();
 
 export const workOrderStatusSchema = z.literal([1, 2, 3, 6]);
 export type WorkOrderStatus = z.infer<typeof workOrderStatusSchema>;
+export const workOrderCameraStatusSchema = z.enum(['online', 'offline']);
+export type WorkOrderCameraStatus = z.infer<typeof workOrderCameraStatusSchema>;
 
 const cameraSchema = z.object({
   deviceRef: z.string(),

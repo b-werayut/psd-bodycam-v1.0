@@ -43,7 +43,7 @@ import { MicrosoftMark } from './MicrosoftMark';
 import { clearAzureSession, completeAzureSignIn, startAzureSignIn } from './msalClient';
 
 const FIELD_BASE =
-  'auth-glass-field h-[46px] rounded-lg border px-3.5 text-field transition-[background-color,border-color,box-shadow] duration-200 focus:outline-none focus:ring-[3px] focus:ring-ring/65 focus:ring-offset-2';
+  'auth-glass-field h-[46px] rounded-lg border px-3.5 text-field transition-[background-color,border-color,box-shadow] duration-200 focus:outline-none focus:ring-[3px] focus:ring-ring/65 focus:ring-offset-2 [@media(pointer:fine)]:h-[46px] [@media(pointer:fine)]:min-h-[46px]';
 const FIELD_IDLE = 'border-input';
 const FIELD_INVALID =
   'border-destructive/60 bg-destructive/5';

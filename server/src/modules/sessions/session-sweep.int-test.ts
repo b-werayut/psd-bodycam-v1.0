@@ -1,5 +1,5 @@
 import { createClient, type RedisClientType } from 'redis';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
@@ -7,7 +7,14 @@ import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, recordingGateway, resetDevices, type HttpContext } from '../../test/int-helpers';
 import { DeviceStatusService } from '../device-status/device-status.service';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
+import { decide, type SessionAction } from './decide';
+import { END_REASON, MATCH_STATE, START_INFERRED } from './session-enums';
 import { SessionSweepService } from './session-sweep.service';
+
+vi.mock('./decide', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./decide')>();
+  return { ...actual, decide: vi.fn(actual.decide) };
+});
 
 let ctx: HttpContext;
 
@@ -433,6 +440,33 @@ describe('SessionSweepService against the database', () => {
     const rows = await sessionsOf(cam);
     expect(rows).toEqual([previous]);
     expect(emits).toEqual([closed(successor.Id, cam, successor.StartedAt, 1)]);
+  });
+
+  it('a split, close or discard decided for a camera without an open session fails that camera and writes nothing', async () => {
+    const cam = await addDevice('SW-NO-OPEN');
+    await setState(cam, online(20 * MINUTE));
+    const { service, emits } = build();
+    const at = await dbNow();
+    const actions: SessionAction[] = [
+      { kind: 'close', endedAt: at, endReason: END_REASON.DEVICE_OFFLINE },
+      { kind: 'discard', endReason: END_REASON.STATUS_UNKNOWN },
+      {
+        kind: 'split',
+        at,
+        endReason: END_REASON.MAX_SEGMENT,
+        successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape: { matchState: MATCH_STATE.AWAITING_MATCH, classification: null } },
+      },
+    ];
+
+    for (const action of actions) {
+      vi.mocked(decide).mockReturnValueOnce([action]);
+      await expect(service.sweepDevice(cam)).rejects.toThrow(
+        `decide() returned '${action.kind}' with no open session to apply it to`,
+      );
+    }
+
+    expect(await sessionsOf(cam)).toHaveLength(0);
+    expect(emits).toEqual([]);
   });
 
   it('Review Focus 3: soft-deleted / retired camera with an open session is closed DeviceDeactivated', async () => {

@@ -145,7 +145,7 @@ export function UserFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 [@media(pointer:fine)]:gap-y-4 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10 [@media(pointer:fine)]:[&_button]:h-10 [@media(pointer:fine)]:[&_[data-slot=field]]:gap-1.5">
           <FormField
             id="user-username"
             label={t('users.form.username')}
@@ -318,7 +318,7 @@ export function UserFormDialog({
           </Alert>
         ) : null}
 
-        <DialogFooter>
+        <DialogFooter className="[@media(pointer:fine)]:[&_button]:min-h-10">
           <Button
             type="button"
             variant="ghost"

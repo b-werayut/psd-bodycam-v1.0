@@ -96,6 +96,32 @@ describe('evidence media redirects', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('https://camera.test/moved/list.m3u8');
   });
 
+  it('cancels the body of a redirect before following it, even when cancelling fails', async () => {
+    const moved = new Response('moved', { status: 302, headers: { location: '/moved/list.m3u8' } });
+    const cancel = vi.spyOn(moved.body!, 'cancel');
+    const lockedBody = {
+      status: 302,
+      headers: new Headers({ location: '/final/list.m3u8' }),
+      body: { cancel: () => Promise.reject(new TypeError('stream is locked')) },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(moved)
+      .mockResolvedValueOnce(lockedBody)
+      .mockResolvedValueOnce(new Response('#EXTM3U', { headers: { 'content-type': 'application/vnd.apple.mpegurl' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await defaultMediaDeps.fetchText('https://camera.test/list.m3u8', new AbortController().signal);
+
+    expect(result.body).toBe('#EXTM3U');
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://camera.test/list.m3u8',
+      'https://camera.test/moved/list.m3u8',
+      'https://camera.test/final/list.m3u8',
+    ]);
+  });
+
   it('too many redirects fails', async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(redirect('/again')));
     vi.stubGlobal('fetch', fetchMock);
@@ -154,5 +180,13 @@ describe('evidence playlist polling delay', () => {
     if (reason instanceof Error) await expect(delay).rejects.toBe(reason);
     else await expect(delay).rejects.toMatchObject({ detail: 'aborted' });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('evidence media clock', () => {
+  it('reads the wall clock', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-08T03:00:00Z') });
+
+    expect(defaultMediaDeps.now()).toBe(Date.parse('2026-12-08T03:00:00Z'));
   });
 });

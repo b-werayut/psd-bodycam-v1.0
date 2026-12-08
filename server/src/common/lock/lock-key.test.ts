@@ -27,6 +27,7 @@ describe('lockKey', () => {
   it('ไม่มี DATABASE_URL หรืออ่านไม่ออก = ถอยไปใช้ค่าเดิม ไม่ throw', () => {
     expect(lockPrefix({})).toBe('lock');
     expect(lockPrefix({ DATABASE_URL: 'ไม่ใช่ url' })).toBe('lock');
+    expect(lockPrefix({ DATABASE_URL: 'postgres://u:p@localhost:5432' })).toBe('lock');
     expect(lockKey('gps:poll', {})).toBe('lock:gps:poll');
   });
 });

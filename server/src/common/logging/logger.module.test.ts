@@ -113,3 +113,15 @@ it('honors the explicit log level in production', () => {
     vi.unstubAllEnvs();
   }
 });
+
+it('defaults to the info level in production and debug elsewhere when LOG_LEVEL is unset', () => {
+  vi.stubEnv('LOG_LEVEL', undefined);
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(createLoggerOptions().pinoHttp).toMatchObject({ level: 'info' });
+    vi.stubEnv('NODE_ENV', 'test');
+    expect(createLoggerOptions(sink).pinoHttp).toEqual([expect.objectContaining({ level: 'debug' }), sink]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

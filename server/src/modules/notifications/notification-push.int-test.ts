@@ -207,9 +207,9 @@ describe('PushSweepJob', () => {
   });
 });
 
-it('keeps a failed provider request pending for retry without revoking the token', async () => {
+it.each([new Error('provider temporarily unavailable'), 'provider temporarily unavailable'])('keeps a failed provider request pending for retry without revoking the token (%s)', async (failure) => {
   const token = await addPushToken(await mobileLogin());
-  provider.outcome = () => { throw new Error('provider temporarily unavailable'); };
+  provider.outcome = () => { throw failure; };
   const { id } = await addNotification();
 
   await expect(service.deliver(id)).resolves.toBe('retry');

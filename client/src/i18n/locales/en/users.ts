@@ -210,7 +210,7 @@ export const users = {
   'users.roles.description': 'Tick the permissions each role may use, then save',
   'users.roles.matrix': 'Permissions by role',
   'users.roles.permission': 'Permission',
-  'users.roles.adminReadOnly': 'The administrator role has every permission',
+  'users.roles.adminReadOnly': 'Super admins have all permissions',
   'users.roles.cell': '{permission} for {role}',
   'users.roles.save': 'Save permissions',
   'users.roles.unchanged': 'No permission changes yet',

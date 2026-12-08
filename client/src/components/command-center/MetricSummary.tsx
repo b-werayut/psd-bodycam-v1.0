@@ -35,7 +35,7 @@ export function MetricSummary({
       aria-label={label}
       data-tone={tone}
       className={cn(
-        'flex min-w-0 items-center gap-4 rounded-lg border border-border bg-card p-4',
+        'flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-4 py-3',
         className,
       )}
     >

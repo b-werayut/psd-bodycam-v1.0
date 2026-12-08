@@ -112,3 +112,15 @@ it('rejects a media redirect without a location and cancels its body', async () 
   expect(cancel).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledOnce();
 });
+
+it('cancels the body of media whose declared size is over the limit without reading it', async () => {
+  const p = provider();
+  const response = new Response('declared too large', {
+    headers: { 'Content-Type': 'video/mp2t', 'Content-Length': String(32 * 1024 * 1024 + 1) },
+  });
+  const cancel = vi.spyOn(response.body!, 'cancel');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+  await expect(p.fetchMedia('https://media.test/a.ts')).rejects.toThrow('DSS media is too large');
+  expect(cancel).toHaveBeenCalledOnce();
+});

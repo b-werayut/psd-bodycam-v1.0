@@ -23,10 +23,11 @@ describe('gpsExportsApi', () => {
     expect(GPS_EXPORT_MAX_DEVICES).toBe(30);
   });
 
-  it('requests an export with the cameras and Bangkok days', async () => {
-    const body = { deviceIds: ['1', '2'], fromDate: '2026-12-01', toDate: '2026-12-03' };
-    post.mockResolvedValueOnce({ data: queued });
-    await expect(gpsExportsApi.request(body)).resolves.toEqual(queued);
+  it('requests an export with the cameras and exact UTC bounds', async () => {
+    const range = { startAt: '2026-12-01T03:00:00.000Z', endAt: '2026-12-03T09:30:00.000Z' };
+    const body = { deviceIds: ['1', '2'], ...range };
+    post.mockResolvedValueOnce({ data: { ...queued, ...range } });
+    await expect(gpsExportsApi.request(body)).resolves.toEqual({ ...queued, ...range });
     expect(post).toHaveBeenLastCalledWith('/tracking/exports', body);
   });
 
@@ -50,7 +51,7 @@ describe('gpsExportsApi', () => {
     post.mockResolvedValueOnce({ data: { url: null, fileName: 'gps.xlsx' } });
 
     await expect(gpsExportsApi.list()).rejects.toThrow();
-    await expect(gpsExportsApi.request({ deviceIds: ['1'], fromDate: queued.fromDate, toDate: queued.toDate })).rejects.toThrow();
+    await expect(gpsExportsApi.request({ deviceIds: ['1'], startAt: '2026-12-01T03:00:00.000Z', endAt: '2026-12-03T09:30:00.000Z' })).rejects.toThrow();
     await expect(gpsExportsApi.ticket('5')).rejects.toThrow();
   });
 });

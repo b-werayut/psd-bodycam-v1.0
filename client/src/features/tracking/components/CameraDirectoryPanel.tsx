@@ -37,8 +37,8 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
   ];
   return (
     <div aria-busy={props.isPending} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-      <div className="flex shrink-0 flex-col gap-3 border-b border-border p-4">
-        <div data-slot="directory-heading" className="flex flex-col gap-1.5">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
+        <div data-slot="directory-heading" className="flex flex-col gap-1">
           <h1 className="text-title font-semibold">{t('navigation.tracking')}</h1>
           <p className="text-caption leading-5 text-muted-foreground">{t('tracking.directory.description')}</p>
         </div>
@@ -68,11 +68,11 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
           </EmptyHeader></Empty>
         ) : (
           <div>
-          <div className="flex items-baseline justify-between gap-2 pb-3 pt-4">
+          <div className="flex items-baseline justify-between gap-2 py-3">
             <h2 className="min-w-0 truncate text-sm font-semibold">{t('tracking.directory.group')}</h2>
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('tracking.directory.count', { n: props.devices.length })}</span>
           </div>
-          <ul aria-label={t('tracking.list.label')} className="flex flex-col gap-4">
+          <ul aria-label={t('tracking.list.label')} className="flex flex-col gap-2">
             {props.devices.map((device) => {
               const selected = device.id === props.selectedId;
               return (
@@ -81,7 +81,7 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
                     <button type="button" aria-label={t('tracking.card.viewOnMap', { code: device.deviceCode })}
                       aria-pressed={selected} onClick={() => props.onSelect(device.id)}
                       className="flex w-full flex-col text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none">
-                      <span className="flex w-full items-start gap-3 p-3">
+                      <span className="flex w-full items-start gap-2 px-3 py-2">
                         <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                           <Camera aria-hidden="true" className="size-4" />
                         </span>
@@ -93,7 +93,7 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
                           <span className="block truncate text-xs leading-5 tabular-nums text-muted-foreground" title={`${t('tracking.card.code', { code: device.deviceCode })} · Bodycam`}>{t('tracking.card.code', { code: device.deviceCode })} · Bodycam</span>
                         </span>
                       </span>
-                      <span className="mx-3 flex min-h-11 items-center justify-between gap-2 self-stretch border-t border-border py-2 text-xs font-medium text-link">
+                      <span className="mx-3 flex min-h-11 items-center justify-between gap-2 self-stretch border-t border-border py-2 text-xs font-medium text-link [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1">
                         {t('tracking.directory.details')}
                         <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
                       </span>

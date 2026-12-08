@@ -178,6 +178,28 @@ describe('download ticket and file', () => {
     expect((await ctx.http.get('/api/evidence-exports/download')).status).toBe(400);
   });
 
+  it('a ticket longer than 2048 characters is 404 without being opened', async () => {
+    const res = await ctx.http.get(`/api/evidence-exports/download?ticket=${'a'.repeat(2049)}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('EXPORT_NOT_FOUND');
+  });
+
+  it('a ticket whose export row is gone is 404 EXPORT_NOT_FOUND', async () => {
+    const id = await insertReady();
+    const t = await ticketFor(id);
+    await ctx.sql`delete from "EvidenceExports" where "Id" = ${id}`;
+    const res = await ctx.http.get(t.body.url);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('EXPORT_NOT_FOUND');
+  });
+
+  it('GET :id of a Ready export shows the file size as a string', async () => {
+    const id = await insertReady();
+    const res = await ctx.http.get(`/api/evidence-exports/${id}`).set('Authorization', operator);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id, status: 3, fileSizeBytes: String(FILE.length) });
+  });
+
   it('expired export: ticket 404 EXPORT_EXPIRED (Thai)', async () => {
     const id = await insertReady({ expired: true });
     const res = await ticketFor(id);

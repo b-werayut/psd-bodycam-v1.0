@@ -4,6 +4,10 @@ import { PageQueryDto } from '../../../common/http/page-query.dto';
 
 export class QueryWorkOrdersDto extends PageQueryDto {
   @IsOptional()
+  @IsIn(['online', 'offline'])
+  cameraStatus?: 'online' | 'offline';
+
+  @IsOptional()
   @Matches(/^[1-9]\d{0,17}$/)
   deviceId?: string;
 

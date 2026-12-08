@@ -126,7 +126,7 @@ export function SearchSelect({
   };
 
   return (
-    <div ref={rootRef} className={cn('relative', className)}>
+    <div ref={rootRef} className={cn('relative', disabled && 'cursor-default select-none', className)}>
       <Input
         id={id}
         ref={setInput}
@@ -136,14 +136,14 @@ export function SearchSelect({
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
-        aria-expanded={open}
+        aria-expanded={open && !disabled}
         aria-controls={listId}
         aria-activedescendant={
-          open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
+          open && !disabled && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
         }
         disabled={disabled}
         placeholder={placeholder}
-        value={open ? query : (selected?.label ?? '')}
+        value={open && !disabled ? query : (selected?.label ?? '')}
         onChange={(event) => {
           setQuery(event.target.value);
           setOpen(true);
@@ -152,7 +152,7 @@ export function SearchSelect({
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="min-h-11 pr-20 [@media(pointer:fine)]:pr-16"
+        className="min-h-11 pr-20 disabled:pointer-events-none disabled:select-none disabled:caret-transparent [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:pr-16"
       />
 
       <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-2 pr-2 [@media(pointer:fine)]:gap-1">
@@ -160,12 +160,13 @@ export function SearchSelect({
           <button
             type="button"
             aria-label={clearLabel}
+            disabled={disabled}
             onClick={() => {
               onChange('');
               setQuery('');
               input?.focus();
             }}
-            className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:fine)]:size-8"
+            className="pointer-events-auto inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none [@media(pointer:fine)]:size-8"
           >
             <X aria-hidden="true" className="size-3.5" />
           </button>
@@ -173,7 +174,7 @@ export function SearchSelect({
         <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
       </span>
 
-      {open ? (
+      {open && !disabled ? (
         createPortal(
         <ul
           id={listId}

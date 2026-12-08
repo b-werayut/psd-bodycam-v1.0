@@ -2,6 +2,12 @@ import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BroadcastBus } from '../../common/realtime-bus/realtime-bus.types';
 import { AlertPublisher, alertRooms } from './alert-publisher.service';
+import { audienceOf } from './alert-types';
+
+vi.mock('./alert-types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./alert-types')>();
+  return { ...actual, audienceOf: vi.fn(actual.audienceOf) };
+});
 
 describe('alertRooms', () => {
   it('sends admin alerts to each super admin user room', () => {
@@ -33,6 +39,22 @@ describe('alert publishing failures', () => {
 
     expect(emit).toHaveBeenCalledWith('alert:changed', change);
     expect(warn).toHaveBeenCalledWith('Failed to push alert:changed: realtime is down');
+  });
+
+  it('sends operator alerts to the alerts room without looking up super admins', async () => {
+    vi.mocked(audienceOf).mockReturnValueOnce('operator');
+    const rooms: string[] = [];
+    const emit = vi.fn();
+    const bus: BroadcastBus = { to: (room) => { rooms.push(room); return { emit, to: (next) => bus.to(next) }; } };
+    const select = vi.fn();
+    const [db, gateway] = [{ select }, { bus }] as unknown as ConstructorParameters<typeof AlertPublisher>;
+    const change = { alertId: '8', alertType: 4, status: 3 } as const;
+
+    await new AlertPublisher(db, gateway).publish(change.alertType, 'alert:changed', change);
+
+    expect(rooms).toEqual(['alerts']);
+    expect(emit).toHaveBeenCalledWith('alert:changed', change);
+    expect(select).not.toHaveBeenCalled();
   });
 
   it('skips admin recipient lookup when there is no realtime bus', async () => {

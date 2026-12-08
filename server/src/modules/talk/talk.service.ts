@@ -442,8 +442,8 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
         resourceType: 'TalkSessions',
         resourceId: row.Id,
         userId: row.UserId,
-        actorUsername: actor?.username ?? null,
-        actorRole: actor?.roleCode ?? null,
+        actorUsername: actor.username,
+        actorRole: actor.roleCode,
         changes: {
           endReason: row.EndReason,
           closeCode: audit.closeCode,
@@ -461,8 +461,8 @@ function toStopResult(row: TalkSessionRow): StopTalkResult {
   return {
     talkSessionId: row.Id.toString(),
     status: row.Status,
-    endReason: row.EndReason ?? null,
-    durationSeconds: row.DurationSeconds ?? null,
+    endReason: row.EndReason,
+    durationSeconds: row.DurationSeconds,
   };
 }
 

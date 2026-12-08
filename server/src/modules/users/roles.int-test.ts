@@ -75,6 +75,13 @@ describe('roles API (SUPER_ADMIN)', () => {
     expect(await operatorGrants()).toEqual(['dashboard:view', 'tracking:view']);
   });
 
+  it('PUT an empty list removes every grant of the role', async () => {
+    const r = await http.put(`/api/roles/${roleId.OPERATOR}/permissions`).set('Authorization', admin).send({ permissions: [] });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ data: [], total: 0 });
+    expect(await operatorGrants()).toEqual([]);
+  });
+
   it('a reserved permission for OPERATOR ⇒ 400 PERMISSION_RESERVED_FOR_SUPER_ADMIN; grants unchanged', async () => {
     const before = await operatorGrants();
     const r = await http

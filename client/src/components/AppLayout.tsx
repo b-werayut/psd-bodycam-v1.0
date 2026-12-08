@@ -65,7 +65,7 @@ function AppLayoutContent() {
               'app-page-content min-w-0 flex-1 outline-none',
               isFullBleedRoute
                 ? 'flex min-h-0 flex-col overflow-hidden p-0 [&>*]:flex-1'
-                : 'px-4 py-6 sm:px-6 sm:py-7 xl:px-8 xl:py-8',
+                : 'px-4 py-4 sm:px-5 xl:px-6',
             )}
           >
             <PageTransition transitionKey={location.pathname} className={isFullBleedRoute ? 'flex min-h-0 flex-1 flex-col' : undefined}>

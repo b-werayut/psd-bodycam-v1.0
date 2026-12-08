@@ -13,6 +13,7 @@ import {
   ToolButton,
 } from '@/components/command-center';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -30,7 +31,7 @@ import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
 import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
-import { workOrdersApi, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
+import { workOrdersApi, workOrderCameraStatusSchema, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
 import { CAMERA_STATUS_FALLBACK_MS, useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
 import { workOrderStatusView, workWindowText } from './workOrderView';
@@ -64,6 +65,8 @@ export function WorkOrdersPage() {
   const { onWatch, liveDialog } = useWorkOrderLiveWatch();
 
   const status = parseStatus(params.get('status'));
+  const parsedCameraStatus = workOrderCameraStatusSchema.safeParse(params.get('cameraStatus'));
+  const cameraStatus = parsedCameraStatus.success ? parsedCameraStatus.data : undefined;
   const q = (params.get('q') ?? '').trim();
   const [search, setSearch] = useState(q);
   const [seenQ, setSeenQ] = useState(q);
@@ -71,7 +74,7 @@ export function WorkOrdersPage() {
     setSeenQ(q);
     if (search.trim() !== q) setSearch(q);
   }
-  const filterKey = `${status ?? ''}|${q}`;
+  const filterKey = `${status ?? ''}|${cameraStatus ?? ''}|${q}`;
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = (next: number) => setPageState({ key: filterKey, page: next });
@@ -104,11 +107,12 @@ export function WorkOrdersPage() {
 
   const filters = {
     ...(status ? { status } : {}),
+    ...(cameraStatus ? { cameraStatus } : {}),
     ...(q ? { q } : {}),
     page,
     pageSize: PAGE_SIZE,
   };
-  const filtered = Boolean(status || q);
+  const filtered = Boolean(status || cameraStatus || q);
 
   const query = useQuery({
     queryKey: ['work-orders', 'list', filters],
@@ -142,7 +146,7 @@ export function WorkOrdersPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('workOrders.title')} />
 
       <DataToolbar label={t('workOrders.toolbar')}>
@@ -157,6 +161,26 @@ export function WorkOrdersPage() {
             </TabsList>
           </div>
         </Tabs>
+        <div className="w-full sm:w-48">
+          <Select
+            aria-label={t('workOrders.cameraStatus')}
+            value={cameraStatus ?? ''}
+            onChange={(event) => {
+              const value = event.target.value;
+              setPageState({ key: filterKey, page: 1 });
+              setParams((prev) => {
+                const copy = new URLSearchParams(prev);
+                if (value) copy.set('cameraStatus', value);
+                else copy.delete('cameraStatus');
+                return copy;
+              });
+            }}
+          >
+            <option value="">{t('workOrders.cameraStatus.all')}</option>
+            <option value="online">{t('workOrders.camera.online')}</option>
+            <option value="offline">{t('workOrders.camera.offline')}</option>
+          </Select>
+        </div>
         <div className="relative w-full min-w-0 sm:max-w-xs">
           <Search
             aria-hidden="true"
@@ -211,7 +235,7 @@ export function WorkOrdersPage() {
                 <TableHead>{t('workOrders.column.status')}</TableHead>
                 <TableHead className="min-w-44">{t('workOrders.column.window')}</TableHead>
                 <TableHead className="min-w-32">{t('workOrders.column.team')}</TableHead>
-                <TableHead className="min-w-28">{t('workOrders.column.cameras')}</TableHead>
+                <TableHead className="min-w-44">{t('workOrders.column.cameras')}</TableHead>
                 <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
                   {t('workOrders.column.tools')}
                 </TableHead>
@@ -274,7 +298,7 @@ export function WorkOrdersPage() {
                       <WorkOrderCameraList cameras={row.cameras} />
                     </TableCell>
                     <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover:bg-muted">
-                      <div className="flex flex-col items-end justify-end gap-1 sm:flex-row sm:items-start sm:gap-2">
+                      <div className="flex items-start justify-end gap-1 sm:gap-2">
                         {canWatchLive && row.cameras.length > 0 ? (
                           <div className="flex flex-col gap-1">
                             {row.cameras.map((camera) => {

@@ -153,11 +153,7 @@ export const SMOOTH_RULES = {
 
 export type SmoothRules = { [K in keyof typeof SMOOTH_RULES]: number };
 
-const medianOf = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
+const medianOfOddCount = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 export function smoothStationary(
   points: RoutePoint[],
@@ -194,8 +190,8 @@ export function smoothStationary(
       return point;
     }
 
-    const lat = medianOf(window.map((p) => p.lat));
-    const lng = medianOf(window.map((p) => p.lng));
+    const lat = medianOfOddCount(window.map((p) => p.lat));
+    const lng = medianOfOddCount(window.map((p) => p.lng));
     if (lat === point.lat && lng === point.lng) return point;
     smoothedCount += 1;
     return { at: point.at, lat, lng };

@@ -50,7 +50,7 @@ export function fetchCauseMessage(error: unknown, depth = 0): string | null {
   const deeper =
     fetchCauseMessage((error as { cause?: unknown }).cause, depth + 1) ??
     (Array.isArray((error as { errors?: unknown }).errors)
-      ? fetchCauseMessage(((error as { errors: unknown[] }).errors ?? [])[0], depth + 1)
+      ? fetchCauseMessage((error as { errors: unknown[] }).errors[0], depth + 1)
       : null);
   if (deeper) return deeper;
 

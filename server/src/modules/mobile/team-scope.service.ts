@@ -36,7 +36,7 @@ export class TeamScopeService {
 
   async cameras(userId: bigint): Promise<ScopedCamera[]> {
     const team = await this.teamOf(userId);
-    const ids = (await this.cameraIdsByOwner([{ userId, teamId: team?.id ?? null }])).get(userId) ?? [];
+    const ids = camerasInScope({ userId, teamId: team?.id ?? null }, await this.activeJobs());
     if (!ids.length) return [];
 
     return this.db

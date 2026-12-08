@@ -74,6 +74,23 @@ describe('verifySessions', () => {
       expect(result[0]?.sessionId).toBe(3n);
     });
 
+    it('reports a session that overlaps a longer earlier one even when the session between them ended sooner', () => {
+      const result = verifySessions(
+        input({
+          history: [online(0), offline(200)],
+          sessions: [
+            session(1, 0, 200, { endReason: END_REASON.MAX_SEGMENT }),
+            split(2, 100, 110, { endReason: END_REASON.MAX_SEGMENT }),
+            split(3, 150, 160, { endReason: END_REASON.MAX_SEGMENT }),
+          ],
+        }),
+      );
+      expect(result.filter((v) => v.rule === 'V1')).toEqual([
+        { rule: 'V1', sessionId: 2n, detail: 'overlaps session #1' },
+        { rule: 'V1', sessionId: 3n, detail: 'overlaps session #1' },
+      ]);
+    });
+
     it('reports two open sessions', () => {
       const result = verifySessions(
         input({

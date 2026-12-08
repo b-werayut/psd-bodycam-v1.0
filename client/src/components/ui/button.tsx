@@ -21,11 +21,11 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'min-h-11 px-4 py-2',
-        sm: 'min-h-10 px-3 [@media(pointer:coarse)]:min-h-11',
+        default: 'min-h-11 px-4 py-2 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1',
+        sm: 'min-h-10 px-3 [@media(pointer:fine)]:min-h-9 [@media(pointer:coarse)]:min-h-11',
         lg: 'h-11 px-8',
         xl: 'h-12 px-6 text-base',
-        icon: 'size-11',
+        icon: 'size-11 [@media(pointer:fine)]:size-9',
       },
     },
     defaultVariants: {

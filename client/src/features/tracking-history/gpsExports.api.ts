@@ -13,6 +13,8 @@ const gpsExportSchema = z.object({
   progress: z.number(),
   fromDate: z.iso.date(),
   toDate: z.iso.date(),
+  startAt: z.iso.datetime().optional(),
+  endAt: z.iso.datetime().optional(),
   deviceCount: z.number().int().nonnegative(),
   rowCount: z.string().nullable(),
   fileName: z.string().nullable(),
@@ -24,7 +26,7 @@ const gpsExportSchema = z.object({
 const gpsExportPageSchema = pagedSchema(gpsExportSchema);
 
 export type GpsExportView = z.infer<typeof gpsExportSchema>;
-export type GpsExportRequest = { deviceIds: string[]; fromDate: string; toDate: string };
+export type GpsExportRequest = { deviceIds: string[]; startAt: string; endAt: string };
 
 export const gpsExportsApi = {
   request: (body: GpsExportRequest) =>

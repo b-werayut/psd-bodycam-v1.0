@@ -384,4 +384,22 @@ describe('moveLeader', () => {
     expect(rows.map((r) => r.UserId)).toEqual([userA, userB]);
     expect(rows[0].ValidTo).toEqual(rows[1].ValidFrom);
   });
+
+  it('a stored job whose DeviceRefs is null reports no cameras as its previous plan', async () => {
+    await apply(snap({ jobId: 'T6P-NOREFS', version: 1, deviceRefs: ['1000027'], plannedStartAt: '2026-11-25T01:00:00Z' }));
+    await ctx.sql`update "BookingJobs" set "DeviceRefs" = null where "ExternalJobId" = 'T6P-NOREFS'`;
+
+    const r = await apply(snap({ jobId: 'T6P-NOREFS', version: 2, deviceRefs: ['1000027'] }));
+
+    expect(r).toMatchObject({
+      kind: 'applied',
+      previous: { plannedStartAt: new Date('2026-11-25T01:00:00Z'), plannedEndAt: null, deviceRefs: [] },
+    });
+    expect((await jobRow('T6P-NOREFS')).DeviceRefs).toEqual(['1000027']);
+  });
+
+  it('moving the leader of a team that no longer exists fails and opens no membership', async () => {
+    await expect(db.transaction((tx) => moveLeader(tx, -1n, userA))).rejects.toThrow('moveLeader: team -1 not found');
+    expect(await ctx.sql`select 1 from "TeamMembers" where "UserId" = ${userA}`).toHaveLength(0);
+  });
 });

@@ -21,6 +21,7 @@ import { apiErrorOf } from '@/lib/apiError';
 import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { cn } from '@/lib/utils';
 import { GpsExportDialog } from './components/GpsExportDialog';
 import { RouteLayers } from './components/RouteLayers';
 import { TrackingViewSwitch } from '../tracking/components/TrackingViewSwitch';
@@ -176,22 +177,22 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   const renderPanel = (idPrefix: string) => (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-      <div className="flex shrink-0 flex-col gap-3 border-b border-border p-4">
-        <div data-slot="history-heading" className="flex flex-col gap-1.5">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
+        <div data-slot="history-heading" className="flex flex-col gap-1">
           <p aria-hidden="true" className="text-title font-semibold">{t('navigation.trackingHistory')}</p>
           <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         </div>
         {canExport ? (
-          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setExportOpen(true)}>
+          <Button type="button" variant="outline" size="sm" className="self-start [@media(pointer:fine)]:min-h-9" onClick={() => setExportOpen(true)}>
             <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.export.button')}
           </Button>
         ) : null}
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
       <div className="flex shrink-0 flex-col gap-2">
         <FieldGroup className="gap-2">
-          <Field className="min-w-0">
+          <Field className="min-w-0 gap-1">
             <FieldLabel htmlFor={`${idPrefix}-camera`}>{t('tracking.history.camera')}</FieldLabel>
             <SearchSelect id={`${idPrefix}-camera`} value={query.deviceId ?? ''}
               onChange={(value) => go({
@@ -201,17 +202,19 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
               options={(devices.data ?? []).map((item) => ({ value: item.id,
                 label: item.name && item.name !== item.deviceCode ? `${item.deviceCode} · ${item.name}` : item.deviceCode }))}
               placeholder={t('evidence.cameraPlaceholder')} emptyText={t('evidence.cameraNone')}
-              clearLabel={t('common.pickerClear')} disabled={devices.isPending} />
+              clearLabel={t('common.pickerClear')} disabled={devices.isPending}
+              className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
           </Field>
         </FieldGroup>
-        <Field className="min-w-0">
+        <Field className="min-w-0 gap-1">
           <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
           <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
             options={availableWorkOrders}
             wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
             emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
             disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
-            aria-describedby={`${idPrefix}-work-order-hint`} />
+            aria-describedby={`${idPrefix}-work-order-hint`}
+            className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
         </Field>
         <p id={`${idPrefix}-work-order-hint`} className={canReadWorkOrders && (workOrderChoice || hasLoadedRange) ? 'sr-only' : 'text-caption text-muted-foreground'}>
           {t(canReadWorkOrders ? 'tracking.history.workOrderHint' : 'evidence.workOrder.noPermission')}
@@ -225,7 +228,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           </div>
         ) : null}
         <div className="flex flex-col gap-2">
-          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-3">
+          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-2">
             <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
               <FieldLabel htmlFor={`${idPrefix}-from`} className="text-caption">{t('tracking.history.rangeStart')}</FieldLabel>
               <Input
@@ -253,10 +256,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             </Field>
           </FieldGroup>
           <div className="grid grid-cols-2 gap-2">
-            <Button type="button" className="min-h-11" disabled={!hasCamera || problem !== null} onClick={show}>
+            <Button type="button" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!hasCamera || problem !== null} onClick={show}>
               {t('tracking.history.show')}
             </Button>
-            <Button type="button" variant="outline" className="min-h-11" disabled={!canClear} onClick={clear}>
+            <Button type="button" variant="outline" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!canClear} onClick={clear}>
               <RotateCcw data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
             </Button>
           </div>
@@ -371,7 +374,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           </div>
         </div>
       </section>
-      <DialogContent closeLabel={t('tracking.history.closePanel')} className="flex h-dvh max-h-dvh flex-col gap-0 overflow-hidden p-0 lg:hidden [&_[data-slot=history-heading]]:min-h-10 [&_[data-slot=history-heading]]:pr-12">
+      <DialogContent closeLabel={t('tracking.history.closePanel')} className={cn(
+        'flex h-dvh max-h-dvh flex-col gap-0 overflow-hidden p-0 lg:hidden [&_[data-slot=history-heading]]:min-h-10 [&_[data-slot=history-heading]]:pr-12',
+        exportOpen && 'invisible',
+      )}>
         <DialogHeader className="sr-only">
           <DialogTitle>{t('navigation.trackingHistory')}</DialogTitle>
           <DialogDescription className="sr-only">{t('tracking.history.description')}</DialogDescription>
@@ -380,8 +386,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
       </DialogContent>
       {canExport ? (
         <GpsExportDialog open={exportOpen} onOpenChange={setExportOpen} initialDeviceId={query.deviceId}
-          initialFromDate={hasLoadedRange ? bangkokDateOf(new Date(query.from)) : null}
-          initialToDate={hasLoadedRange ? bangkokDateOf(new Date(Date.parse(query.to) - 1)) : null} />
+          initialRange={hasLoadedRange ? query : null} />
       ) : null}
     </Dialog>
   );

@@ -83,6 +83,49 @@ describe('SessionSweepService loop', () => {
     expect(logged.error).toHaveBeenCalledWith('SessionSweep round failed: boom');
   });
 
+  it('a round failing with something other than an Error is logged by its text', async () => {
+    const service = build();
+    vi.spyOn(service, 'tick').mockRejectedValueOnce('lock service unavailable').mockResolvedValue(null);
+    service.start();
+    await vi.advanceTimersByTimeAsync(1);
+    service.stop();
+    expect(logged.error).toHaveBeenCalledWith('SessionSweep round failed: lock service unavailable');
+  });
+
+  it('stop() while a round is running lets it finish and schedules no next round', async () => {
+    const service = build();
+    let finish!: () => void;
+    const tick = vi.spyOn(service, 'tick').mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve(idleResult))),
+    );
+    service.start();
+    await vi.advanceTimersByTimeAsync(1);
+    service.stop();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).toHaveBeenCalledTimes(1);
+  });
+
+  it('a restart while the previous round is still running leaves no round behind after the final stop()', async () => {
+    const service = build();
+    const finishers: (() => void)[] = [];
+    const tick = vi.spyOn(service, 'tick').mockImplementation(
+      () => new Promise((resolve) => finishers.push(() => resolve(idleResult))),
+    );
+    service.start();
+    service.stop();
+    service.start();
+    for (const finish of finishers) finish();
+    await vi.advanceTimersByTimeAsync(0);
+    service.stop();
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
+
   it('stop() cancels the next round', async () => {
     const service = build();
     const tick = vi.spyOn(service, 'tick').mockResolvedValue(null);
@@ -148,5 +191,26 @@ describe('SessionSweepService round', () => {
     expect(transaction).toHaveBeenCalledTimes(2);
     expect(error).toHaveBeenCalledWith('SessionSweep failed for device 11: transaction unavailable');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('SessionSweep round took 31 s (1 cameras)'));
+  });
+
+  it('pushes to the tracking room only for cameras whose transaction committed, and only when a realtime bus exists', async () => {
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+    const room = { emit: vi.fn() };
+    const bus = { to: vi.fn(() => room) };
+    const transaction = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ opened: 0, closed: 0, split: 0, discarded: 0 });
+    const db = {
+      select: () => ({ from: () => ({ orderBy: async () => [{ id: 21n }, { id: 22n }] }) }),
+      transaction,
+    };
+    const dependencies = [db, undefined, { getInt: async () => 4 }, { bus }] as unknown as
+      ConstructorParameters<typeof SessionSweepService>;
+    const service = new SessionSweepService(...dependencies);
+
+    await expect(service.sweepOnce()).resolves.toMatchObject({ devices: 1, opened: 0, failed: 0 });
+    expect(bus.to).toHaveBeenCalledTimes(1);
+    expect(bus.to).toHaveBeenCalledWith('tracking');
+    expect(room.emit).not.toHaveBeenCalled();
   });
 });

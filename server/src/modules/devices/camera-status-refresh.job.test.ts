@@ -114,9 +114,9 @@ describe('CameraStatusRefreshJob', () => {
     expect(teamChanges).toEqual([['1', '2'], ['2'], ['2']]);
   });
 
-  it('a failed team leader notice is logged and does not stop the web events', async () => {
+  it.each([new Error('scope query failed'), 'scope query failed'])('a failed team leader notice is logged and does not stop the web events', async (failure) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { job, broadcasts } = setup(true, () => Promise.reject(new Error('scope query failed')));
+    const { job, broadcasts } = setup(true, () => Promise.reject(failure));
     await job.runOnce();
 
     expect(broadcasts).toEqual(CHANGE_EVENTS);

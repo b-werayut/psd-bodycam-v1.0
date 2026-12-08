@@ -116,7 +116,9 @@ describe('RolePermissionsPanel', () => {
       expect(admin).toBeDisabled();
       expect(admin).toBeChecked();
     }
-    expect(screen.getByText(t('users.roles.adminReadOnly'))).toBeInTheDocument();
+    const adminHeader = screen.getByRole('columnheader', { name: 'ผู้ดูแลระบบ' });
+    expect(adminHeader).toHaveAccessibleDescription(t('users.roles.adminReadOnly'));
+    expect(screen.getByText(t('users.roles.adminReadOnly'))).toBeVisible();
     expect(cell('dashboard:view', 'เจ้าหน้าที่')).toBeChecked();
     expect(cell('audit:view', 'เจ้าหน้าที่')).not.toBeChecked();
   });
@@ -191,6 +193,22 @@ describe('RolePermissionsPanel', () => {
     for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled();
     expect(screen.queryByRole('button', { name: t('users.roles.save') })).toBeNull();
     expect(screen.getByText(t('users.permissions.readOnlyHint'))).toBeInTheDocument();
+  });
+
+  it('shows only the viewer hint when the API omits the SUPER_ADMIN role', async () => {
+    signIn([]);
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: {
+        data: [{ id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true }],
+        total: 1,
+        reservedPermissions: [],
+      },
+    });
+    renderWithProviders(<RolePermissionsPanel readOnly />);
+
+    expect(await screen.findByRole('columnheader', { name: 'เจ้าหน้าที่' })).toBeVisible();
+    expect(screen.getByText(t('users.permissions.readOnlyHint'))).toBeVisible();
+    expect(screen.queryByText(t('users.roles.adminReadOnly'))).not.toBeInTheDocument();
   });
 });
 

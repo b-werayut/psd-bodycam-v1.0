@@ -87,6 +87,17 @@ describe('GpsPollService.loop (Review Focus 1)', () => {
     expect(starts[2] - starts[1]).toBe(55_000);
   });
 
+  it('a timer left by a second start() polls no more after stop', async () => {
+    const service = build();
+    const tick = vi.spyOn(service, 'tick').mockResolvedValue(null);
+    service.start();
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    service.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
+
   it('a failing cycle is logged and the loop goes on', async () => {
     const service = build();
     const tick = vi

@@ -1,4 +1,6 @@
+import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Devices, TrackingSessions, WorkOrders } from '../../db/schema';
 import { DashboardService, type DashboardOverview } from './dashboard.service';
 
 const result = (tag: string): DashboardOverview => ({
@@ -65,5 +67,55 @@ describe('DashboardService overview memo', () => {
 
     expect(next.generatedAt).toBe('ok');
     expect(compute).toHaveBeenCalledTimes(2);
+  });
+});
+
+const queryResult = (rows: unknown[]): unknown => {
+  const chain: unknown = new Proxy(
+    {},
+    {
+      get: (_target, key) =>
+        key === 'then' ? (resolve: (value: unknown[]) => unknown) => resolve(rows) : () => chain,
+    },
+  );
+  return chain;
+};
+
+describe('DashboardService overview data', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps a top camera whose device row cannot be found and counts cameras as unknown when the status lookup fails', async () => {
+    const now = new Date('2026-12-08T05:00:00Z');
+    const rowsByTable = new Map<unknown, unknown[][]>([
+      [Devices, [[{ id: 5n, vendorDeviceId: 'V-5', code: 'CAM-5', name: 'กล้อง 5', status: 1 }], []]],
+      [
+        TrackingSessions,
+        [[{
+          id: 1n,
+          deviceId: 77n,
+          startedAt: new Date('2026-12-08T03:00:00Z'),
+          endedAt: new Date('2026-12-08T04:00:00Z'),
+          matchState: 2,
+          classification: null,
+        }]],
+      ],
+      [WorkOrders, [[{ planned: 0, open: 0, closedToday: 0, cancelledToday: 0 }]]],
+    ]);
+    const db = {
+      execute: async () => [{ now }],
+      select: () => ({ from: (table: unknown) => queryResult(rowsByTable.get(table)!.shift()!) }),
+    };
+    const display = { statuses: vi.fn().mockRejectedValue('status service unreachable') };
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    const overview = await new DashboardService(db as never, display as never).overview();
+
+    expect(overview.cameras).toEqual({ total: 1, online: 0, offline: 0, unknown: 1 });
+    expect(overview.usage.topCameras).toEqual([
+      { deviceId: '77', deviceCode: '77', deviceName: null, usageSeconds: 3600, sessions: 1 },
+    ]);
+    expect(warn).toHaveBeenCalledWith(
+      'Could not get camera status for the dashboard, counting cameras as unknown: status service unreachable',
+    );
   });
 });

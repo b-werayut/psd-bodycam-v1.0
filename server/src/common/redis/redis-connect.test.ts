@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import type { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import type { RedisClientType } from 'redis';
 
-import { closeRedis, connectWithDeadline, redisConnectTimeoutMs } from './redis-connect';
+import { closeRedis, connectWithDeadline, openOptionalRedis, redisConnectTimeoutMs } from './redis-connect';
 
 type FakeClient = {
   isOpen: boolean;
@@ -124,4 +125,26 @@ it('falls back to disconnect when destroying a reconnecting driver throws', asyn
   });
   await expect(closeRedis(asClient(client))).resolves.toBeUndefined();
   expect(client.calls).toEqual(['disconnect']);
+});
+
+describe('openOptionalRedis', () => {
+  it('ไม่ตั้ง REDIS_URL -> คืน null ไม่สร้าง client และไม่ log', async () => {
+    const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    vi.stubEnv('REDIS_URL', '  ');
+    try {
+      await expect(
+        openOptionalRedis(logger as unknown as Logger, {
+          label: 'cache',
+          connected: 'connected',
+          fallback: 'fallback',
+          recovered: 'recovered',
+        }),
+      ).resolves.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(logger.log).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
 });

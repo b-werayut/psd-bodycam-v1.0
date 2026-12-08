@@ -2,14 +2,15 @@ export type HlsSegment = { url: string; durationSeconds: number; sequence: numbe
 
 export type HlsVariant = { url: string; bandwidth: number | null };
 
+export type HlsUnsupported = { message: string; detail: string };
+
 export type HlsMediaPlaylist = {
   kind: 'media';
   segments: HlsSegment[];
   mapUrl: string | null;
   targetDurationSeconds: number | null;
   endList: boolean;
-  unsupported: string | null;
-  unsupportedDetail: string | null;
+  unsupported: HlsUnsupported | null;
 };
 
 export type HlsMasterPlaylist = { kind: 'master'; variants: HlsVariant[] };
@@ -59,8 +60,7 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
   let mapUrl: string | null = null;
   let targetDurationSeconds: number | null = null;
   let endList = false;
-  let unsupported: string | null = null;
-  let unsupportedDetail: string | null = null;
+  let unsupported: HlsUnsupported | null = null;
 
   for (const line of lines) {
     if (!line) continue;
@@ -78,19 +78,25 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
       if (!uri) continue;
       const resolved = resolveUrl(uri, baseUrl);
       if (mapUrl && mapUrl !== resolved) {
-        unsupported ??= 'playlist มี init segment (EXT-X-MAP) หลายชุด';
-        unsupportedDetail ??= 'playlist has several EXT-X-MAP init segments';
+        unsupported ??= {
+          message: 'playlist มี init segment (EXT-X-MAP) หลายชุด',
+          detail: 'playlist has several EXT-X-MAP init segments',
+        };
       }
       mapUrl ??= resolved;
     } else if (line.startsWith('#EXT-X-KEY')) {
       const method = (attributes(line).METHOD ?? '').toUpperCase();
       if (method && method !== 'NONE') {
-        unsupported ??= 'playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง';
-        unsupportedDetail ??= `playlist is encrypted (EXT-X-KEY METHOD=${method.slice(0, 40)})`;
+        unsupported ??= {
+          message: 'playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง',
+          detail: `playlist is encrypted (EXT-X-KEY METHOD=${method.slice(0, 40)})`,
+        };
       }
     } else if (line.startsWith('#EXT-X-BYTERANGE')) {
-      unsupported ??= 'playlist ใช้ segment แบบ byte-range — ยังไม่รองรับการแปลง';
-      unsupportedDetail ??= 'playlist uses EXT-X-BYTERANGE segments';
+      unsupported ??= {
+        message: 'playlist ใช้ segment แบบ byte-range — ยังไม่รองรับการแปลง',
+        detail: 'playlist uses EXT-X-BYTERANGE segments',
+      };
     } else if (line === '#EXT-X-ENDLIST') {
       endList = true;
     } else if (!line.startsWith('#')) {
@@ -104,7 +110,7 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
     }
   }
 
-  return { kind: 'media', segments, mapUrl, targetDurationSeconds, endList, unsupported, unsupportedDetail };
+  return { kind: 'media', segments, mapUrl, targetDurationSeconds, endList, unsupported };
 }
 
 export function pickVariant(variants: HlsVariant[]): HlsVariant | null {

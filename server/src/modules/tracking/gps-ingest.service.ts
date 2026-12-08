@@ -201,7 +201,6 @@ export class GpsIngestService {
   private isPlausible(ref: Anchor | undefined, point: Anchor): boolean {
     if (!ref) return true;
     const seconds = (point.at.getTime() - ref.at.getTime()) / 1000;
-    if (seconds <= 0) return true;
     const meters = haversineMeters(ref, point);
     if (meters < MIN_MOVEMENT_M) return true;
     return (meters / seconds) * 3.6 <= MAX_PLAUSIBLE_SPEED_KPH;
@@ -236,7 +235,7 @@ export class GpsIngestService {
       ORDER BY v.id, g."RecordedAt"`);
     for (const row of rows) {
       out.get(BigInt(row.DeviceId))?.points.push({
-        at: row.RecordedAt instanceof Date ? row.RecordedAt : new Date(row.RecordedAt),
+        at: new Date(row.RecordedAt),
         lat: Number(row.Lat),
         lng: Number(row.Lng),
         valid: row.IsValidFix,

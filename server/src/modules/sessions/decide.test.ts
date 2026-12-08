@@ -646,6 +646,12 @@ describe('rule 7 — cap while online', () => {
     expect(lengths).toEqual([HOUR, HOUR, HOUR, HOUR, HOUR]);
   });
 
+  it('a cap that is not a positive number of hours never splits', () => {
+    const open = session(ago(40 * HOUR));
+    expect(decide(input({ open }), { ...SETTINGS, maxSegmentHours: 0 })).toEqual([]);
+    expect(decide(input({ open }), { ...SETTINGS, maxSegmentHours: Number.NaN })).toEqual([]);
+  });
+
   it('does not split at the cap while offline or unknown is pending', () => {
     const open = session(ago(13 * HOUR));
     expect(decide(input({ device: offlineDevice(ago(5 * MINUTE)), open }), SETTINGS)).toEqual([]);

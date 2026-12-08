@@ -42,7 +42,7 @@ export type RetentionTable = (typeof RETENTION_TABLES)[number];
 
 type Mode = 'plan' | 'apply';
 type Due = (table: SQLWrapper, cutoffs: RetentionCutoffs) => SQL;
-type BatchOutcome = { deleted: number; more: boolean; cascaded?: Record<string, number> };
+type BatchOutcome = { deleted: number; more: boolean; cascaded?: ReturnType<typeof noCascade> };
 type PartitionInfo = { name: string; upperBound: Date | null; estimatedRows: number };
 type PartitionedTable = Extract<RetentionTable, 'GpsLocations' | 'AuditLogs'>;
 type BatchTable = Exclude<RetentionTable, PartitionedTable | 'WorkOrders' | 'TrackingSessions'>;
@@ -90,7 +90,7 @@ const workOrderDue: Due = (t, c) => sql`${t}."Status" in (${WORK_ORDER_CLOSED}, 
 const sessionDue: Due = (t, c) =>
   sql`${t}."WorkOrderId" is null and ${t}."EndedAt" < ${at(c.sessions)} and ${hasNewerClosedSession(t)}`;
 
-const noCascade = (): Record<string, number> => ({ BookingJobs: 0, WorkOrderEvents: 0, TrackingSessions: 0 });
+const noCascade = () => ({ BookingJobs: 0, WorkOrderEvents: 0, TrackingSessions: 0 });
 
 const BATCH_TABLES: Record<BatchTable, { due: Due; guard?: (t: SQLWrapper) => SQL }> = {
   IntegrationCallLogs: { due: (t, c) => sql`${t}."OccurredAt" < ${at(c.callLogs)}` },
@@ -159,15 +159,15 @@ function describeApplied(result: RetentionTableResult, elapsedMs: number): strin
   const cascaded = result.cascaded ? ` (with ${describeCounts(result.cascaded)})` : '';
   const dropped =
     result.partitions.length > 0
-      ? `, dropped ${result.partitions.join(', ')} (about ${result.partitionRows ?? 0} rows)`
+      ? `, dropped ${result.partitions.join(', ')} (about ${result.partitionRows} rows)`
       : '';
   return `Retention ${result.table}: deleted ${result.rows} rows${cascaded}${dropped} in ${elapsedMs} ms`;
 }
 
-function addCascaded(result: RetentionTableResult, cascaded: Record<string, number> | undefined): void {
+function addCascaded(result: RetentionTableResult, cascaded: BatchOutcome['cascaded']): void {
   if (!cascaded) return;
-  const total = (result.cascaded ??= {});
-  for (const [table, rows] of Object.entries(cascaded)) total[table] = (total[table] ?? 0) + rows;
+  const total: Record<string, number> = (result.cascaded ??= noCascade());
+  for (const [table, rows] of Object.entries(cascaded)) total[table] += rows;
 }
 
 @Injectable()

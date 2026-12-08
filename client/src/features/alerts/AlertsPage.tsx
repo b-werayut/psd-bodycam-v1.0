@@ -145,7 +145,7 @@ export function AlertsPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('alerts.title')} />
 
       <Tabs value={String(status)} onValueChange={setStatus} className="max-w-full">
@@ -216,7 +216,7 @@ function AlertListSkeleton({ label }: { label: string }) {
     <div role="status" aria-label={label} className="divide-y divide-border">
       <span className="sr-only">{label}</span>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex gap-3 px-4 py-4 sm:px-5">
+        <div key={row} className="flex gap-3 px-4 py-3">
           <Skeleton className="size-8 shrink-0 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className="h-3 w-16" />

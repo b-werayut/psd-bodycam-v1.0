@@ -36,7 +36,7 @@ export function DataPanel({
       aria-labelledby={titleId}
       className={cn('overflow-hidden rounded-xl border border-border', className)}
     >
-      <CardHeader className="min-h-11 flex-row items-center justify-between gap-4 border-b border-border bg-card px-5 py-4">
+      <CardHeader className="min-h-11 flex-row items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
         <div className="min-w-0">
           <CardTitle
             ref={titleRef}

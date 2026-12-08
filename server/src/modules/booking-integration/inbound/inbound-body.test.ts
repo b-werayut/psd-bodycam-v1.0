@@ -54,6 +54,12 @@ describe('validateInboundBody', () => {
     }
   });
 
+  it('a non string doNo or a site that is not an object is rejected', () => {
+    expect(fields(ok({ doNo: 5 }))).toContain('job.doNo');
+    expect(fields(ok({ site: 'อาคาร B' }))).toEqual(['job.site']);
+    expect(fields(ok({ site: ['อาคาร B'] }))).toEqual(['job.site']);
+  });
+
   it('a non string title is rejected', () => {
     expect(fields(ok({ title: 5 }))).toContain('job.title');
   });

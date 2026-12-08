@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bangkokToday, earliestExportDay, initialExportRange } from './gpsExportRange';
+import { bangkokToday, earliestExportDay, earliestExportStart, initialExportRange, validateExportRange } from './gpsExportRange';
 
 const NOW = new Date('2026-12-03T05:00:00Z');
 
@@ -23,20 +23,43 @@ describe('earliestExportDay', () => {
 });
 
 describe('initialExportRange', () => {
-  it('starts at today without a loaded range', () => {
-    expect(initialExportRange(null, null, NOW)).toEqual({ fromDate: '2026-12-03', toDate: '2026-12-03' });
+  it('leaves both fields empty without a loaded range', () => {
+    expect(initialExportRange(null, NOW)).toEqual({ start: '', end: '' });
   });
 
-  it('keeps loaded days inside the allowed window', () => {
-    expect(initialExportRange('2026-12-01', '2026-12-02', NOW)).toEqual({ fromDate: '2026-12-01', toDate: '2026-12-02' });
+  it('floors the loaded range to whole minutes', () => {
+    expect(initialExportRange({ from: '2026-12-01T23:05:43Z', to: '2026-12-02T03:40:16Z' }, NOW))
+      .toEqual({ start: '2026-12-02T06:05', end: '2026-12-02T10:40' });
   });
 
-  it('clamps loaded days to the allowed window', () => {
-    expect(initialExportRange('2026-09-02', '2026-09-03', NOW)).toEqual({ fromDate: '2026-09-03', toDate: '2026-09-03' });
-    expect(initialExportRange('2026-12-03', '2026-12-04', NOW)).toEqual({ fromDate: '2026-12-03', toDate: '2026-12-03' });
+  it('clamps loaded times to retention and now', () => {
+    expect(initialExportRange({ from: '2026-09-02T00:00:00Z', to: '2026-12-04T03:00:00Z' }, NOW))
+      .toEqual({ start: '2026-09-03T00:00', end: '2026-12-03T12:00' });
   });
 
-  it('falls back to today when the loaded days are entirely out of reach', () => {
-    expect(initialExportRange('2026-08-01', '2026-08-02', NOW)).toEqual({ fromDate: '2026-12-03', toDate: '2026-12-03' });
+  it('leaves both fields empty when the loaded range is entirely out of reach', () => {
+    expect(initialExportRange({ from: '2026-08-01T00:00:00Z', to: '2026-08-02T00:00:00Z' }, NOW))
+      .toEqual({ start: '', end: '' });
+  });
+
+  it('leaves both fields empty when the loaded range fits inside one minute', () => {
+    expect(initialExportRange({ from: '2026-12-03T01:00:05Z', to: '2026-12-03T01:00:55Z' }, NOW))
+      .toEqual({ start: '', end: '' });
+  });
+});
+
+it('uses the UTC partition boundary when Bangkok midnight falls in an expired partition', () => {
+  expect(earliestExportStart(new Date('2026-12-01T03:00:00Z')).toISOString()).toBe('2026-09-01T00:00:00.000Z');
+});
+
+describe('validateExportRange', () => {
+  const earliest = new Date('2026-09-02T17:00:00Z');
+
+  it.each([
+    { start: '', end: '2026-12-03T11:00', field: 'start', error: 'startRequired' },
+    { start: '2026-12-03T10:00', end: '', field: 'end', error: 'endRequired' },
+    { start: '2026-12-03T12:00:01', end: '2026-12-03T11:00', field: 'start', error: 'future' },
+  ])('reports $error on the $field field', ({ start, end, field, error }) => {
+    expect(validateExportRange({ start, end }, earliest, NOW)).toEqual({ field, error });
   });
 });

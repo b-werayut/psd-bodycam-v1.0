@@ -14,8 +14,9 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { API_BASE } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
-import { formatDayMonthYear } from '@/lib/time';
-import { MY_GPS_EXPORTS_KEY, gpsExportsApi } from '../gpsExports.api';
+import type { Language } from '@/i18n/types';
+import { formatDayMonthYear, formatTime } from '@/lib/time';
+import { MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportView } from '../gpsExports.api';
 import { useMyGpsExports } from '../useMyGpsExports';
 
 const STATUS_KEY: Record<DownloadState, TranslationKey> = {
@@ -27,6 +28,17 @@ const STATUS_KEY: Record<DownloadState, TranslationKey> = {
   expired: 'tracking.export.status.expired',
 };
 
+function periodLabel(row: GpsExportView, language: Language): string {
+  const firstDay = formatDayMonthYear(row.startAt ?? row.fromDate, language);
+  const lastDay = formatDayMonthYear(row.endAt ?? row.toDate, language);
+  if (!row.startAt || !row.endAt) return firstDay === lastDay ? firstDay : `${firstDay} – ${lastDay}`;
+  const startTime = formatTime(row.startAt, language, { seconds: true });
+  const endTime = formatTime(row.endAt, language, { seconds: true });
+  return firstDay === lastDay
+    ? `${firstDay} · ${startTime} – ${endTime}`
+    : `${firstDay} ${startTime} – ${lastDay} ${endTime}`;
+}
+
 export function GpsExportList() {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
@@ -36,7 +48,6 @@ export function GpsExportList() {
     onSuccess: (ticket) => triggerBrowserDownload(resolveDownloadUrl(ticket.url, API_BASE), ticket.fileName),
     onError: () => queryClient.invalidateQueries({ queryKey: MY_GPS_EXPORTS_KEY }),
   });
-  const dayLabel = (day: string) => formatDayMonthYear(day, language);
   const rows = exports.data?.data ?? [];
 
   return (
@@ -67,7 +78,7 @@ export function GpsExportList() {
               <li key={row.id} className="flex min-w-0 items-start justify-between gap-3 py-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p id={titleId} className="text-control font-medium tabular-nums">
-                    {row.fromDate === row.toDate ? dayLabel(row.fromDate) : `${dayLabel(row.fromDate)} – ${dayLabel(row.toDate)}`}
+                    {periodLabel(row, language)}
                   </p>
                   <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
                     <span>{t('tracking.export.deviceCount', { n: row.deviceCount })}</span>

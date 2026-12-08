@@ -82,8 +82,9 @@ function entraNames(entra: EntraUser): { FirstName: string | null; LastName: str
   if (givenName || surname) {
     return { FirstName: givenName, LastName: entra.surname === undefined ? null : surname ?? '' };
   }
-  if (!clean(entra.displayName)) return { FirstName: null, LastName: null };
-  const [firstName, ...rest] = (clean(entra.displayName) ?? '').split(/\s+/);
+  const displayName = clean(entra.displayName);
+  if (!displayName) return { FirstName: null, LastName: null };
+  const [firstName, ...rest] = displayName.split(/\s+/);
   return { FirstName: clean(firstName), LastName: rest.join(' ') };
 }
 

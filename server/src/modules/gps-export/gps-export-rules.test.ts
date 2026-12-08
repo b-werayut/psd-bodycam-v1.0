@@ -12,6 +12,7 @@ import {
   earliestExportDay,
   gpsExportFileName,
   parseExportDays,
+  parseExportInstants,
   writeProgress,
 } from './gps-export-rules';
 
@@ -67,6 +68,43 @@ describe('parseExportDays', () => {
     expect(error.getStatus()).toBe(400);
     expect(error.code).toBe('INVALID_RANGE');
     expect(error.message).toBe(message);
+  });
+});
+
+describe('parseExportInstants', () => {
+  it('preserves exact instants and names the range in Bangkok calendar days', () => {
+    const range = parseExportInstants('2026-12-01T17:00:15.000Z', '2026-12-02T17:00:00.000Z', NOW);
+    expect(range).toEqual({
+      startAt: new Date('2026-12-01T17:00:15.000Z'),
+      endAt: new Date('2026-12-02T17:00:00.000Z'),
+      fromDate: '2026-12-02',
+      toDate: '2026-12-02',
+    });
+  });
+
+  it.each([
+    ['2026-11-31T00:00:00.000Z', '2026-12-03T04:00:00.000Z'],
+    ['2026-12-03T04:00:00.000Z', '2026-12-03T03:00:00.000Z'],
+    ['2026-12-03T04:00:00.000Z', '2026-12-03T04:00:00.000Z'],
+    ['2026-12-03T04:00:00.000Z', '2026-12-03T05:00:00.001Z'],
+    ['2026-09-02T16:59:59.999Z', '2026-12-03T04:00:00.000Z'],
+  ])('rejects invalid, empty, future or expired bounds %s..%s', (start, end) => {
+    expect(rangeError(() => parseExportInstants(start, end, NOW)).code).toBe('INVALID_RANGE');
+  });
+
+  it('honors the UTC partition cutoff when it is later than Bangkok midnight', () => {
+    const now = new Date('2026-12-01T03:00:00.000Z');
+    const end = '2026-09-01T00:01:00.000Z';
+    expect(rangeError(() => parseExportInstants('2026-08-31T23:59:59.999Z', end, now)).code).toBe('INVALID_RANGE');
+    expect(parseExportInstants('2026-09-01T00:00:00.000Z', end, now).fromDate).toBe('2026-09-01');
+  });
+
+  it.each([
+    ['2026-12-03T04:00:00Z', '2026-12-03T04:30:00.000Z'],
+    ['2026-12-03T04:00:00.000Z', '2026-12-03 04:30'],
+    ['2026-12-03T11:00:00.000+07:00', '2026-12-03T04:30:00.000Z'],
+  ])('rejects instants that are not UTC ISO strings with milliseconds %s..%s', (start, end) => {
+    expect(rangeError(() => parseExportInstants(start, end, NOW)).code).toBe('INVALID_RANGE');
   });
 });
 

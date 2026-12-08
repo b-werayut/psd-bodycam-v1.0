@@ -161,6 +161,11 @@ describe('GET /api/users', () => {
   it('filters by role and status', async () => {
     const r = await http.get('/api/users').query({ q: PREFIX, roleCode: 'VIEWER' }).set('Authorization', admin);
     expect(r.body.data.map((u: { username: string }) => u.username)).toEqual([`${PREFIX}viewer`]);
+    await sql`update "Users" set "Status" = 2 where "Id" = ${ids.get(`${PREFIX}victim`)!}`;
+    const suspended = await http.get('/api/users').query({ q: PREFIX, status: 2 }).set('Authorization', admin);
+    expect(suspended.body.data.map((u: { username: string }) => u.username)).toEqual([`${PREFIX}victim`]);
+    const active = await http.get('/api/users').query({ q: PREFIX, status: 1 }).set('Authorization', admin);
+    expect(active.body.data.map((u: { username: string }) => u.username)).toEqual([`${PREFIX}admin`, `${PREFIX}viewer`]);
   });
 
   it('VIEWER has no users:read ⇒ 403', async () => {
@@ -203,6 +208,18 @@ describe('PATCH /api/users/:id', () => {
     const [row] = await sql`select "Username" from "Users" where "Id" = ${id}`;
     expect(row.Username).toBe(`${PREFIX}victim`);
   });
+  it('links a Microsoft account and refuses an object ID already linked to another user', async () => {
+    const id = ids.get(`${PREFIX}victim`)!;
+    const linked = await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ azureObjectId: '22222222-3333-4444-5555-666666666666' });
+    expect([linked.status, linked.body.azureLinked]).toEqual([200, true]);
+
+    await sql`update "Users" set "AzureObjectId" = '33333333-4444-5555-6666-777777777777' where "Id" = ${ids.get(`${PREFIX}viewer`)!}`;
+    const taken = await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ azureObjectId: '33333333-4444-5555-6666-777777777777' });
+    expect([taken.status, taken.body.code]).toEqual([409, 'AZURE_ACCOUNT_TAKEN']);
+    const [row] = await sql`select "AzureObjectId" from "Users" where "Id" = ${id}`;
+    expect(row.AzureObjectId).toBe('22222222-3333-4444-5555-666666666666');
+  });
+
   it('allows setting and clearing a phone for a Microsoft-managed account', async () => {
     const id = ids.get(`${PREFIX}victim`)!;
     const updated = await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ phone: ' 0812345678 ' });

@@ -25,3 +25,15 @@ describe('upsertTeamByRef after concurrent creation', () => {
     await expect(upsertTeamByRef(tx, 'TEAM-REMOVED')).rejects.toThrow('TEAM-REMOVED vanished after a conflict');
   });
 });
+
+describe('upsertTeamByRef for a team that already exists', () => {
+  it('returns its ID without inserting', async () => {
+    const insert = vi.fn();
+    const tx = {
+      select: () => ({ from: () => ({ where: async () => [{ id: 7n }] }) }),
+      insert,
+    } as unknown as DrizzleTx;
+    await expect(upsertTeamByRef(tx, 'TEAM-KNOWN')).resolves.toBe(7n);
+    expect(insert).not.toHaveBeenCalled();
+  });
+});

@@ -205,6 +205,37 @@ describe('WorkOrdersPage', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: 'WO-9', page: 1, pageSize: 20 }));
   });
 
+  it('filters camera status, preserves other filters and resets pagination', async () => {
+    list.mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 45 });
+    renderPage('/work-orders?status=1&q=WO');
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'ไปหน้าถัดไปของรายการใบงาน' }));
+    const select = screen.getByRole('combobox', { name: 'สถานะกล้อง' });
+    await userEvent.selectOptions(select, 'online');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: 1, q: 'WO', cameraStatus: 'online', page: 1, pageSize: 20 }));
+    expect(screen.getByTestId('where')).toHaveTextContent('cameraStatus=online');
+    await userEvent.selectOptions(select, 'offline');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: 1, q: 'WO', cameraStatus: 'offline', page: 1, pageSize: 20 }));
+    await userEvent.selectOptions(select, '');
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: 1, q: 'WO', page: 1, pageSize: 20 }));
+    expect(screen.getByTestId('where')).not.toHaveTextContent('cameraStatus=');
+  });
+
+  it('restores camera status from the URL and shows filtered empty results', async () => {
+    list.mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    renderPage('/work-orders?cameraStatus=offline');
+    expect(await screen.findByText('ไม่พบใบงานที่ตรงกับเงื่อนไข')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'สถานะกล้อง' })).toHaveValue('offline');
+    expect(list).toHaveBeenLastCalledWith({ cameraStatus: 'offline', page: 1, pageSize: 20 });
+  });
+
+  it('ignores an unsupported camera status in the URL', async () => {
+    renderPage('/work-orders?cameraStatus=invalid');
+    await screen.findByRole('table');
+    expect(screen.getByRole('combobox', { name: 'สถานะกล้อง' })).toHaveValue('');
+    expect(list).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 });
+  });
+
   it('a menu click to /work-orders after a search empties the box and the URL stays without q', async () => {
     renderPage();
     await screen.findByRole('table');
@@ -424,7 +455,7 @@ describe('WorkOrdersPage live dialog', () => {
     list.mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
     act(() => live.listeners.get('workorder:camera-status-changed')?.forEach((listener) => listener()));
     await waitFor(() => expect(screen.getByRole('button', { name: 'ดูสด SIM-0001' })).toBeEnabled(), { timeout: 3000 });
-    expect(screen.getByText('ออนไลน์')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('ออนไลน์')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'ดูสด SIM-0001' }));
     expect(await screen.findByTestId('player')).toHaveTextContent('SIM-0001');
     expect(workOrdersApi.detail).not.toHaveBeenCalled();

@@ -497,6 +497,68 @@ describe('GpsExportProcessor.process', () => {
     expect(row.ErrorMessage).toBe('สร้างไฟล์ไม่สำเร็จ ลองใหม่อีกครั้ง');
     expect(exportFiles()).toEqual([]);
   });
+
+  it('a failure that is not an Error is logged by a generic name and fails the row with the generic message', async () => {
+    const id = await insertExport();
+    const processor = new GpsExportProcessor(db);
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    processor.writeWorkbook = vi.fn<typeof writeGpsWorkbook>().mockRejectedValue('storage detached');
+    try {
+      await processor.process(id);
+      expect(log).toHaveBeenCalledWith(`GPS export ${id} failed at 'write' (error)`);
+    } finally {
+      log.mockRestore();
+    }
+
+    expect(await rowOf(id)).toMatchObject({ Status: 4, ErrorMessage: 'สร้างไฟล์ไม่สำเร็จ ลองใหม่อีกครั้ง', FilePath: null });
+    expect(exportFiles()).toEqual([]);
+  });
+
+  it('removes the stored file and fails the row when marking it Ready fails', async () => {
+    const id = await insertExport();
+    const processor = new GpsExportProcessor(db);
+    const update = vi.spyOn(db, 'update');
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    processor.writeWorkbook = async ({ filePath }) => {
+      writeFileSync(filePath, 'completed workbook fixture');
+      const readyFailure = { set: () => ({ where: () => ({ returning: () => Promise.reject(new Error('database offline')) }) }) };
+      update.mockReturnValueOnce(readyFailure as unknown as ReturnType<DrizzleDB['update']>);
+      return { rowCount: 0, devices: [] };
+    };
+    try {
+      await processor.process(id);
+      expect(log).toHaveBeenCalledWith(`GPS export ${id} failed at 'store' (Error): database offline`);
+    } finally {
+      update.mockRestore();
+      log.mockRestore();
+    }
+
+    expect(await rowOf(id)).toMatchObject({ Status: 4, FilePath: null, ErrorMessage: 'สร้างไฟล์ไม่สำเร็จ ลองใหม่อีกครั้ง' });
+    expect(exportFiles()).toEqual([]);
+  });
+
+  it('a trim failure that is not an Error is logged by a generic name and keeps the Ready file', async () => {
+    const id = await insertExport();
+    const processor = new GpsExportProcessor(db);
+    const select = vi.spyOn(db, 'select');
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    processor.writeWorkbook = async (input) => {
+      const result = await writeGpsWorkbook(input);
+      select.mockImplementationOnce(() => {
+        throw 'cleanup unavailable';
+      });
+      return result;
+    };
+
+    try {
+      await processor.process(id);
+      expect(warn).toHaveBeenCalledWith(`Could not trim old Ready GPS exports of user ${userId}: error`);
+    } finally {
+      warn.mockRestore();
+      select.mockRestore();
+    }
+    expect((await rowOf(id)).Status).toBe(3);
+  });
 });
 
 describe('GpsExportProcessor batches', () => {

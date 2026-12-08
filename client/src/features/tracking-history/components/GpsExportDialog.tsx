@@ -1,71 +1,61 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { parseISO } from 'date-fns';
-import { X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { DateRangePicker, dateRangeFromStrings, dateRangeToStrings } from '@/components/ui/calendar-range-select';
+import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { SearchSelect } from '@/components/ui/search-select';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { deviceIdSchema, type DeviceId } from '@/lib/deviceIdentity';
+import { formatDayMonthYear, formatTime } from '@/lib/time';
 import { GPS_EXPORT_MAX_DEVICES, MY_GPS_EXPORTS_KEY, gpsExportsApi, type GpsExportRequest } from '../gpsExports.api';
-import { bangkokToday, earliestExportDay, initialExportRange } from '../gpsExportRange';
+import { earliestExportStart, exportWallTime, initialExportRange, validateExportRange } from '../gpsExportRange';
 import { historyApi } from '../history.api';
+import type { HistoryWindow } from '../historyRange';
 import { hasPendingGpsExport, useMyGpsExports } from '../useMyGpsExports';
 import { GpsExportList } from './GpsExportList';
 
-type ExportDays = { fromDate: string; toDate: string };
-
-const PICKER_ID = 'gps-export-camera';
-const CREATE_ID = 'gps-export-create';
-const PENDING_HINT_ID = 'gps-export-pending-hint';
-const removeButtonId = (id: string) => `gps-export-remove-${id}`;
-
-const keepDialogWhileListOpen = (event: KeyboardEvent) => {
-  const target = event.target;
-  if (target instanceof HTMLElement && target.getAttribute('role') === 'combobox' && target.getAttribute('aria-expanded') === 'true') {
-    event.preventDefault();
-  }
-};
-
-export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialFromDate, initialToDate }: {
+export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialRange }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   initialDeviceId: string | null;
-  initialFromDate: string | null;
-  initialToDate: string | null;
+  initialRange: HistoryWindow | null;
 }) {
   const { t } = useLanguage();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const parsedId = deviceIdSchema.safeParse(initialDeviceId);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t('common.close')} className="sm:max-w-xl" onEscapeKeyDown={keepDialogWhileListOpen}
+      <DialogContent closeLabel={t('common.close')} className="gap-5 sm:max-w-2xl sm:p-6"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleRef.current?.focus();
         }}>
         <DialogHeader>
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">{t('tracking.export.title')}</DialogTitle>
+          <DialogDescription>{t('tracking.export.note')}</DialogDescription>
         </DialogHeader>
-        <GpsExportForm
-          initialDeviceIds={parsedId.success ? [parsedId.data] : []}
-          initialDays={initialExportRange(initialFromDate, initialToDate)}
-        />
+        <GpsExportForm initialDeviceIds={parsedId.success ? [parsedId.data] : []} initialRange={initialRange} />
         <GpsExportList />
       </DialogContent>
     </Dialog>
   );
 }
 
-function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: DeviceId[]; initialDays: ExportDays }) {
+function GpsExportForm({ initialDeviceIds, initialRange }: {
+  initialDeviceIds: DeviceId[];
+  initialRange: HistoryWindow | null;
+}) {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
-  const [deviceIds, setDeviceIds] = useState(initialDeviceIds);
-  const [range, setRange] = useState(() => dateRangeFromStrings(initialDays.fromDate, initialDays.toDate));
+  const [selection, setSelection] = useState(initialDeviceIds);
+  const [search, setSearch] = useState('');
+  const [fields, setFields] = useState(() => initialExportRange(initialRange));
   const devices = useQuery({ queryKey: ['tracking', 'history-devices'], queryFn: historyApi.devices });
   const myExports = useMyGpsExports();
   const exportPending = hasPendingGpsExport(myExports.data?.data);
@@ -73,100 +63,139 @@ function GpsExportForm({ initialDeviceIds, initialDays }: { initialDeviceIds: De
     mutationFn: (body: GpsExportRequest) => gpsExportsApi.request(body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: MY_GPS_EXPORTS_KEY }),
   });
-  const focusAfterChange = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (focusAfterChange.current) document.getElementById(focusAfterChange.current)?.focus();
-    focusAfterChange.current = null;
-  }, [deviceIds]);
 
   const now = new Date();
+  const earliest = earliestExportStart(now);
+  const range = validateExportRange(fields, earliest, now);
+  const min = exportWallTime(earliest);
+  const max = exportWallTime(now);
+  const earliestLabel = `${formatDayMonthYear(earliest, language)} ${formatTime(earliest, language)}`;
   const cameras = devices.data ?? [];
-  const codeOf = new Map(cameras.map((item) => [item.id, item.deviceCode]));
+  const availableIds = new Set(cameras.map((camera) => camera.id));
+  const deviceIds = selection.filter((id) => availableIds.has(id));
   const full = deviceIds.length >= GPS_EXPORT_MAX_DEVICES;
-  const days = dateRangeToStrings(range);
-  const rangeComplete = days.dateFrom !== '' && days.dateTo !== '';
-  const blocked = create.isPending || exportPending;
-  const canCreate = deviceIds.length > 0 && rangeComplete && !blocked;
+  const term = search.trim().toLowerCase();
+  const visibleCameras = cameras.filter(({ deviceCode, name }) =>
+    deviceCode.toLowerCase().includes(term) || name?.toLowerCase().includes(term));
+  const createError = create.isError ? apiErrorOf(create.error, t) : null;
+  const noData = createError?.code === 'GPS_EXPORT_NO_DATA';
+  const canCreate = deviceIds.length > 0 && !('error' in range) && !create.isPending && !exportPending;
+
   const clearCreateError = () => {
     if (create.isError) create.reset();
   };
-  const add = (id: string) => {
-    const matchingIds = cameras.filter((camera) => camera.id === id).map((camera) => camera.id);
-    const added = matchingIds.find((match) => !deviceIds.includes(match));
-    if (added && deviceIds.length === GPS_EXPORT_MAX_DEVICES - 1) {
-      focusAfterChange.current = rangeComplete && !blocked ? CREATE_ID : removeButtonId(added);
-    }
-    clearCreateError();
-    setDeviceIds((current) => [...new Set([...current, ...matchingIds])].slice(0, GPS_EXPORT_MAX_DEVICES));
-  };
-  const remove = (id: DeviceId) => {
-    const index = deviceIds.indexOf(id);
-    const rest = deviceIds.filter((item) => item !== id);
-    const neighbour = rest[index] ?? rest[index - 1];
-    focusAfterChange.current = neighbour ? removeButtonId(neighbour) : PICKER_ID;
-    clearCreateError();
-    setDeviceIds((current) => current.filter((item) => item !== id));
-  };
 
   return (
-    <form noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => {
+    <form noValidate className="flex min-w-0 flex-col gap-5" onSubmit={(event) => {
       event.preventDefault();
-      if (canCreate) create.mutate({ deviceIds, fromDate: days.dateFrom, toDate: days.dateTo });
+      const submittedAt = new Date();
+      const currentRange = validateExportRange(fields, earliestExportStart(submittedAt), submittedAt);
+      if (canCreate && !('error' in currentRange)) create.mutate({ deviceIds, ...currentRange });
     }}>
-      <Field className="min-w-0">
-        <div className="flex items-baseline justify-between gap-3">
-          <FieldLabel htmlFor={PICKER_ID}>{t('tracking.export.cameras')}</FieldLabel>
-          <span aria-live="polite" className="text-caption tabular-nums text-muted-foreground">
+      <fieldset className="min-w-0" aria-describedby={noData ? 'gps-export-range-hint gps-export-no-data' : 'gps-export-range-hint'}>
+        <legend className="text-control font-semibold">{t('tracking.export.range')}</legend>
+        <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+          {(['start', 'end'] as const).map((edge) => {
+            const error = (fields.start || fields.end) && 'error' in range && range.field === edge ? range.error : null;
+            const id = edge === 'start' ? 'gps-export-start' : 'gps-export-end';
+            return (
+              <Field key={edge} className="min-w-0 gap-1.5">
+                <FieldLabel htmlFor={id} className="text-caption">
+                  {t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
+                </FieldLabel>
+                <DateTimePicker id={id} label={t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
+                  min={edge === 'end' && fields.start >= min && fields.start < max ? fields.start : min} max={max}
+                  value={fields[edge]} aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? `${id}-error` : undefined}
+                  onChange={(value) => {
+                    clearCreateError();
+                    setFields({ ...fields, [edge]: value });
+                  }} />
+                {error ? (
+                  <p id={`${id}-error`} role="alert" className="text-caption text-destructive">
+                    {t(`tracking.export.validation.${error}`, { earliest: earliestLabel })}
+                  </p>
+                ) : null}
+              </Field>
+            );
+          })}
+        </div>
+        <p id="gps-export-range-hint" className="mt-2 text-caption text-muted-foreground">
+          {t('tracking.export.rangeHint', { earliest: earliestLabel })}
+        </p>
+        {noData ? (
+          <p id="gps-export-no-data" role="alert" className="mt-1 text-control text-destructive">
+            {t('tracking.export.noData')}
+          </p>
+        ) : null}
+      </fieldset>
+
+      <fieldset className="min-w-0" aria-describedby="gps-export-count">
+        <legend className="sr-only">{t('tracking.export.cameras')}</legend>
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <p aria-hidden="true" className="text-control font-semibold">{t('tracking.export.cameras')}</p>
+          <span id="gps-export-count" aria-live="polite" className="text-caption tabular-nums text-muted-foreground">
             {t('tracking.export.cameraCount', { count: deviceIds.length, max: GPS_EXPORT_MAX_DEVICES })}
           </span>
         </div>
-        <SearchSelect id={PICKER_ID} value="" onChange={add}
-          options={cameras.filter((item) => !deviceIds.includes(item.id)).map((item) => ({ value: item.id,
-            label: item.name && item.name !== item.deviceCode ? `${item.deviceCode} · ${item.name}` : item.deviceCode }))}
-          placeholder={t('evidence.cameraPlaceholder')} emptyText={t('evidence.cameraNone')}
-          clearLabel={t('common.pickerClear')} disabled={devices.isPending || full}
-          aria-describedby={full ? 'gps-export-camera-limit' : undefined} />
-        {full ? (
-          <FieldDescription id="gps-export-camera-limit" className="text-caption">
-            {t('tracking.export.cameraLimit', { max: GPS_EXPORT_MAX_DEVICES })}
-          </FieldDescription>
-        ) : null}
-        {deviceIds.length > 0 ? (
-          <ul aria-label={t('tracking.export.selectedCameras')} className="flex flex-wrap gap-2">
-            {deviceIds.map((id) => {
-              const code = codeOf.get(id) ?? id;
-              return (
-                <li key={id} className="inline-flex max-w-full items-center rounded-full border border-border bg-muted pl-3 text-control">
-                  <span className="truncate tabular-nums">{code}</span>
-                  <button type="button" id={removeButtonId(id)} aria-label={t('tracking.export.removeCamera', { code })}
-                    onClick={() => remove(id)}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:fine)]:size-8">
-                    <X aria-hidden="true" className="size-3.5" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </Field>
-      <Field className="min-w-0">
-        <FieldLabel asChild><p>{t('tracking.export.range')}</p></FieldLabel>
-        <DateRangePicker value={range} onChange={(next) => { clearCreateError(); setRange(next); }} language={language}
-          ariaLabel={t('tracking.export.range')} placeholder={t('common.dateRange.placeholder')}
-          selectEndLabel={t('common.dateRange.selectEnd')} clearLabel={t('common.dateRange.clear')}
-          minDate={parseISO(earliestExportDay(now))} maxDate={parseISO(bangkokToday(now))} className="sm:w-full" />
-        <FieldDescription className="text-caption">{t('tracking.export.rangeHint')}</FieldDescription>
-      </Field>
-      <DialogDescription className="text-caption">{t('tracking.export.note')}</DialogDescription>
-      {create.isError ? (
-        <p role="alert" className="break-words text-caption text-destructive">{apiErrorOf(create.error, t).message}</p>
+        <div className="min-w-0 overflow-hidden rounded-lg border border-border">
+          <div className="relative border-b border-border bg-muted/30 p-2">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label={t('tracking.export.searchCameras')} value={search}
+              placeholder={t('tracking.export.searchCameras')} disabled={cameras.length === 0}
+              onChange={(event) => setSearch(event.target.value)} className="pl-9" />
+          </div>
+          {devices.isPending ? (
+            <div role="status" aria-label={t('common.loading')} className="space-y-2 p-3">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-2/3" />
+            </div>
+          ) : devices.isError && !devices.data ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <p role="alert" className="text-control text-destructive">{t('tracking.export.camerasFailed')}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => void devices.refetch()}>{t('common.retry')}</Button>
+            </div>
+          ) : visibleCameras.length === 0 ? (
+            <p role="status" className="p-4 text-control text-muted-foreground">{t('evidence.cameraNone')}</p>
+          ) : (
+            <ul className="grid max-h-40 grid-cols-1 content-start gap-1 overflow-y-auto overscroll-contain p-1.5 sm:grid-cols-2">
+              {visibleCameras.map((camera) => {
+                const selected = deviceIds.includes(camera.id);
+                return (
+                  <li key={camera.id} className="min-w-0">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-transparent px-2.5 py-1.5 hover:bg-muted has-[:checked]:border-primary/20 has-[:checked]:bg-primary/10 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                      <input type="checkbox" checked={selected} disabled={full && !selected}
+                        className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        onChange={(event) => {
+                          clearCreateError();
+                          const checked = event.target.checked;
+                          setSelection(checked ? [...deviceIds, camera.id] : deviceIds.filter((id) => id !== camera.id));
+                        }} />
+                      <span className="flex min-w-0 flex-col break-words">
+                        <span className="text-control font-medium tabular-nums">{camera.deviceCode}</span>
+                        {camera.name && camera.name !== camera.deviceCode ? (
+                          <span className="text-caption text-muted-foreground">{camera.name}</span>
+                        ) : null}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        {full ? <p className="mt-1.5 text-caption text-muted-foreground">{t('tracking.export.cameraLimit', { max: GPS_EXPORT_MAX_DEVICES })}</p> : null}
+      </fieldset>
+
+      {createError && !noData ? (
+        <p role="alert" className="break-words text-control text-destructive">{createError.message}</p>
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-        <p id={PENDING_HINT_ID} aria-live="polite" className="text-caption text-muted-foreground">
-          {exportPending ? t('tracking.export.pendingHint') : null}
-        </p>
-        <Button type="submit" id={CREATE_ID} disabled={!canCreate}
-          aria-describedby={exportPending ? PENDING_HINT_ID : undefined}>{t('tracking.export.create')}</Button>
+        {exportPending ? (
+          <p id="gps-export-pending-hint" role="status" className="text-caption text-muted-foreground">{t('tracking.export.pendingHint')}</p>
+        ) : null}
+        <Button type="submit" className="w-full sm:w-auto" disabled={!canCreate} aria-busy={create.isPending}
+          aria-describedby={exportPending ? 'gps-export-pending-hint' : undefined}>{t('tracking.export.create')}</Button>
       </div>
     </form>
   );

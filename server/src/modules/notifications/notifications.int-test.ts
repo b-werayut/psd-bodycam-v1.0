@@ -177,6 +177,19 @@ describe('inbox API', () => {
     expect(list.body.data[0].data).toEqual({});
   });
 
+  it('lists a read notification of a type this version does not know as a team job', async () => {
+    await ctx.sql`
+      insert into "Notifications" ("UserId", "NotificationType", "Title", "Body", "Data", "ReadAt")
+      values (${userA}, 9, 'ใบงานใหม่ของทีม', 'WO-209707-00009', ${ctx.sql.json({ workOrderId: 42 })}, now())`;
+
+    const list = await get('/api/notifications', tokenA);
+
+    expect(list.status).toBe(200);
+    expect(list.body.data).toEqual([
+      expect.objectContaining({ type: 'team-job-created', data: { workOrderId: '42' }, readAt: expect.any(String) }),
+    ]);
+  });
+
   it('list, unreadOnly, unread-count, read and read-all', async () => {
     const first = await ingest({ jobId: 'T5N-J7', leaderRef: 'T5N-EMP-A' });
     const second = await ingest({ jobId: 'T5N-J8', leaderRef: 'T5N-EMP-A' });
@@ -340,6 +353,19 @@ describe('push tokens', () => {
     }
     const [row] = await ctx.sql`select "IsRevoked" from "PushTokens" where "Token" = ${token}`;
     expect(row.IsRevoked).toBe(false);
+  });
+
+  it('lists a token saved without a device or platform together with its last use', async () => {
+    const token = pushToken();
+    await ctx.sql`
+      insert into "PushTokens" ("UserId", "Token", "LastUsedAt")
+      values (${userA}, ${token}, '2097-07-10T03:00:00Z')`;
+
+    const r = await get('/api/notifications/push-tokens', tokenA);
+
+    expect(r.body.data).toEqual([
+      expect.objectContaining({ tokenTail: token.slice(-12), platform: null, userDeviceId: null, lastUsedAt: '2097-07-10T03:00:00.000Z' }),
+    ]);
   });
 
   it('list shows tokenTail only', async () => {

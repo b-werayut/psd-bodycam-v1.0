@@ -73,6 +73,27 @@ describe('TalkIdle: expireStaleTalks', () => {
     });
   });
 
+  it('a stale call closed elsewhere while the sweep runs is skipped: no vendor stop and no audit', async () => {
+    const id = await makeTalk({ status: TALK_STATUS.ACTIVE, requestedAgoSeconds: 120, lastAccessAgoSeconds: 61 });
+    const { VendorTalkId } = await talkRow(id);
+    const stop = vi.spyOn(provider, 'stop');
+    const endWithAudit = talk.endWithAudit.bind(talk);
+    vi.spyOn(talk, 'endWithAudit').mockImplementation(async (row, reason, audit, now) => {
+      if (row.Id === id) {
+        await sql()`
+          update "TalkSessions" set "Status" = ${TALK_STATUS.ENDED}, "EndReason" = ${TALK_END_REASON.USER_STOPPED}, "EndedAt" = now()
+          where "Id" = ${id}`;
+      }
+      return endWithAudit(row, reason, audit, now);
+    });
+
+    await talk.expireStaleTalks();
+
+    expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.USER_STOPPED });
+    expect(stop).not.toHaveBeenCalledWith(VendorTalkId);
+    expect(await sql()`select 1 from "AuditLogs" where "Action" = 'STOP_TALK' and "ResourceId" = ${id}`).toHaveLength(0);
+  });
+
   it('a call whose relay touched LastAccessAt 30 s ago is left alone', async () => {
     const id = await makeTalk({ status: TALK_STATUS.ACTIVE, requestedAgoSeconds: 300, lastAccessAgoSeconds: 30 });
     await talk.expireStaleTalks();

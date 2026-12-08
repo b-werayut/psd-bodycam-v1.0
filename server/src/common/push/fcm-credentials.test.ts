@@ -49,6 +49,12 @@ describe('resolveFcmCredentials', () => {
     );
   });
 
+  it('lists every missing field, project_id included', () => {
+    expect(() => resolveFcmCredentials({ FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({ ...SA, project_id: ' ' }) })).toThrow(
+      'FCM_SERVICE_ACCOUNT_JSON is missing fields: project_id',
+    );
+  });
+
   it('inline json', () => {
     expect(resolveFcmCredentials({ FCM_SERVICE_ACCOUNT_JSON: JSON.stringify(SA) }).projectId).toBe('bodycam-mobile');
   });

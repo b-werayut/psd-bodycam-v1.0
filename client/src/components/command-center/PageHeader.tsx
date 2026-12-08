@@ -27,7 +27,7 @@ export function PageHeader({
     <header
       aria-labelledby={titleId}
       className={cn(
-        'flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6',
+        'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4',
         className,
       )}
     >
@@ -39,17 +39,17 @@ export function PageHeader({
         ) : null}
         <h1
           id={titleId}
-          className="text-balance text-heading font-semibold text-foreground sm:text-display"
+          className="text-balance text-heading font-semibold text-foreground"
         >
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-[70ch] text-pretty text-control leading-6 text-muted-foreground">
+          <p className="mt-1 max-w-[70ch] text-pretty text-control leading-5 text-muted-foreground">
             {description}
           </p>
         ) : null}
         {meta ? (
-          <div className="mt-3 text-xs font-medium text-muted-foreground">{meta}</div>
+          <div className="mt-2 text-xs font-medium text-muted-foreground">{meta}</div>
         ) : null}
       </div>
 

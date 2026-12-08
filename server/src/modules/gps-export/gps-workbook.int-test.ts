@@ -321,6 +321,21 @@ describe('writeGpsWorkbook', () => {
     expect(existsSync(filePath)).toBe(false);
   });
 
+  it('a failure while reading points rejects with that failure and leaves no file', async () => {
+    const filePath = nextPath();
+    const failure = new Error('database connection lost');
+    async function* failingBatches(): AsyncGenerator<GpsPoint[]> {
+      yield points(2);
+      throw failure;
+    }
+
+    await expect(
+      writeGpsWorkbook({ filePath, meta: META, devices: [CAM_A], readBatches: failingBatches }),
+    ).rejects.toBe(failure);
+    expect(outputFor(filePath)?.closed).toBe(true);
+    expect(existsSync(filePath)).toBe(false);
+  });
+
   it('discards the workbook when cancellation happens as the archive starts committing', async () => {
     const filePath = nextPath();
     const exit = new AbortController();

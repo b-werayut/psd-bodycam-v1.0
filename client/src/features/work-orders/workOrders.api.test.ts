@@ -34,9 +34,9 @@ describe('workOrdersApi', () => {
     get.mockResolvedValue({ data: { data: [], page: 1, pageSize: 20, total: 0 } });
     await expect(workOrdersApi.list({ page: 1, pageSize: 20 })).resolves.toEqual({ data: [], page: 1, pageSize: 20, total: 0 });
     expect(get).toHaveBeenLastCalledWith('/work-orders', { params: { page: 1, pageSize: 20 } });
-    await workOrdersApi.list({ deviceId: '7', status: 6, q: 'WO-1', page: 2, pageSize: 10 });
+    await workOrdersApi.list({ deviceId: '7', status: 6, cameraStatus: 'offline', q: 'WO-1', page: 2, pageSize: 10 });
     expect(get).toHaveBeenLastCalledWith('/work-orders', {
-      params: { deviceId: '7', status: 6, q: 'WO-1', page: 2, pageSize: 10 },
+      params: { deviceId: '7', status: 6, cameraStatus: 'offline', q: 'WO-1', page: 2, pageSize: 10 },
     });
   });
 

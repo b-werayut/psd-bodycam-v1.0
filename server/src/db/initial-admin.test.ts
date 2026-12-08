@@ -1,5 +1,12 @@
+import type { TransactionSql } from 'postgres';
 import { describe, expect, it } from 'vitest';
-import { InitialAdminInputError, describeRefusal, parseInitialAdminArgs, passwordFromStdin } from './initial-admin';
+import {
+  InitialAdminInputError,
+  describeRefusal,
+  insertInitialAdmin,
+  parseInitialAdminArgs,
+  passwordFromStdin,
+} from './initial-admin';
 
 describe('parseInitialAdminArgs', () => {
   it('trims and lower-cases the username and keeps the names as typed', () => {
@@ -37,6 +44,7 @@ describe('parseInitialAdminArgs', () => {
 
   it('requires a first name', () => {
     expect(() => parseInitialAdminArgs(['--username', 'admin', '--first-name', '   '])).toThrow(/--first-name/);
+    expect(() => parseInitialAdminArgs(['--username', 'admin'])).toThrow(/--first-name/);
   });
 
   it('rejects an invalid email', () => {
@@ -85,4 +93,20 @@ it.each(['--first-name', '--last-name'])('rejects names longer than 200 characte
     ? ['--first-name', 'x'.repeat(201)]
     : ['--first-name', 'Admin', '--last-name', 'x'.repeat(201)];
   expect(() => parseInitialAdminArgs(['--username', 'admin', ...names])).toThrow(new RegExp(option));
+});
+
+describe('insertInitialAdmin', () => {
+  it('refuses to run before the migrations have created the SUPER_ADMIN role', async () => {
+    const queries: string[] = [];
+    const tx = ((strings: TemplateStringsArray) => {
+      queries.push(strings.join('?').replace(/\s+/g, ' ').trim());
+      return Promise.resolve([]);
+    }) as unknown as TransactionSql;
+    const input = { username: 'admin', firstName: 'Admin', lastName: '', email: null };
+
+    await expect(insertInitialAdmin(tx, input, 'password-hash')).rejects.toThrow(
+      'role SUPER_ADMIN not found - apply the migrations first',
+    );
+    expect(queries).toEqual(['select pg_advisory_xact_lock(?)', 'select "Id" from "Roles" where "Code" = ?']);
+  });
 });

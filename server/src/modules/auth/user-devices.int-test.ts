@@ -153,3 +153,13 @@ it('an empty patch returns the current device settings', async () => {
   expect(response.status).toBe(200);
   expect(response.body).toMatchObject({ id: session.device.id, deviceName: 'Existing device', pushEnabled: true });
 });
+
+it('a blank deviceName clears the name and a device never seen lists lastSeenAt as null', async () => {
+  const session = await mobileLogin(owner, 'Old name');
+  await ctx.sql`update "UserDevices" set "LastSeenAt" = null where "Id" = ${session.device.id}`;
+
+  const response = await http.patch(`/api/auth/devices/${session.device.id}`).set('Authorization', bearer(session)).send({ deviceName: '   ' });
+
+  expect(response.status).toBe(200);
+  expect(response.body).toMatchObject({ id: session.device.id, deviceName: null, lastSeenAt: null });
+});

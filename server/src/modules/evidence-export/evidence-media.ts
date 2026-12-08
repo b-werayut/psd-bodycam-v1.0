@@ -143,7 +143,7 @@ export async function collectSegments(
     playlist = await loadPlaylist(playlistUrl, deps, signal);
     if (playlist.kind === 'master') throw new ExportFailure('playlist ซ้อนกันหลายชั้น — ยังไม่รองรับ', 'nested master playlists');
   }
-  if (playlist.unsupported) throw new ExportFailure(playlist.unsupported, playlist.unsupportedDetail ?? 'unsupported playlist');
+  if (playlist.unsupported) throw new ExportFailure(playlist.unsupported.message, playlist.unsupported.detail);
 
   let segments = playlist.segments;
   let lastGrowthAt = deps.now();
@@ -161,7 +161,7 @@ export async function collectSegments(
     await deps.sleep(waitMs, signal);
     const next = await loadPlaylist(playlistUrl, deps, signal);
     if (next.kind !== 'media') throw new ExportFailure('playlist เปลี่ยนรูปแบบระหว่างโหลดซ้ำ', 'playlist changed kind on reload');
-    if (next.unsupported) throw new ExportFailure(next.unsupported, next.unsupportedDetail ?? 'unsupported playlist');
+    if (next.unsupported) throw new ExportFailure(next.unsupported.message, next.unsupported.detail);
     const merged = mergeSegments(segments, next.segments);
     if (merged.length > segments.length) lastGrowthAt = deps.now();
     segments = merged;

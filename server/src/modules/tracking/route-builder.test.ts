@@ -684,6 +684,10 @@ describe('toRouteJson', () => {
     });
   });
 
+  it('ไม่มีจุดเลย ⇒ start/end เป็น null', () => {
+    expect(toRouteJson(buildRoute([], RULES))).toMatchObject({ start: null, end: null, gaps: [], timeline: [] });
+  });
+
   it('ส่งระยะทางของช่วงไม่มีสัญญาณ จุดแวะ และทั้งวันไปด้วย', () => {
     const route = buildRoute([...stay(A, 0, 300), ...travel(B, D, 2400, 2430)], RULES);
     const json = toRouteJson(route);
