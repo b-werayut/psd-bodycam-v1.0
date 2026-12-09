@@ -55,7 +55,7 @@ export function planDeviceSync(vendor: readonly VendorDevice[], local: readonly 
       plan.skips.push({
         vendorDeviceId,
         reason: 'duplicateInVendorList',
-        message: `DSS sent code '${vendorDeviceId}' twice in the same list - using the first`,
+        message: `DSS sent code '${vendorDeviceId}' twice in the same list, using the first`,
       });
       continue;
     }
@@ -67,7 +67,7 @@ export function planDeviceSync(vendor: readonly VendorDevice[], local: readonly 
         plan.skips.push({
           vendorDeviceId,
           reason: 'localDeleted',
-          message: `Camera '${existing.deviceCode}' holding this code was deleted - VendorDeviceId must be unique, so it is not recreated`,
+          message: `Camera '${existing.deviceCode}' holding this code was deleted and VendorDeviceId must be unique, so it is not recreated`,
         });
         continue;
       }
@@ -81,7 +81,7 @@ export function planDeviceSync(vendor: readonly VendorDevice[], local: readonly 
       plan.skips.push({
         vendorDeviceId,
         reason: 'unsupportedType',
-        message: `Type '${device.vendorType ?? device.model ?? '-'}' is not a bodycam - this system accepts bodycams only`,
+        message: `Type '${device.vendorType ?? device.model ?? '-'}' is not a bodycam, and this system accepts bodycams only`,
       });
       continue;
     }
@@ -89,7 +89,7 @@ export function planDeviceSync(vendor: readonly VendorDevice[], local: readonly 
       plan.skips.push({
         vendorDeviceId,
         reason: 'tooLong',
-        message: `DSS code is ${vendorDeviceId.length} chars long, exceeds DeviceCode (${MAX_DEVICE_CODE})`,
+        message: `DSS code is ${vendorDeviceId.length} characters long and exceeds the DeviceCode limit of ${MAX_DEVICE_CODE}`,
       });
       continue;
     }

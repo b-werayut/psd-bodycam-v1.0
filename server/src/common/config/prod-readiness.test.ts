@@ -165,7 +165,7 @@ describe('checkProdEnv', () => {
 
   it.each([
     ['not-hours', 'is invalid'],
-    ['25', 'shared machines stay logged in this long'],
+    ['25', 'Shared machines stay logged in this long'],
   ])('flags a web refresh TTL of %s', (hours, reason) => {
     expect(checkProdEnv({ ...base, REFRESH_TOKEN_TTL_HOURS: hours })).toContainEqual({
       id: 'REFRESH_TOKEN_TTL_HOURS', level: 'warn', message: expect.stringContaining(reason),

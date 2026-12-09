@@ -21,7 +21,7 @@ export function extractAzureIdentity(
   const objectId = str(claims, 'oid');
   if (!objectId) {
     throw new AzureClaimsError(
-      'token ไม่มี claim `oid` — ที่ Azure Portal > Token configuration ต้องมี optional claim นี้',
+      'token ไม่มี claim `oid` ให้เพิ่ม optional claim นี้ที่ Azure Portal > Token configuration',
     );
   }
 
@@ -34,7 +34,7 @@ export function extractAzureIdentity(
     str(claims, 'preferred_username') ?? str(claims, 'email') ?? str(claims, 'upn');
   if (!rawEmail || !rawEmail.includes('@')) {
     throw new AzureClaimsError(
-      'token ไม่มีอีเมล/UPN ที่ใช้จับคู่บัญชีได้ — ตรวจ scope `openid profile email` ที่ฝั่งหน้าเว็บ',
+      'token ไม่มีอีเมล/UPN ที่ใช้จับคู่บัญชีได้ ให้ตรวจ scope `openid profile email` ที่ฝั่งหน้าเว็บ',
     );
   }
   const email = rawEmail.toLowerCase();

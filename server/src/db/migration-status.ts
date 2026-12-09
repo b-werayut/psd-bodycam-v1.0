@@ -90,8 +90,8 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
       ];
       if (status.ahead > 0) {
         lines.push(
-          `the database has ${status.ahead} migrations that this image does not contain - ` +
-            'usually means a code rollback after migrating; safe to continue, but be aware',
+          `the database has ${status.ahead} migrations that this image does not contain, ` +
+            'usually because of a code rollback after migrating, and it is safe to continue',
         );
         return { level: 'warn', lines };
       }
@@ -103,7 +103,7 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
         level: 'fail',
         lines: [
           `the database is missing ${status.pending.length} migrations: ${names(status.pending)}`,
-          'the schema does not match the code in this image - starting anyway will cause 500 errors on queries that touch the new columns',
+          'the schema does not match the code in this image, so starting anyway will cause 500 errors on queries that touch the new columns',
           `fix: ${MIGRATE_CMD}`,
         ],
       };
@@ -112,13 +112,13 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
       return {
         level: 'fail',
         lines: [
-          `${status.skipped.length} migrations were permanently skipped: ${names(status.skipped)}`,
-          'their hashes are not in the database but their timestamps are older than the latest applied one - ' +
-            'drizzle selects by timestamp, so it will never run them; `db:migrate` cannot repair this',
+          `${status.skipped.length} migrations were skipped: ${names(status.skipped)}`,
+          'Their hashes are not in the database but their timestamps are older than the latest applied one. ' +
+            'Drizzle selects by timestamp, so it will never run them and `db:migrate` cannot repair this',
           'fix: run the SQL of those files against the database yourself and record the hashes in ' +
-            'drizzle.__drizzle_migrations (or regenerate them so the timestamps move forward)',
+            'drizzle.__drizzle_migrations, or regenerate them so the timestamps move forward',
           ...(status.pending.length > 0
-            ? [`(${status.pending.length} more are pending as usual: ${names(status.pending)})`]
+            ? [`${status.pending.length} more are pending as usual: ${names(status.pending)}`]
             : []),
         ],
       };
@@ -127,10 +127,10 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
       return {
         level: 'fail',
         lines: [
-          'table drizzle.__drizzle_migrations not found - this database has never been through the migrator',
-          'empty database: just run npm run db:migrate',
-          'database that already has tables but never went through the migrator: compare the schema by hand first; ' +
-            'never mark a migration as applied without actually running it',
+          'table drizzle.__drizzle_migrations not found, so this database has never been through the migrator',
+          'empty database: run npm run db:migrate',
+          'database that already has tables but never went through the migrator: compare the schema by hand first, ' +
+            'and never mark a migration as applied without running it',
         ],
       };
 
@@ -138,8 +138,8 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
       return {
         level: 'warn',
         lines: [
-          'no migration files found in the image - cannot check the schema',
-          'the image must include the drizzle/ folder (with meta/_journal.json)',
+          'no migration files found in the image, so the schema cannot be checked',
+          'the image must include the drizzle/ folder with meta/_journal.json',
         ],
       };
   }
@@ -167,7 +167,7 @@ export function resolveMigrationCheckMode(
   return {
     mode: MIGRATION_CHECK_DEFAULT,
     error:
-      `DB_MIGRATION_CHECK='${raw}' is not recognized - only enforce | warn | off are valid · ` +
-      `falling back to '${MIGRATION_CHECK_DEFAULT}'`,
+      `DB_MIGRATION_CHECK='${raw}' is not recognized, falling back to '${MIGRATION_CHECK_DEFAULT}'. ` +
+      'Only enforce, warn and off are valid',
   };
 }

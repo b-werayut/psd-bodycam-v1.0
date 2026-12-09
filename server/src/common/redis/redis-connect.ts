@@ -28,7 +28,7 @@ export async function openOptionalRedis(
     logger.log(log.connected);
     return client;
   }
-  logger.error(`Cannot connect to Redis (${log.label}) yet (${url}) — ${log.fallback}`);
+  logger.error(`Cannot connect to Redis (${log.label}) yet (${url}), so ${log.fallback}`);
   client.once('ready', () => logger.log(log.recovered));
   return client;
 }

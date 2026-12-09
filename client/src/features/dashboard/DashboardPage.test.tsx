@@ -84,7 +84,7 @@ describe('DashboardPage', () => {
     mockOverview.mockResolvedValue(overview());
     renderPage();
 
-    await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้' });
+    await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้ (1)' });
     expect(screen.getByText('แสดงภาพรวมสถานะกล้อง ใบงานวันนี้ และสถิติการใช้งานย้อนหลัง 7 วัน')).toBeInTheDocument();
     expect(screen.queryByText(/อัปเดตล่าสุด/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('group', { name: 'ไม่ทราบสถานะ' })).toHaveTextContent('1');
     expect(screen.getByRole('group', { name: 'กำลังใช้งาน' })).toHaveTextContent('1');
 
-    const active = screen.getByRole('region', { name: 'กำลังใช้งานตอนนี้' });
+    const active = screen.getByRole('region', { name: 'กำลังใช้งานตอนนี้ (1)' });
     expect(within(active).getByText(/1000027/)).toBeInTheDocument();
     expect(within(active).getByText('2:00 ชม.')).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(60_000); });
@@ -131,11 +131,11 @@ describe('DashboardPage', () => {
 
     const chart = screen.getByRole('region', { name: 'การใช้งาน 7 วันที่ผ่านมา' });
     expect(within(chart).getAllByRole('img')).toHaveLength(7);
-    expect(within(chart).getByRole('img', { name: /10\.0 ชม\. · 3 กล้อง/ })).toBeInTheDocument();
+    expect(within(chart).getByRole('img', { name: /10 ชม\. · 3 กล้อง/ })).toBeInTheDocument();
 
     const top = screen.getByRole('region', { name: 'กล้องที่ใช้งานมากสุด (7 วัน)' });
     expect(within(top).getByText(/1000027/)).toBeInTheDocument();
-    expect(within(top).getByText('14.2 ชม. · 9 ครั้ง')).toBeInTheDocument();
+    expect(within(top).getByText('14 ชม. 12 นาที · 9 ครั้ง')).toBeInTheDocument();
   });
 
   it('Review Focus 2: empty overview renders every panel\'s empty state ("ยังไม่มีกล้องที่กำลังใช้งาน" and zero bars)', async () => {
@@ -146,7 +146,7 @@ describe('DashboardPage', () => {
     const chart = screen.getByRole('region', { name: 'การใช้งาน 7 วันที่ผ่านมา' });
     const bars = within(chart).getAllByRole('img');
     expect(bars).toHaveLength(7);
-    bars.forEach((bar) => expect(bar.getAttribute('aria-label')).toContain('0.0 ชม.'));
+    bars.forEach((bar) => expect(bar.getAttribute('aria-label')).toContain('0 นาที'));
     expect(screen.getByText('ยังไม่มีการใช้งานกล้องใน 7 วันที่ผ่านมา')).toBeInTheDocument();
   });
 
@@ -176,7 +176,7 @@ describe('DashboardPage', () => {
     );
     renderPage();
 
-    const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้' });
+    const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้ (2)' });
     const rows = within(active).getAllByRole('listitem');
     expect(within(rows[0]!).getByText('ออนไลน์')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('ออฟไลน์')).toBeInTheDocument();
@@ -249,8 +249,8 @@ describe('DashboardPage', () => {
     mockOverview.mockResolvedValue(overview());
     renderPage();
 
-    const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้' });
-    expect(within(active).getByRole('list')).toHaveClass('max-h-80', 'overflow-y-auto');
+    const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้ (1)' });
+    expect(within(active).getByRole('list')).toHaveClass('max-h-[18rem]', 'overflow-y-auto');
   });
 
   it('M10: English labels use singular for 1 camera and 1 session', async () => {

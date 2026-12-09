@@ -15,6 +15,24 @@ export type GraphConfig = {
 
 export class GraphConfigError extends Error {}
 
+export type GraphRequestStep = 'token' | 'users';
+
+const GRAPH_REQUEST_NAME: Record<GraphRequestStep, string> = {
+  token: 'Microsoft token request',
+  users: 'Graph users request',
+};
+
+export class GraphRequestError extends Error {
+  constructor(
+    readonly step: GraphRequestStep,
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(`${GRAPH_REQUEST_NAME[step]} failed (${status})${detail ? `: ${detail}` : ''}`);
+    this.name = 'GraphRequestError';
+  }
+}
+
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function readGraphConfig(env: NodeJS.ProcessEnv): GraphConfig {
@@ -23,7 +41,7 @@ export function readGraphConfig(env: NodeJS.ProcessEnv): GraphConfig {
   const clientSecret = (env.GRAPH_CLIENT_SECRET || '').trim();
 
   const missing = [
-    !tenantId ? 'GRAPH_TENANT_ID (หรือ AZURE_AD_TENANT_ID)' : null,
+    !tenantId ? 'GRAPH_TENANT_ID หรือ AZURE_AD_TENANT_ID' : null,
     !clientId ? 'GRAPH_CLIENT_ID' : null,
     !clientSecret ? 'GRAPH_CLIENT_SECRET' : null,
   ].filter(Boolean);
@@ -35,7 +53,7 @@ export function readGraphConfig(env: NodeJS.ProcessEnv): GraphConfig {
   }
   if (clientId === (env.AZURE_AD_CLIENT_ID || '').trim()) {
     throw new GraphConfigError(
-      'GRAPH_CLIENT_ID ซ้ำกับ AZURE_AD_CLIENT_ID — ต้องใช้ App registration คนละตัวกับที่ใช้ทำ SSO',
+      'GRAPH_CLIENT_ID ซ้ำกับ AZURE_AD_CLIENT_ID ให้ใช้ App registration คนละตัวกับที่ใช้ทำ SSO',
     );
   }
   const domainSource = (env.GRAPH_ALLOWED_DOMAINS ?? env.AZURE_AD_ALLOWED_EMAIL_DOMAINS ?? '')
@@ -115,7 +133,7 @@ async function getAppToken(
   const token = isRecord(json) ? json.access_token : undefined;
   if (!res.ok || typeof token !== 'string' || !token.trim()) {
     const description = isRecord(json) && typeof json.error_description === 'string' ? json.error_description : '';
-    throw new Error(`ขอ token จาก Microsoft ไม่สำเร็จ (${res.status}): ${description}`);
+    throw new GraphRequestError('token', res.status, description);
   }
   return token;
 }
@@ -242,7 +260,7 @@ export async function fetchEntraUsers(
     }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`Graph ตอบ ${res.status}: ${text.slice(0, 400)}`);
+      throw new GraphRequestError('users', res.status, text.slice(0, 400));
     }
 
     const { rows, nextLink } = parseGraphPage(await res.json());

@@ -43,7 +43,7 @@ describe('PushSweepJob scheduling', () => {
     job.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(PUSH_SWEEP_INTERVAL_MS);
     expect(deliver).not.toHaveBeenCalled();
-    expect(warning).toHaveBeenCalledWith('Push sweep failed (will retry next round): database unavailable');
+    expect(warning).toHaveBeenCalledWith('Push sweep failed, retrying next round: database unavailable');
 
     await vi.advanceTimersByTimeAsync(PUSH_SWEEP_INTERVAL_MS);
     expect(deliver.mock.calls.map(([id]) => id)).toEqual([10n, 11n]);

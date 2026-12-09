@@ -30,7 +30,7 @@ describe('guardMigrationsOrExit', () => {
     await guardMigrationsOrExit();
 
     expect(postgres).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('schema check skipped'), 'MigrationCheck');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('schema check is skipped'), 'MigrationCheck');
   });
 
   it('reports invalid mode and missing URL without opening a connection', async () => {
@@ -56,7 +56,7 @@ describe('guardMigrationsOrExit', () => {
     } else {
       await expect(boot).resolves.toBeUndefined();
       expect(exit).not.toHaveBeenCalled();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('starting even though'), 'MigrationCheck');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Starting even though'), 'MigrationCheck');
     }
     expect(error).toHaveBeenCalledWith(expect.stringContaining('has never been through the migrator'), 'MigrationCheck');
     expect(end).toHaveBeenCalledWith({ timeout: 5 });

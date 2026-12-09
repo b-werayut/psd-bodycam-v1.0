@@ -242,7 +242,7 @@ describe('fetchEntraUsers', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(['fixture-token']));
     vi.stubGlobal('fetch', fetch);
 
-    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/ขอ token จาก Microsoft/);
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/^Microsoft token request failed \(200\)$/);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -250,7 +250,7 @@ describe('fetchEntraUsers', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ access_token: 123 }));
     vi.stubGlobal('fetch', fetch);
 
-    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/ขอ token จาก Microsoft/);
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/^Microsoft token request failed \(200\)$/);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -268,7 +268,7 @@ describe('fetchEntraUsers', () => {
       .mockResolvedValueOnce(Response.json({ access_token: 'fixture-token' }))
       .mockResolvedValueOnce(new Response(unreadable, { status: 503 })));
 
-    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow('Graph ตอบ 503: ');
+    await expect(fetchEntraUsers(config, { loginBaseUrl, graphBaseUrl })).rejects.toThrow(/^Graph users request failed \(503\)$/);
   });
 
   it('treats a response without a value array as an empty page', async () => {

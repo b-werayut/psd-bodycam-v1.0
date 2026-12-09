@@ -190,7 +190,7 @@ describe('SessionSweepService round', () => {
     });
     expect(transaction).toHaveBeenCalledTimes(2);
     expect(error).toHaveBeenCalledWith('SessionSweep failed for device 11: transaction unavailable');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('SessionSweep round took 31 s (1 cameras)'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('SessionSweep round took 31 s for 1 cameras'));
   });
 
   it('pushes to the tracking room only for cameras whose transaction committed, and only when a realtime bus exists', async () => {

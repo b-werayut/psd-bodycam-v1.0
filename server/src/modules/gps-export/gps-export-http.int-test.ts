@@ -419,7 +419,7 @@ describe('queue trouble', () => {
     try {
       const view = await service.request({ id: operatorId } as AuthUser, body([deviceIds[0]]));
       expect(view).toMatchObject({ status: 1, rowCount: null, deviceCount: 1 });
-      expect(warn).toHaveBeenCalledWith(`Failed to enqueue GPS export ${view.id}: queue not configured (REDIS_URL missing)`);
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue GPS export ${view.id}: queue not configured because REDIS_URL is missing`);
     } finally {
       warn.mockRestore();
     }

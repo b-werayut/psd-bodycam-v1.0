@@ -32,8 +32,8 @@ export async function ensureMonthlyPartitions(
       if (stray.length > 0) {
         blocked.push(name);
         log.error(
-          `Cannot create partition ${name}: ${table}_default already has rows of that month - ` +
-            `move the rows out of ${table}_default first, then rerun this job`,
+          `Cannot create partition ${name}: ${table}_default already has rows of that month. ` +
+            `Move the rows out of ${table}_default first, then rerun this job`,
         );
         continue;
       }

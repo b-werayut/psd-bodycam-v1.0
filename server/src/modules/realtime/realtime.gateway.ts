@@ -117,7 +117,7 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
     if (emitterBus) return emitterBus;
     if (!this.warnedNoBus) {
       this.warnedNoBus = true;
-      this.logger.warn('this process has neither a Socket.IO server nor a Redis emitter - skipping realtime push');
+      this.logger.warn('This process has no Socket.IO server and no Redis emitter, so realtime push is skipped');
     }
     return null;
   }

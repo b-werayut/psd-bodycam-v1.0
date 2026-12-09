@@ -6,10 +6,10 @@ export type StreamingWorkbook = ExcelJS.stream.xlsx.WorkbookWriter;
 type DrainablePipe = EventEmitter & { _writableState: { needDrain: boolean } };
 
 const FIRST_SHEET_ID = 1;
-const RESERVED_FIRST_SHEET = Object.freeze({ reservedFirstSheet: true });
+const RESERVED_SHEET = Object.freeze({ reservedSheet: true });
 
 function internalsChanged(detail: string): Error {
-  return new Error(`exceljs stream internals changed (${detail}); gps-workbook supports exceljs 4.4.0 only`);
+  return new Error(`exceljs stream internals changed: ${detail}. gps-workbook supports exceljs 4.4.0 only`);
 }
 
 function worksheetSlots(workbook: StreamingWorkbook): unknown[] {
@@ -37,23 +37,30 @@ function zipEntryPipeOf(worksheet: ExcelJS.Worksheet): DrainablePipe {
   return pipe;
 }
 
-export function reserveFirstSheetSlot(workbook: StreamingWorkbook): void {
+export function reserveLeadingSheetSlots(workbook: StreamingWorkbook, count: number): void {
   const slots = worksheetSlots(workbook);
   if (slots.length > FIRST_SHEET_ID) {
-    throw new Error('reserveFirstSheetSlot must run before any worksheet is added');
+    throw new Error('reserveLeadingSheetSlots must run before any worksheet is added');
   }
-  slots[FIRST_SHEET_ID] = RESERVED_FIRST_SHEET;
+  for (let slot = FIRST_SHEET_ID; slot < FIRST_SHEET_ID + count; slot += 1) {
+    slots[slot] = RESERVED_SHEET;
+  }
 }
 
-export function addWorksheetInFirstSlot(workbook: StreamingWorkbook, name: string): ExcelJS.Worksheet {
+export function addWorksheetInSlot(
+  workbook: StreamingWorkbook,
+  slot: number,
+  name: string,
+  options?: Partial<ExcelJS.AddWorksheetOptions>,
+): ExcelJS.Worksheet {
   const slots = worksheetSlots(workbook);
-  if (slots[FIRST_SHEET_ID] !== RESERVED_FIRST_SHEET) {
-    throw new Error('the first sheet slot was not reserved with reserveFirstSheetSlot');
+  if (slots[slot] !== RESERVED_SHEET || slots.slice(FIRST_SHEET_ID, slot).includes(RESERVED_SHEET)) {
+    throw new Error(`sheet slot ${slot} was not reserved with reserveLeadingSheetSlots, or an earlier reserved slot is still empty`);
   }
-  slots[FIRST_SHEET_ID] = undefined;
-  const worksheet = workbook.addWorksheet(name);
-  if (worksheet.id !== FIRST_SHEET_ID) {
-    throw internalsChanged(`the worksheet took id ${worksheet.id} instead of the reserved first slot`);
+  slots[slot] = undefined;
+  const worksheet = workbook.addWorksheet(name, options);
+  if (worksheet.id !== slot) {
+    throw internalsChanged(`the worksheet took id ${worksheet.id} instead of the reserved slot ${slot}`);
   }
   return worksheet;
 }

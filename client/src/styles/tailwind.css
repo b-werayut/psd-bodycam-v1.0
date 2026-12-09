@@ -11,6 +11,7 @@
     --surface-raised: 0.955 0.012 255;
     --text-primary: 0.2 0.03 258;
     --text-secondary: 0.46 0.03 255;
+    --text-placeholder: 0.58 0.025 255;
     --hairline: 0.89 0.014 255;
     --control-border: 0.64 0.025 255;
     --structural: 0.2 0.03 258;
@@ -103,6 +104,7 @@
     --surface-raised: 0.22 0.035 258;
     --text-primary: 0.94 0.012 255;
     --text-secondary: 0.72 0.025 255;
+    --text-placeholder: 0.6 0.025 255;
     --hairline: 0.3 0.035 258;
     --control-border: 0.54 0.03 258;
     --structural: 0.13 0.025 258;
@@ -303,12 +305,22 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    .auth-login-loading {
+      animation: auth-loading-reveal 160ms ease-out 240ms backwards;
+    }
+
+    @keyframes auth-loading-reveal {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
     .auth-login-card {
       --auth-card-ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --auth-card-enter-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
       --auth-card-reflection: rgb(255 255 255 / 0.28);
       position: relative;
       isolation: isolate;
-      animation: auth-card-arrive 640ms var(--auth-card-ease) backwards;
+      animation: auth-card-arrive 900ms var(--auth-card-enter-ease) backwards;
     }
 
     .dark .auth-login-card {
@@ -328,7 +340,7 @@
         transparent 76%
       );
       opacity: 0;
-      animation: auth-card-reflect 1000ms var(--auth-card-ease) 160ms backwards;
+      animation: auth-card-reflect 1200ms var(--auth-card-enter-ease) 240ms backwards;
     }
 
     .auth-login-card-body,
@@ -338,28 +350,23 @@
     }
 
     .auth-login-card-header {
-      animation: auth-card-content-arrive 420ms var(--auth-card-ease) 60ms backwards;
+      animation: auth-card-content-arrive 700ms var(--auth-card-enter-ease) 100ms backwards;
     }
 
     .auth-login-content > * {
-      animation: auth-card-content-arrive 360ms var(--auth-card-ease) 100ms backwards;
+      animation: auth-card-content-arrive 640ms var(--auth-card-enter-ease) 160ms backwards;
     }
 
     .auth-login-content > :nth-child(2) {
-      animation-delay: 150ms;
+      animation-delay: 220ms;
     }
 
     .auth-login-content > :nth-child(n + 3) {
-      animation-delay: 200ms;
+      animation-delay: 280ms;
     }
 
     .auth-login-card-footer {
-      animation: auth-card-content-arrive 420ms var(--auth-card-ease) 200ms backwards;
-    }
-
-    .auth-login-card:focus-within::before,
-    .auth-login-card:focus-within .auth-login-content > * {
-      animation: none;
+      animation: auth-card-content-arrive 700ms var(--auth-card-enter-ease) 240ms backwards;
     }
 
     .auth-login-card .auth-login-primary-action > [data-icon='inline-end'] {
@@ -373,8 +380,8 @@
 
     @keyframes auth-card-arrive {
       from {
-        opacity: 0.6;
-        transform: translateY(20px) scale(0.985);
+        opacity: 0;
+        transform: translateY(18px);
       }
       to {
         opacity: 1;
@@ -384,8 +391,8 @@
 
     @keyframes auth-card-content-arrive {
       from {
-        opacity: 0.65;
-        transform: translateY(8px);
+        opacity: 0;
+        transform: translateY(6px);
       }
       to {
         opacity: 1;

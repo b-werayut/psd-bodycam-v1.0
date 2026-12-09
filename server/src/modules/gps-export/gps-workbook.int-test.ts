@@ -5,6 +5,8 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import ExcelJS from 'exceljs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { measureRoute } from '../tracking/route-builder';
+import { metersBetween } from '../tracking/stale-start';
 import { excelDateTimeCells } from './excel-cells';
 import {
   writeGpsWorkbook,
@@ -34,6 +36,7 @@ const META: WorkbookMeta = {
   requestedByName: 'สมชาย ใจดี',
   generatedAt: new Date('2026-12-03T05:04:05Z'),
 };
+const RULES = { stopRadiusM: 50, stopMinMinutes: 5, gapSeconds: 90 };
 const CAM_A: WorkbookDevice = { deviceId: 11n, code: 'CAM-A', name: 'กล้องหน้า' };
 const CAM_B: WorkbookDevice = { deviceId: 12n, code: 'CAM-B', name: null };
 const FIRST_AT = Date.parse('2026-12-03T01:00:00Z');
@@ -42,7 +45,15 @@ const NOTES = [
   'มีเฉพาะช่วงที่กล้องจับสัญญาณ GPS ได้',
   'ตัดจุดที่กระโดดผิดปกติออกแล้ว',
   'พิกัดเป็นค่าจากกล้อง ไม่ได้ปรับเส้นแบบหน้าแผนที่',
+  'ระยะทางคิดด้วยกฎเดียวกับหน้าแผนที่: ต่อเส้นตรงระหว่างจุด ไม่นับ GPS ที่แกว่งตอนจอด และไม่ได้ปรับตามถนน',
+  'ช่วงที่ขาดสัญญาณนับเป็นเส้นตรง ระยะทางของวันนั้นจึงเป็นค่าประมาณ',
+  'ระยะทางรายวันตัดตามวันเวลาไทย เส้นที่วิ่งข้ามเที่ยงคืนนับในวันถัดไป ยอดรวมต่อกล้องเท่ากับผลรวมรายวัน',
+  'ระยะทางเป็นของกล้องที่ติดตัวคน ไม่ใช่ของรถ คนที่นั่งรถคันเดียวกันจะได้ระยะใกล้กัน',
 ];
+const SUMMARY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม (กม.)', 'ค่าประมาณ', 'ชื่อ tab'];
+const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง (กม.)', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
+const BANGKOK_MIDNIGHT = Date.parse('2026-12-03T17:00:00Z');
+const LNG_PER_METER = 1 / (111_320 * Math.cos((13.7 * Math.PI) / 180));
 
 let dir: string;
 let fileNo = 0;
@@ -65,6 +76,16 @@ function points(count: number, offset = 0): GpsPoint[] {
     lng: 100.5 + (offset + i) / 1e6,
   }));
 }
+
+function drive(fromS: number, toS: number, startLng: number): GpsPoint[] {
+  const out: GpsPoint[] = [];
+  for (let s = fromS, i = 0; s <= toS; s += 15, i += 1) {
+    out.push({ at: new Date(BANGKOK_MIDNIGHT + s * 1000), lat: 13.7, lng: startLng + i * 150 * LNG_PER_METER });
+  }
+  return out;
+}
+
+const km = (meters: number) => Math.round(meters / 10) / 100;
 
 function fromBatches(byDevice: Map<bigint, GpsPoint[][]>) {
   return async function* (device: WorkbookDevice): AsyncGenerator<GpsPoint[]> {
@@ -96,7 +117,7 @@ function sheetText(sheet: ExcelJS.Worksheet): unknown[] {
 function tableRows(summary: ExcelJS.Worksheet): unknown[][] {
   const rows: unknown[][] = [];
   for (let r = 1; r <= summary.rowCount; r += 1) {
-    rows.push(cells(summary, r));
+    rows.push(cells(summary, r, SUMMARY_HEADER.length));
   }
   const header = rows.findIndex((row) => row[0] === 'รหัสกล้อง');
   return rows.slice(header);
@@ -120,6 +141,7 @@ describe('writeGpsWorkbook', () => {
     const result = await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A, CAM_B],
       readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(2), points(1, 2)]]])),
     });
@@ -133,7 +155,7 @@ describe('writeGpsWorkbook', () => {
     });
     expect(outputFor(filePath)?.closed).toBe(true);
     const workbook = await readBack(filePath);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'CAM-A', 'CAM-B']);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A', 'CAM-B']);
     const summary = workbook.worksheets[0];
     const text = sheetText(summary);
     expect(text).toEqual(
@@ -147,9 +169,64 @@ describe('writeGpsWorkbook', () => {
     );
     expect(text.some((value) => typeof value === 'string' && /booking|แหล่งข้อมูล/i.test(value))).toBe(false);
     expect(tableRows(summary)).toEqual([
-      ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ชื่อ tab'],
-      ['CAM-A', 'กล้องหน้า', 3, 'CAM-A'],
-      ['CAM-B', null, 0, 'CAM-B'],
+      SUMMARY_HEADER,
+      ['CAM-A', 'กล้องหน้า', 3, 0, 'ไม่', 'CAM-A'],
+      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
+    ]);
+  });
+
+  it('gives each camera its distance in total and per Bangkok day, by the map rules', async () => {
+    const filePath = nextPath();
+    const evening = drive(-600, -15, 100.5);
+    const night = drive(0, 600, evening[evening.length - 1].lng + 150 * LNG_PER_METER);
+    const morning = drive(30_000, 30_300, 100.6);
+    const afterLoss = drive(31_000, 31_300, 100.62);
+    const result = await writeGpsWorkbook({
+      filePath,
+      meta: META,
+      routeRules: RULES,
+      devices: [CAM_A, CAM_B],
+      readBatches: fromBatches(new Map([[CAM_A.deviceId, [[...evening, ...night], [...morning, ...afterLoss]]]])),
+    });
+
+    const crossing = metersBetween(evening[evening.length - 1], night[0]);
+    const firstDayKm = km(measureRoute(evening, RULES).distanceM);
+    const secondDayKm = km(measureRoute([...night, ...morning, ...afterLoss], RULES).distanceM + Math.round(crossing));
+    expect(measureRoute([...night, ...morning, ...afterLoss], RULES).approx).toBe(true);
+    expect(firstDayKm).toBeGreaterThan(5);
+    expect(result.rowCount).toBe(evening.length + night.length + morning.length + afterLoss.length);
+    const workbook = await readBack(filePath);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A', 'CAM-B']);
+    expect(tableRows(workbook.worksheets[0]).slice(1)).toEqual([
+      ['CAM-A', 'กล้องหน้า', result.rowCount, Math.round((firstDayKm + secondDayKm) * 100) / 100, 'ใช่', 'CAM-A'],
+      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
+    ]);
+    const summaryRow = workbook.worksheets[0].getRow(workbook.worksheets[0].rowCount - 1);
+    expect(summaryRow.getCell(4).numFmt).toBe('#,##0.00');
+
+    const daily = workbook.getWorksheet('ระยะทางรายวัน') as ExcelJS.Worksheet;
+    expect(daily.rowCount).toBe(3);
+    expect(cells(daily, 1, DAILY_HEADER.length)).toEqual(DAILY_HEADER);
+    expect(daily.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 });
+    expect(daily.autoFilter).toBe('A1:H1');
+    const dayCells = (first: GpsPoint, last: GpsPoint) => [
+      excelDateTimeCells(first.at).date,
+      new Date(Date.UTC(1899, 11, 30) + excelDateTimeCells(first.at).time * 86_400_000),
+      new Date(Date.UTC(1899, 11, 30) + excelDateTimeCells(last.at).time * 86_400_000),
+    ];
+    const [firstDate, firstFrom, firstTo] = dayCells(evening[0], evening[evening.length - 1]);
+    const [secondDate, secondFrom, secondTo] = dayCells(night[0], afterLoss[afterLoss.length - 1]);
+    expect(cells(daily, 2, DAILY_HEADER.length)).toEqual([
+      'CAM-A', 'กล้องหน้า', firstDate, firstDayKm, 'ไม่', evening.length, firstFrom, firstTo,
+    ]);
+    expect(cells(daily, 3, DAILY_HEADER.length)).toEqual([
+      'CAM-A', 'กล้องหน้า', secondDate, secondDayKm, 'ใช่', night.length + morning.length + afterLoss.length, secondFrom, secondTo,
+    ]);
+    expect([3, 4, 7, 8].map((col) => daily.getRow(2).getCell(col).numFmt)).toEqual([
+      'dd/mm/yyyy',
+      '#,##0.00',
+      'hh:mm:ss',
+      'hh:mm:ss',
     ]);
   });
 
@@ -159,6 +236,7 @@ describe('writeGpsWorkbook', () => {
     await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A],
       readBatches: fromBatches(new Map([[CAM_A.deviceId, [[first, second]]]])),
     });
@@ -186,6 +264,7 @@ describe('writeGpsWorkbook', () => {
     await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A, CAM_B],
       readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(3)]]])),
     });
@@ -203,6 +282,7 @@ describe('writeGpsWorkbook', () => {
     const result = await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A, CAM_B],
       readBatches: fromBatches(new Map([[CAM_A.deviceId, [all.slice(0, 3), all.slice(3)]]])),
       maxDataRowsPerSheet: 2,
@@ -213,6 +293,7 @@ describe('writeGpsWorkbook', () => {
     const workbook = await readBack(filePath);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
       'สรุป',
+      'ระยะทางรายวัน',
       'CAM-A',
       'CAM-A (2)',
       'CAM-A (3)',
@@ -226,8 +307,8 @@ describe('writeGpsWorkbook', () => {
     });
     expect(lats).toEqual([[all[0].lat, all[1].lat], [all[2].lat, all[3].lat], [all[4].lat]]);
     expect(tableRows(workbook.worksheets[0]).slice(1)).toEqual([
-      ['CAM-A', 'กล้องหน้า', 5, 'CAM-A, CAM-A (2), CAM-A (3)'],
-      ['CAM-B', null, 0, 'CAM-B'],
+      ['CAM-A', 'กล้องหน้า', 5, 0, 'ไม่', 'CAM-A, CAM-A (2), CAM-A (3)'],
+      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
     ]);
   });
 
@@ -236,13 +317,14 @@ describe('writeGpsWorkbook', () => {
     const result = await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A],
       readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(4)]]])),
       maxDataRowsPerSheet: 2,
     });
 
     expect(result.devices[0].sheets).toEqual(['CAM-A', 'CAM-A (2)']);
-    expect((await readBack(filePath)).worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'CAM-A', 'CAM-A (2)']);
+    expect((await readBack(filePath)).worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A', 'CAM-A (2)']);
   });
 
   it('reports rows written at most every two seconds', async () => {
@@ -259,6 +341,7 @@ describe('writeGpsWorkbook', () => {
     await writeGpsWorkbook({
       filePath: nextPath(),
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A],
       readBatches: slowBatches,
       onRows: async (rowsWritten) => {
@@ -293,6 +376,7 @@ describe('writeGpsWorkbook', () => {
       writeGpsWorkbook({
         filePath,
         meta: META,
+        routeRules: RULES,
         devices: [CAM_A, CAM_B],
         readBatches: abortAfterFirst,
         signal: controller.signal,
@@ -313,6 +397,7 @@ describe('writeGpsWorkbook', () => {
       writeGpsWorkbook({
         filePath,
         meta: META,
+        routeRules: RULES,
         devices: [CAM_A],
         readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(3)]]])),
       }),
@@ -330,7 +415,7 @@ describe('writeGpsWorkbook', () => {
     }
 
     await expect(
-      writeGpsWorkbook({ filePath, meta: META, devices: [CAM_A], readBatches: failingBatches }),
+      writeGpsWorkbook({ filePath, meta: META, routeRules: RULES, devices: [CAM_A], readBatches: failingBatches }),
     ).rejects.toBe(failure);
     expect(outputFor(filePath)?.closed).toBe(true);
     expect(existsSync(filePath)).toBe(false);
@@ -348,6 +433,7 @@ describe('writeGpsWorkbook', () => {
       await expect(writeGpsWorkbook({
         filePath,
         meta: META,
+        routeRules: RULES,
         devices: [CAM_A],
         readBatches: fromBatches(new Map([[CAM_A.deviceId, [points(2)]]])),
         signal: exit.signal,
@@ -386,6 +472,7 @@ describe('writeGpsWorkbook', () => {
     const result = await writeGpsWorkbook({
       filePath,
       meta: META,
+      routeRules: RULES,
       devices: [CAM_A],
       readBatches: manyBatches,
     });
@@ -398,7 +485,8 @@ describe('writeGpsWorkbook', () => {
     expect(Math.max(...rss) - before.rss).toBeLessThanOrEqual(150 * MB);
     expect(sizeHalfway).toBeGreaterThan(MB);
     const workbook = await readBack(filePath);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'CAM-A']);
-    expect(tableRows(workbook.worksheets[0])[1]).toEqual(['CAM-A', 'กล้องหน้า', 300_000, 'CAM-A']);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A']);
+    expect(tableRows(workbook.worksheets[0])[1]).toEqual(['CAM-A', 'กล้องหน้า', 300_000, expect.any(Number), 'ไม่', 'CAM-A']);
+    expect(workbook.getWorksheet('ระยะทางรายวัน')?.rowCount).toBe(5);
   }, 120_000);
 });

@@ -10,9 +10,18 @@ import { workOrdersApi, type WorkOrderRow } from '@/features/work-orders/workOrd
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { gpsExportsApi } from './gpsExports.api';
 import { historyApi, type RouteHistory } from './history.api';
-import { bangkokInstant, dayWindowOf, bangkokDateOf, shiftDay } from './historyRange';
+import { earliestExportStart } from './gpsExportRange';
+import { bangkokInstant, dayWindowOf, bangkokDateOf, rangeFieldsOf, shiftDay } from './historyRange';
 import { HistoryPage } from './HistoryPage';
 
+vi.mock('@/components/ui/date-time-picker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/components/ui/date-time-picker')>();
+  const native = await import('@/test/nativeDateTimePicker');
+  return {
+    DateTimePicker: (props: Parameters<typeof real.DateTimePicker>[0]) =>
+      props.id?.startsWith('gps-export-') ? <real.DateTimePicker {...props} /> : <native.DateTimePicker {...props} id={props.id ?? ''} />,
+  };
+});
 vi.mock('@/components/map/MapCanvas', () => ({
   MapCanvas: ({ children }: { children: ReactNode }) => <div data-testid="map">{children}</div>,
 }));
@@ -265,7 +274,7 @@ describe('HistoryPage', () => {
     expect(workOrdersApi.list).toHaveBeenCalledTimes(1);
   });
 
-  it('clips a work order to the draft datepicker range across midnight, loading only on confirmation', async () => {
+  it('a work order fills its whole period even when the typed range covers only part of it, loading only on confirmation', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
@@ -284,11 +293,11 @@ describe('HistoryPage', () => {
     await user.type(picker, 'ตรวจอาคาร');
     await user.click(await screen.findByRole('option', { name: /WO-001/ }));
     expect(workOrdersApi.list).toHaveBeenCalledWith({ deviceId: '1', page: 1, pageSize: 100 });
-    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d2}T23:30`);
-    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T05:00`);
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d2}T23:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T06:00`);
     expect(historyApi.history).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
-    await waitFor(() => expect(historyApi.history).toHaveBeenLastCalledWith('1', bangkokInstant(d2, '23:30'), bangkokInstant(d1, '05:00')));
+    await waitFor(() => expect(historyApi.history).toHaveBeenLastCalledWith('1', bangkokInstant(d2, '23:00'), bangkokInstant(d1, '06:00')));
     expect(picker).toHaveValue('WO-001 · ตรวจอาคาร 001');
     await user.click(screen.getByRole('button', { name: 'ล้างใบงาน' }));
     expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d2}T23:30`);
@@ -383,16 +392,20 @@ describe('HistoryPage', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('keeps the 36-hour route limit when a work period is longer', async () => {
+  it('a work period over 7 days fills its whole range and keeps the 7-day map limit', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
-    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d2, '00:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
+    const d9 = shiftDay(todayYmd, -9);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d9, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
     renderAt('?deviceId=1');
     const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
     await waitFor(() => expect(picker).toBeEnabled());
     await user.click(picker);
     await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
-    expect(screen.getByText('ช่วงเวลาต้องไม่เกิน 36 ชั่วโมง')).toBeInTheDocument();
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d9}T06:00`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T23:00`);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน$/);
+    expect(screen.queryByRole('button', { name: 'Export ช่วงนี้เป็น Excel' })).toBeNull();
     expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
     expect(historyApi.history).not.toHaveBeenCalled();
     setField('เริ่มต้น', `${d1}T00:00`);
@@ -423,7 +436,7 @@ describe('HistoryPage', () => {
     expect(await screen.findByTestId('route')).toHaveTextContent('1 segments');
     expect(within(screen.getByRole('complementary')).getByText('จุดแวะ 1 แห่ง')).toBeInTheDocument();
     expect(screen.queryByText(/41 จุด/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /จุดแวะที่ 1/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^จุดแวะที่ 1/ })).toBeInTheDocument();
     expect(screen.getByText(/^ระยะทางรวม 12\.4\sกม\.$/)).toBeInTheDocument();
     expect(screen.queryByText('ช่วงไม่มีสัญญาณนับเป็นระยะเส้นตรง')).not.toBeInTheDocument();
     expect(historyApi.history).toHaveBeenCalledTimes(1);
@@ -453,7 +466,7 @@ describe('HistoryPage', () => {
     await user.click(screen.getByRole('button', { name: 'ตัวเลือกและลำดับเส้นทาง' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByLabelText('เริ่มต้น')).toHaveValue(`${todayYmd}T00:00`);
-    await user.click(within(dialog).getByRole('button', { name: /จุดแวะที่ 1/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^จุดแวะที่ 1/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByTestId('route')).toHaveAttribute('data-focus', '[13.75,100.5]');
     expect(historyApi.history).toHaveBeenCalledTimes(1);
@@ -495,24 +508,62 @@ describe('HistoryPage', () => {
     expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T06:00:45.000`);
   });
 
-  it('a range over 36 h, a reversed range or an empty date and time cannot be shown', async () => {
+  it('marks the field to fix: over 7 days, reversed or missing end, missing or future start', async () => {
     renderAt(q(today));
     await screen.findByTestId('route');
     const show = screen.getByRole('button', { name: 'ดูเส้นทาง' });
+    const start = () => screen.getByLabelText('เริ่มต้น');
+    const end = () => screen.getByLabelText('สิ้นสุด');
+    const d8 = shiftDay(todayYmd, -8);
+    const tomorrow = shiftDay(todayYmd, 1);
 
-    setField('เริ่มต้น', `${d2}T00:00`);
-    setField('สิ้นสุด', `${d1}T13:00`);
+    setField('เริ่มต้น', `${d8}T00:00`);
+    setField('สิ้นสุด', `${d1}T00:01`);
     expect(show).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('ช่วงเวลาต้องไม่เกิน 36 ชั่วโมง');
+    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน$/);
+    expect(end()).toHaveAttribute('aria-invalid', 'true');
+    expect(end()).toHaveAccessibleDescription('ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน');
+    expect(start()).not.toHaveAttribute('aria-invalid');
+
+    setField('สิ้นสุด', `${d1}T00:00`);
+    expect(show).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(end()).not.toHaveAttribute('aria-invalid');
 
     setField('เริ่มต้น', `${d2}T20:00`);
     setField('สิ้นสุด', `${d2}T06:00`);
     expect(show).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('เวลาสิ้นสุดต้องหลังเวลาเริ่ม');
+    expect(end()).toHaveAttribute('aria-invalid', 'true');
 
+    setField('สิ้นสุด', '');
+    expect(screen.getByRole('alert')).toHaveTextContent('กรอกวันและเวลาให้ครบ');
+    expect(end()).toHaveAttribute('aria-invalid', 'true');
+    expect(start()).not.toHaveAttribute('aria-invalid');
+
+    setField('สิ้นสุด', `${d1}T06:00`);
     setField('เริ่มต้น', '');
     expect(show).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('กรอกวันและเวลาให้ครบ');
+    expect(start()).toHaveAttribute('aria-invalid', 'true');
+    expect(start()).toHaveAccessibleDescription('กรอกวันและเวลาให้ครบ');
+    expect(end()).not.toHaveAttribute('aria-invalid');
+
+    setField('เริ่มต้น', `${tomorrow}T00:00`);
+    setField('สิ้นสุด', `${tomorrow}T01:00`);
+    expect(screen.getByRole('alert')).toHaveTextContent('เวลาเริ่มต้องไม่อยู่ในอนาคต');
+    expect(start()).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('limits the end picker to 7 days after the start and never past now', async () => {
+    renderAt(q(today));
+    await screen.findByTestId('route');
+    const d10 = shiftDay(todayYmd, -10);
+    setField('เริ่มต้น', `${d10}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('min', `${d10}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', `${shiftDay(d10, 7)}T08:30`);
+    setField('เริ่มต้น', `${d1}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', screen.getByLabelText('เริ่มต้น').getAttribute('max'));
   });
 
   it('the loaded range is named under the fields', async () => {
@@ -785,14 +836,113 @@ describe('HistoryPage edge cases', () => {
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
       { ...workOrder('PLANNED', bangkokInstant(d1, '08:30')!, null), workWindow: null },
+      workOrder('LATER', bangkokInstant(shiftDay(todayYmd, 1), '08:30')!, null),
       workOrder('DONE', bangkokInstant(d1, '08:30')!, bangkokInstant(d1, '09:30')!),
-    ], page: 1, pageSize: 100, total: 2 });
+    ], page: 1, pageSize: 100, total: 3 });
     renderAt('?deviceId=1');
     const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
     await waitFor(() => expect(picker).toBeEnabled());
     await user.click(picker);
     expect(screen.getByRole('option', { name: /WO-DONE/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /WO-PLANNED/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /WO-PLANNED|WO-LATER/ })).not.toBeInTheDocument();
+  });
+
+  it('starts a work period older than the kept GPS data at the oldest kept time', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [
+      workOrder('ANCIENT', bangkokInstant(shiftDay(todayYmd, -200), '08:00')!, bangkokInstant(shiftDay(todayYmd, -88), '09:00')!),
+    ], page: 1, pageSize: 100, total: 1 });
+    renderAt('?deviceId=1');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-ANCIENT/ }));
+    const oldest = rangeFieldsOf({ from: earliestExportStart(new Date()).toISOString(), to: earliestExportStart(new Date()).toISOString() });
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${oldest.startDate}T${oldest.startTime}`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${shiftDay(todayYmd, -88)}T09:00`);
+  });
+
+  it('opens Export Excel with the typed times before the route is shown, widened to whole minutes', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'tracking:export']);
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    vi.mocked(gpsExportsApi.request).mockResolvedValue({
+      id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
+      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+    });
+    renderAt('?deviceId=1');
+    setField('เริ่มต้น', `${d2}T08:15:20`);
+    setField('สิ้นสุด', `${d1}T17:40:05`);
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
+    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+      deviceIds: ['1'], startAt: bangkokInstant(d2, '08:15'), endAt: bangkokInstant(d1, '17:41'),
+    }));
+    expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
+  it('opens Export Excel with the shown range when the typed range is reversed', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'tracking:export']);
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    vi.mocked(gpsExportsApi.request).mockResolvedValue({
+      id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
+      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+    });
+    renderAt(q(yesterday));
+    await screen.findByTestId('route');
+    setField('เริ่มต้น', `${d1}T20:00`);
+    setField('สิ้นสุด', `${d1}T06:00`);
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
+    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+      deviceIds: ['1'], startAt: yesterday.from, endAt: yesterday.to,
+    }));
+  });
+
+  it('offers Export Excel for a work period over 7 days and exports its whole range', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'work-orders:read', 'tracking:export']);
+    const d9 = shiftDay(todayYmd, -9);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d9, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    vi.mocked(gpsExportsApi.request).mockResolvedValue({
+      id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
+      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+    });
+    renderAt('?deviceId=1');
+    const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent('ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel');
+    expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Export ช่วงนี้เป็น Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
+    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+      deviceIds: ['1'], startAt: bangkokInstant(d9, '06:00'), endAt: bangkokInstant(d1, '23:00'),
+    }));
+    expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
+  it('copies the coordinates of a timeline stop', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderAt(q(today));
+    await screen.findByTestId('route');
+    expect(within(screen.getByRole('complementary')).getByText('13.750000, 100.500000')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'คัดลอกพิกัด จุดแวะที่ 1' }));
+    expect(writeText).toHaveBeenCalledWith('13.750000, 100.500000');
+    expect(await screen.findByText('คัดลอกพิกัดแล้ว')).toBeInTheDocument();
+    expect(screen.getByTestId('route')).toHaveAttribute('data-focus', 'null');
   });
 
   it('lists no-signal gaps, distances between stops and silent minutes in the timeline', async () => {
@@ -819,5 +969,9 @@ describe('HistoryPage edge cases', () => {
     expect(screen.getByText(/^ห่างจากจุดแวะก่อนหน้า/)).toBeInTheDocument();
     expect(screen.getByText('ไม่มีสัญญาณ 2 นาที')).toBeInTheDocument();
     expect(screen.getByText(/^จุดแวะที่ 1/)).not.toHaveClass('text-muted-foreground');
+    expect(screen.getAllByRole('button', { name: /^คัดลอกพิกัด/ }).map((button) => button.getAttribute('aria-label')))
+      .toEqual(['คัดลอกพิกัด จุดแวะที่ 1', 'คัดลอกพิกัด จุดแวะที่ 2']);
+    expect(screen.getByText('13.790000, 100.600000')).toBeInTheDocument();
+    expect(screen.queryByText('13.760000, 100.500000')).toBeNull();
   });
 });

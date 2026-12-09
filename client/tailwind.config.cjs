@@ -22,6 +22,7 @@ module.exports = {
         ring: oklch('--ring'),
         background: oklch('--background'),
         foreground: oklch('--foreground'),
+        placeholder: oklch('--text-placeholder'),
         canvas: oklch('--canvas'),
         surface: {
           DEFAULT: oklch('--surface'),

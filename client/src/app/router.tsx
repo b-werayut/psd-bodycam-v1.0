@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
+import { LoginPageLoading } from '@/features/auth/LoginPageLayout';
 import { MobileOnlyPage } from '@/features/auth/MobileOnlyPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { RequirePermission } from '@/features/auth/RequirePermission';
@@ -58,7 +59,7 @@ function guardedLazy(
 export const appRoutes: RouteObject[] = [
   {
     path: '/login',
-    HydrateFallback: RouteHydrationFallback,
+    HydrateFallback: LoginPageLoading,
     errorElement: <RouteErrorPage />,
     lazy: async () => {
       const { LoginPage } = await import('@/features/auth/LoginPage');

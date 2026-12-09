@@ -67,7 +67,7 @@ describe('resolveReadyFile', () => {
     ).rejects.toMatchObject({ code: 'EXPORT_EXPIRED' });
     expect(markExpired).toHaveBeenCalledOnce();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Evidence export 9 is Ready but its file is missing or unreadable (evidence/folder.mp4); marking Expired',
+      'Evidence export 9 is Ready but its file is missing or unreadable (evidence/folder.mp4), marking it Expired',
     );
   });
 });

@@ -1,0 +1,21 @@
+@keyframes action-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.action-toast-progress {
+  animation-name: action-toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+[data-sonner-toast][data-expanded='true'] .action-toast-progress,
+[data-sonner-toast][data-swiping='true'] .action-toast-progress {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-toast-progress {
+    animation: none;
+  }
+}

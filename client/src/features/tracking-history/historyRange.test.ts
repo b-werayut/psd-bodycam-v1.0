@@ -4,10 +4,13 @@ import {
   bangkokDateOf,
   bangkokInstant,
   dayWindowOf,
+  HISTORY_MAX_DAYS,
+  historyEndLimit,
   historyHref,
   historySearch,
   isFutureDay,
   parseHistoryQuery,
+  problemField,
   rangeFieldsOf,
   rangeProblem,
   shiftDay,
@@ -73,15 +76,32 @@ describe('Bangkok date + time fields', () => {
 describe('rangeProblem', () => {
   const at = (from: string, to: string) => ({ from, to });
 
-  it('null when valid; exactly 36 h is valid', () => {
-    expect(rangeProblem(at('2026-11-21T15:00:00.000Z', '2026-11-23T03:00:00.000Z'), now)).toBeNull();
+  it('null when valid; exactly 7 days is valid', () => {
+    expect(HISTORY_MAX_DAYS).toBe(7);
+    expect(rangeProblem(at('2026-11-16T03:00:00.000Z', '2026-11-23T03:00:00.000Z'), now)).toBeNull();
   });
 
   it('incomplete, endBeforeStart, tooLong, future', () => {
     expect(rangeProblem(null, now)).toBe('incomplete');
     expect(rangeProblem(at('2026-11-22T10:00:00.000Z', '2026-11-22T10:00:00.000Z'), now)).toBe('endBeforeStart');
-    expect(rangeProblem(at('2026-11-21T14:59:00.000Z', '2026-11-23T03:00:00.000Z'), now)).toBe('tooLong');
+    expect(rangeProblem(at('2026-11-16T02:59:59.999Z', '2026-11-23T03:00:00.000Z'), now)).toBe('tooLong');
     expect(rangeProblem(at('2026-11-23T03:01:00.000Z', '2026-11-23T05:00:00.000Z'), now)).toBe('future');
+  });
+
+  it('problemField points at the field the user has to fix', () => {
+    const empty = { startDate: '', startTime: '', endDate: '', endTime: '' };
+    const startOnly = { ...empty, startDate: '2026-11-22', startTime: '10:00' };
+    expect(problemField('incomplete', empty)).toBe('start');
+    expect(problemField('incomplete', { ...empty, endDate: '2026-11-22', endTime: '10:00' })).toBe('start');
+    expect(problemField('incomplete', startOnly)).toBe('end');
+    expect(problemField('future', startOnly)).toBe('start');
+    expect(problemField('endBeforeStart', startOnly)).toBe('end');
+    expect(problemField('tooLong', startOnly)).toBe('end');
+  });
+
+  it('historyEndLimit is 7 days after the start, never later than now', () => {
+    expect(historyEndLimit('2026-11-10T03:00:00.000Z', now).toISOString()).toBe('2026-11-17T03:00:00.000Z');
+    expect(historyEndLimit('2026-11-20T03:00:00.000Z', now)).toEqual(now);
   });
 });
 
@@ -100,15 +120,15 @@ describe('shiftWindow / spansDays', () => {
 });
 
 describe('parseHistoryQuery', () => {
-  it('keeps a valid range of at most 36 h', () => {
+  it('keeps a valid range of at most 7 days', () => {
     const q = parseHistoryQuery(new URLSearchParams('deviceId=7&from=2026-11-21T17:00:00.000Z&to=2026-11-22T17:00:00.000Z'), now);
     expect(q).toEqual({ deviceId: '7', from: '2026-11-21T17:00:00.000Z', to: '2026-11-22T17:00:00.000Z' });
-    const longest = parseHistoryQuery(new URLSearchParams('from=2026-11-21T15:00:00.000Z&to=2026-11-23T03:00:00.000Z'), now);
-    expect(longest).toEqual({ deviceId: null, from: '2026-11-21T15:00:00.000Z', to: '2026-11-23T03:00:00.000Z' });
+    const longest = parseHistoryQuery(new URLSearchParams('from=2026-11-16T03:00:00.000Z&to=2026-11-23T03:00:00.000Z'), now);
+    expect(longest).toEqual({ deviceId: null, from: '2026-11-16T03:00:00.000Z', to: '2026-11-23T03:00:00.000Z' });
   });
 
-  it('a range one minute over 36 h falls back to today', () => {
-    const q = parseHistoryQuery(new URLSearchParams('from=2026-11-21T14:59:00.000Z&to=2026-11-23T03:00:00.000Z'), now);
+  it('a range one minute over 7 days falls back to today', () => {
+    const q = parseHistoryQuery(new URLSearchParams('from=2026-11-16T02:59:00.000Z&to=2026-11-23T03:00:00.000Z'), now);
     expect(q).toEqual({ deviceId: null, ...dayWindowOf('2026-11-23') });
   });
 
@@ -117,7 +137,7 @@ describe('parseHistoryQuery', () => {
     for (const search of [
       '',
       'from=x&to=y',
-      'from=2026-11-20T00:00:00.000Z&to=2026-11-22T00:00:00.000Z',
+      'from=2026-11-10T00:00:00.000Z&to=2026-11-22T00:00:00.000Z',
       'from=2026-11-25T00:00:00.000Z&to=2026-11-25T10:00:00.000Z',
     ]) {
       expect(parseHistoryQuery(new URLSearchParams(search), now)).toMatchObject({ deviceId: null, ...today });
@@ -130,13 +150,13 @@ describe('links', () => {
     expect(historySearch({ deviceId: '7', from: 'a', to: 'b' })).toBe('deviceId=7&from=a&to=b');
   });
 
-  it('historyHref: no time = today; a long work window = its last 36 h', () => {
+  it('historyHref: no time = today; a long work window = its last 7 days', () => {
     expect(historyHref({ deviceId: '7', now })).toBe(
       '/tracking/history?deviceId=7&from=2026-11-22T17%3A00%3A00.000Z&to=2026-11-23T17%3A00%3A00.000Z',
     );
     expect(
-      historyHref({ deviceId: '7', startAt: '2026-11-20T00:00:00.000Z', endAt: '2026-11-22T12:00:00.000Z', now }),
-    ).toBe('/tracking/history?deviceId=7&from=2026-11-21T00%3A00%3A00.000Z&to=2026-11-22T12%3A00%3A00.000Z');
+      historyHref({ deviceId: '7', startAt: '2026-11-10T00:00:00.000Z', endAt: '2026-11-22T12:00:00.000Z', now }),
+    ).toBe('/tracking/history?deviceId=7&from=2026-11-15T12%3A00%3A00.000Z&to=2026-11-22T12%3A00%3A00.000Z');
   });
 
   it('historyHref: an open work window runs until now', () => {

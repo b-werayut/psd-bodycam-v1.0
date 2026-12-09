@@ -2,9 +2,9 @@ import { PassThrough } from 'node:stream';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import {
-  addWorksheetInFirstSlot,
+  addWorksheetInSlot,
   onArchiveError,
-  reserveFirstSheetSlot,
+  reserveLeadingSheetSlots,
   waitForSheetDrain,
   type StreamingWorkbook,
 } from './exceljs-stream-internals';
@@ -29,45 +29,52 @@ function writeRows(sheet: ExcelJS.Worksheet, count: number): void {
   }
 }
 
-describe('first sheet slot', () => {
-  it('puts a sheet added last into the first tab', async () => {
+describe('leading sheet slots', () => {
+  it('puts sheets added last into the reserved leading tabs, in slot order', async () => {
     const { workbook, bytes } = inMemoryWorkbook();
-    reserveFirstSheetSlot(workbook);
+    reserveLeadingSheetSlots(workbook, 2);
     const device = workbook.addWorksheet('CAM-A');
     writeRows(device, 3);
     device.commit();
-    const summary = addWorksheetInFirstSlot(workbook, 'สรุป');
+    const summary = addWorksheetInSlot(workbook, 1, 'สรุป');
     summary.addRow(['total', 3]).commit();
     summary.commit();
+    const daily = addWorksheetInSlot(workbook, 2, 'ระยะทางรายวัน');
+    daily.addRow(['CAM-A', 1.5]).commit();
+    daily.commit();
     await workbook.commit();
 
-    expect(summary.id).toBe(1);
+    expect([summary.id, daily.id, device.id]).toEqual([1, 2, 3]);
     const readBack = new ExcelJS.Workbook();
     await readBack.xlsx.load(bytes());
-    expect(readBack.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'CAM-A']);
+    expect(readBack.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A']);
     expect(readBack.getWorksheet('สรุป')?.getCell('B1').value).toBe(3);
+    expect(readBack.getWorksheet('ระยะทางรายวัน')?.getCell('B1').value).toBe(1.5);
     expect(readBack.getWorksheet('CAM-A')?.rowCount).toBe(3);
   });
 
   it('refuses to reserve after a worksheet was added', () => {
     const { workbook } = inMemoryWorkbook();
     workbook.addWorksheet('CAM-A');
-    expect(() => reserveFirstSheetSlot(workbook)).toThrow(/before any worksheet is added/);
+    expect(() => reserveLeadingSheetSlots(workbook, 2)).toThrow(/before any worksheet is added/);
   });
 
-  it('refuses to fill a slot that was not reserved', () => {
+  it('refuses to fill a slot that was not reserved, or a later slot before an earlier one', () => {
     const { workbook } = inMemoryWorkbook();
-    expect(() => addWorksheetInFirstSlot(workbook, 'สรุป')).toThrow(/not reserved/);
+    expect(() => addWorksheetInSlot(workbook, 1, 'สรุป')).toThrow(/not reserved/);
+    reserveLeadingSheetSlots(workbook, 2);
+    expect(() => addWorksheetInSlot(workbook, 2, 'ระยะทางรายวัน')).toThrow(/earlier reserved slot is still empty/);
+    expect(() => addWorksheetInSlot(workbook, 3, 'CAM-A')).toThrow(/not reserved/);
   });
 
-  it('rejects an ExcelJS writer that puts the summary in an unexpected slot', () => {
+  it('rejects an ExcelJS writer that puts a sheet in an unexpected slot', () => {
     const workbook = {
       _worksheets: [],
       addWorksheet: () => ({ id: 2 }),
     } as unknown as StreamingWorkbook;
-    reserveFirstSheetSlot(workbook);
+    reserveLeadingSheetSlots(workbook, 1);
 
-    expect(() => addWorksheetInFirstSlot(workbook, 'สรุป')).toThrow(/worksheet took id 2 instead of the reserved first slot/);
+    expect(() => addWorksheetInSlot(workbook, 1, 'สรุป')).toThrow(/worksheet took id 2 instead of the reserved slot 1/);
   });
 });
 
@@ -113,8 +120,8 @@ describe('onArchiveError', () => {
 describe('missing internals', () => {
   it('fails fast with a clear error', async () => {
     const notAWriter = {} as StreamingWorkbook;
-    expect(() => reserveFirstSheetSlot(notAWriter)).toThrow(INTERNALS_CHANGED);
-    expect(() => addWorksheetInFirstSlot(notAWriter, 'สรุป')).toThrow(INTERNALS_CHANGED);
+    expect(() => reserveLeadingSheetSlots(notAWriter, 2)).toThrow(INTERNALS_CHANGED);
+    expect(() => addWorksheetInSlot(notAWriter, 1, 'สรุป')).toThrow(INTERNALS_CHANGED);
     expect(() => onArchiveError(notAWriter, () => undefined)).toThrow(INTERNALS_CHANGED);
     const plainSheet = new ExcelJS.Workbook().addWorksheet('CAM-A');
     await expect(waitForSheetDrain(plainSheet, new AbortController().signal)).rejects.toThrow(INTERNALS_CHANGED);

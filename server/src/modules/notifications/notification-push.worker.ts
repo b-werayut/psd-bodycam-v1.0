@@ -25,7 +25,7 @@ export class NotificationPushWorker implements OnApplicationBootstrap, BeforeApp
   onApplicationBootstrap(): void {
     const url = (process.env.REDIS_URL ?? '').trim();
     if (!url) {
-      this.logger.warn('REDIS_URL is not set - notification-push queue not started (the sweep still sends pushes)');
+      this.logger.warn('REDIS_URL is not set, so the notification-push queue is not started, but the sweep still sends pushes');
       return;
     }
     const connection = queueConnection(url, 'worker');
@@ -61,7 +61,7 @@ export class NotificationPushWorker implements OnApplicationBootstrap, BeforeApp
       });
       const result = await Promise.race([worker.close().catch(() => undefined), timeout]);
       clearTimeout(timer);
-      if (result === 'timeout') this.logger.warn(`Closing notification-push queue did not finish in ${CLOSE_TIMEOUT_MS} ms - disconnecting`);
+      if (result === 'timeout') this.logger.warn(`Closing notification-push queue did not finish in ${CLOSE_TIMEOUT_MS} ms, disconnecting`);
     }
     connection?.disconnect();
   }

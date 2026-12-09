@@ -15,6 +15,15 @@ function Harness({ initial = '2026-12-07T09:15', onChange = vi.fn() } = {}) {
     onChange={(next) => { onChange(next); setValue(next); }} />;
 }
 
+const SECOND_MIN = '2026-12-06T09:00:10.500';
+const SECOND_MAX = '2026-12-08T18:30:45.250';
+
+function SecondHarness({ initial, onChange = vi.fn() }: { initial: string; onChange?: (value: string) => void }) {
+  const [value, setValue] = useState(initial);
+  return <DateTimePicker id="clip" label="วันและเวลาเริ่มต้น" precision="second" value={value} min={SECOND_MIN} max={SECOND_MAX}
+    onChange={(next) => { onChange(next); setValue(next); }} />;
+}
+
 const trigger = () => screen.getByRole('button', { name: 'วันและเวลาเริ่มต้น' });
 const apply = () => screen.getByRole('button', { name: 'ยืนยัน' });
 const dayButton = (day: string) => {
@@ -133,5 +142,53 @@ describe('DateTimePicker', () => {
     expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveValue('15');
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(changed).toHaveBeenCalledWith('2026-12-07T09:15');
+  });
+
+  describe('with second precision', () => {
+    it('shows seconds and keeps the exact lower bound when its second is chosen', async () => {
+      const user = userEvent.setup();
+      const changed = vi.fn();
+      renderWithProviders(<SecondHarness initial="2026-12-07T09:15:30" onChange={changed} />);
+      expect(trigger()).toHaveTextContent('09:15:30');
+      await user.click(trigger());
+      const seconds = screen.getByRole('combobox', { name: 'วินาที' });
+      expect(seconds).toHaveValue('30');
+      expect(within(seconds).getByRole('option', { name: '00' })).toBeEnabled();
+      await user.click(dayButton('2026-12-06'));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'นาที' }), '00');
+      expect(within(seconds).getByRole('option', { name: '09' })).toBeDisabled();
+      await user.selectOptions(seconds, '10');
+      await user.click(apply());
+      expect(changed).toHaveBeenCalledExactlyOnceWith(SECOND_MIN);
+    });
+
+    it('explains a second past the upper bound and accepts the exact upper bound', async () => {
+      const user = userEvent.setup();
+      const changed = vi.fn();
+      renderWithProviders(<SecondHarness initial="2026-12-08T18:29:50" onChange={changed} />);
+      await user.click(trigger());
+      await user.selectOptions(screen.getByRole('combobox', { name: 'นาที' }), '30');
+      expect(screen.getByRole('alert')).toHaveTextContent('กรุณาเลือกเวลาในช่วง 6 ธ.ค. 2569 · 09:00:10 – 8 ธ.ค. 2569 · 18:30:45');
+      expect(apply()).toBeDisabled();
+      await user.selectOptions(screen.getByRole('combobox', { name: 'วินาที' }), '45');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await user.click(apply());
+      expect(changed).toHaveBeenCalledExactlyOnceWith(SECOND_MAX);
+    });
+
+    it('keeps the stored fraction of the current value and starts an empty value at midnight', async () => {
+      const user = userEvent.setup();
+      const changed = vi.fn();
+      const rendered = renderWithProviders(<SecondHarness initial="2026-12-07T09:15:30.750" onChange={changed} />);
+      await user.click(trigger());
+      await user.click(apply());
+      expect(changed).toHaveBeenCalledExactlyOnceWith('2026-12-07T09:15:30.750');
+      rendered.unmount();
+      renderWithProviders(<SecondHarness initial="" />);
+      await user.click(trigger());
+      expect(screen.getByRole('combobox', { name: 'วินาที' })).toHaveValue('00');
+      expect(screen.getByRole('combobox', { name: 'วินาที' })).toBeDisabled();
+    });
   });
 });

@@ -22,7 +22,7 @@ describe('upsertTeamByRef after concurrent creation', () => {
 
   it('reports that the team no longer exists when the next read is also empty', async () => {
     const { tx } = conflictedInsert([]);
-    await expect(upsertTeamByRef(tx, 'TEAM-REMOVED')).rejects.toThrow('TEAM-REMOVED vanished after a conflict');
+    await expect(upsertTeamByRef(tx, 'TEAM-REMOVED')).rejects.toThrow('TEAM-REMOVED not found after a conflict');
   });
 });
 

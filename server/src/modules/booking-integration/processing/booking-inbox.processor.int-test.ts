@@ -288,7 +288,8 @@ describe('BookingInboxProcessor.process', () => {
 
     const row = await inboxRow(id);
     expect(row).toMatchObject({ Status: 5, Attempts: 10, ProcessedAt: null });
-    expect(row.LastError).toMatch(/job\.status/);
+    expect(row.LastError).toMatch(/^InboxPayloadInvalidError: Payload failed v1 validation on fields: .*job\.status/);
+    expect(row.LastError).toMatch(/^[ -~]+$/);
     expect(row.LastError).not.toContain('SECRET-TITLE');
     expect(row.LastError.length).toBeLessThanOrEqual(1000);
     expect(await processor.process(id, NOW)).toBe('skipped');

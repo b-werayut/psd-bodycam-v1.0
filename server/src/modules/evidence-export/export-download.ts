@@ -39,7 +39,7 @@ export async function resolveReadyFile(
     if (!stat.isFile()) throw new Error('not a file');
     return { absolutePath, fileName: row.fileName, size: stat.size };
   } catch {
-    logger.warn(`${label} ${row.id} is Ready but its file is missing or unreadable (${row.filePath}); marking Expired`);
+    logger.warn(`${label} ${row.id} is Ready but its file is missing or unreadable (${row.filePath}), marking it Expired`);
     await markExpired();
     throw exportExpired();
   }

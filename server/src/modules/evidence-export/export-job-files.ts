@@ -35,7 +35,7 @@ export async function expireExportFiles(
       try {
         absolute = storage.absolute(row.filePath);
       } catch {
-        logger.warn(`Stored path of ${kind.label} ${row.id} is outside the storage root - file left alone`);
+        logger.warn(`Stored path of ${kind.label} ${row.id} is outside the storage root, so the file is left alone`);
       }
       if (absolute && !(await removeFileLogged(absolute, logger, `file of ${kind.label} ${row.id}`))) continue;
     }

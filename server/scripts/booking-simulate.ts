@@ -42,10 +42,10 @@ async function main(): Promise<void> {
 
   const cfg = readBookingInboundConfig(process.env);
   const secret = cfg.secrets[0];
-  if (!secret) throw new Error('BOOKING_INBOUND_SECRETS is empty in server/.env (the simulator signs with the first secret)');
+  if (!secret) throw new Error('BOOKING_INBOUND_SECRETS is empty in server/.env. The simulator signs with the first secret');
 
   const requests = buildScenario(scenario, opts, new Date());
-  console.log(`${scenario}: ${requests.length} request(s) -> ${url}${dryRun ? ' (dry run, nothing sent)' : ''}`);
+  console.log(`${scenario}: ${requests.length} request(s) -> ${url}${dryRun ? ', dry run so nothing is sent' : ''}`);
 
   for (const [i, { envelope, corruptSignature }] of requests.entries()) {
     const rawBody = JSON.stringify(envelope);
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
       const res = await fetch(url, { method: 'POST', headers, body: rawBody });
       console.log(`${label} -> ${res.status} ${await res.text()}`);
     } catch (e) {
-      throw new Error(`cannot reach ${url} (${e instanceof Error ? e.message : String(e)}) - is the api running?`);
+      throw new Error(`Cannot reach ${url}: ${e instanceof Error ? e.message : String(e)}. Is the api running?`);
     }
   }
 }

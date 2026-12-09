@@ -190,7 +190,7 @@ worker role `tracking` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) �
 cd server; npm run start:worker:dev
 ```
 
-log ที่ควรเห็น: `DeviceSync: {"created":100,…}` แล้ว `GpsPoll: ถาม 100 กล้อง | ได้สถานะ 100 | ได้พิกัด 77 …` ทุก ~15 วินาที → เปิด http://localhost:5173/tracking (บัญชี `operator1`) จะเห็นกล้อง 100 ตัว หมุดขยับเองโดยไม่ต้อง refresh และกดการ์ดกล้อง → ประวัติเส้นทาง ได้
+log ที่ควรเห็น: `DeviceSync: {"created":100,…}` แล้ว `GpsPoll polled 100 cameras in … ms: statuses 100, fixes 77, …` ทุก ~15 วินาที → เปิด http://localhost:5173/tracking (บัญชี `operator1`) จะเห็นกล้อง 100 ตัว หมุดขยับเองโดยไม่ต้อง refresh และกดการ์ดกล้อง → ประวัติเส้นทาง ได้
 
 **DSS จริงผ่าน VPN**: ต่อ VPN ของ PSD แล้วตั้งใน `server/.env` (อย่าส่งค่าเหล่านี้ทางแชตหรือ commit)
 

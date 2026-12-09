@@ -58,7 +58,7 @@ export class DeviceSyncService {
       const plan = planDeviceSync(inventory.devices, local);
       const complete = inventory.complete && !(inventory.devices.length === 0 && local.some((row) => !row.isDeleted));
       if (inventory.complete && !complete) {
-        this.logger.warn('DSS returned an empty device list although the system has cameras - no camera is marked missing this round');
+        this.logger.warn('DSS returned an empty device list although the system has cameras, so no camera is marked missing this round');
       }
 
       for (const create of plan.creates) {
@@ -117,7 +117,7 @@ export class DeviceSyncService {
     const { plan } = outcome;
     if (plan.skips.length > 0) {
       const sample = plan.skips.slice(0, 5).map((s) => `${s.vendorDeviceId}: ${s.message}`);
-      this.logger.warn(`DeviceSync skipped ${plan.skips.length} item(s) - ${sample.join(' | ')}`);
+      this.logger.warn(`DeviceSync skipped ${plan.skips.length} item(s): ${sample.join('; ')}`);
     }
     const result: DeviceSyncResult = {
       created: plan.creates.length,
@@ -152,7 +152,7 @@ export class DeviceSyncService {
           dedupeKey: vendorMissingDedupeKey(device.id),
         });
       } catch (error) {
-        this.logger.error(`Failed to write the missing-camera alert for ${device.code} (will retry next round): ${String(error)}`);
+        this.logger.error(`Failed to write the missing-camera alert for ${device.code}, retrying next round: ${String(error)}`);
       }
     }
 

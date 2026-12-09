@@ -13,15 +13,10 @@ import {
 } from 'lucide-react';
 
 import { ThemeLogo } from '@/components/ThemeLogo';
-import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher';
-import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
-import prismGlassBackground from '@/assets/auth/prism-glass-background.webp';
-import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { resetRefreshState } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
@@ -30,6 +25,7 @@ import { useAppNavigate } from '@/lib/useAppNavigate';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi, type AuthConfig, type LoginResp } from './auth.api';
 import { resolveLoginDestination } from './loginDestination';
+import { LoginPageLayout, LoginPageLoading } from './LoginPageLayout';
 import {
   isReturningFromAzure,
   isUserCancelled,
@@ -257,338 +253,305 @@ export function LoginPage() {
     errorText && errorSource === 'password' && !hasRequiredError,
   );
 
+  if (phase === 'preparing' || phase === 'exchanging') {
+    return <LoginPageLoading label={t(phase === 'exchanging' ? 'auth.ssoVerifying' : 'auth.preparing')} />;
+  }
+
   return (
-    <main
-      className="auth-login-page operations-theme relative isolate grid min-h-dvh min-w-0 grid-rows-[auto_1fr] overflow-x-hidden overflow-y-auto px-5 text-foreground sm:px-6"
-    >
-      <img
-        data-slot="auth-security-backdrop"
-        data-visual="prism-glass"
-        src={prismGlassBackground}
-        alt=""
-        aria-hidden="true"
-        className="auth-security-backdrop auth-security-backdrop--theme-responsive"
-      />
+    <LoginPageLayout>
+      <section
+        role="region"
+        aria-labelledby="login-title"
+        className="auth-glass-panel auth-glass-panel--clear auth-login-card auth-login-card--premium auth-login-card--thin-glass min-w-0 w-full max-w-[430px] overflow-hidden rounded-2xl border backdrop-blur-2xl backdrop-saturate-150"
+      >
+        <div className="auth-login-card-body px-6 sm:px-8">
+          <header className="auth-login-card-header text-center">
+            <span className="auth-login-brand mx-auto mb-4 flex h-16 w-40 items-center justify-center p-3 [@media(max-height:780px)]:mb-2 [@media(max-height:780px)]:h-14">
+              <ThemeLogo
+                alt="PSD"
+                width={932}
+                height={235}
+                className="h-auto w-full object-contain"
+              />
+            </span>
+            <h1
+              id="login-title"
+              className="auth-login-title text-balance font-semibold"
+            >
+              Body Worn Camera
+            </h1>
+            <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
+              {t('auth.signInDescription')}
+            </p>
+          </header>
 
-      <div className="relative z-10 flex items-center justify-end">
-        <div
-          role="group"
-          aria-label={t('auth.utilityControls')}
-          data-slot="auth-utility-dock"
-          className="auth-utility-dock"
-        >
-          <div className="auth-utility-dock__language">
-            <LanguageSwitcher surface="glass" />
-          </div>
-          <Separator
-            orientation="vertical"
-            className="auth-utility-dock__separator mx-0.5 h-6"
-          />
-          <div className="auth-utility-dock__theme">
-            <ThemeToggle />
-          </div>
-        </div>
-      </div>
+          {signedOutNotice ? (
+            <Alert
+              data-slot="signed-out-notice"
+              variant="destructive"
+              feedbackScope="page"
+              className="mb-5"
+            >
+              <AlertCircle className="size-4" aria-hidden="true" />
+              <AlertDescription className="text-body">
+                {t(signedOutNotice.key, signedOutNotice.params)}
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
-      <div className="auth-login-stage relative z-10 flex min-h-0 min-w-0 items-center justify-center">
-        <section
-          role="region"
-          aria-labelledby="login-title"
-          className="auth-glass-panel auth-glass-panel--clear auth-login-card auth-login-card--premium auth-login-card--thin-glass min-w-0 w-full max-w-[430px] overflow-hidden rounded-2xl border backdrop-blur-2xl backdrop-saturate-150"
-        >
-          <div className="auth-login-card-body px-6 sm:px-8">
-            <header className="auth-login-card-header text-center">
-              <span className="auth-login-brand mx-auto mb-4 flex h-16 w-40 items-center justify-center p-3 [@media(max-height:780px)]:mb-2 [@media(max-height:780px)]:h-14">
-                <ThemeLogo
-                  alt="PSD"
-                  width={932}
-                  height={235}
-                  className="h-auto w-full object-contain"
-                />
-              </span>
-              <h1
-                id="login-title"
-                className="auth-login-title text-balance font-semibold"
-              >
-                Body Worn Camera
-              </h1>
-              <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
-                {t('auth.signInDescription')}
-              </p>
-            </header>
-
-            {signedOutNotice ? (
+          <div className="auth-login-content flex flex-col">
+            {showConfigFallback ? (
               <Alert
-                data-slot="signed-out-notice"
-                variant="destructive"
-                feedbackScope="page"
-                className="mb-5"
+                data-slot="auth-config-fallback"
+                feedbackScope="form"
+                className="auth-config-alert"
               >
                 <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription className="text-body">
-                  {t(signedOutNotice.key, signedOutNotice.params)}
+                <AlertDescription className="flex min-w-0 flex-col gap-3 text-body">
+                  <span>{t('auth.configUnavailable')}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    disabled={configStatus === 'loading'}
+                    onClick={() => void prepareSignIn({ preservePasswordForm: true })}
+                  >
+                    <RefreshCw
+                      data-icon="inline-start"
+                      className={
+                        configStatus === 'loading'
+                          ? 'animate-spin motion-reduce:animate-none'
+                          : undefined
+                      }
+                      aria-hidden="true"
+                    />
+                    {t(configStatus === 'loading' ? 'auth.configRetrying' : 'common.retry')}
+                  </Button>
                 </AlertDescription>
               </Alert>
             ) : null}
 
-            {phase === 'preparing' || phase === 'exchanging' ? (
-              <LoadingSkeleton variant="form" loadingLabel={t(phase === 'exchanging' ? 'auth.ssoVerifying' : 'auth.preparing')} className="p-0" />
-            ) : (
-              <div className="auth-login-content flex flex-col">
-                {showConfigFallback ? (
-                  <Alert
-                    data-slot="auth-config-fallback"
-                    feedbackScope="form"
-                    className="auth-config-alert"
+            {noMethodsConfigured ? (
+              <Alert data-slot="auth-no-methods" feedbackScope="form">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription className="flex min-w-0 flex-col gap-3 text-body">
+                  <span>{t('auth.noMethodsAvailable')}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    disabled={configStatus === 'loading'}
+                    onClick={() => void prepareSignIn({ preservePasswordForm: true })}
                   >
+                    <RefreshCw
+                      data-icon="inline-start"
+                      className={
+                        configStatus === 'loading'
+                          ? 'animate-spin motion-reduce:animate-none'
+                          : undefined
+                      }
+                      aria-hidden="true"
+                    />
+                    {t(configStatus === 'loading' ? 'auth.configRetrying' : 'common.retry')}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
+            {methods.sso ? (
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => void onAzureSignIn()}
+                  disabled={busy}
+                  className="auth-glass-secondary-action h-auto min-h-12 w-full whitespace-normal px-4 py-3"
+                >
+                  {phase === 'redirecting' ? (
+                    <>
+                      <Loader2
+                        data-icon="inline-start"
+                        className="animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      {t('auth.ssoConnecting')}
+                    </>
+                  ) : (
+                    <>
+                      <span data-icon="inline-start" aria-hidden="true">
+                        <MicrosoftMark className="size-[18px]" />
+                      </span>
+                      {t('auth.ssoButton')}
+                    </>
+                  )}
+                </Button>
+                {showSsoError ? (
+                  <Alert id="login-error" variant="destructive" feedbackScope="form">
                     <AlertCircle className="size-4" aria-hidden="true" />
-                    <AlertDescription className="flex min-w-0 flex-col gap-3 text-body">
-                      <span>{t('auth.configUnavailable')}</span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="self-start"
-                        disabled={configStatus === 'loading'}
-                        onClick={() => void prepareSignIn({ preservePasswordForm: true })}
-                      >
-                        <RefreshCw
-                          data-icon="inline-start"
-                          className={
-                            configStatus === 'loading'
-                              ? 'animate-spin motion-reduce:animate-none'
-                              : undefined
-                          }
-                          aria-hidden="true"
-                        />
-                        {t(configStatus === 'loading' ? 'auth.configRetrying' : 'common.retry')}
-                      </Button>
-                    </AlertDescription>
+                    <AlertDescription className="text-body">{errorText}</AlertDescription>
                   </Alert>
                 ) : null}
-
-                {noMethodsConfigured ? (
-                  <Alert data-slot="auth-no-methods" feedbackScope="form">
-                    <AlertCircle className="size-4" aria-hidden="true" />
-                    <AlertDescription className="flex min-w-0 flex-col gap-3 text-body">
-                      <span>{t('auth.noMethodsAvailable')}</span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="self-start"
-                        disabled={configStatus === 'loading'}
-                        onClick={() => void prepareSignIn({ preservePasswordForm: true })}
-                      >
-                        <RefreshCw
-                          data-icon="inline-start"
-                          className={
-                            configStatus === 'loading'
-                              ? 'animate-spin motion-reduce:animate-none'
-                              : undefined
-                          }
-                          aria-hidden="true"
-                        />
-                        {t(configStatus === 'loading' ? 'auth.configRetrying' : 'common.retry')}
-                      </Button>
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-
-                {methods.sso ? (
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="lg"
-                      onClick={() => void onAzureSignIn()}
-                      disabled={busy}
-                      className="auth-glass-secondary-action h-auto min-h-12 w-full whitespace-normal px-4 py-3"
-                    >
-                      {phase === 'redirecting' ? (
-                        <>
-                          <Loader2
-                            data-icon="inline-start"
-                            className="animate-spin motion-reduce:animate-none"
-                            aria-hidden="true"
-                          />
-                          {t('auth.ssoConnecting')}
-                        </>
-                      ) : (
-                        <>
-                          <span data-icon="inline-start" aria-hidden="true">
-                            <MicrosoftMark className="size-[18px]" />
-                          </span>
-                          {t('auth.ssoButton')}
-                        </>
-                      )}
-                    </Button>
-                    {showSsoError ? (
-                      <Alert id="login-error" variant="destructive" feedbackScope="form">
-                        <AlertCircle className="size-4" aria-hidden="true" />
-                        <AlertDescription className="text-body">{errorText}</AlertDescription>
-                      </Alert>
-                    ) : null}
-                    <p className="text-center text-caption font-medium text-muted-foreground">
-                      {t('auth.ssoHint')}
-                    </p>
-                  </div>
-                ) : null}
-
-                {methods.sso && methods.password ? (
-                  <div className="flex items-center gap-3" aria-hidden="true">
-                    <span className="h-px flex-1 bg-border" />
-                    <span className="text-caption font-semibold text-muted-foreground">
-                      {t('auth.dividerOr')}
-                    </span>
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                ) : null}
-
-                {methods.password ? (
-                  <form
-                    id="password-form"
-                    onSubmit={onSubmit}
-                    className="auth-login-password-form flex flex-col"
-                    noValidate
-                  >
-                    {showPasswordError ? (
-                      <Alert id="login-error" variant="destructive" feedbackScope="form">
-                        <AlertCircle className="size-4" aria-hidden="true" />
-                        <AlertDescription className="text-body">{errorText}</AlertDescription>
-                      </Alert>
-                    ) : null}
-
-                    <FieldGroup>
-                      <Field data-invalid={usernameRequired || undefined}>
-                        <FieldLabel htmlFor="username">{t('auth.username')}</FieldLabel>
-                        <Input
-                          ref={usernameInputRef}
-                          id="username"
-                          name="username"
-                          placeholder={t('auth.usernamePlaceholder')}
-                          required
-                          autoFocus={methods.passwordOnly}
-                          autoComplete="username"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          value={username}
-                          onChange={(event) => {
-                            setUsername(event.target.value);
-                            clearCredentialError();
-                          }}
-                          disabled={busy}
-                          aria-invalid={usernameInvalid}
-                          aria-describedby={
-                            usernameRequired
-                              ? 'username-error'
-                              : hasCredentialError
-                                ? 'login-error'
-                                : undefined
-                          }
-                          className={`${FIELD_BASE} ${usernameFieldTone}`}
-                        />
-                        <FieldError id="username-error">
-                          {usernameRequired ? t('auth.errorUsernameRequired') : null}
-                        </FieldError>
-                      </Field>
-
-                      <Field data-invalid={passwordRequired || undefined}>
-                        <FieldLabel htmlFor="password">{t('auth.password')}</FieldLabel>
-                        <div className="relative">
-                          <Input
-                            ref={passwordInputRef}
-                            id="password"
-                            name="password"
-                            required
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="current-password"
-                            value={password}
-                            onChange={(event) => {
-                              setPassword(event.target.value);
-                              clearCredentialError();
-                            }}
-                            disabled={busy}
-                            aria-invalid={passwordInvalid}
-                            aria-describedby={
-                              passwordRequired
-                                ? 'password-error'
-                                : hasCredentialError
-                                  ? 'login-error'
-                                  : undefined
-                            }
-                            className={`${FIELD_BASE} ${passwordFieldTone} pr-12`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((visible) => !visible)}
-                            aria-label={t(
-                              showPassword ? 'auth.hidePassword' : 'auth.showPassword',
-                            )}
-                            className="absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {showPassword ? (
-                              <Eye className="size-4" aria-hidden="true" />
-                            ) : (
-                              <EyeOff className="size-4" aria-hidden="true" />
-                            )}
-                          </button>
-                        </div>
-                        <FieldError id="password-error">
-                          {passwordRequired ? t('auth.errorPasswordRequired') : null}
-                        </FieldError>
-                      </Field>
-                    </FieldGroup>
-
-                    <Button
-                      type="submit"
-                      variant="auth"
-                      size="xl"
-                      disabled={busy}
-                      className="w-full"
-                    >
-                      {phase === 'submitting' ? (
-                        <>
-                          <Loader2
-                            data-icon="inline-start"
-                            className="animate-spin motion-reduce:animate-none"
-                            aria-hidden="true"
-                          />
-                          {t('auth.signingIn')}
-                        </>
-                      ) : (
-                        <>
-                          {t('auth.signIn')}
-                          <ArrowRight
-                            data-icon="inline-end"
-                            aria-hidden="true"
-                          />
-                        </>
-                      )}
-                    </Button>
-                  </form>
-                ) : null}
+                <p className="text-center text-caption font-medium text-muted-foreground">
+                  {t('auth.ssoHint')}
+                </p>
               </div>
-            )}
-          </div>
+            ) : null}
 
-          <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">
-            <p className="text-caption font-medium leading-5 text-muted-foreground">
-              <ShieldCheck
-                className="mr-2 inline-block size-4 align-text-bottom"
-                aria-hidden="true"
-              />
-              <span>{t('auth.auditScope')}</span>
-              <span className="hidden sm:inline" aria-hidden="true">
-                {' · '}
-              </span>
-              <span className="block text-balance sm:inline">
-                {t('auth.auditDetail')}
-              </span>
-            </p>
-          </footer>
-        </section>
-      </div>
-    </main>
+            {methods.sso && methods.password ? (
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />
+                <span className="text-caption font-semibold text-muted-foreground">
+                  {t('auth.dividerOr')}
+                </span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            ) : null}
+
+            {methods.password ? (
+              <form
+                id="password-form"
+                onSubmit={onSubmit}
+                className="auth-login-password-form flex flex-col"
+                noValidate
+              >
+                {showPasswordError ? (
+                  <Alert id="login-error" variant="destructive" feedbackScope="form">
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription className="text-body">{errorText}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                <FieldGroup>
+                  <Field data-invalid={usernameRequired || undefined}>
+                    <FieldLabel htmlFor="username">{t('auth.username')}</FieldLabel>
+                    <Input
+                      ref={usernameInputRef}
+                      id="username"
+                      name="username"
+                      placeholder={t('auth.usernamePlaceholder')}
+                      required
+                      autoFocus={methods.passwordOnly}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={username}
+                      onChange={(event) => {
+                        setUsername(event.target.value);
+                        clearCredentialError();
+                      }}
+                      disabled={busy}
+                      aria-invalid={usernameInvalid}
+                      aria-describedby={
+                        usernameRequired
+                          ? 'username-error'
+                          : hasCredentialError
+                            ? 'login-error'
+                            : undefined
+                      }
+                      className={`${FIELD_BASE} ${usernameFieldTone}`}
+                    />
+                    <FieldError id="username-error">
+                      {usernameRequired ? t('auth.errorUsernameRequired') : null}
+                    </FieldError>
+                  </Field>
+
+                  <Field data-invalid={passwordRequired || undefined}>
+                    <FieldLabel htmlFor="password">{t('auth.password')}</FieldLabel>
+                    <div className="relative">
+                      <Input
+                        ref={passwordInputRef}
+                        id="password"
+                        name="password"
+                        required
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(event) => {
+                          setPassword(event.target.value);
+                          clearCredentialError();
+                        }}
+                        disabled={busy}
+                        aria-invalid={passwordInvalid}
+                        aria-describedby={
+                          passwordRequired
+                            ? 'password-error'
+                            : hasCredentialError
+                              ? 'login-error'
+                              : undefined
+                        }
+                        className={`${FIELD_BASE} ${passwordFieldTone} pr-12`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        aria-label={t(
+                          showPassword ? 'auth.hidePassword' : 'auth.showPassword',
+                        )}
+                        className="absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {showPassword ? (
+                          <Eye className="size-4" aria-hidden="true" />
+                        ) : (
+                          <EyeOff className="size-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                    <FieldError id="password-error">
+                      {passwordRequired ? t('auth.errorPasswordRequired') : null}
+                    </FieldError>
+                  </Field>
+                </FieldGroup>
+
+                <Button
+                  type="submit"
+                  variant="auth"
+                  size="xl"
+                  disabled={busy}
+                  className="w-full"
+                >
+                  {phase === 'submitting' ? (
+                    <>
+                      <Loader2
+                        data-icon="inline-start"
+                        className="animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      {t('auth.signingIn')}
+                    </>
+                  ) : (
+                    <>
+                      {t('auth.signIn')}
+                      <ArrowRight
+                        data-icon="inline-end"
+                        aria-hidden="true"
+                      />
+                    </>
+                  )}
+                </Button>
+              </form>
+            ) : null}
+          </div>
+        </div>
+
+        <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">
+          <p className="text-caption font-medium leading-5 text-muted-foreground">
+            <ShieldCheck
+              className="mr-2 inline-block size-4 align-text-bottom"
+              aria-hidden="true"
+            />
+            <span>{t('auth.auditScope')}</span>
+            <span className="hidden sm:inline" aria-hidden="true">
+              {' · '}
+            </span>
+            <span className="block text-balance sm:inline">
+              {t('auth.auditDetail')}
+            </span>
+          </p>
+        </footer>
+      </section>
+    </LoginPageLayout>
   );
 }

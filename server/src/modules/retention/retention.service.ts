@@ -156,12 +156,12 @@ function describeCounts(counts: Record<string, number>): string {
 }
 
 function describeApplied(result: RetentionTableResult, elapsedMs: number): string {
-  const cascaded = result.cascaded ? ` (with ${describeCounts(result.cascaded)})` : '';
+  const cascaded = result.cascaded ? `, along with ${describeCounts(result.cascaded)}` : '';
   const dropped =
     result.partitions.length > 0
-      ? `, dropped ${result.partitions.join(', ')} (about ${result.partitionRows} rows)`
+      ? ` and dropped ${result.partitions.join(', ')} (about ${result.partitionRows} rows)`
       : '';
-  return `Retention ${result.table}: deleted ${result.rows} rows${cascaded}${dropped} in ${elapsedMs} ms`;
+  return `Retention ${result.table}: deleted ${result.rows} rows${dropped} in ${elapsedMs} ms${cascaded}`;
 }
 
 function addCascaded(result: RetentionTableResult, cascaded: BatchOutcome['cascaded']): void {

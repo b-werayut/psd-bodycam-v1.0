@@ -23,7 +23,7 @@ export async function checkMigrationsForBoot(
   if (error) Logger.error(error, CONTEXT);
   if (mode === 'off') {
     Logger.warn(
-      'DB_MIGRATION_CHECK=off - schema check skipped · a schema mismatch will surface as 500 errors at runtime instead',
+      'DB_MIGRATION_CHECK=off, so the schema check is skipped. A schema mismatch will cause 500 errors at runtime',
       CONTEXT,
     );
     return null;
@@ -31,7 +31,7 @@ export async function checkMigrationsForBoot(
 
   const url = (env.DATABASE_URL ?? '').trim();
   if (!url) {
-    Logger.error('DATABASE_URL is not set - cannot check the schema', CONTEXT);
+    Logger.error('DATABASE_URL is not set, so the schema cannot be checked', CONTEXT);
     return null;
   }
 
@@ -47,7 +47,7 @@ export async function checkMigrationsForBoot(
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     Logger.warn(
-      `Schema check failed (${redactUrl(url)}): ${message} - continuing to start ` +
+      `Schema check failed (${redactUrl(url)}): ${message}. Starting anyway ` +
         'because a schema mismatch cannot be proven',
       CONTEXT,
     );
@@ -80,14 +80,14 @@ export async function guardMigrationsOrExit(
 
   if (blocked) {
     Logger.error(
-      'Not starting the process - apply all migrations first (or set DB_MIGRATION_CHECK=warn ' +
-        'temporarily if the system must come up first)',
+      'Not starting the process until all migrations are applied. ' +
+        'To start anyway, set DB_MIGRATION_CHECK=warn for now',
       CONTEXT,
     );
     process.exit(1);
   }
 
   if (report.level === 'fail') {
-    Logger.warn('DB_MIGRATION_CHECK=warn - starting even though the schema does not match', CONTEXT);
+    Logger.warn('Starting even though the schema does not match because DB_MIGRATION_CHECK=warn', CONTEXT);
   }
 }

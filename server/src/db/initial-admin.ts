@@ -111,11 +111,11 @@ export function passwordFromStdin(raw: string): string {
 export function describeRefusal(reason: InitialAdminRefusal, input: InitialAdminInput): string {
   switch (reason) {
     case 'SUPER_ADMIN_EXISTS':
-      return 'a SUPER_ADMIN account already exists - nothing created (manage accounts on the users page)';
+      return 'A SUPER_ADMIN account already exists, nothing created. Manage accounts on the users page';
     case 'USERNAME_TAKEN':
-      return `username '${input.username}' is already in use - nothing created`;
+      return `Username '${input.username}' is already in use, nothing created`;
     case 'EMAIL_TAKEN':
-      return `email '${input.email}' is already in use - nothing created`;
+      return `Email '${input.email}' is already in use, nothing created`;
   }
 }
 
@@ -127,7 +127,7 @@ export async function insertInitialAdmin(
   await tx`select pg_advisory_xact_lock(${INITIAL_ADMIN_LOCK_KEY})`;
 
   const [role] = await tx`select "Id" from "Roles" where "Code" = ${SUPER_ADMIN}`;
-  if (!role) throw new Error(`role ${SUPER_ADMIN} not found - apply the migrations first`);
+  if (!role) throw new Error(`Role ${SUPER_ADMIN} not found. Apply the migrations first`);
 
   const [admin] = await tx`
     select 1 from "Users" where "RoleId" = ${role.Id} and "IsDeleted" = false limit 1`;

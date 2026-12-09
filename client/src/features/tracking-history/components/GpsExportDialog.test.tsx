@@ -101,17 +101,17 @@ describe('GpsExportDialog', () => {
     vi.resetAllMocks();
   });
 
-  it('prefills the camera and submits the exact loaded times in Bangkok', async () => {
+  it('prefills the camera and the loaded range widened to whole minutes in Bangkok', async () => {
     const user = userEvent.setup();
     renderWithProviders(<Harness range={loadedRange} />);
     expect(await screen.findByRole('checkbox', { name: /SIM-0001/ })).toBeChecked();
     expect(screen.getByText('1 / 30')).toBeInTheDocument();
     expect(startInput()).toHaveValue(`${d2}T09:15`);
-    expect(endInput()).toHaveValue(`${d1}T13:30`);
+    expect(endInput()).toHaveValue(`${d1}T13:31`);
 
     await user.click(createButton());
     await waitFor(() => expect(exportsApi.request).toHaveBeenCalledWith({
-      deviceIds: ['1'], startAt: bangkokInstant(d2, '09:15'), endAt: bangkokInstant(d1, '13:30'),
+      deviceIds: ['1'], startAt: bangkokInstant(d2, '09:15'), endAt: bangkokInstant(d1, '13:31'),
     }));
   });
 
@@ -170,7 +170,7 @@ describe('GpsExportDialog', () => {
 
     await user.click(createButton());
     await waitFor(() => expect(exportsApi.request).toHaveBeenCalledWith({
-      deviceIds: ['1', '2'], startAt: bangkokInstant(d2, '09:15'), endAt: bangkokInstant(d1, '13:30'),
+      deviceIds: ['1', '2'], startAt: bangkokInstant(d2, '09:15'), endAt: bangkokInstant(d1, '13:31'),
     }));
   });
 
@@ -434,13 +434,13 @@ describe('GpsExportDialog', () => {
     const user = userEvent.setup();
     exportsApi.request
       .mockRejectedValueOnce(apiError(409, { statusCode: 409, code: 'GPS_EXPORT_IN_PROGRESS', message: 'มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน' }))
-      .mockRejectedValueOnce(apiError(400, { statusCode: 400, code: 'INVALID_RANGE', message: 'ย้อนหลังได้ไม่เกิน 3 เดือน (เริ่มได้ตั้งแต่ 03/09/2026)' }));
+      .mockRejectedValueOnce(apiError(400, { statusCode: 400, code: 'INVALID_RANGE', message: 'ย้อนหลังได้ไม่เกิน 3 เดือน เริ่มได้ตั้งแต่ 03/09/2026' }));
     renderWithProviders(<Harness />);
 
     await user.click(createButton());
     expect(await screen.findByRole('alert')).toHaveTextContent('มีไฟล์ที่กำลังสร้างอยู่ รอให้เสร็จก่อน');
     await user.click(createButton());
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('ย้อนหลังได้ไม่เกิน 3 เดือน (เริ่มได้ตั้งแต่ 03/09/2026)'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('ย้อนหลังได้ไม่เกิน 3 เดือน เริ่มได้ตั้งแต่ 03/09/2026'));
   });
 
   it('a create error clears once the dates change', async () => {

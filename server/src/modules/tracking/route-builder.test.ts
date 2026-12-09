@@ -6,6 +6,7 @@ import {
   buildRoute,
   dropSpikes,
   dropStaleStarts,
+  measureRoute,
   simplifyLines,
   simplifySegments,
   smoothStationary,
@@ -696,5 +697,16 @@ describe('toRouteJson', () => {
     expect(json.timeline[1]).toMatchObject({ kind: 'gap', distanceM: route.gaps[0].distanceM });
     expect(json.timeline[0]).toMatchObject({ kind: 'stop', distanceFromPrevM: 0, distanceFromPrevApprox: false });
     expect(json).toMatchObject({ totalDistanceM: route.totalDistanceM, totalDistanceApprox: true });
+  });
+});
+
+describe('measureRoute', () => {
+  it('gives the distance of buildRoute without drawing the line', () => {
+    const points = [...stay(A, 0, 600), ...travel(A, B, 660, 1_500), ...travel(D, E, 2_400, 3_000)];
+    const route = buildRoute(points, RULES);
+
+    expect(measureRoute(points, RULES)).toEqual({ distanceM: route.totalDistanceM, approx: route.totalDistanceApprox });
+    expect(measureRoute(points, RULES).approx).toBe(true);
+    expect(measureRoute([], RULES)).toEqual({ distanceM: 0, approx: false });
   });
 });

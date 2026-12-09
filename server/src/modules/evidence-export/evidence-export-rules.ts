@@ -25,7 +25,7 @@ export function assertExportRange(
   const minutes = (endAt.getTime() - startAt.getTime()) / 60_000;
   if (minutes > maxMinutes) {
     throw invalid(
-      `ดาวน์โหลดได้ครั้งละไม่เกิน ${maxMinutes} นาที (ขอมา ${Math.ceil(minutes)} นาที) ให้แบ่งเป็นหลายช่วง`,
+      `ดาวน์โหลดได้ครั้งละไม่เกิน ${maxMinutes} นาที แต่ขอมา ${Math.ceil(minutes)} นาที ให้แบ่งเป็นหลายช่วง`,
     );
   }
   if (endAt.getTime() > now.getTime() + FUTURE_SKEW_MS) {

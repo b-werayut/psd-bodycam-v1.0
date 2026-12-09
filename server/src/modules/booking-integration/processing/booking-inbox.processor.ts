@@ -31,8 +31,8 @@ const INBOX = { PENDING: 1, PROCESSED: 2, FAILED: 3, IGNORED: 4, DEAD: 5 } as co
 export const INBOX_MAX_ATTEMPTS = 10;
 
 export class InboxPayloadInvalidError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(fields: string[]) {
+    super(`Payload failed v1 validation on fields: ${fields.join(', ')}`);
     this.name = 'InboxPayloadInvalidError';
   }
 }
@@ -92,7 +92,7 @@ export class BookingInboxProcessor {
 
     const checked = validateInboundBody(row.payload);
     if (!checked.ok) {
-      throw new InboxPayloadInvalidError(checked.details.map((d) => `${d.field}: ${d.issue}`).join('; '));
+      throw new InboxPayloadInvalidError([...new Set(checked.details.map((d) => d.field))]);
     }
     const snapshot = mapV1(checked.value);
 
@@ -148,7 +148,7 @@ export class BookingInboxProcessor {
         .returning({ status: IntegrationInbox.Status, attempts: IntegrationInbox.Attempts });
     } catch (writeErr) {
       this.logger.error(
-        `Processing inbox ${inboxId} failed (${summary}) and the result could not be saved: ${safeErrorSummary(writeErr)}`,
+        `Processing inbox ${inboxId} failed with ${summary}, and the result could not be saved: ${safeErrorSummary(writeErr)}`,
       );
       throw err;
     }

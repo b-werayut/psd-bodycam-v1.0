@@ -27,11 +27,11 @@ function main(): void {
   }
 
   console.log(
-    `\nSummary: fail ${summary.fail} · warn ${summary.warn} · pass ${summary.pass}`,
+    `\nSummary: fail ${summary.fail}, warn ${summary.warn}, pass ${summary.pass}`,
   );
 
   if (!summary.ok) {
-    console.log('\nNot ready for production - fix every item marked "FAIL" first');
+    console.log('\nNot ready for production. Fix every item marked "FAIL" first');
     process.exitCode = 1;
     return;
   }

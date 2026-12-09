@@ -27,7 +27,7 @@ export async function upsertTeamByRef(tx: DrizzleTx, teamRef: string): Promise<b
   if (inserted) return inserted.id;
 
   const raced = await findTeamIdByRef(tx, teamRef);
-  if (raced === null) throw new Error(`upsertTeamByRef: team ${teamRef} vanished after a conflict`);
+  if (raced === null) throw new Error(`upsertTeamByRef: team ${teamRef} not found after a conflict`);
   return raced;
 }
 

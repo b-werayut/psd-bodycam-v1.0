@@ -21,6 +21,7 @@ import { TrackingReadService } from './tracking-read.service';
 
 const PREFIX = 't9r_';
 const PASSWORD = 'Test@12345';
+const SEVEN_DAYS_MS = 7 * 24 * 3_600_000;
 
 let ctx: HttpContext;
 let viewer: string;
@@ -130,8 +131,22 @@ describe('GET /api/tracking/devices/:id/history', () => {
     expect(row).toMatchObject({ Action: 'VIEW_GPS_HISTORY', ResourceType: 'Devices', ResourceId: BigInt(sim1) });
   });
 
+  it('accepts exactly 7 days and refuses 7 days + 1 ms with INVALID_RANGE', async () => {
+    const to = t0 + 3_600_000;
+    const week = await history(sim1, iso(to - SEVEN_DAYS_MS), iso(to));
+    expect(week.status).toBe(200);
+    expect(week.body.pointCount).toBe(41);
+
+    const over = await history(sim1, iso(to - SEVEN_DAYS_MS - 1), iso(to));
+    expect(over.status).toBe(400);
+    expect(over.body).toMatchObject({
+      code: 'INVALID_RANGE',
+      message: 'ดูเส้นทางบนแผนที่ได้ครั้งละไม่เกิน 7 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel',
+    });
+  });
+
   it('INVALID_RANGE for a bad range; 404 for an unknown camera; 403 without tracking:history', async () => {
-    const bad = await history(sim1, iso(t0), iso(t0 + 37 * 3_600_000));
+    const bad = await history(sim1, iso(t0 + 3_600_000), iso(t0));
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe('INVALID_RANGE');
     expect((await history(sim1, 'not-a-date', iso(t0))).body.code).toBe('INVALID_RANGE');

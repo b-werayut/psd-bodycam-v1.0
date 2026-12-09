@@ -1,9 +1,10 @@
 
 export const HISTORY_PATH = '/tracking/history';
-export const HISTORY_MAX_HOURS = 36;
+export const HISTORY_MAX_DAYS = 7;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
+const HISTORY_MAX_MS = HISTORY_MAX_DAYS * DAY_MS;
 const BANGKOK_OFFSET_MS = 7 * HOUR_MS;
 
 export type HistoryQuery = { deviceId: string | null; from: string; to: string };
@@ -57,9 +58,19 @@ export function rangeProblem(window: HistoryWindow | null, now: Date = new Date(
   const from = Date.parse(window.from);
   const to = Date.parse(window.to);
   if (to <= from) return 'endBeforeStart';
-  if (to - from > HISTORY_MAX_HOURS * HOUR_MS) return 'tooLong';
+  if (to - from > HISTORY_MAX_MS) return 'tooLong';
   if (from > now.getTime()) return 'future';
   return null;
+}
+
+export function problemField(problem: RangeProblem, fields: RangeFields): 'start' | 'end' {
+  if (problem === 'future') return 'start';
+  if (problem === 'incomplete') return bangkokInstant(fields.startDate, fields.startTime) ? 'end' : 'start';
+  return 'end';
+}
+
+export function historyEndLimit(startAt: string, now: Date = new Date()): Date {
+  return new Date(Math.min(now.getTime(), Date.parse(startAt) + HISTORY_MAX_MS));
 }
 
 export function shiftWindow(window: HistoryWindow, days: number): HistoryWindow {
@@ -97,7 +108,7 @@ export function parseHistoryQuery(params: URLSearchParams, now: Date = new Date(
   const from = Date.parse(params.get('from') ?? '');
   const to = Date.parse(params.get('to') ?? '');
   const valid =
-    !Number.isNaN(from) && !Number.isNaN(to) && to > from && to - from <= HISTORY_MAX_HOURS * HOUR_MS && from <= now.getTime();
+    !Number.isNaN(from) && !Number.isNaN(to) && to > from && to - from <= HISTORY_MAX_MS && from <= now.getTime();
   return valid
     ? { deviceId, from: new Date(from).toISOString(), to: new Date(to).toISOString() }
     : { deviceId, ...dayWindowOf(bangkokDateOf(now)) };
@@ -116,7 +127,7 @@ export function historyHref(input: { deviceId: string; startAt?: string; endAt?:
   let window = dayWindowOf(bangkokDateOf(now));
   if (input.startAt) {
     const end = input.endAt ? Math.min(Date.parse(input.endAt), now.getTime()) : now.getTime();
-    const start = Math.max(Date.parse(input.startAt), end - HISTORY_MAX_HOURS * HOUR_MS);
+    const start = Math.max(Date.parse(input.startAt), end - HISTORY_MAX_MS);
     window = { from: new Date(start).toISOString(), to: new Date(end).toISOString() };
   }
   return `${HISTORY_PATH}?${historySearch({ deviceId: input.deviceId, ...window })}`;

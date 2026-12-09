@@ -37,7 +37,7 @@ export class RedisLockService {
     const fullKey = lockKey(key);
     const token = randomBytes(TOKEN_BYTES).toString('hex');
     if ((await client.set(fullKey, token, { NX: true, EX: ttlSeconds })) !== 'OK') {
-      this.logger.debug(`Skipping job '${key}' - another instance holds the lock`);
+      this.logger.debug(`Skipping job '${key}' because another instance holds the lock`);
       return null;
     }
 
@@ -55,7 +55,7 @@ export class RedisLockService {
     const fullKey = lockKey(key);
     const token = randomBytes(TOKEN_BYTES).toString('hex');
     if ((await client.set(fullKey, token, { NX: true, EX: ttlSeconds })) !== 'OK') {
-      this.logger.log(`Skipping job '${key}' - another instance holds the lock`);
+      this.logger.log(`Skipping job '${key}' because another instance holds the lock`);
       return null;
     }
 
@@ -72,7 +72,7 @@ export class RedisLockService {
             if (extended === 1) return;
             state.held = false;
             clearInterval(timer);
-            this.logger.warn(`Lost lock '${key}' to another instance - stopping work on this side`);
+            this.logger.warn(`Lost lock '${key}' to another instance, stopping work`);
             onLost?.();
           } catch (error) {
             this.logger.warn(`Failed to renew lock '${key}': ${errorMessage(error)}`);
@@ -100,7 +100,7 @@ export class RedisLockService {
     if (this.client?.isReady) return this.client;
     if (!this.warnedNoRedis) {
       this.warnedNoRedis = true;
-      this.logger.warn(`No Redis for locks - skipping jobs that need a lock (e.g. '${key}') until it connects`);
+      this.logger.warn(`No Redis for locks, so jobs that need a lock, such as '${key}', are skipped until Redis connects`);
     }
     return null;
   }
@@ -115,7 +115,7 @@ export class RedisLockService {
     try {
       await client.eval(RELEASE_SCRIPT, { keys: [fullKey], arguments: [token] });
     } catch (error) {
-      this.logger.warn(`Failed to release lock '${key}' (it will expire on its own in ${ttlSeconds} s): ${errorMessage(error)}`);
+      this.logger.warn(`Failed to release lock '${key}', it expires in ${ttlSeconds} s: ${errorMessage(error)}`);
     }
   }
 }

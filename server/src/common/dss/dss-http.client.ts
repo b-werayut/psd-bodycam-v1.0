@@ -46,7 +46,7 @@ export class DssHttpClient implements DssClient {
     const reading = parseDssReading(payload, vendorDeviceId);
     if (reading.online === null && payload?.code !== DSS_SUCCESS_CODE) {
       this.logger.debug(
-        `DSS replied code=${String(isObject(payload) ? payload.code : 'n/a')} for ${vendorDeviceId} - treating status as unknown`,
+        `DSS replied code=${String(isObject(payload) ? payload.code : 'n/a')} for ${vendorDeviceId}, so the status is treated as unknown`,
       );
     }
     return reading;
@@ -65,7 +65,7 @@ export class DssHttpClient implements DssClient {
     const parsed = parseDssDeviceList(typed);
     if (!parsed.complete) {
       this.logger.warn(
-        `DSS reports more devices than it returned (returned ${parsed.devices.length}) - the list is incomplete, so cameras missing from it will not be marked as missing`,
+        `DSS reports more devices than the ${parsed.devices.length} it returned, so the list is incomplete and cameras missing from it will not be marked as missing`,
       );
     }
     return { ...parsed, fetchedAt: new Date() };

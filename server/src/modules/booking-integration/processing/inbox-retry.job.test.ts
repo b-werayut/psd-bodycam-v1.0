@@ -44,7 +44,7 @@ describe('InboxRetryJob scheduling', () => {
     withLock.mockRejectedValueOnce(new Error('Redis unavailable'));
     job.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(0);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Inbox retry sweep failed (will retry next round)'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Inbox retry sweep failed, retrying next round'));
 
     await vi.advanceTimersByTimeAsync(INBOX_RETRY_INTERVAL_MS);
     expect(withLock).toHaveBeenCalledTimes(2);

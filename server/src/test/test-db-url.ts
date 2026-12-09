@@ -22,7 +22,7 @@ export function resolveTestDbTarget(env: NodeJS.ProcessEnv = process.env): TestD
   if (!database) throw new Error(`test database URL has no database name: ${redact(raw)}`);
   if (!database.endsWith(TEST_SUFFIX)) {
     throw new Error(
-      `test database name must end with '${TEST_SUFFIX}' (got '${database}') - this prevents running integration tests against a real DB by accident`,
+      `Test database name must end with '${TEST_SUFFIX}' (got '${database}'). This stops integration tests from running against a real DB by accident`,
     );
   }
   if (devUrl && raw === devUrl) {

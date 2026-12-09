@@ -66,7 +66,7 @@ function job(s: Shape): InboundEnvelopeV1 {
 }
 
 function requireJob(name: string, opts: SimOptions): string {
-  if (!opts.jobId) throw new Error(`scenario ${name} requires --job <jobId> (an existing job, e.g. the jobId printed by scenario new)`);
+  if (!opts.jobId) throw new Error(`scenario ${name} requires --job <jobId> of an existing job, such as the jobId printed by scenario new`);
   return opts.jobId;
 }
 

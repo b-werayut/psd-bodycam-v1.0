@@ -77,7 +77,7 @@ describe('createInitialAdminFromEnvOrExit with a database', () => {
 
     await expect(createInitialAdminFromEnvOrExit(bootEnv())).resolves.toBeUndefined();
 
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("created SUPER_ADMIN 'admin' (user id 7)"), 'InitialAdmin');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Created SUPER_ADMIN 'admin' (user id 7)"), 'InitialAdmin');
     const options = vi.mocked(postgres).mock.calls[0]?.[1] as postgres.Options<Record<string, never>> | undefined;
     expect(options).toMatchObject({ max: 1, connect_timeout: 10 });
     expect(options?.onnotice?.({ severity: 'NOTICE', message: 'advisory lock taken' })).toBeUndefined();
@@ -111,8 +111,8 @@ describe('describeInitialAdminOutcome', () => {
   it('logs a created account and asks to remove the password', () => {
     const { level, message } = describeInitialAdminOutcome({ request, result: { created: true, userId: 7n } });
     expect(level).toBe('log');
-    expect(message).toMatch(/created SUPER_ADMIN 'admin' \(user id 7\)/);
-    expect(message).toMatch(/remove INITIAL_ADMIN_PASSWORD/);
+    expect(message).toMatch(/Created SUPER_ADMIN 'admin' \(user id 7\)/);
+    expect(message).toMatch(/Remove INITIAL_ADMIN_PASSWORD/);
     expect(message).not.toContain('Secret 12345');
   });
 
@@ -123,6 +123,6 @@ describe('describeInitialAdminOutcome', () => {
     });
     expect(level).toBe('warn');
     expect(message).toMatch(/SUPER_ADMIN account already exists/);
-    expect(message).toMatch(/remove INITIAL_ADMIN_PASSWORD/);
+    expect(message).toMatch(/Remove INITIAL_ADMIN_PASSWORD/);
   });
 });

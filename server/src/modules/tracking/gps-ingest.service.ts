@@ -193,8 +193,8 @@ export class GpsIngestService {
       });
     }
 
-    if (result.suspect > 0) this.logger.warn(`${result.suspect} suspect GPS point(s) (faster than ${MAX_PLAUSIBLE_SPEED_KPH} km/h) - stored but not used`);
-    if (result.future > 0) this.logger.warn(`Dropped ${result.future} GPS point(s) timestamped in the future - the camera clock may be off`);
+    if (result.suspect > 0) this.logger.warn(`${result.suspect} suspect GPS point(s) faster than ${MAX_PLAUSIBLE_SPEED_KPH} km/h were stored but not used`);
+    if (result.future > 0) this.logger.warn(`Dropped ${result.future} GPS point(s) timestamped in the future. The camera clock may be off`);
     return result;
   }
 

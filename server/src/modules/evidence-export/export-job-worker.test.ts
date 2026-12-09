@@ -104,7 +104,7 @@ describe('EvidenceExportWorker', () => {
     expect(queueConnection).not.toHaveBeenCalled();
     expect(add).not.toHaveBeenCalled();
     expect(Logger.prototype.warn).toHaveBeenCalledWith('Failed 1 evidence export(s) stuck in Processing');
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/ffmpeg not found \('test-ffmpeg'\)/));
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/ffmpeg not found at 'test-ffmpeg'/));
   });
 
   it.each([[new Error('database offline'), 'Error'], ['database offline', 'error']])('logs failed recovery and queue events without leaking internal errors', async (failure, label) => {

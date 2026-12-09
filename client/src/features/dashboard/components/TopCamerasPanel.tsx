@@ -2,10 +2,11 @@ import { DataPanel } from '@/components/command-center';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import type { DashboardOverview } from '../dashboard.api';
-import { hoursText } from '../dashboardFormat';
+import { usageDuration, usageDurationLabels } from '../dashboardFormat';
 
 export function TopCamerasPanel({ cameras }: { cameras: DashboardOverview['usage']['topCameras'] }) {
   const { t } = useLanguage();
+  const durationLabels = usageDurationLabels(t);
 
   return (
     <DataPanel title={t('dashboard.top.title')}>
@@ -22,7 +23,7 @@ export function TopCamerasPanel({ cameras }: { cameras: DashboardOverview['usage
                 </span>
                 <span className="shrink-0 text-control tabular-nums text-muted-foreground">
                   {t(camera.sessions === 1 ? 'dashboard.top.rowOne' : 'dashboard.top.row', {
-                    hours: t('dashboard.hours', { value: hoursText(camera.usageSeconds) }),
+                    duration: usageDuration(camera.usageSeconds, durationLabels),
                     sessions: camera.sessions,
                   })}
                 </span>

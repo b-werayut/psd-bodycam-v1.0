@@ -48,7 +48,7 @@ describe('createInitialAdminFromEnv', () => {
       const log = vi.spyOn(Logger, 'log').mockImplementation(() => undefined);
       await createInitialAdminFromEnvOrExit(env);
 
-      expect(log).toHaveBeenCalledWith(expect.stringContaining(`created SUPER_ADMIN '${BOOT_ADMIN}'`), 'InitialAdmin');
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`Created SUPER_ADMIN '${BOOT_ADMIN}'`), 'InitialAdmin');
       expect(env).not.toHaveProperty('INITIAL_ADMIN_PASSWORD');
       const [row] = await sql`
         select u."FirstName", u."Status", u."PasswordHash", r."Code"
@@ -67,7 +67,7 @@ describe('createInitialAdminFromEnv', () => {
     const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
     await createInitialAdminFromEnvOrExit(bootEnv());
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('a SUPER_ADMIN account already exists'), 'InitialAdmin');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A SUPER_ADMIN account already exists'), 'InitialAdmin');
     const rows = await sql`select 1 from "Users" where "Username" = ${BOOT_ADMIN}`;
     expect(rows).toHaveLength(0);
   });

@@ -59,8 +59,31 @@ it('reports a Microsoft Graph failure that is not an Error as GRAPH_UNAVAILABLE'
     code: 'GRAPH_UNAVAILABLE',
     message: expect.stringContaining('socket hang up'),
   });
-  expect(logged).toHaveBeenCalledWith('failed to fetch users from Microsoft Graph: socket hang up');
+  expect(logged).toHaveBeenCalledWith('Failed to fetch users from Microsoft Graph: socket hang up');
   expect(select).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    new graph.GraphRequestError('token', 401, 'invalid client'),
+    'ขอ token จาก Microsoft ไม่สำเร็จ (401): invalid client',
+    'Failed to fetch users from Microsoft Graph: Microsoft token request failed (401): invalid client',
+  ],
+  [
+    new graph.GraphRequestError('users', 503, ''),
+    'ติดต่อ Microsoft Graph ไม่สำเร็จ (503)',
+    'Failed to fetch users from Microsoft Graph: Graph users request failed (503)',
+  ],
+])('answers a Graph request failure in Thai and logs it in English (%s)', async (failure, response, log) => {
+  vi.spyOn(graph, 'readGraphConfig').mockReturnValueOnce(graphConfig);
+  vi.spyOn(graph, 'fetchEntraUsers').mockRejectedValueOnce(failure);
+  const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+  await expect(new EntraUserSyncService({ select: vi.fn() } as unknown as DrizzleDB).sync(superAdmin, {})).rejects.toMatchObject({
+    code: 'GRAPH_UNAVAILABLE',
+    message: response,
+  });
+  expect(logged).toHaveBeenCalledWith(log);
 });
 
 it('stops applying and rethrows a database error that is not a unique violation', async () => {

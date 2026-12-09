@@ -12,7 +12,10 @@ export type TimelineView = {
   distance: { key: TranslationKey; params: { distance: string } } | null;
   noSignal: { key: TranslationKey; params: Record<string, number> } | null;
   focus: [number, number];
+  point: TimelinePoint | null;
 };
+
+export type TimelinePoint = { key: TranslationKey; params: Record<string, number>; lat: number; lng: number };
 
 export function minutesOf(seconds: number): number {
   return Math.max(1, Math.round(seconds / 60));
@@ -45,6 +48,7 @@ export function timelineView(item: RouteTimelineItem, language: Language, withDa
           ? { key: 'tracking.history.stopNoSignal', params: { minutes: minutesOf(item.noSignalSeconds) } }
           : null,
       focus: [item.lat, item.lng],
+      point: { key: 'tracking.history.stopTitle', params: { index: item.index }, lat: item.lat, lng: item.lng },
     };
   }
   return {
@@ -55,5 +59,6 @@ export function timelineView(item: RouteTimelineItem, language: Language, withDa
     distance: { key: 'tracking.history.gapDistance', params: { distance: distanceText(item.distanceM, true, language) } },
     noSignal: null,
     focus: [item.to.lat, item.to.lng],
+    point: null,
   };
 }

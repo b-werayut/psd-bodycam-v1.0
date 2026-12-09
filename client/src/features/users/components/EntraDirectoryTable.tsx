@@ -147,11 +147,11 @@ export function EntraDirectoryTable({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
+                  className="size-11 gap-1.5 p-0 text-xs font-medium md:w-auto md:px-2.5 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
                   aria-label={t('users.entraSync.createUserFor', { upn: row.userPrincipalName })}
                   onClick={() => onCreate(row)}
                 >
-                  <UserPlus data-icon="inline-start" aria-hidden="true" />
+                  <UserPlus className="size-3.5" data-icon="inline-start" aria-hidden="true" />
                   <span className="hidden md:inline">{t('users.entraSync.createUser')}</span>
                 </Button>
               ) : row.linkTo ? (
@@ -159,7 +159,7 @@ export function EntraDirectoryTable({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="size-11 gap-1.5 p-0 md:w-auto md:px-3"
+                  className="size-11 gap-1.5 p-0 text-xs font-medium md:w-auto md:px-2.5 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
                   aria-label={t('users.entraSync.linkUserFor', {
                     upn: row.userPrincipalName,
                     username: row.linkTo.username,
@@ -167,7 +167,7 @@ export function EntraDirectoryTable({
                   disabled={linkPendingUserId === row.linkTo.userId}
                   onClick={() => onLink(row)}
                 >
-                  <Link2 data-icon="inline-start" aria-hidden="true" />
+                  <Link2 className="size-3.5" data-icon="inline-start" aria-hidden="true" />
                   <span className="hidden md:inline">{t('users.entraSync.linkUser')}</span>
                 </Button>
               ) : (

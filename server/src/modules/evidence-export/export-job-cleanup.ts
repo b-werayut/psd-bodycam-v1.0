@@ -68,7 +68,7 @@ export abstract class ExportCleanupJob implements OnApplicationBootstrap, Before
     this.timer = setTimeout(() => {
       this.running = this.purgeExpired()
         .catch((error: unknown) =>
-          this.logger.warn(`Cleanup of ${this.kind.label}s failed (will retry): ${error instanceof Error ? error.name : 'error'}`),
+          this.logger.warn(`Cleanup of ${this.kind.label}s failed, retrying next round: ${error instanceof Error ? error.name : 'error'}`),
         )
         .finally(() => {
           this.running = null;

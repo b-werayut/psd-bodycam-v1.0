@@ -92,44 +92,6 @@ function GpsExportForm({ initialDeviceIds, initialRange }: {
       const currentRange = validateExportRange(fields, earliestExportStart(submittedAt), submittedAt);
       if (canCreate && !('error' in currentRange)) create.mutate({ deviceIds, ...currentRange });
     }}>
-      <fieldset className="min-w-0" aria-describedby={noData ? 'gps-export-range-hint gps-export-no-data' : 'gps-export-range-hint'}>
-        <legend className="text-control font-semibold">{t('tracking.export.range')}</legend>
-        <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
-          {(['start', 'end'] as const).map((edge) => {
-            const error = (fields.start || fields.end) && 'error' in range && range.field === edge ? range.error : null;
-            const id = edge === 'start' ? 'gps-export-start' : 'gps-export-end';
-            return (
-              <Field key={edge} className="min-w-0 gap-1.5">
-                <FieldLabel htmlFor={id} className="text-caption">
-                  {t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
-                </FieldLabel>
-                <DateTimePicker id={id} label={t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
-                  min={edge === 'end' && fields.start >= min && fields.start < max ? fields.start : min} max={max}
-                  value={fields[edge]} aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? `${id}-error` : undefined}
-                  onChange={(value) => {
-                    clearCreateError();
-                    setFields({ ...fields, [edge]: value });
-                  }} />
-                {error ? (
-                  <p id={`${id}-error`} role="alert" className="text-caption text-destructive">
-                    {t(`tracking.export.validation.${error}`, { earliest: earliestLabel })}
-                  </p>
-                ) : null}
-              </Field>
-            );
-          })}
-        </div>
-        <p id="gps-export-range-hint" className="mt-2 text-caption text-muted-foreground">
-          {t('tracking.export.rangeHint', { earliest: earliestLabel })}
-        </p>
-        {noData ? (
-          <p id="gps-export-no-data" role="alert" className="mt-1 text-control text-destructive">
-            {t('tracking.export.noData')}
-          </p>
-        ) : null}
-      </fieldset>
-
       <fieldset className="min-w-0" aria-describedby="gps-export-count">
         <legend className="sr-only">{t('tracking.export.cameras')}</legend>
         <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -185,6 +147,44 @@ function GpsExportForm({ initialDeviceIds, initialRange }: {
           )}
         </div>
         {full ? <p className="mt-1.5 text-caption text-muted-foreground">{t('tracking.export.cameraLimit', { max: GPS_EXPORT_MAX_DEVICES })}</p> : null}
+      </fieldset>
+
+      <fieldset className="min-w-0" aria-describedby={noData ? 'gps-export-range-hint gps-export-no-data' : 'gps-export-range-hint'}>
+        <legend className="text-control font-semibold">{t('tracking.export.range')}</legend>
+        <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+          {(['start', 'end'] as const).map((edge) => {
+            const error = (fields.start || fields.end) && 'error' in range && range.field === edge ? range.error : null;
+            const id = edge === 'start' ? 'gps-export-start' : 'gps-export-end';
+            return (
+              <Field key={edge} className="min-w-0 gap-1.5">
+                <FieldLabel htmlFor={id} className="text-caption">
+                  {t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
+                </FieldLabel>
+                <DateTimePicker id={id} label={t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
+                  min={edge === 'end' && fields.start >= min && fields.start < max ? fields.start : min} max={max}
+                  value={fields[edge]} aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? `${id}-error` : undefined}
+                  onChange={(value) => {
+                    clearCreateError();
+                    setFields({ ...fields, [edge]: value });
+                  }} />
+                {error ? (
+                  <p id={`${id}-error`} role="alert" className="text-caption text-destructive">
+                    {t(`tracking.export.validation.${error}`, { earliest: earliestLabel })}
+                  </p>
+                ) : null}
+              </Field>
+            );
+          })}
+        </div>
+        <p id="gps-export-range-hint" className="mt-2 text-caption text-muted-foreground">
+          {t('tracking.export.rangeHint', { earliest: earliestLabel })}
+        </p>
+        {noData ? (
+          <p id="gps-export-no-data" role="alert" className="mt-1 text-control text-destructive">
+            {t('tracking.export.noData')}
+          </p>
+        ) : null}
       </fieldset>
 
       {createError && !noData ? (

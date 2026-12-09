@@ -1,15 +1,17 @@
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
+import type { RouteRules } from '../tracking/route-builder';
+import { DailyDistance, type DayDistance } from './daily-distance';
 import { excelDateTimeCells } from './excel-cells';
 import {
-  addWorksheetInFirstSlot,
+  addWorksheetInSlot,
   onArchiveError,
-  reserveFirstSheetSlot,
+  reserveLeadingSheetSlots,
   waitForSheetDrain,
   type StreamingWorkbook,
 } from './exceljs-stream-internals';
-import { EXCEL_MAX_DATA_ROWS, SUMMARY_SHEET_NAME, createSheetNamer } from './gps-export-rules';
+import { DAILY_DISTANCE_SHEET_NAME, EXCEL_MAX_DATA_ROWS, SUMMARY_SHEET_NAME, createSheetNamer } from './gps-export-rules';
 
 export type GpsPoint = { at: Date; lat: number; lng: number };
 export type WorkbookDevice = { deviceId: bigint; code: string; name: string | null };
@@ -26,6 +28,7 @@ export type WriteGpsWorkbookInput = {
   filePath: string;
   meta: WorkbookMeta;
   devices: readonly WorkbookDevice[];
+  routeRules: RouteRules;
   readBatches: (device: WorkbookDevice) => AsyncIterable<GpsPoint[]>;
   onRows?: (rowsWritten: number) => Promise<void>;
   signal?: AbortSignal;
@@ -43,9 +46,18 @@ const SUMMARY_NOTES = [
   'มีเฉพาะช่วงที่กล้องจับสัญญาณ GPS ได้',
   'ตัดจุดที่กระโดดผิดปกติออกแล้ว',
   'พิกัดเป็นค่าจากกล้อง ไม่ได้ปรับเส้นแบบหน้าแผนที่',
+  'ระยะทางคิดด้วยกฎเดียวกับหน้าแผนที่: ต่อเส้นตรงระหว่างจุด ไม่นับ GPS ที่แกว่งตอนจอด และไม่ได้ปรับตามถนน',
+  'ช่วงที่ขาดสัญญาณนับเป็นเส้นตรง ระยะทางของวันนั้นจึงเป็นค่าประมาณ',
+  'ระยะทางรายวันตัดตามวันเวลาไทย เส้นที่วิ่งข้ามเที่ยงคืนนับในวันถัดไป ยอดรวมต่อกล้องเท่ากับผลรวมรายวัน',
+  'ระยะทางเป็นของกล้องที่ติดตัวคน ไม่ใช่ของรถ คนที่นั่งรถคันเดียวกันจะได้ระยะใกล้กัน',
 ];
-const SUMMARY_TABLE_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ชื่อ tab'];
-const SUMMARY_COLUMN_WIDTHS = [18, 30, 12, 40];
+const SUMMARY_TABLE_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม (กม.)', 'ค่าประมาณ', 'ชื่อ tab'];
+const SUMMARY_COLUMN_WIDTHS = [18, 30, 12, 16, 10, 40];
+const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง (กม.)', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
+const DAILY_COLUMN_WIDTHS = [18, 30, 12, 14, 10, 10, 10, 10];
+const DAILY_AUTO_FILTER = 'A1:H1';
+const APPROX_YES = 'ใช่';
+const APPROX_NO = 'ไม่';
 const SHEET_LIST_SEPARATOR = ', ';
 
 const BOLD: Partial<ExcelJS.Style> = { font: { bold: true } };
@@ -53,8 +65,19 @@ const TITLE: Partial<ExcelJS.Style> = { font: { bold: true, size: 14 } };
 const DATE_CELL: Partial<ExcelJS.Style> = { numFmt: 'dd/mm/yyyy' };
 const TIME_CELL: Partial<ExcelJS.Style> = { numFmt: 'hh:mm:ss' };
 const COORDINATE_CELL: Partial<ExcelJS.Style> = { numFmt: '0.000000' };
+const KILOMETRE_CELL: Partial<ExcelJS.Style> = { numFmt: '#,##0.00' };
+const PLAIN_CELL: Partial<ExcelJS.Style> = {};
+const FROZEN_HEADER: Partial<ExcelJS.AddWorksheetOptions> = { views: [{ state: 'frozen', ySplit: 1 }] };
 
-type DeviceOutcome = { device: WorkbookDevice; rows: number; sheets: string[] };
+type DeviceOutcome = { device: WorkbookDevice; rows: number; sheets: string[]; days: DayDistance[] };
+
+const kilometres = (meters: number) => Math.round(meters / 10) / 100;
+
+function totalKilometres(days: readonly DayDistance[]): number {
+  return Math.round(days.reduce((sum, day) => sum + kilometres(day.distanceM), 0) * 100) / 100;
+}
+
+const approxText = (approx: boolean) => (approx ? APPROX_YES : APPROX_NO);
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -89,11 +112,35 @@ function addCommittedRow(sheet: ExcelJS.Worksheet, values: unknown[], style?: Pa
 }
 
 function openDeviceSheet(workbook: StreamingWorkbook, name: string): ExcelJS.Worksheet {
-  const sheet = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+  const sheet = workbook.addWorksheet(name, FROZEN_HEADER);
   sheet.columns = DEVICE_COLUMN_WIDTHS.map((width) => ({ width }));
   sheet.autoFilter = DEVICE_AUTO_FILTER;
   addCommittedRow(sheet, DEVICE_HEADER, BOLD);
   return sheet;
+}
+
+function writeDailyDistances(sheet: ExcelJS.Worksheet, outcomes: readonly DeviceOutcome[]): void {
+  sheet.columns = DAILY_COLUMN_WIDTHS.map((width) => ({ width }));
+  sheet.autoFilter = DAILY_AUTO_FILTER;
+  addCommittedRow(sheet, DAILY_HEADER, BOLD);
+  for (const outcome of outcomes) {
+    for (const day of outcome.days) {
+      const first = excelDateTimeCells(day.firstAt);
+      const row = sheet.addRow([
+        outcome.device.code,
+        outcome.device.name,
+        first.date,
+        kilometres(day.distanceM),
+        approxText(day.approx),
+        day.points,
+        first.time,
+        excelDateTimeCells(day.lastAt).time,
+      ]);
+      styleCells(row, [PLAIN_CELL, PLAIN_CELL, DATE_CELL, KILOMETRE_CELL, PLAIN_CELL, PLAIN_CELL, TIME_CELL, TIME_CELL]);
+      row.commit();
+    }
+  }
+  sheet.commit();
 }
 
 function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: readonly DeviceOutcome[]): void {
@@ -113,12 +160,16 @@ function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: 
   addCommittedRow(summary, []);
   addCommittedRow(summary, SUMMARY_TABLE_HEADER, BOLD);
   for (const outcome of outcomes) {
-    addCommittedRow(summary, [
+    const row = summary.addRow([
       outcome.device.code,
       outcome.device.name,
       outcome.rows,
+      totalKilometres(outcome.days),
+      approxText(outcome.days.some((day) => day.approx)),
       outcome.sheets.join(SHEET_LIST_SEPARATOR),
     ]);
+    row.getCell(4).style = KILOMETRE_CELL;
+    row.commit();
   }
   summary.commit();
 }
@@ -152,7 +203,7 @@ async function writeSheets(
   stop: AbortSignal,
 ): Promise<WorkbookResult> {
   const maxRows = input.maxDataRowsPerSheet ?? EXCEL_MAX_DATA_ROWS;
-  const nameSheet = createSheetNamer([SUMMARY_SHEET_NAME]);
+  const nameSheet = createSheetNamer([SUMMARY_SHEET_NAME, DAILY_DISTANCE_SHEET_NAME]);
   let rowCount = 0;
   let lastReportAt = Date.now();
 
@@ -164,12 +215,13 @@ async function writeSheets(
     await input.onRows(rowCount);
   };
 
-  reserveFirstSheetSlot(workbook);
+  reserveLeadingSheetSlots(workbook, 2);
   const outcomes: DeviceOutcome[] = [];
   for (const device of input.devices) {
     const firstName = nameSheet(device.code);
     let sheet = openDeviceSheet(workbook, firstName);
-    const outcome: DeviceOutcome = { device, rows: 0, sheets: [firstName] };
+    const outcome: DeviceOutcome = { device, rows: 0, sheets: [firstName], days: [] };
+    const distance = new DailyDistance(input.routeRules);
     let sheetRows = 0;
     for await (const batch of input.readBatches(device)) {
       stop.throwIfAborted();
@@ -185,6 +237,7 @@ async function writeSheets(
         const row = sheet.addRow([date, time, point.lat, point.lng]);
         styleCells(row, [DATE_CELL, TIME_CELL, COORDINATE_CELL, COORDINATE_CELL]);
         row.commit();
+        distance.add(point);
         sheetRows += 1;
         outcome.rows += 1;
         rowCount += 1;
@@ -193,10 +246,12 @@ async function writeSheets(
       await reportProgress();
     }
     sheet.commit();
+    outcome.days = distance.finish();
     outcomes.push(outcome);
   }
   stop.throwIfAborted();
-  writeSummary(addWorksheetInFirstSlot(workbook, SUMMARY_SHEET_NAME), input.meta, outcomes);
+  writeSummary(addWorksheetInSlot(workbook, 1, SUMMARY_SHEET_NAME), input.meta, outcomes);
+  writeDailyDistances(addWorksheetInSlot(workbook, 2, DAILY_DISTANCE_SHEET_NAME, FROZEN_HEADER), outcomes);
   await Promise.race([workbook.commit(), rejectWhenAborted(stop)]);
   return {
     rowCount,

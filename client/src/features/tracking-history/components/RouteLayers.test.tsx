@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import L from 'leaflet';
 import { useLayoutEffect } from 'react';
 import { MapContainer, useMap } from 'react-leaflet';
@@ -159,6 +159,84 @@ describe('RouteLayers (review #1)', () => {
       const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
       renderRoute(route, [13.79, 100.6]);
       expect(fitBounds.mock.calls[1][1]).toMatchObject({ paddingTopLeft: [32, 32] });
+    });
+  });
+
+  describe('point popups', () => {
+    let map: L.Map | undefined;
+    function CaptureMap() {
+      map = useMap();
+      return null;
+    }
+    const renderWithMap = (value: RouteHistory) => render(
+      <LanguageProvider>
+        <MapContainer center={[13.77, 100.55]} zoom={12} style={{ height: 400, width: 400 }}>
+          <RouteLayers route={value} focus={null} />
+          <CaptureMap />
+        </MapContainer>
+      </LanguageProvider>,
+    );
+    const layersOf = <T extends L.Layer>(kind: abstract new (...args: never[]) => T): T[] => {
+      const found: T[] = [];
+      map?.eachLayer((layer) => {
+        if (layer instanceof kind) found.push(layer);
+      });
+      return found;
+    };
+    const markerAt = (lat: number, lng: number) =>
+      layersOf(L.Marker).find((marker) => marker.getLatLng().equals([lat, lng]))!;
+    const openPopups = () => document.querySelectorAll('.route-point-popup');
+    const stop = {
+      kind: 'stop' as const, index: 1, startAt: '2026-11-23T01:00:00.000Z', endAt: '2026-11-23T01:10:00.000Z',
+      seconds: 600, lat: 13.765, lng: 100.52, noSignalSeconds: 0, distanceFromPrevM: 0, distanceFromPrevApprox: false,
+    };
+
+    it('shows the time and coordinates of the start, end and stop pins with a copy button', () => {
+      renderWithMap({ ...route, timeline: [stop] });
+
+      act(() => markerAt(13.75, 100.5).openPopup());
+      expect(openPopups()).toHaveLength(1);
+      expect(openPopups()[0]).toHaveTextContent('จุดเริ่ม');
+      expect(openPopups()[0]).toHaveTextContent('13.750000, 100.500000');
+      expect(screen.getByRole('button', { name: 'คัดลอกพิกัด จุดเริ่ม' })).toBeInTheDocument();
+
+      act(() => markerAt(13.8, 100.6).openPopup());
+      expect(openPopups()).toHaveLength(1);
+      expect(openPopups()[0]).toHaveTextContent('จุดสิ้นสุด');
+      expect(openPopups()[0]).toHaveTextContent('13.800000, 100.600000');
+
+      act(() => markerAt(13.765, 100.52).openPopup());
+      expect(openPopups()[0]).toHaveTextContent('จุดแวะที่ 1');
+      expect(openPopups()[0]).toHaveTextContent('เริ่มแวะ 08:00:00');
+      expect(openPopups()[0]).toHaveTextContent('สิ้นสุดแวะ 08:10:00');
+      expect(openPopups()[0]).toHaveTextContent('รวม 10 นาที');
+      expect(screen.getByRole('button', { name: 'คัดลอกพิกัด จุดแวะที่ 1' })).toBeInTheDocument();
+    });
+
+    it('shows both dates for a stop that crosses midnight in Bangkok', () => {
+      renderWithMap({ ...route, timeline: [{
+        ...stop, startAt: '2026-11-23T16:55:00.000Z', endAt: '2026-11-23T17:10:00.000Z', seconds: 900,
+      }] });
+      act(() => markerAt(13.765, 100.52).openPopup());
+      expect(openPopups()[0]).toHaveTextContent('23 พ.ย. 2569');
+      expect(openPopups()[0]).toHaveTextContent('24 พ.ย. 2569');
+      expect(openPopups()[0]).toHaveTextContent('เริ่มแวะ 23:55:00');
+      expect(openPopups()[0]).toHaveTextContent('สิ้นสุดแวะ 00:10:00');
+      expect(openPopups()[0]).toHaveTextContent('รวม 15 นาที');
+    });
+
+    it('keeps the card compact: no paragraph margins from the map popup styles', () => {
+      renderWithMap(route);
+      act(() => markerAt(13.75, 100.5).openPopup());
+      expect(openPopups()[0].querySelector('p')).toBeNull();
+    });
+
+    it('opens no popup for a click on the route or a no-signal line', () => {
+      renderWithMap(route);
+      act(() => {
+        for (const line of layersOf(L.Polyline)) line.fire('click', { latlng: L.latLng(13.76, 100.5) });
+      });
+      expect(openPopups()).toHaveLength(0);
     });
   });
 });

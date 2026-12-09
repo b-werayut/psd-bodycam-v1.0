@@ -21,7 +21,7 @@ class RedisLifecycle implements OnApplicationShutdown {
       useFactory: () =>
         openOptionalRedis(new Logger('Redis'), {
           label: 'lock / rate limit',
-          connected: 'Connected to Redis (cross-process locks + rate limits shared by all instances)',
+          connected: 'Connected to Redis, so locks and rate limits are shared by all instances',
           fallback: 'scheduled jobs that need a lock are skipped and rate limits are counted in memory until it connects',
           recovered: 'Redis connected',
         }),

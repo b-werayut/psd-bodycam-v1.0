@@ -44,7 +44,7 @@ describe('NotificationPushWorker', () => {
     worker.onApplicationBootstrap();
     await worker.onApplicationShutdown();
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification-push queue not started'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification-push queue is not started'));
     expect(queueConnection).not.toHaveBeenCalled();
   });
 

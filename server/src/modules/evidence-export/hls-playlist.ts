@@ -88,13 +88,13 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
       const method = (attributes(line).METHOD ?? '').toUpperCase();
       if (method && method !== 'NONE') {
         unsupported ??= {
-          message: 'playlist ถูกเข้ารหัส — ยังไม่รองรับการแปลง',
+          message: 'playlist ถูกเข้ารหัส ระบบยังแปลงไม่ได้',
           detail: `playlist is encrypted (EXT-X-KEY METHOD=${method.slice(0, 40)})`,
         };
       }
     } else if (line.startsWith('#EXT-X-BYTERANGE')) {
       unsupported ??= {
-        message: 'playlist ใช้ segment แบบ byte-range — ยังไม่รองรับการแปลง',
+        message: 'playlist ใช้ segment แบบ byte-range ระบบยังแปลงไม่ได้',
         detail: 'playlist uses EXT-X-BYTERANGE segments',
       };
     } else if (line === '#EXT-X-ENDLIST') {

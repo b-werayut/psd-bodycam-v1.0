@@ -151,7 +151,7 @@ describe('POST /api/evidence-exports', () => {
     try {
       const view = await service.request({ id: operatorId } as AuthUser, { deviceCode: CODE, ...win() });
       expect(view).toMatchObject({ status: 1, fileSizeBytes: null });
-      expect(warn).toHaveBeenCalledWith(`Failed to enqueue evidence export ${view.id}: queue not configured (REDIS_URL missing)`);
+      expect(warn).toHaveBeenCalledWith(`Failed to enqueue evidence export ${view.id}: queue not configured because REDIS_URL is missing`);
     } finally {
       warn.mockRestore();
     }

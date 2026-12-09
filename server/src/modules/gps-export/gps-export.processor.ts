@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, count, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 import { mkdir, rename, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, GpsExports, Users } from '../../db/schema';
@@ -11,6 +12,7 @@ import { fileDigest } from '../evidence-export/evidence-media';
 import { evidenceStorage } from '../evidence-export/evidence-storage';
 import { expireExportFiles, removeFileLogged } from '../evidence-export/export-job-files';
 import { ExportRuns, recordExportFailure } from '../evidence-export/export-job-runs';
+import { loadRouteRules } from '../tracking/route-rules';
 import { gpsExportEnv } from './gps-export-env';
 import { GPS_EXPORT_JOBS } from './gps-export-recovery';
 import {
@@ -43,7 +45,10 @@ export class GpsExportProcessor {
   private readonly runs = new ExportRuns();
   writeWorkbook: typeof writeGpsWorkbook = writeGpsWorkbook;
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly settings: SettingsService,
+  ) {}
 
   abortActive(reason: string = GPS_SHUTDOWN_MESSAGE): void {
     this.runs.abortAll(() => new ExportFailure(reason, 'aborted by shutdown'));
@@ -116,6 +121,7 @@ export class GpsExportProcessor {
       phase = 'devices';
       const devices = await this.loadDevices(claimed.DeviceIds);
       const requestedByName = await this.requesterName(claimed.RequestedBy);
+      const routeRules = await loadRouteRules(this.settings);
 
       phase = 'count';
       const total = await this.countPoints(claimed);
@@ -141,6 +147,7 @@ export class GpsExportProcessor {
           range: { startAt: claimed.StartAt, endAt: claimed.EndAt },
         },
         devices,
+        routeRules,
         readBatches: (device) => this.readBatches(device.deviceId, claimed.StartAt, claimed.EndAt, signal),
         onRows: async (rows) => {
           const percent = writeProgress(rows, total);
@@ -179,7 +186,7 @@ export class GpsExportProcessor {
         .returning({ id: GpsExports.Id });
       storedAbsolute = null;
       if (!updated) {
-        this.logger.warn(`GPS export ${exportId} is no longer Processing - its finished file is discarded`);
+        this.logger.warn(`GPS export ${exportId} is no longer Processing, so its finished file is discarded`);
         await removeFileLogged(finalAbsolute, this.logger, `discarded file of GPS export ${exportId}`);
         return false;
       }

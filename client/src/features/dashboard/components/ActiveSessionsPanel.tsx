@@ -32,16 +32,16 @@ export function ActiveSessionsPanel({ sessions }: { sessions: ActiveSession[] })
   const { t, language } = useLanguage();
 
   return (
-    <DataPanel title={t('dashboard.active.title')}>
+    <DataPanel title={`${t('dashboard.active.title')} (${sessions.length})`}>
       {sessions.length === 0 ? (
         <p className="py-6 text-center text-control text-muted-foreground">{t('dashboard.active.empty')}</p>
       ) : (
-        <ul tabIndex={0} aria-label={t('dashboard.active.title')} className="max-h-80 divide-y divide-border overflow-y-auto rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ul tabIndex={0} aria-label={t('dashboard.active.title')} className="max-h-[18rem] divide-y divide-border overflow-y-auto overscroll-contain rounded-md [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {sessions.map((session) => {
             const name = normalizedDeviceName(session.deviceName);
             const label = name ? `${session.deviceCode} · ${name}` : session.deviceCode;
             return (
-              <li key={session.sessionId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+              <li key={session.sessionId} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2">
                 <span className="min-w-0 flex-1 truncate text-control font-medium">{label}</span>
                 <DeviceStateBadge state={session.platformState} />
                 {session.idleOrCharging ? (

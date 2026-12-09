@@ -10,6 +10,32 @@ afterEach(() => {
 });
 
 describe('ActiveSessionsPanel', () => {
+  it('shows the full active count and keeps all 30 cameras available, then updates to empty', () => {
+    const sessions = Array.from({ length: 30 }, (_, index) => ({
+      sessionId: String(index + 1),
+      deviceId: String(index + 1),
+      deviceCode: `BWC-${String(index + 1).padStart(2, '0')}`,
+      deviceName: null,
+      platformState: 'online' as const,
+      startedAt: '2026-12-02T09:35:00.000Z',
+      idleOrCharging: false,
+    }));
+    const { rerender } = render(
+      <LanguageProvider><ActiveSessionsPanel sessions={sessions} /></LanguageProvider>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'กำลังใช้งานตอนนี้ (30)' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'กำลังใช้งานตอนนี้' });
+    expect(list).toHaveAttribute('tabindex', '0');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(30);
+    expect(within(list).getByText('BWC-30')).toBeInTheDocument();
+
+    rerender(<LanguageProvider><ActiveSessionsPanel sessions={[]} /></LanguageProvider>);
+    expect(screen.getByRole('heading', { name: 'กำลังใช้งานตอนนี้ (0)' })).toBeInTheDocument();
+    expect(screen.getByText('ยังไม่มีกล้องที่กำลังใช้งาน')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
   it('shows minutes for a session running under an hour', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-02T10:00:00.000Z'));
@@ -47,6 +73,6 @@ describe('TopCamerasPanel', () => {
       </LanguageProvider>,
     );
     const item = screen.getByRole('listitem');
-    expect(item).toHaveTextContent(/^BWC-011\.5 ชม\. · 1 ครั้ง$/);
+    expect(item).toHaveTextContent(/^BWC-011 ชม\. 30 นาที · 1 ครั้ง$/);
   });
 });

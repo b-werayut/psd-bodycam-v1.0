@@ -109,7 +109,7 @@ database ใหม่ยังไม่มีผู้ใช้ ตอน api st
 - ถ้าค่าไม่ผ่านเงื่อนไข api จะไม่ start และ log จะบอกชื่อ env ที่ผิด
 - ถ้ามี SUPER_ADMIN อยู่แล้ว api จะไม่สร้างบัญชี เขียน warning ใน log แล้ว start ตามปกติ
 - api หลาย pod start พร้อมกันได้ บัญชีถูกสร้างครั้งเดียว
-- สร้างสำเร็จ log จะมีบรรทัด `created SUPER_ADMIN '<username>' (user id N) from INITIAL_ADMIN_PASSWORD - remove INITIAL_ADMIN_PASSWORD from the environment now`
+- สร้างสำเร็จ log จะมีบรรทัด `Created SUPER_ADMIN '<username>' (user id N) from INITIAL_ADMIN_PASSWORD. Remove INITIAL_ADMIN_PASSWORD from the environment now`
 
 ```yaml
 containers:

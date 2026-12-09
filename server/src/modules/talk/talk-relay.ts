@@ -94,7 +94,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
     }
 
     this.wss.handleUpgrade(req, socket, head, (browser) => {
-      browser.on('error', (error: Error) => this.logger.warn(`audio WS (browser side) error: ${error.message}`));
+      browser.on('error', (error: Error) => this.logger.warn(`audio WS error on the browser side: ${error.message}`));
       if (!row) {
         browser.close(TALK_CLOSE_CODE.TICKET, closeReasonFor(TALK_CLOSE_CODE.TICKET));
         return;
@@ -105,7 +105,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
   private begin(row: TalkSessionRow, browser: WebSocket): void {
     if (!row.VendorTalkId || row.UplinkSampleRate === null || row.FrameMs === null) {
-      this.logger.error(`call ${row.Id} has incomplete data from FastAPI - dropping the call`);
+      this.logger.error(`call ${row.Id} has incomplete data from FastAPI, dropping the call`);
       browser.close(TALK_CLOSE_CODE.VENDOR_ERROR, closeReasonFor(TALK_CLOSE_CODE.VENDOR_ERROR));
       void this.talk.hangUp(row, TALK_END_REASON.VENDOR_ERROR, {
         closeCode: TALK_CLOSE_CODE.VENDOR_ERROR,

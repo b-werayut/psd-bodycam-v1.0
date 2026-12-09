@@ -32,7 +32,7 @@ export function initialExportRange(range: HistoryWindow | null, now = new Date()
   const latest = Math.floor(now.getTime() / 60_000) * 60_000;
   if (range) {
     const start = Math.max(earliest, Math.floor(Date.parse(range.from) / 60_000) * 60_000);
-    const end = Math.min(latest, Math.floor(Date.parse(range.to) / 60_000) * 60_000);
+    const end = Math.min(latest, Math.ceil(Date.parse(range.to) / 60_000) * 60_000);
     if (start < end) return { start: exportWallTime(new Date(start)), end: exportWallTime(new Date(end)) };
   }
   return { start: '', end: '' };

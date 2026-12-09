@@ -37,7 +37,7 @@ describe('DeviceSyncJob', () => {
     const job = new DeviceSyncJob({ syncOnce } as unknown as DeviceSyncService);
     job.onApplicationBootstrap();
     await flush();
-    expect(error).toHaveBeenCalledWith('DeviceSync failed (will retry next round): DSS down');
+    expect(error).toHaveBeenCalledWith('DeviceSync failed, retrying next round: DSS down');
     await vi.advanceTimersByTimeAsync(DEVICE_SYNC_INTERVAL_MS);
     expect(syncOnce).toHaveBeenCalledTimes(2);
     job.onApplicationShutdown();

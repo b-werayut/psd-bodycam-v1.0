@@ -105,7 +105,7 @@ describe('insertInitialAdmin', () => {
     const input = { username: 'admin', firstName: 'Admin', lastName: '', email: null };
 
     await expect(insertInitialAdmin(tx, input, 'password-hash')).rejects.toThrow(
-      'role SUPER_ADMIN not found - apply the migrations first',
+      'Role SUPER_ADMIN not found. Apply the migrations first',
     );
     expect(queries).toEqual(['select pg_advisory_xact_lock(?)', 'select "Id" from "Roles" where "Code" = ?']);
   });

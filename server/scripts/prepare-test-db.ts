@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   await ensureDatabase();
   const { url } = resolveTestDbTarget();
   run('drizzle-kit migrate', 'npx', ['drizzle-kit', 'migrate'], url);
-  console.log('test database ready - run `npm run test:int`');
+  console.log('Test database ready. Run `npm run test:int`');
 }
 
 main().catch((error: unknown) => {

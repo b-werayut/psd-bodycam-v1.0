@@ -95,7 +95,7 @@ describe('RealtimeEmitterService recovery', () => {
     client.emit('error', new Error('connection refused'));
     await init;
 
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('realtime push is unavailable until it connects'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Realtime push is off until it connects'));
     expect(warn).toHaveBeenCalledOnce();
     expect(emitter.bus).toBeNull();
 

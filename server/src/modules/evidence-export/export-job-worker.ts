@@ -55,7 +55,7 @@ export abstract class ExportJobWorker implements OnApplicationBootstrap, BeforeA
     const name = this.kind.queueName;
     const url = (process.env.REDIS_URL ?? '').trim();
     if (!url) {
-      this.logger.warn(`REDIS_URL is not set - ${name} queue not started`);
+      this.logger.warn(`REDIS_URL is not set, so the ${name} queue is not started`);
     } else {
       const connection = queueConnection(url, 'worker');
       connection.on('error', (err) => this.logger.warn(`${name} queue Redis: ${err.message}`));
@@ -108,7 +108,7 @@ export abstract class ExportJobWorker implements OnApplicationBootstrap, BeforeA
       const result = await Promise.race([worker.close().catch(() => undefined), timeout]);
       clearTimeout(timer);
       if (result === 'timeout') {
-        this.logger.warn(`Closing ${this.kind.queueName} queue did not finish in ${CLOSE_TIMEOUT_MS} ms - disconnecting`);
+        this.logger.warn(`Closing ${this.kind.queueName} queue did not finish in ${CLOSE_TIMEOUT_MS} ms, disconnecting`);
       }
     }
     connection?.disconnect();

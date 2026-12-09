@@ -137,14 +137,14 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
       elapsedMs,
     };
     this.logger.log(
-      `GpsPoll: polled ${devices.length} cameras | statuses ${observations.length} | fixes ${fixes.length} | ` +
-        `stored ${ingested.stored} | status changed ${changed.length} | failed ${failed} | ${elapsedMs} ms`,
+      `GpsPoll polled ${devices.length} cameras in ${elapsedMs} ms: statuses ${observations.length}, fixes ${fixes.length}, ` +
+        `stored ${ingested.stored}, status changed ${changed.length}, failed ${failed}`,
     );
     const intervalSeconds = await this.intervalSeconds();
     if (elapsedMs > intervalSeconds * 1000) {
       this.logger.warn(
-        `GpsPoll round took ${Math.round(elapsedMs / 1000)} s (${devices.length} cameras, concurrency ${concurrency}) ` +
-          `longer than gps.poll-interval-seconds (${intervalSeconds}) - the next round starts late, no camera is skipped. ` +
+        `GpsPoll round took ${Math.round(elapsedMs / 1000)} s for ${devices.length} cameras at concurrency ${concurrency}, ` +
+          `longer than gps.poll-interval-seconds (${intervalSeconds}). The next round starts late and no camera is skipped. ` +
           'Fix by raising GPS_POLL_CONCURRENCY or lengthening gps.poll-interval-seconds',
       );
     }

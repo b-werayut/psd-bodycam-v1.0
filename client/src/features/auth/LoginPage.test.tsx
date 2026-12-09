@@ -791,7 +791,31 @@ describe('LoginPage', () => {
     expect(password).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('แสดง skeleton ที่มีชื่ออ่านออกเสียงขณะเตรียมหน้าเข้าสู่ระบบ', () => {
+  it('รอการตั้งค่าบนพื้นหลัง Login โดยไม่แสดง skeleton หรือการ์ดที่เปลี่ยนขนาด', async () => {
+    let resolveConfig: (config: AuthConfig) => void = () => {};
+    vi.mocked(authApi.config).mockReturnValue(new Promise((resolve) => {
+      resolveConfig = resolve;
+    }));
+
+    const { container } = renderLogin();
+
+    expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+    expect(screen.getByRole('status')).toHaveAccessibleName();
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('[data-loading-layout]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Body Worn Camera' })).toBeNull();
+    expect(screen.queryByLabelText('ชื่อผู้ใช้')).toBeNull();
+
+    await act(async () => {
+      resolveConfig({ sso: { enabled: false }, passwordLogin: { enabled: true } });
+    });
+
+    expect(await screen.findByLabelText('ชื่อผู้ใช้')).toBeEnabled();
+    expect(screen.getByRole('region', { name: 'Body Worn Camera' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('แสดงสถานะรอที่มีชื่ออ่านออกเสียงขณะเตรียมหน้าเข้าสู่ระบบ', () => {
     vi.mocked(authApi.config).mockImplementation(() => new Promise(() => {}));
 
     renderLogin();

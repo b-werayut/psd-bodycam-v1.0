@@ -8,9 +8,12 @@ import { Select } from './select';
 const TIME_SEGMENTS = [
   { key: 'hour', start: 0, count: 24 },
   { key: 'minute', start: 3, count: 60 },
+  { key: 'second', start: 6, count: 60 },
 ] as const;
 
-export function TimePicker({ value, onChange, disabled, min, max, invalid, errorId }: {
+export type TimePrecision = 'minute' | 'second';
+
+export function TimePicker({ value, onChange, disabled, min, max, invalid, errorId, precision }: {
   value: string;
   onChange(value: string): void;
   disabled: boolean;
@@ -18,16 +21,19 @@ export function TimePicker({ value, onChange, disabled, min, max, invalid, error
   max: string;
   invalid?: boolean;
   errorId?: string | undefined;
+  precision: TimePrecision;
 }) {
   const { t } = useLanguage();
   const id = useId();
+  const timeLength = precision === 'second' ? 8 : 5;
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 [&_svg]:right-2">
-      {TIME_SEGMENTS.map(({ key, start, count }) => {
+    <div className={cn('grid items-center gap-2 [&_svg]:right-2',
+      precision === 'second' ? 'grid-cols-[1fr_auto_1fr_auto_1fr]' : 'grid-cols-[1fr_auto_1fr]')}>
+      {TIME_SEGMENTS.slice(0, precision === 'second' ? 3 : 2).map(({ key, start, count }) => {
         const controlId = `${id}-${key}`;
         const label = t(`common.dateTime.${key}`);
         return (
-          <div key={key} className={cn('min-w-0', key === 'minute' && 'col-start-3')}>
+          <div key={key} className={cn('min-w-0', key === 'minute' && 'col-start-3', key === 'second' && 'col-start-5')}>
             <FieldLabel htmlFor={controlId} className="sr-only">{label}</FieldLabel>
             <Select id={controlId} disabled={disabled} value={value.slice(start, start + 2)}
               aria-invalid={invalid ? true : undefined} aria-describedby={errorId}
@@ -38,7 +44,7 @@ export function TimePicker({ value, onChange, disabled, min, max, invalid, error
               {Array.from({ length: count }, (_, index) => {
                 const option = String(index).padStart(2, '0');
                 const prefix = value.slice(0, start) + option;
-                const unavailable = prefix.padEnd(5, ':59') < min || prefix.padEnd(5, ':00') > max;
+                const unavailable = prefix.padEnd(timeLength, ':59') < min || prefix.padEnd(timeLength, ':00') > max;
                 return <option key={option} value={option} disabled={unavailable}>{option}</option>;
               })}
             </Select>
@@ -46,6 +52,7 @@ export function TimePicker({ value, onChange, disabled, min, max, invalid, error
         );
       })}
       <span aria-hidden="true" className="col-start-2 row-start-1 text-control text-muted-foreground">:</span>
+      {precision === 'second' ? <span aria-hidden="true" className="col-start-4 row-start-1 text-control text-muted-foreground">:</span> : null}
     </div>
   );
 }

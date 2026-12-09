@@ -80,7 +80,7 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
     try {
       await this.runOnce(new Date());
     } catch (err) {
-      this.logger.warn(`Push sweep failed (will retry next round): ${(err as Error).message}`);
+      this.logger.warn(`Push sweep failed, retrying next round: ${(err as Error).message}`);
     }
   }
 

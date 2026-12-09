@@ -8,6 +8,7 @@ export const GPS_EXPORT_TTL_MS = 24 * 3_600_000;
 export const GPS_EXPORT_KEEP_READY_PER_USER = 3;
 export const EXCEL_MAX_DATA_ROWS = 1_048_575;
 export const SUMMARY_SHEET_NAME = 'สรุป';
+export const DAILY_DISTANCE_SHEET_NAME = 'ระยะทางรายวัน';
 
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
@@ -79,7 +80,7 @@ export function parseExportDays(
   }
   const earliest = earliestExportDay(now);
   if (fromDate < earliest) {
-    throw invalidRange(`ย้อนหลังได้ไม่เกิน 3 เดือน (เริ่มได้ตั้งแต่ ${displayDay(earliest)})`);
+    throw invalidRange(`ย้อนหลังได้ไม่เกิน 3 เดือน เริ่มได้ตั้งแต่ ${displayDay(earliest)}`);
   }
   return {
     fromDate,

@@ -113,7 +113,26 @@ describe('router', () => {
 
   it('redirects unauthenticated users to the login page', async () => {
     renderAt('/users');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Body Worn Camera');
+    expect(await screen.findByRole('status', { name: t('auth.preparing') })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+  });
+
+  it('uses the login background while the login route module is still loading', () => {
+    const routes = appRoutes.map((route) => route.path === '/login'
+      ? { ...route, lazy: () => new Promise<never>(() => {}) }
+      : route);
+    const router = createMemoryRouter(routes, { initialEntries: ['/login'] });
+    const { container } = render(
+      <LanguageProvider>
+        <ThemeProvider>
+          <RouterProvider router={router} />
+        </ThemeProvider>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+    expect(screen.getByRole('status', { name: t('auth.preparing') })).toBeInTheDocument();
+    expect(container.querySelector('[data-loading-layout]')).toBeNull();
   });
 
   it('shows the dashboard on home with dashboard:view', async () => {

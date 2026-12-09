@@ -1,3 +1,33 @@
+# Route history popup cards — 2026-12-09
+
+## Compact refinement requested after review
+
+- Latest evidence: C:/Users/Werayut Jaisue/.codex/visualizations/2026/12/09/01a25a78-a13a-7841-ad44-1cb4e186ce0b/route-cards-check/compact-desktop.png.
+- Deliberately reduced density after the user found the previous cards too large: observed width 261px; endpoint height 134px; stop height 180px. Content margin 10px 12px, heading gap 10px, row gap 6px.
+- Latest typography supersedes the earlier values below: title 18px, time 15px, date/coordinates 13px; icons 16px, status dots 12px, corners 10px.
+- Desktop 1280 × 720 and mobile 390 × 844 checked. Coordinates have equal clientWidth/scrollWidth (176px), with no horizontal clipping. Copy action displayed the success toast. No console errors or warnings.
+- Final focused tests: 13 passed. Final typecheck/build and whitespace checks passed. No behavior or translation changes in this refinement.
+- Result: passed. The remaining sections document the previous, larger design iteration.
+
+final result: passed
+
+- Source: C:/Users/WERAYU~1/AppData/Local/Temp/codex-clipboard-16873816-bfcb-45f0-a4ca-df80bafd8a5f.png (1404 × 794).
+- Rendered evidence: C:/Users/Werayut Jaisue/.codex/visualizations/2026/12/09/01a25a78-a13a-7841-ad44-1cb4e186ce0b/route-cards-check/desktop.png (1280 × 720, desktop browser viewport).
+- Scope: production RoutePointDetails rendered in real Leaflet popups in a temporary component preview. Authenticated route-history page was not exercised.
+- Comparison: source and implementation opened together; compare individual popup regions rather than the presentation map. Source popups are about 427px wide; implementation popups about 318px wide. Source presentation is scaled about 0.745 for component comparison.
+- Typography: existing Noto Sans Thai; title 22px, emphasized time 18px, date and coordinates 16px. Initial 20/16/14 sizing was enlarged after comparing with the reference; desktop.png records the result.
+- Layout: rounded white popup, subtle border/shadow, status dot, clock/location rail, date beneath endpoint time, copy at right. Stop adds arrival/departure and duration. Actual maps and Leaflet markers are preserved rather than reproducing the illustration.
+- Colors: existing success/warning/destructive tokens for start/stop/end; matching amber stop pin. Existing theme surfaces remain in use.
+- Assets: existing Lucide Clock3/MapPin/Copy icons and Leaflet popup pointer. No new raster assets required.
+- Copy: จุดเริ่ม / จุดแวะที่ 1 / จุดสิ้นสุด; เริ่มแวะ / สิ้นสุดแวะ / รวม 12 นาที. Numbered stops are deliberately retained as requested.
+- Interactions: copy click showed success toast; close removed the popup; English toggle showed Start/Stop/End and Arrival/Departure; overnight fixture showed both dates and a 15-minute duration.
+- Responsive: inspected 390 × 844 viewport with a 320px map area; no clipped popup content in the observed mobile state. A subsequent full-page mobile screenshot capture timed out, so there is no saved mobile screenshot.
+- Console: no error/warning entries in final browser checks.
+- Verification: frontend suite 178 files / 1,576 tests passed; final focused popup/copy tests 13 passed; final typecheck and production build passed; ESLint for touched TypeScript files and diff whitespace checks passed.
+- Findings: no actionable P0/P1/P2 issues in the component preview. Full authenticated page integration and additional browser engines remain untested.
+
+---
+
 # ตรวจ layout แดชบอร์ด — 2 ธันวาคม 2026
 
 final result: passed

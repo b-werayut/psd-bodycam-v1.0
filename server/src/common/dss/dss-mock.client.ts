@@ -65,7 +65,7 @@ export class DssMockClient implements DssClient {
   private warnOnce(): void {
     if (this.warned) return;
     this.warned = true;
-    this.logger.warn(`Using ${this.count} simulated cameras (DSS_DRIVER=mock) - status and coordinates are not real`);
+    this.logger.warn(`Using ${this.count} simulated cameras (DSS_DRIVER=mock), so status and coordinates are not real`);
   }
 }
 

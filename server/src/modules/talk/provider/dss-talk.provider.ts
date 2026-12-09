@@ -119,7 +119,7 @@ export class DssTalkProvider implements TalkProvider {
     throw new TalkProviderError(
       TALK_MESSAGE.SYSTEM_ERROR,
       null,
-      `FastAPI replied ${res.status} (not the {code, desc} format)`,
+      `FastAPI replied ${res.status} with a body that is not in the {code, desc} format`,
     );
   }
 }

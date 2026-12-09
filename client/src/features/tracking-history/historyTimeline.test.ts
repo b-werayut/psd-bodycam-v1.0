@@ -25,6 +25,7 @@ describe('timelineView', () => {
       distance: { key: 'tracking.history.distanceFromPrev', params: { distance: expect.stringMatching(/^2\.4\sกม\.$/) } },
       noSignal: { key: 'tracking.history.stopNoSignal', params: { minutes: 5 } },
       focus: [13.75, 100.5],
+      point: { key: 'tracking.history.stopTitle', params: { index: 2 }, lat: 13.75, lng: 100.5 },
     });
   });
 
@@ -69,6 +70,7 @@ describe('timelineView', () => {
       params: { from: '09:00', to: '09:30', minutes: 30 },
       distance: { key: 'tracking.history.gapDistance', params: { distance: expect.stringMatching(/^≈ 1\.2\sกม\.$/) } },
       focus: [13.8, 100.6],
+      point: null,
     });
   });
 

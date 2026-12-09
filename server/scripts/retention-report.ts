@@ -6,7 +6,7 @@ import type { DrizzleDB } from '../src/db/db.types';
 import { RetentionService, type RetentionReport } from '../src/modules/retention/retention.service';
 
 const USAGE = `Usage: npm run retention:report [-- --apply]
-No argument: print what would be deleted (read-only). --apply: delete for real.
+No argument: print what would be deleted and change nothing. --apply: delete for real.
 Exit codes: 0 ok, 1 a table failed or runtime failure, 2 bad arguments.`;
 
 class UsageError extends Error {}
@@ -57,7 +57,7 @@ function printReport(report: RetentionReport, apply: boolean): void {
   console.log(`Retention ${apply ? 'apply' : 'plan'} at ${report.now}`);
   console.log(line([...columns]));
   for (const row of rows) console.log(line(columns.map((column) => row[column])));
-  console.log('cascaded rows: rows deleted together with the work orders (booking jobs, events, attached sessions).');
+  console.log('cascaded rows: booking jobs, events and attached sessions deleted together with their work orders.');
   console.log('partition rows (estimate): pg_class.reltuples of the partitions to drop; 0 for a never-analyzed partition.');
   for (const row of rows) if (row.error) console.log(`ERROR ${row.table}: ${row.error}`);
 }

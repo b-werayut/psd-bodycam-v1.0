@@ -1,6 +1,7 @@
 import { AppException } from '../../common/errors/app-exception';
 
-export const HISTORY_MAX_RANGE_HOURS = 36;
+export const HISTORY_MAX_RANGE_DAYS = 7;
+const HISTORY_MAX_RANGE_MS = HISTORY_MAX_RANGE_DAYS * 24 * 3_600_000;
 const FUTURE_SKEW_MS = 5 * 60_000;
 
 export function parseHistoryRange(fromRaw: string, toRaw: string, now: Date = new Date()): { from: Date; to: Date } {
@@ -11,9 +12,8 @@ export function parseHistoryRange(fromRaw: string, toRaw: string, now: Date = ne
     throw invalid('ช่วงเวลาไม่ถูกต้อง');
   }
   if (to.getTime() <= from.getTime()) throw invalid('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่ม');
-  const hours = (to.getTime() - from.getTime()) / 3_600_000;
-  if (hours > HISTORY_MAX_RANGE_HOURS) {
-    throw invalid(`ดูประวัติเส้นทางได้ครั้งละไม่เกิน ${HISTORY_MAX_RANGE_HOURS} ชั่วโมง (ขอมา ${Math.round(hours)} ชั่วโมง)`);
+  if (to.getTime() - from.getTime() > HISTORY_MAX_RANGE_MS) {
+    throw invalid(`ดูเส้นทางบนแผนที่ได้ครั้งละไม่เกิน ${HISTORY_MAX_RANGE_DAYS} วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel`);
   }
   if (from.getTime() > now.getTime() + FUTURE_SKEW_MS) throw invalid('ดูประวัติของเวลาในอนาคตไม่ได้');
   return { from, to };

@@ -18,7 +18,7 @@ export class RedisIoAdapter extends IoAdapter {
   async connect(): Promise<boolean> {
     const url = redisUrl();
     if (!url) {
-      RedisIoAdapter.logger.warn('REDIS_URL is not set - Socket.IO uses the in-memory adapter (events from the worker will not reach users)');
+      RedisIoAdapter.logger.warn('REDIS_URL is not set, so Socket.IO uses the in-memory adapter and events from the worker will not reach users');
       return false;
     }
 
@@ -37,12 +37,12 @@ export class RedisIoAdapter extends IoAdapter {
     const connected = await Promise.all([connectWithDeadline(pubClient), connectWithDeadline(subClient)]);
     if (connected.every(Boolean)) {
       this.adapterConstructor = createAdapter(pubClient, subClient, { key: REALTIME_REDIS_KEY });
-      RedisIoAdapter.logger.log('Socket.IO is using the Redis adapter (receives worker events + scale-out)');
+      RedisIoAdapter.logger.log('Socket.IO is using the Redis adapter, so it receives worker events and can scale out');
       return true;
     }
 
     RedisIoAdapter.logger.warn(
-      `Cannot connect to Redis (${url}) - Socket.IO uses the in-memory adapter; events from the worker will not reach users ` +
+      `Cannot connect to Redis (${url}), so Socket.IO uses the in-memory adapter. Events from the worker will not reach users ` +
         'until Redis is up and the api process is restarted',
     );
     await Promise.all(this.clients.map((client) => closeRedis(client)));

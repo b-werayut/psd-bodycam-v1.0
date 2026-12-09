@@ -182,14 +182,14 @@ export class SessionSweepService implements OnApplicationBootstrap, OnApplicatio
   private report(result: SweepResult): void {
     const changed = result.opened + result.closed + result.split + result.discarded + result.failed;
     const line =
-      `SessionSweep: swept ${result.devices} cameras | opened ${result.opened} | closed ${result.closed} | ` +
-      `split ${result.split} | discarded ${result.discarded} | failed ${result.failed} | ${result.elapsedMs} ms`;
+      `SessionSweep swept ${result.devices} cameras in ${result.elapsedMs} ms: opened ${result.opened}, closed ${result.closed}, ` +
+      `split ${result.split}, discarded ${result.discarded}, failed ${result.failed}`;
     if (changed > 0) this.logger.log(line);
     else this.logger.debug(line);
     if (result.elapsedMs > SWEEP_INTERVAL_MS) {
       this.logger.warn(
-        `SessionSweep round took ${Math.round(result.elapsedMs / 1000)} s (${result.devices} cameras) ` +
-          `longer than the ${SWEEP_INTERVAL_MS / 1000} s interval - the next round starts late, no camera is skipped`,
+        `SessionSweep round took ${Math.round(result.elapsedMs / 1000)} s for ${result.devices} cameras, ` +
+          `longer than the ${SWEEP_INTERVAL_MS / 1000} s interval. The next round starts late and no camera is skipped`,
       );
     }
   }

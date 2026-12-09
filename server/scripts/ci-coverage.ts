@@ -132,7 +132,7 @@ function mergeCoverage(): void {
   const map = createCoverageMap({});
   for (const [label, file] of Object.entries(SUITE_COVERAGE)) {
     if (!existsSync(file)) {
-      console.warn(`[!] no ${label} coverage (${file}) - the merged report misses it`);
+      console.warn(`[!] no ${label} coverage (${file}), so the merged report misses it`);
       continue;
     }
     map.merge(JSON.parse(readFileSync(file, 'utf8')));
@@ -170,7 +170,7 @@ function main(): void {
 
   if (!unitOk || !integrationOk) {
     throw new Error(
-      `tests failed (unit: ${unitOk ? 'pass' : 'fail'} · integration: ${integrationOk ? 'pass' : 'fail'})`,
+      `tests failed (unit: ${unitOk ? 'pass' : 'fail'}, integration: ${integrationOk ? 'pass' : 'fail'})`,
     );
   }
 }

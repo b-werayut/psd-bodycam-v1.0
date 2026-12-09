@@ -13,7 +13,7 @@ import {
 
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) {
-    throw new InitialAdminInputError('pipe the password into stdin - it is never read from arguments or a prompt');
+    throw new InitialAdminInputError('pipe the password into stdin because it is never read from arguments or a prompt');
   }
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));

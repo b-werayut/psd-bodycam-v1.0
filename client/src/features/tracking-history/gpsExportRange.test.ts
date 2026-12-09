@@ -27,9 +27,9 @@ describe('initialExportRange', () => {
     expect(initialExportRange(null, NOW)).toEqual({ start: '', end: '' });
   });
 
-  it('floors the loaded range to whole minutes', () => {
+  it('widens the loaded range to whole minutes so no second of it is lost', () => {
     expect(initialExportRange({ from: '2026-12-01T23:05:43Z', to: '2026-12-02T03:40:16Z' }, NOW))
-      .toEqual({ start: '2026-12-02T06:05', end: '2026-12-02T10:40' });
+      .toEqual({ start: '2026-12-02T06:05', end: '2026-12-02T10:41' });
   });
 
   it('clamps loaded times to retention and now', () => {
@@ -42,9 +42,9 @@ describe('initialExportRange', () => {
       .toEqual({ start: '', end: '' });
   });
 
-  it('leaves both fields empty when the loaded range fits inside one minute', () => {
+  it('covers a range inside one minute with that whole minute', () => {
     expect(initialExportRange({ from: '2026-12-03T01:00:05Z', to: '2026-12-03T01:00:55Z' }, NOW))
-      .toEqual({ start: '', end: '' });
+      .toEqual({ start: '2026-12-03T08:00', end: '2026-12-03T08:01' });
   });
 });
 

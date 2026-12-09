@@ -93,7 +93,7 @@ export class InboxRetryJob implements OnApplicationBootstrap, BeforeApplicationS
       if (!this.redis?.isReady) await run();
       else await this.lock.withLock(LEASE_KEY, LEASE_TTL_SECONDS, run);
     } catch (err) {
-      this.logger.warn(`Inbox retry sweep failed (will retry next round): ${safeErrorSummary(err)}`);
+      this.logger.warn(`Inbox retry sweep failed, retrying next round: ${safeErrorSummary(err)}`);
     }
   }
 

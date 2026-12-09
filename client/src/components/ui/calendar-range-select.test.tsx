@@ -71,7 +71,7 @@ describe('DateRangePicker', () => {
       'text-control',
       '[@media(pointer:coarse)]:text-field',
     );
-    expect(screen.getByText('Choose a date range')).toHaveClass('text-muted-foreground');
+    expect(screen.getByText('Choose a date range')).toHaveClass('text-placeholder');
   });
 
   it('starts a new range on the first click and closes once the end is picked', async () => {

@@ -92,7 +92,7 @@ describe('admin:create', () => {
     await import('./create-admin.entry');
     await vi.waitFor(() => expect(process.exitCode).toBe(1));
 
-    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('a SUPER_ADMIN account already exists'));
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('A SUPER_ADMIN account already exists'));
     const [user] = await sql`select "FirstName" from "Users" where "Username" = 'cli-admin'`;
     expect(user?.FirstName).toBe('Existing');
   });

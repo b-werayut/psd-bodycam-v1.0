@@ -35,7 +35,7 @@ describe('resolveFcmCredentials', () => {
 
   it('unreadable file names the variable to check', () => {
     expect(() => resolveFcmCredentials({ FCM_SERVICE_ACCOUNT_FILE: '/missing/service_account.json' })).toThrow(
-      /cannot read the Firebase service account file .* check FCM_SERVICE_ACCOUNT_FILE/,
+      /cannot read the Firebase service account file .* Check FCM_SERVICE_ACCOUNT_FILE/,
     );
   });
 

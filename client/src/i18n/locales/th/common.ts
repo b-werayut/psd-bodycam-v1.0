@@ -24,6 +24,7 @@ export const common = {
   'common.dateTime.time': 'เวลา',
   'common.dateTime.hour': 'ชั่วโมง',
   'common.dateTime.minute': 'นาที',
+  'common.dateTime.second': 'วินาที',
   'common.dateTime.apply': 'ยืนยัน',
   'common.dateTime.outOfRange': 'กรุณาเลือกเวลาในช่วง {from} – {to}',
   'common.sampleData': 'ข้อมูลตัวอย่าง',

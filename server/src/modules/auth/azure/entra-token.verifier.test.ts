@@ -68,9 +68,9 @@ describe('describeToken', () => {
   });
 
   it('ไม่โยน exception เมื่อ token เสียรูป — ทางนี้ถูกเรียกตอน token พังอยู่แล้ว', () => {
-    expect(describeToken('ไม่ใช่ jwt')).toContain('cannot read token');
-    expect(describeToken('')).toContain('cannot read token');
-    expect(describeToken('a.b.c')).toContain('cannot read token');
+    expect(describeToken('ไม่ใช่ jwt')).toContain('cannot read the token');
+    expect(describeToken('')).toContain('cannot read the token');
+    expect(describeToken('a.b.c')).toContain('cannot read the token');
   });
 
   it('บอกจำนวนส่วนของ token ที่เสียรูป เพื่อแยก "ก๊อปมาไม่ครบ" ออกจาก "ส่งผิดค่า"', () => {

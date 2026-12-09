@@ -141,7 +141,7 @@ export async function collectSegments(
     if (!variant) throw new ExportFailure('playlist หลักไม่มี variant ให้เลือก', 'master playlist has no variant');
     playlistUrl = variant.url;
     playlist = await loadPlaylist(playlistUrl, deps, signal);
-    if (playlist.kind === 'master') throw new ExportFailure('playlist ซ้อนกันหลายชั้น — ยังไม่รองรับ', 'nested master playlists');
+    if (playlist.kind === 'master') throw new ExportFailure('playlist ซ้อนกันหลายชั้น ระบบยังไม่รองรับ', 'nested master playlists');
   }
   if (playlist.unsupported) throw new ExportFailure(playlist.unsupported.message, playlist.unsupported.detail);
 
@@ -211,7 +211,7 @@ async function fetchSegmentWithRetry(
     }
   }
   throw new ExportFailure(
-    `ดึง ${label} ไม่สำเร็จ (ลองครบ ${SEGMENT_ATTEMPTS} ครั้ง): ${vendorFailure(lastError)}`,
+    `ดึง ${label} ไม่สำเร็จหลังลองครบ ${SEGMENT_ATTEMPTS} ครั้ง: ${vendorFailure(lastError)}`,
     rawReason(lastError),
   );
 }
@@ -244,7 +244,7 @@ export async function remuxToMp4(input: {
     child.on('error', (error: NodeJS.ErrnoException) => {
       state.spawnError =
         error.code === 'ENOENT'
-          ? new ExportFailure('ไม่พบโปรแกรมแปลงไฟล์บนเครื่องประมวลผล ให้แจ้งผู้ดูแลระบบ', `ffmpeg not found ('${input.ffmpegPath}'); install it or set FFMPEG_PATH`)
+          ? new ExportFailure('ไม่พบโปรแกรมแปลงไฟล์บนเครื่องประมวลผล ให้แจ้งผู้ดูแลระบบ', `ffmpeg not found at '${input.ffmpegPath}'. Install it or set FFMPEG_PATH`)
           : error;
       state.exited = true;
       resolve(null);
@@ -301,7 +301,7 @@ export async function remuxToMp4(input: {
       throw signal.reason instanceof Error ? signal.reason : new ExportFailure('ยกเลิกการแปลงไฟล์', 'aborted');
     }
     if (code !== 0) {
-      const detail = state.stderr.trim().split(/\r?\n/).slice(-3).join(' | ');
+      const detail = state.stderr.trim().split(/\r?\n/).slice(-3).join('; ');
       throw new ExportFailure('แปลงไฟล์ไม่สำเร็จ', `ffmpeg exit ${String(code)}${detail ? `: ${detail}` : ''}`);
     }
   } catch (error) {

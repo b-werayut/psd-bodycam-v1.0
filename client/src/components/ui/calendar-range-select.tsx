@@ -83,7 +83,7 @@ export function DateRangePicker({
           )}
         >
           <CalendarDays data-icon="inline-start" aria-hidden="true" />
-          <span className={cn('truncate', !value?.from && 'text-muted-foreground')}>{label}</span>
+          <span className={cn('truncate', !value?.from && 'text-placeholder')}>{label}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

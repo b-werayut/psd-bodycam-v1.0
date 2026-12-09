@@ -11,7 +11,7 @@ async function ensureOn(url: string): Promise<PartitionEnsureResult> {
     return await ensureMonthlyPartitions(drizzle(client, { schema }), new Date(), console);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`test database not ready (${reason}) - run npm run db:prepare:test`);
+    throw new Error(`Test database not ready: ${reason}. Run npm run db:prepare:test`);
   } finally {
     await client.end();
   }

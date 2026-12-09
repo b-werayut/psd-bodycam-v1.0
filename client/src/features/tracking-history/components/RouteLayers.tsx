@@ -1,10 +1,11 @@
 import L from 'leaflet';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
+import { Marker, Polyline, Popup, Tooltip, useMap } from 'react-leaflet';
 
 import { useLanguage } from '@/i18n/useLanguage';
 import type { RouteHistory } from '../history.api';
+import { RoutePointDetails } from './RoutePointDetails';
 
 const pin = (kind: 'start' | 'end' | 'stop', text = '') =>
   L.divIcon({
@@ -66,16 +67,26 @@ export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [num
         />
       ))}
       {stops.map((stop) => (
-        <Marker key={`stop-${stop.index}`} position={[stop.lat, stop.lng]} icon={pin('stop', String(stop.index))} />
+        <Marker key={`stop-${stop.index}`} position={[stop.lat, stop.lng]} icon={pin('stop', String(stop.index))}>
+          <Popup className="route-point-popup" maxWidth={320}>
+            <RoutePointDetails kind="stop" point={stop} />
+          </Popup>
+        </Marker>
       ))}
       {route.start ? (
         <Marker position={[route.start.lat, route.start.lng]} icon={pin('start')}>
           <Tooltip>{t('tracking.history.start')}</Tooltip>
+          <Popup className="route-point-popup" maxWidth={320}>
+            <RoutePointDetails kind="start" point={route.start} />
+          </Popup>
         </Marker>
       ) : null}
       {route.end ? (
         <Marker position={[route.end.lat, route.end.lng]} icon={pin('end')}>
           <Tooltip>{t('tracking.history.end')}</Tooltip>
+          <Popup className="route-point-popup" maxWidth={320}>
+            <RoutePointDetails kind="end" point={route.end} />
+          </Popup>
         </Marker>
       ) : null}
     </>

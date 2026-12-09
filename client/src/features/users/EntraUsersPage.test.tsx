@@ -235,7 +235,7 @@ describe('EntraUsersPage', () => {
 
   it('shows the server message when Graph is not configured', async () => {
     const message =
-      'ยังไม่ได้ตั้งค่าเชื่อม Microsoft Graph: ยังไม่ได้ตั้ง GRAPH_CLIENT_ID — ต้องใช้ App registration แยกจากที่ใช้ทำ SSO';
+      'ยังไม่ได้ตั้งค่าเชื่อม Microsoft Graph: ยังไม่ได้ตั้ง GRAPH_CLIENT_ID ต้องใช้ App registration แยกจากที่ใช้ทำ SSO ดูวิธีตั้งค่าใน server/.env.example';
     vi.mocked(api.get).mockImplementation((url: string) =>
       url === '/users/entra-directory'
         ? Promise.reject(

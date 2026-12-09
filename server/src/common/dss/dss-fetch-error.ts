@@ -1,14 +1,14 @@
 const MAX_CAUSE_DEPTH = 5;
 
 const CAUSE_HINTS: Record<string, string> = {
-  ENOTFOUND: 'Host name not found (DNS) - check that this machine can resolve the name and the URL in env is spelled correctly',
-  EAI_AGAIN: 'DNS timed out or failed temporarily - check cluster DNS or outbound network',
-  ECONNREFUSED: 'Reached the host but the port is closed - check that DSS listens on this port and the port number is correct',
-  ECONNRESET: 'Connection was reset by the peer - possibly https was used against a plain http port',
-  EPROTO: 'TLS handshake failed - possibly https was used against a plain http port',
-  ETIMEDOUT: 'Connection timed out - usually a firewall/NetworkPolicy blocking outbound traffic',
+  ENOTFOUND: 'Host name not found (DNS). Check that this machine can resolve the name and the URL in env is spelled correctly',
+  EAI_AGAIN: 'DNS timed out or failed temporarily. Check cluster DNS or the outbound network',
+  ECONNREFUSED: 'Reached the host but the port is closed. Check that DSS listens on this port and the port number is correct',
+  ECONNRESET: 'Connection was reset by the peer. https may have been used against a plain http port',
+  EPROTO: 'TLS handshake failed. https may have been used against a plain http port',
+  ETIMEDOUT: 'Connection timed out. A firewall or NetworkPolicy may be blocking outbound traffic',
   UND_ERR_CONNECT_TIMEOUT:
-    'Connection timed out - usually a firewall/NetworkPolicy blocking outbound traffic',
+    'Connection timed out. A firewall or NetworkPolicy may be blocking outbound traffic',
   EHOSTUNREACH: 'No route to host',
   ENETUNREACH: 'No route to network',
   CERT_HAS_EXPIRED: 'The TLS certificate of the host has expired',
@@ -67,9 +67,9 @@ export function describeDssFetchFailure(url: string, error: unknown): string {
 
   if (code) {
     const hint = CAUSE_HINTS[code];
-    return hint ? `${where} (${code}: ${hint})` : `${where} (${code})`;
+    return hint ? `${where} (${code}): ${hint}` : `${where} (${code})`;
   }
 
   const message = fetchCauseMessage(error);
-  return message ? `${where}: ${message}` : `${where} (network connection failed)`;
+  return message ? `${where}: ${message}` : `${where}: network connection failed`;
 }

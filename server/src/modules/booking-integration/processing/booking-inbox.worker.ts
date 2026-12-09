@@ -26,7 +26,7 @@ export class BookingInboxWorker implements OnApplicationBootstrap, BeforeApplica
   onApplicationBootstrap(): void {
     const url = (process.env.REDIS_URL ?? '').trim();
     if (!url) {
-      this.logger.warn('REDIS_URL is not set - booking-inbox queue not started');
+      this.logger.warn('REDIS_URL is not set, so the booking-inbox queue is not started');
       return;
     }
     const connection = queueConnection(url, 'worker');
@@ -68,7 +68,7 @@ export class BookingInboxWorker implements OnApplicationBootstrap, BeforeApplica
       });
       const result = await Promise.race([worker.close().catch(() => undefined), timeout]);
       clearTimeout(timer);
-      if (result === 'timeout') this.logger.warn(`Closing booking-inbox queue did not finish in ${CLOSE_TIMEOUT_MS} ms - disconnecting`);
+      if (result === 'timeout') this.logger.warn(`Closing booking-inbox queue did not finish in ${CLOSE_TIMEOUT_MS} ms, disconnecting`);
     }
     connection?.disconnect();
   }

@@ -69,7 +69,7 @@ export class FcmPushProvider implements PushProvider {
 
       const text = await res.text();
       if (isInvalidTokenError(text)) {
-        this.logger.warn(`FCM rejected a token (${res.status}) - it will be revoked`);
+        this.logger.warn(`FCM rejected a token (${res.status}), so it will be revoked`);
         return 'invalid';
       }
       this.logger.error(`FCM answered ${res.status}: ${text.slice(0, 300)}`);

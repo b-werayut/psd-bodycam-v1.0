@@ -25,7 +25,7 @@ function readServiceAccountFile(path: string): Record<string, unknown> {
   try {
     raw = readFileSync(path, 'utf8');
   } catch {
-    throw new Error(`cannot read the Firebase service account file ${path} - check FCM_SERVICE_ACCOUNT_FILE`);
+    throw new Error(`cannot read the Firebase service account file ${path}. Check FCM_SERVICE_ACCOUNT_FILE`);
   }
   return parseJson(raw, `service account file ${path}`);
 }
@@ -58,7 +58,7 @@ const normalizeKey = (key: string): string => key.replace(/\\n/g, '\n');
 function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]?.trim();
   if (!value) {
-    throw new Error(`FCM credentials are not set - set FCM_SERVICE_ACCOUNT_FILE (path to service_account.json) or ${name}`);
+    throw new Error(`FCM credentials are not set. Set FCM_SERVICE_ACCOUNT_FILE to the path of service_account.json, or set ${name}`);
   }
   return value;
 }

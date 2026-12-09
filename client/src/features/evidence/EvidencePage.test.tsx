@@ -13,6 +13,7 @@ import { workOrdersApi, type WorkOrderRow } from '../work-orders/workOrders.api'
 import { EvidencePage } from './EvidencePage';
 import { evidenceExportsApi } from './evidenceExports.api';
 
+vi.mock('@/components/ui/date-time-picker', () => import('@/test/nativeDateTimePicker'));
 vi.mock('../streaming/components/StreamPlayer', () => ({
   StreamPlayer: ({
     device,
@@ -354,8 +355,9 @@ describe('EvidencePage daily segments', () => {
     await readyList();
     await chooseWorkOrder('WO-TARGET');
     await userEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด MP4' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('00:35:00 – 00:40:00');
     const from = screen.getByLabelText('เริ่มต้น'), to = screen.getByLabelText('สิ้นสุด');
+    expect(from).toHaveValue(`${NOW_DAY}T00:35`);
+    expect(to).toHaveValue(`${NOW_DAY}T00:40`);
     expect(from).toHaveAttribute('min', `${NOW_DAY}T00:35:00`);
     expect(to).toHaveAttribute('max', `${NOW_DAY}T00:40:00`);
     fireEvent.change(from, { target: { value: `${NOW_DAY}T00:34:59` } });

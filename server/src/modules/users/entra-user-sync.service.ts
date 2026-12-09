@@ -13,7 +13,14 @@ import {
   type LocalUserRow,
   type PlannedUpdate,
 } from './entra-user-sync.plan';
-import { fetchEntraUsers, GraphConfigError, GRAPH_SELECT_FIELDS, readGraphConfig, type GraphConfig } from './graph-users.client';
+import {
+  fetchEntraUsers,
+  GraphConfigError,
+  GraphRequestError,
+  GRAPH_SELECT_FIELDS,
+  readGraphConfig,
+  type GraphConfig,
+} from './graph-users.client';
 
 export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
   updates: (Omit<PlannedUpdate, 'userId'> & { userId: string })[];
@@ -32,6 +39,16 @@ export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
 
 const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
 
+const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+function graphUnavailableMessage(cause: unknown): string {
+  if (cause instanceof GraphRequestError) {
+    const failed = cause.step === 'token' ? 'ขอ token จาก Microsoft ไม่สำเร็จ' : 'ติดต่อ Microsoft Graph ไม่สำเร็จ';
+    return `${failed} (${cause.status})${cause.detail ? `: ${cause.detail}` : ''}`;
+  }
+  return `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${errorText(cause)}`;
+}
+
 @Injectable()
 export class EntraUserSyncService {
   private readonly logger = new Logger(EntraUserSyncService.name);
@@ -47,16 +64,15 @@ export class EntraUserSyncService {
         throw new AppException(
           400,
           'GRAPH_NOT_CONFIGURED',
-          `ยังไม่ได้ตั้งค่าเชื่อม Microsoft Graph: ${cause.message} — ต้องใช้ App registration แยกจากที่ใช้ทำ SSO (ดู server/.env.example)`,
+          `ยังไม่ได้ตั้งค่าเชื่อม Microsoft Graph: ${cause.message} ต้องใช้ App registration แยกจากที่ใช้ทำ SSO ดูวิธีตั้งค่าใน server/.env.example`,
         );
       }
       throw cause;
     }
 
     const fetched = await fetchEntraUsers(config).catch((cause: unknown) => {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      this.logger.error(`failed to fetch users from Microsoft Graph: ${message}`);
-      throw new AppException(502, 'GRAPH_UNAVAILABLE', `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${message}`);
+      this.logger.error(`Failed to fetch users from Microsoft Graph: ${errorText(cause)}`);
+      throw new AppException(502, 'GRAPH_UNAVAILABLE', graphUnavailableMessage(cause));
     });
 
     const rows = await this.db
@@ -126,7 +142,7 @@ export class EntraUserSyncService {
           upn: update.upn,
           username: update.username,
           reason: 'emailTakenOnApply',
-          detail: `อีเมลหรือบัญชี Microsoft '${update.upn}' ถูกใช้กับบัญชีอื่นแล้ว — ไม่ได้เขียน`,
+          detail: `อีเมลหรือบัญชี Microsoft '${update.upn}' ถูกใช้กับบัญชีอื่นแล้ว จึงไม่ได้เขียน`,
         });
         update.patch = {};
       }

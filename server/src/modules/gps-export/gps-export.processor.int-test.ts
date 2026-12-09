@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
+import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { measureRoute } from '../tracking/route-builder';
+import { loadRouteRules } from '../tracking/route-rules';
 import { bangkokToday, gpsExportFileName } from './gps-export-rules';
 import { GPS_EXPORT_BATCH_ROWS, GpsExportProcessor } from './gps-export.processor';
 import { writeGpsWorkbook, type GpsPoint } from './gps-workbook';
@@ -175,7 +178,7 @@ describe('GpsExportProcessor.process', () => {
     await insertPoint(deviceB, new Date(now - 90 * 60_000), 14.1, 101.1);
     const id = await insertExport();
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.Status).toBe(3);
@@ -196,7 +199,7 @@ describe('GpsExportProcessor.process', () => {
     expect((row.ExpiresAt as Date).getTime() - (row.CompletedAt as Date).getTime()).toBe(DAY);
 
     const workbook = await readBack(absolute);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', CODE_A, CODE_B]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', CODE_A, CODE_B]);
     const a = dataRows(workbook.getWorksheet(CODE_A)!);
     const b = dataRows(workbook.getWorksheet(CODE_B)!);
     expect(a.map((cells) => cells.slice(2))).toEqual([
@@ -214,24 +217,24 @@ describe('GpsExportProcessor.process', () => {
     await insertPoint(deviceLower, new Date(Date.now() - HOUR), 15.1, 102.1);
     const id = await insertExport({ deviceIds: [deviceLower, deviceB] });
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.Status).toBe(3);
     const workbook = await readBack(join(storageDir, row.FilePath as string));
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', CODE_B, CODE_LOWER]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', CODE_B, CODE_LOWER]);
   });
 
   it('orders cameras sharing a reused code by ID, including a deleted camera', async () => {
     await ctx.sql`update "Devices" set "IsDeleted" = true, "DeviceCode" = ${CODE_A} where "Id" = ${deviceB}`;
     try {
       const id = await insertExport({ deviceIds: [deviceA, deviceB] });
-      await new GpsExportProcessor(db).process(id);
+      await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
       const row = await rowOf(id);
       expect(row.Status).toBe(3);
       const workbook = await readBack(join(storageDir, row.FilePath as string));
-      expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', CODE_A, `${CODE_A} (2)`]);
+      expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', CODE_A, `${CODE_A} (2)`]);
       const summary = summaryValues(workbook.worksheets[0]);
       expect(summary.indexOf('กล้องบี')).toBeGreaterThanOrEqual(0);
       expect(summary.indexOf('กล้องเอ')).toBeGreaterThan(summary.indexOf('กล้องบี'));
@@ -245,7 +248,7 @@ describe('GpsExportProcessor.process', () => {
     await insertPoint(deviceA, new Date(now - HOUR), 13.1, 100.1);
     await insertPoint(deviceA, new Date(now - HOUR + 1000), 13.2, 100.2);
     const id = await insertExport({ deviceIds: [deviceA] });
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const progress: number[] = [];
     processor.writeWorkbook = async ({ filePath, onRows }) => {
       for (const count of [0, 1, 2]) {
@@ -264,7 +267,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('discards the finished workbook when another process has already failed the export', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     processor.writeWorkbook = async ({ filePath }) => {
       writeFileSync(filePath, 'completed workbook fixture');
       await ctx.sql`update "GpsExports" set "Status" = 4, "ErrorMessage" = 'Stopped externally' where "Id" = ${id}`;
@@ -279,7 +282,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('preserves the new Ready file when trimming old exports fails', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const select = vi.spyOn(db, 'select');
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     processor.writeWorkbook = async (input) => {
@@ -300,13 +303,39 @@ describe('GpsExportProcessor.process', () => {
     expect(existsSync(join(storageDir, row.FilePath as string))).toBe(true);
   });
 
+  it('puts each camera distance in the summary and the daily tab, measured with the map rules from settings', async () => {
+    const bangkokDayStart = Math.floor((Date.now() + 7 * HOUR) / DAY) * DAY - 7 * HOUR;
+    const tenOClock = bangkokDayStart - 2 * DAY + 10 * HOUR;
+    const lngPerMeter = 1 / (111_320 * Math.cos((13.75 * Math.PI) / 180));
+    const driven = Array.from({ length: 41 }, (_, i) => ({
+      at: new Date(tenOClock + i * 15_000),
+      lat: 13.75,
+      lng: 100.5 + i * 150 * lngPerMeter,
+    }));
+    for (const point of driven) await insertPoint(deviceA, point.at, point.lat, point.lng);
+    const id = await insertExport({ deviceIds: [deviceA], startAt: new Date(tenOClock - HOUR) });
+
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
+
+    const route = measureRoute(driven, await loadRouteRules(new SettingsService(db)));
+    const kilometres = Math.round(route.distanceM / 10) / 100;
+    expect(kilometres).toBeGreaterThan(5);
+    const workbook = await readBack(join(storageDir, (await rowOf(id)).FilePath as string));
+    const summary = workbook.getWorksheet('สรุป')!;
+    const cameraRow = summary.getRow(summary.rowCount);
+    expect([1, 3, 4, 5].map((c) => cameraRow.getCell(c).value)).toEqual([CODE_A, driven.length, kilometres, 'ไม่']);
+    const daily = workbook.getWorksheet('ระยะทางรายวัน')!;
+    expect(daily.rowCount).toBe(2);
+    expect([1, 2, 4, 5, 6].map((c) => daily.getRow(2).getCell(c).value)).toEqual([CODE_A, 'กล้องเอ', kilometres, 'ไม่', driven.length]);
+  });
+
   it('points after the claim time are excluded', async () => {
     const now = Date.now();
     await insertPoint(deviceA, new Date(now - 60_000), 13.3, 100.3);
     await insertPoint(deviceA, new Date(now + 10 * 60_000), 13.4, 100.4);
     const id = await insertExport({ deviceIds: [deviceA], startAt: new Date(now - DAY), endAt: new Date(now + DAY) });
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.Status).toBe(3);
@@ -323,7 +352,7 @@ describe('GpsExportProcessor.process', () => {
     await insertPoint(deviceA, new Date(endAt.getTime() + 60_000), 13.6, 100.6);
     const id = await insertExport({ deviceIds: [deviceA], startAt: new Date(endAt.getTime() - DAY), endAt });
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.EndAt).toEqual(endAt);
@@ -333,14 +362,14 @@ describe('GpsExportProcessor.process', () => {
   it('export with no points at all is Ready', async () => {
     const id = await insertExport();
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.Status).toBe(3);
     expect(row.RowCount).toBe(0n);
     expect(row.Progress).toBe(100);
     const workbook = await readBack(join(storageDir, row.FilePath as string));
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', CODE_A, CODE_B]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', CODE_A, CODE_B]);
     expect(workbook.getWorksheet(CODE_A)!.rowCount).toBe(1);
   });
 
@@ -349,19 +378,19 @@ describe('GpsExportProcessor.process', () => {
     await ctx.sql`update "Devices" set "IsDeleted" = true where "Id" = ${deviceB}`;
     const id = await insertExport();
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const row = await rowOf(id);
     expect(row.Status).toBe(3);
     expect(row.RowCount).toBe(1n);
     const workbook = await readBack(join(storageDir, row.FilePath as string));
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', CODE_A, CODE_B]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', CODE_A, CODE_B]);
   });
 
   it('claims only Queued rows', async () => {
     const processing = await insertExport({ status: 2 });
     const ready = await insertExport({ status: 3 });
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const write = vi.fn(writeGpsWorkbook);
     processor.writeWorkbook = write;
 
@@ -380,7 +409,7 @@ describe('GpsExportProcessor.process', () => {
     vi.stubEnv('GPS_EXPORT_MIN_FREE_MB', '1000000000');
     await insertPoint(deviceA, new Date(Date.now() - HOUR), 13.7, 100.7);
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const write = vi.fn(writeGpsWorkbook);
     processor.writeWorkbook = write;
 
@@ -402,7 +431,7 @@ describe('GpsExportProcessor.process', () => {
     const others = await insertReady(otherUserId, 'other.xlsx', 4 * HOUR);
     const id = await insertExport();
 
-    await new GpsExportProcessor(db).process(id);
+    await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     expect((await rowOf(id)).Status).toBe(3);
     expect((await rowOf(oldest)).Status).toBe(5);
@@ -418,7 +447,7 @@ describe('GpsExportProcessor.process', () => {
   it('abort marks the row Failed', async () => {
     await insertPoint(deviceA, new Date(Date.now() - HOUR), 13.8, 100.8);
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     let blocked!: () => void;
     const writing = new Promise<void>((resolve) => {
       blocked = resolve;
@@ -441,7 +470,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('after abortActive() a dequeued job does not start: the row stays Queued', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
 
     processor.abortActive();
     await processor.process(id);
@@ -453,7 +482,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('a shutdown while the row is being claimed fails it before anything is read or written', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const write = vi.fn(writeGpsWorkbook);
     processor.writeWorkbook = write;
 
@@ -471,7 +500,7 @@ describe('GpsExportProcessor.process', () => {
   it('timeout marks the row Failed', async () => {
     vi.stubEnv('GPS_EXPORT_TIMEOUT_MINUTES', '0.001');
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     processor.writeWorkbook = blockAfterFirstDevice(() => undefined);
 
     await processor.process(id);
@@ -484,7 +513,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('a write failure is Failed with the generic Thai message and leaves no .part', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     processor.writeWorkbook = async (input) => {
       writeFileSync(input.filePath, 'partial');
       throw new Error('EIO: i/o error, write C:\\storage\\gps-exports\\x.part');
@@ -500,7 +529,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('a failure that is not an Error is logged by a generic name and fails the row with the generic message', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     processor.writeWorkbook = vi.fn<typeof writeGpsWorkbook>().mockRejectedValue('storage detached');
     try {
@@ -516,7 +545,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('removes the stored file and fails the row when marking it Ready fails', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const update = vi.spyOn(db, 'update');
     const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     processor.writeWorkbook = async ({ filePath }) => {
@@ -539,7 +568,7 @@ describe('GpsExportProcessor.process', () => {
 
   it('a trim failure that is not an Error is logged by a generic name and keeps the Ready file', async () => {
     const id = await insertExport();
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const select = vi.spyOn(db, 'select');
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     processor.writeWorkbook = async (input) => {
@@ -572,7 +601,7 @@ describe('GpsExportProcessor batches', () => {
   it(`reads ${GPS_EXPORT_BATCH_ROWS}-row keyset batches in time order`, async () => {
     await insertSeries(deviceA, GPS_EXPORT_BATCH_ROWS + 1, new Date(Date.now() - 60_000));
     const id = await insertExport({ deviceIds: [deviceA], startAt: new Date(Date.now() - DAY) });
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const sizes: number[] = [];
     let previous = 0;
     let ordered = true;
@@ -603,7 +632,7 @@ describe('GpsExportProcessor batches', () => {
   it('stops between batches once aborted without another database read', async () => {
     await insertSeries(deviceA, GPS_EXPORT_BATCH_ROWS + 1, new Date(Date.now() - 60_000));
     const id = await insertExport({ deviceIds: [deviceA], startAt: new Date(Date.now() - DAY) });
-    const processor = new GpsExportProcessor(db);
+    const processor = new GpsExportProcessor(db, new SettingsService(db));
     const select = vi.spyOn(db, 'select');
     let readsAfterAbort = -1;
     processor.writeWorkbook = async (input) => {

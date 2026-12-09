@@ -17,7 +17,7 @@ export async function applyPendingMigrations(
   const before = compareMigrations(files, (await readAppliedMigrations(sql)) ?? []);
   if (before.verdict === 'skipped') {
     for (const line of describeMigrationStatus(before).lines) log(`  ${line}`);
-    throw new Error('Some migrations were permanently skipped by the migrator - fix by hand first');
+    throw new Error('Some migrations were permanently skipped by the migrator. Fix them by hand first');
   }
   if (before.pending.length === 0) {
     log(`- already up to date (${before.appliedCount} migrations), nothing to apply`);

@@ -91,7 +91,7 @@ export class TokensService {
         throw new AppException(401, 'REFRESH_RACE', 'session ถูกต่ออายุจากอีกแท็บพร้อมกัน ลองใหม่');
       case 'reuse':
         await this.revokeAllForUser(outcome.userId);
-        this.logger.warn(`refresh token reused (user ${outcome.userId}) - revoking all sessions of the user`);
+        this.logger.warn(`Refresh token reused by user ${outcome.userId}, revoking all of the user's sessions`);
         throw invalid('ตรวจพบการใช้ session ซ้ำ ระบบยกเลิกการเข้าสู่ระบบทั้งหมดของบัญชีนี้ ให้เข้าสู่ระบบใหม่');
       case 'invalid':
         throw invalid();

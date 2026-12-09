@@ -27,7 +27,7 @@ export function describeToken(idToken: string): string {
     payload = decodeJwt(idToken) as Record<string, unknown>;
   } catch {
     const parts = idToken.split('.').length;
-    return `cannot read token (not a JWT - ${parts} parts, length ${idToken.length} chars)`;
+    return `cannot read the token because it is not a JWT (${parts} parts, length ${idToken.length} chars)`;
   }
   const one = (value: unknown): string => {
     if (typeof value === 'string' && value) return value;
@@ -96,8 +96,8 @@ export class EntraTokenVerifier {
       return invalid('การยืนยันตัวตนกับ Microsoft หมดอายุแล้ว ให้เข้าสู่ระบบใหม่');
     }
     if (cause instanceof joseErrors.JWTClaimValidationFailed) {
-      this.logger.warn(`id_token claim check failed: ${cause.claim} - ${cause.message}`);
-      return invalid('token จาก Microsoft ไม่ตรงกับที่ระบบตั้งค่าไว้ (ตรวจ Application (client) ID / Directory (tenant) ID)');
+      this.logger.warn(`id_token claim check failed on ${cause.claim}: ${cause.message}`);
+      return invalid('token จาก Microsoft ไม่ตรงกับที่ระบบตั้งค่าไว้ ให้ตรวจ Application (client) ID / Directory (tenant) ID');
     }
     if (
       cause instanceof joseErrors.JWSSignatureVerificationFailed ||
@@ -106,12 +106,12 @@ export class EntraTokenVerifier {
       cause instanceof joseErrors.JWTInvalid
     ) {
       this.logger.warn(
-        `id_token signature check failed [${errorCode(cause)}] - ${describeToken(idToken)} | ` +
-          `checked against clientId=${this.config.clientId} issuer=${this.config.issuer}`,
+        `id_token signature check failed [${errorCode(cause)}] against clientId=${this.config.clientId} ` +
+          `issuer=${this.config.issuer}: ${describeToken(idToken)}`,
       );
       return invalid('ตรวจสอบ token จาก Microsoft ไม่ผ่าน');
     }
-    this.logger.error(`id_token verification failed (cannot reach ${this.config.jwksUri}?): ${String(cause)}`);
+    this.logger.error(`id_token verification failed, ${this.config.jwksUri} may be unreachable: ${String(cause)}`);
     return invalid('ตรวจสอบบัญชีกับ Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง');
   }
 }

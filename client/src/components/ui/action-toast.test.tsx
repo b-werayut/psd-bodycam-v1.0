@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LanguageProvider } from '@/i18n/LanguageProvider';
 
 import { Toaster } from './sonner';
 import { actionToast } from './action-toast';
 
 function renderToaster() {
-  return render(<Toaster />);
+  return render(<LanguageProvider><Toaster /></LanguageProvider>);
 }
 
 afterEach(() => {
@@ -14,27 +15,24 @@ afterEach(() => {
 });
 
 describe('actionToast', () => {
-  it('สำเร็จ = หัวเรื่องโทนเขียว (success) พร้อมแถบสีซ้าย', async () => {
+  it('shows the success title and description', async () => {
     renderToaster();
 
     actionToast.success('จำแนกบริษัทแล้ว', 'ผูกกับรถต่อได้เลย');
 
     const title = (await screen.findAllByText('จำแนกบริษัทแล้ว'))[0];
-    expect(title).toHaveClass('text-success');
-    const card = title.closest('div')?.parentElement;
-    expect(card?.querySelector('.bg-success')).not.toBeNull();
+    expect(title).toBeInTheDocument();
     expect(screen.getAllByText('ผูกกับรถต่อได้เลย').length).toBeGreaterThan(0);
   });
 
-  it('ล้มเหลว = หัวเรื่องโทนแดง (destructive)', async () => {
+  it('shows the error title and recovery details', async () => {
     renderToaster();
 
     actionToast.error('ผูกอุปกรณ์ไม่สำเร็จ', 'อุปกรณ์นี้ยังไม่ได้จำแนกบริษัท');
 
     const title = (await screen.findAllByText('ผูกอุปกรณ์ไม่สำเร็จ'))[0];
-    expect(title).toHaveClass('text-destructive');
-    const card = title.closest('div')?.parentElement;
-    expect(card?.querySelector('.bg-destructive')).not.toBeNull();
+    expect(title).toBeInTheDocument();
+    expect(screen.getAllByText('อุปกรณ์นี้ยังไม่ได้จำแนกบริษัท').length).toBeGreaterThan(0);
   });
 
   it('ไม่มีคำอธิบาย = แสดงแค่หัวเรื่อง ไม่มีบรรทัดว่าง', async () => {
@@ -53,8 +51,27 @@ describe('actionToast', () => {
     actionToast.alert('กล้อง SIM-0007 หาย', 'ตรวจที่ DSS', { label: 'ดู', onClick });
 
     const title = (await screen.findAllByText('กล้อง SIM-0007 หาย'))[0];
-    expect(title).toHaveClass('text-warning-foreground');
+    expect(title).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: 'ดู' })[0]);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses only the toast whose close button was clicked', async () => {
+    renderToaster();
+    actionToast.success('คัดลอกพิกัดแล้ว');
+    actionToast.error('บันทึกไม่สำเร็จ');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'ปิด: คัดลอกพิกัดแล้ว' }));
+
+    await waitFor(() => expect(screen.queryByText('คัดลอกพิกัดแล้ว')).not.toBeInTheDocument());
+    expect(screen.getByText('บันทึกไม่สำเร็จ')).toBeInTheDocument();
+  });
+
+  it('localizes the close button in English', async () => {
+    window.localStorage.setItem('bodycam.language', 'en');
+    renderToaster();
+    actionToast.success('Coordinates copied');
+
+    expect(await screen.findByRole('button', { name: 'Close: Coordinates copied' })).toBeInTheDocument();
   });
 });

@@ -141,7 +141,7 @@ export class GpsExportService {
 
   private async enqueue(id: bigint): Promise<void> {
     try {
-      if (!this.queue) throw new Error('queue not configured (REDIS_URL missing)');
+      if (!this.queue) throw new Error('queue not configured because REDIS_URL is missing');
       await this.queue.add('export', { exportId: String(id) }, { jobId: gpsExportJobId(id) });
     } catch (error) {
       this.logger.warn(`Failed to enqueue GPS export ${id}: ${error instanceof Error ? error.message : 'unknown error'}`);

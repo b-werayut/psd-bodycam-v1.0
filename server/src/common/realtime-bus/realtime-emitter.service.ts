@@ -17,7 +17,7 @@ export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdo
   async onModuleInit(): Promise<void> {
     const url = redisUrl();
     if (!url) {
-      this.logger.log('REDIS_URL is not set - this process cannot push realtime events');
+      this.logger.log('REDIS_URL is not set, so this process cannot push realtime events');
       return;
     }
 
@@ -34,7 +34,7 @@ export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdo
       this.use(client);
       return;
     }
-    this.logger.error(`Cannot connect to Redis yet (${url}) - realtime push is unavailable until it connects (data is still fully written to the DB)`);
+    this.logger.error(`Cannot connect to Redis yet (${url}). Realtime push is off until it connects, data is still written to the DB`);
     client.once('ready', () => {
       warned = false;
       this.use(client);

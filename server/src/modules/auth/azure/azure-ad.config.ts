@@ -31,17 +31,17 @@ export function readAzureAdConfig(env: NodeJS.ProcessEnv): AzureAdConfig {
 
   if (!tenantId || !clientId) {
     throw new AzureAdConfigError(
-      'AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID must both be set (setting only one cannot enable SSO)',
+      'AZURE_AD_TENANT_ID and AZURE_AD_CLIENT_ID must both be set because one alone cannot enable SSO',
     );
   }
   if (!GUID.test(tenantId)) {
     throw new AzureAdConfigError(
-      `AZURE_AD_TENANT_ID '${tenantId}' is not a GUID - copy the Directory (tenant) ID from the App registration page`,
+      `AZURE_AD_TENANT_ID '${tenantId}' is not a GUID. Copy the Directory (tenant) ID from the App registration page`,
     );
   }
   if (!GUID.test(clientId)) {
     throw new AzureAdConfigError(
-      `AZURE_AD_CLIENT_ID '${clientId}' is not a GUID - copy the Application (client) ID from the App registration page`,
+      `AZURE_AD_CLIENT_ID '${clientId}' is not a GUID. Copy the Application (client) ID from the App registration page`,
     );
   }
 
@@ -74,7 +74,7 @@ export function assertSomeLoginMethod(config: Pick<AzureAdConfig, 'enabled'>, en
   const passwordOn = (env.AUTH_PASSWORD_LOGIN_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
   if (!config.enabled && !passwordOn) {
     throw new AzureAdConfigError(
-      'AZURE_AD_* is not set (SSO off) and AUTH_PASSWORD_LOGIN_ENABLED=false - nobody would be able to sign in',
+      'AZURE_AD_* is not set and AUTH_PASSWORD_LOGIN_ENABLED=false, so SSO and password login are both off and nobody can sign in',
     );
   }
 }

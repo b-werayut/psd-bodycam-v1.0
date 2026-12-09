@@ -26,7 +26,7 @@ async function acquireLock(
     if (row?.got) return true;
     if (Date.now() >= deadline) return false;
     if (!waited) {
-      console.log('- another process is applying migrations - waiting');
+      console.log('- waiting because another process is applying migrations');
       waited = true;
     }
     await sleep(LOCK_POLL_MS);
@@ -35,13 +35,13 @@ async function acquireLock(
 
 async function main(): Promise<void> {
   const url = (process.argv[2] ?? process.env.DATABASE_URL ?? '').trim();
-  if (!url) throw new Error('DATABASE_URL not found (or pass the URL as an argument)');
+  if (!url) throw new Error('DATABASE_URL not found. Set it or pass the URL as an argument');
 
   const folder = resolveMigrationsFolder();
   if (folder === null) {
     throw new Error(
-      'Migrations folder not found (drizzle/meta/_journal.json is required) - ' +
-        'the image must include the drizzle/ folder, or point to it with DB_MIGRATIONS_DIR',
+      'Migrations folder not found: drizzle/meta/_journal.json is required. ' +
+        'The image must include the drizzle/ folder, or DB_MIGRATIONS_DIR must point to it',
     );
   }
 
@@ -54,8 +54,8 @@ async function main(): Promise<void> {
     locked = await acquireLock(sql, waitSeconds(process.env));
     if (!locked) {
       throw new Error(
-        `Waited more than ${waitSeconds(process.env)} seconds for the advisory lock - ` +
-          'another process is stuck applying migrations · check that none is left hanging',
+        `Waited more than ${waitSeconds(process.env)} seconds for the advisory lock because ` +
+          'another process is stuck applying migrations. Check that none is left hanging',
       );
     }
 

@@ -55,7 +55,7 @@ describe('RealtimeGateway', () => {
     gateway.revokeDeviceSessions(11n, { scope: 'device', reason: 'Removed', userDeviceId: '11' });
 
     expect(warn).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipping realtime push'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('realtime push is skipped'));
   });
 
   it.each([

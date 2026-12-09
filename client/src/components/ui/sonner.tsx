@@ -5,7 +5,7 @@ const MOBILE_QUERY = '(max-width: 639px)';
 
 const DESKTOP_OFFSET = { top: 'calc(3.5rem + 12px)', right: 16, bottom: 16, left: 16 };
 
-export function Toaster({ position, swipeDirections, ...props }: ToasterProps) {
+export function Toaster({ position, swipeDirections, style, ...props }: ToasterProps) {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.matchMedia?.(MOBILE_QUERY).matches === true,
   );
@@ -22,7 +22,8 @@ export function Toaster({ position, swipeDirections, ...props }: ToasterProps) {
 
   return (
     <Sonner
-      className="font-sans [--width:24rem]"
+      className="!font-sans"
+      style={{ ...{ '--width': '24rem' }, ...style }}
       gap={8}
       mobileOffset={12}
       offset={DESKTOP_OFFSET}

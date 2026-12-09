@@ -28,7 +28,7 @@ export class EvidenceExportWorker extends ExportJobWorker {
   private checkFfmpeg(path: string): void {
     const probe = spawn(path, ['-version'], { stdio: 'ignore', windowsHide: true });
     probe.on('error', () => {
-      this.logger.error(`ffmpeg not found ('${path}') - every MP4 export will fail. Install ffmpeg or set FFMPEG_PATH`);
+      this.logger.error(`ffmpeg not found at '${path}', so every MP4 export will fail. Install ffmpeg or set FFMPEG_PATH`);
     });
   }
 }

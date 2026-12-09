@@ -35,7 +35,7 @@ export class RateLimiterService {
         };
       } catch (error) {
         this.logger.warn(
-          `Counting rate limit in Redis failed (allowing request): ${error instanceof Error ? error.message : String(error)}`,
+          `Counting rate limit in Redis failed, so the request is allowed: ${error instanceof Error ? error.message : String(error)}`,
         );
         return { allowed: true, count: 0, retryAfterSeconds: 0 };
       }
@@ -43,7 +43,7 @@ export class RateLimiterService {
 
     if (!this.warnedLocal) {
       this.warnedLocal = true;
-      this.logger.warn('No Redis - counting rate limits in memory (limits are per instance)');
+      this.logger.warn('No Redis, so rate limits are counted in memory per instance');
     }
     return hitFixedWindow(this.local, key, limit, windowSeconds * 1000, Date.now());
   }

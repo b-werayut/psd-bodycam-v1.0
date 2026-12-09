@@ -165,7 +165,7 @@ async function main(): Promise<number> {
     for (const row of settings.changed) {
       console.log(`WARN setting ${row.key} changed at ${formatInstant(row.updatedAt, TIME_ZONE)} inside the range; the check uses current values`);
     }
-    if (to.getTime() < now!.getTime()) console.log('NOTE range ends before now: V7 is not evaluated; V6 measures open sessions to now with the current camera state');
+    if (to.getTime() < now!.getTime()) console.log('NOTE range ends before now, so V7 is not evaluated and V6 measures open sessions to now with the current camera state');
     await warnAboutStoredGap(sql, from, to);
 
     let violationCount = 0;

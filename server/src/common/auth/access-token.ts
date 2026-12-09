@@ -8,7 +8,7 @@ export function accessTokenSecret(env: NodeJS.ProcessEnv = process.env): string 
   const secret = (env.JWT_ACCESS_SECRET ?? '').trim();
   if (secret) return secret;
   if (env.NODE_ENV === 'production') {
-    throw new Error('JWT_ACCESS_SECRET is not set - production requires a random value of at least 32 characters');
+    throw new Error('JWT_ACCESS_SECRET is not set. Production requires a random value of at least 32 characters');
   }
   return DEV_FALLBACK_SECRET;
 }

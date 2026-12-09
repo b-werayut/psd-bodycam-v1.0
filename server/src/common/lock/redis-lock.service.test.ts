@@ -69,6 +69,6 @@ describe('RedisLockService lease recovery', () => {
 
     await lease?.release();
     expect(lease?.held).toBe(false);
-    expect(warn).toHaveBeenCalledWith("Failed to release lock 'task' (it will expire on its own in 6 s): connection dropped");
+    expect(warn).toHaveBeenCalledWith("Failed to release lock 'task', it expires in 6 s: connection dropped");
   });
 });

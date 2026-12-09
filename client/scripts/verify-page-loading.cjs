@@ -74,12 +74,17 @@ async function verify() {
       const main = page.getByRole('main');
       await main.waitFor();
       const label = route.replace(/[^a-z0-9]/gi, '_') || 'dashboard';
+      const loadingSelector = route === '/login' ? '.auth-login-loading' : '.nwl-skeleton-shimmer';
       if (route !== '/missing-page') {
-        await main.locator('.nwl-skeleton-shimmer').first().waitFor({ state: 'visible', timeout: 10000 });
+        await main.locator(loadingSelector).first().waitFor({ state: 'visible', timeout: 10000 });
+        if (route === '/login') {
+          assert.equal(await main.locator('[data-loading-layout]').count(), 0, 'login: no generic skeleton flash');
+          assert.equal(await main.locator('.auth-login-card').count(), 0, 'login: card enters only when ready');
+        }
         await page.screenshot({ path: path.join(output, label + '-loading.png') });
         await page.setViewportSize({ width: 390, height: 844 });
         try {
-          await main.locator('.nwl-skeleton-shimmer:visible').first().waitFor({ state: 'visible', timeout: 5000 });
+          await main.locator(loadingSelector + ':visible').first().waitFor({ state: 'visible', timeout: 5000 });
         } catch (error) {
           await page.screenshot({ path: path.join(output, label + '-mobile-loading-failure.png') });
           console.error(JSON.stringify({ route, skeletons: await main.locator('.nwl-skeleton-shimmer').evaluateAll(elements => elements.map(element => ({ box: element.getBoundingClientRect().toJSON(), parent: element.parentElement.getBoundingClientRect().toJSON(), classes: element.className }))) }));
@@ -88,7 +93,7 @@ async function verify() {
         await page.setViewportSize({ width: 1440, height: 960 });
       }
       release();
-      await page.waitForFunction(() => document.querySelector('main') && !document.querySelector('main .nwl-skeleton-shimmer'), null, { timeout: 15000 });
+      await page.waitForFunction(() => document.querySelector('main') && !document.querySelector('main [aria-busy="true"]'), null, { timeout: 15000 });
       assert.ok((await main.innerText()).trim().length > 10, route + ': content is present');
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       assert.deepEqual(errors, [], route + ': no runtime errors');
@@ -96,7 +101,7 @@ async function verify() {
       await page.screenshot({ path: path.join(output, label + '-ready.png') });
       await page.setViewportSize({ width: 390, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), route + ': mobile no horizontal overflow');
-      results.push({ route, loading: route === '/missing-page' ? 'static page' : 'skeleton', ready: true, mobile: true, errors });
+      results.push({ route, loading: route === '/missing-page' ? 'static page' : route === '/login' ? 'login background' : 'skeleton', ready: true, mobile: true, errors });
       console.log(JSON.stringify(results.at(-1)));
       await context.close();
     }

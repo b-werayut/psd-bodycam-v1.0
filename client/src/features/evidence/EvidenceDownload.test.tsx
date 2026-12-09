@@ -9,6 +9,7 @@ import { streamingApi, type WallDevice } from '../streaming/streaming.api';
 import { EvidencePage } from './EvidencePage';
 import { evidenceExportsApi, type EvidenceExportView } from './evidenceExports.api';
 
+vi.mock('@/components/ui/date-time-picker', () => import('@/test/nativeDateTimePicker'));
 vi.mock('../streaming/components/StreamPlayer', () => ({ StreamPlayer: () => <div data-testid="player" /> }));
 vi.mock('../streaming/streaming.api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../streaming/streaming.api')>();
@@ -146,22 +147,20 @@ describe('EvidencePage download', () => {
     fireEvent.click(exportButton()!);
     let dialog = screen.getByRole('dialog', { name: 'เลือกช่วงวิดีโอสำหรับดาวน์โหลด' });
     expect(evidenceExportsApi.request).not.toHaveBeenCalled();
-    let summary = within(dialog).getByRole('region', { name: 'ช่วงเวลาที่ต้องการดาวน์โหลด' });
-    expect(summary).toHaveTextContent('10:00:00 – 10:30:00');
-    expect(summary).toHaveTextContent('ความยาวที่เลือก 30:00');
+    expect(within(dialog).getByLabelText('เริ่มต้น')).toHaveValue(`${DAY}T10:00`);
+    expect(within(dialog).getByLabelText('สิ้นสุด')).toHaveValue(`${DAY}T10:30`);
+    expect(within(dialog).getByRole('term')).toHaveTextContent('ความยาววิดีโอ');
+    expect(within(dialog).getByRole('definition')).toHaveTextContent('30:00');
     expect(dialog).not.toHaveTextContent('วันและเวลาไทย (UTC+7)');
     expect(dialog).not.toHaveTextContent('ถึง');
     fireEvent.change(within(dialog).getByLabelText('เริ่มต้น'), { target: { value: `${DAY}T10:05:12` } });
     fireEvent.change(within(dialog).getByLabelText('สิ้นสุด'), { target: { value: `${DAY}T10:06:48` } });
-    expect(summary).toHaveTextContent('10:05:12 – 10:06:48');
-    expect(summary).toHaveTextContent('ความยาวที่เลือก 1:36');
-    expect(summary).not.toHaveTextContent('10:00:00 – 10:30:00');
+    expect(within(dialog).getByRole('definition')).toHaveTextContent('1:36');
     fireEvent.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
     expect(evidenceExportsApi.request).not.toHaveBeenCalled();
     fireEvent.click(exportButton()!);
     dialog = screen.getByRole('dialog', { name: 'เลือกช่วงวิดีโอสำหรับดาวน์โหลด' });
-    summary = within(dialog).getByRole('region', { name: 'ช่วงเวลาที่ต้องการดาวน์โหลด' });
-    expect(summary).toHaveTextContent('ความยาวที่เลือก 30:00');
+    expect(within(dialog).getByRole('definition')).toHaveTextContent('30:00');
     expect(within(dialog).getByLabelText('เริ่มต้น')).toHaveValue(`${DAY}T10:00`);
     fireEvent.change(within(dialog).getByLabelText('เริ่มต้น'), { target: { value: `${DAY}T10:05:12` } });
     fireEvent.change(within(dialog).getByLabelText('สิ้นสุด'), { target: { value: `${DAY}T10:06:48` } });

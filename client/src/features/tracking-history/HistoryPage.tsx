@@ -9,9 +9,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { loadCameraWorkOrders, workOrderRangeWithin as workOrderRange } from '@/features/evidence/evidenceWorkOrders';
 import type { WorkOrderRow } from '@/features/work-orders/workOrders.api';
@@ -22,16 +22,20 @@ import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
+import { CoordinatesCopy } from './components/CoordinatesCopy';
 import { GpsExportDialog } from './components/GpsExportDialog';
 import { RouteLayers } from './components/RouteLayers';
 import { TrackingViewSwitch } from '../tracking/components/TrackingViewSwitch';
 import { VIEW_PARAM } from '../tracking/trackingView';
 import { historyApi } from './history.api';
+import { earliestExportStart, exportWallTime } from './gpsExportRange';
 import {
-  HISTORY_MAX_HOURS,
-  bangkokDateOf,
+  HISTORY_MAX_DAYS,
+  bangkokInstant,
+  historyEndLimit,
   historySearch,
   parseHistoryQuery,
+  problemField,
   rangeFieldsOf,
   rangeProblem,
   spansDays,
@@ -60,7 +64,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const parsedId = deviceIdSchema.safeParse(query.deviceId);
   const deviceId = parsedId.success ? parsedId.data : null;
   const hasCamera = deviceId !== null;
-  const today = bangkokDateOf(new Date());
+  const now = new Date();
+  const earliest = earliestExportStart(now);
+  const minimumDateTime = exportWallTime(earliest);
+  const maximumDateTime = exportWallTime(now);
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const canExport = usePermission('tracking:export');
@@ -81,8 +88,15 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   const draftWindow = windowOfFields(draft);
   const problem = rangeProblem(draftWindow);
-  const edit = (edge: 'start' | 'end') => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const [date = '', time = ''] = e.target.value.split('T');
+  const startDateTime = draft.startDate && draft.startTime ? `${draft.startDate}T${draft.startTime}` : '';
+  const endDateTime = draft.endDate && draft.endTime ? `${draft.endDate}T${draft.endTime}` : '';
+  const startInRange = startDateTime > minimumDateTime && startDateTime < maximumDateTime;
+  const minimumEndDateTime = startInRange ? startDateTime : minimumDateTime;
+  const startInstant = startInRange ? bangkokInstant(draft.startDate, draft.startTime) : null;
+  const maximumEndDateTime = startInstant ? exportWallTime(historyEndLimit(startInstant, now)) : maximumDateTime;
+  const fieldError = problem !== null && (draft.startDate || draft.endDate) ? problemField(problem, draft) : null;
+  const edit = (edge: 'start' | 'end') => (value: string) => {
+    const [date = '', time = ''] = value.split('T');
     const [wallTime = ''] = time.split('.', 1);
     setWorkOrderChoice(null);
     setDraft((current) => edge === 'start'
@@ -105,18 +119,18 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const workOrderWindow = searchWindow && rangeProblem(searchWindow) === null
     ? { from: searchWindow.from, to: new Date(Math.min(Date.parse(searchWindow.to), Date.now())).toISOString() }
     : null;
-  const rangeForOrder = (order: WorkOrderRow) => workOrderRange(order, workOrderWindow ?? {
-    from: order.workWindow?.from ?? '', to: new Date().toISOString(),
-  });
+  const workPeriodOf = (order: WorkOrderRow): HistoryWindow | null => {
+    if (!order.workWindow) return null;
+    const from = Math.max(Date.parse(order.workWindow.from), earliest.getTime());
+    const to = Math.min(order.workWindow.to ? Date.parse(order.workWindow.to) : now.getTime(), now.getTime());
+    return to > from ? { from: new Date(from).toISOString(), to: new Date(to).toISOString() } : null;
+  };
   const availableWorkOrders = (cameraWorkOrders.data ?? []).flatMap((order) => {
     if (!order.cameras.some((camera) => camera.deviceId === query.deviceId)) return [];
-    const period = rangeForOrder(order);
-    if (!period) return [];
-    return [{
-      value: order.id,
-      label: [order.workOrderNo, order.title].filter(Boolean).join(' · '),
-      range: { from: period.startAt, to: period.endAt },
-    }];
+    if (workOrderWindow && !workOrderRange(order, workOrderWindow)) return [];
+    const range = workPeriodOf(order);
+    if (!range) return [];
+    return [{ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · '), range }];
   });
   const chooseWorkOrder = (id: string) => {
     const choice = availableWorkOrders.find((item) => item.value === id);
@@ -170,10 +184,28 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     return `${formatDayMonth(iso, language)} ${formatTime(iso, language)}${second ? `:${String(second).padStart(2, '0')}` : ''}`;
   };
 
+  const exportRange = draftWindow && problem !== 'endBeforeStart' ? draftWindow : hasLoadedRange ? { from: query.from, to: query.to } : null;
   const route = hasLoadedRange ? history.data : undefined;
   const error = history.isError ? apiErrorOf(history.error, t).message : null;
   const stops = route?.timeline.filter((item) => item.kind === 'stop').length ?? 0;
   const withDate = spansDays(query);
+
+  const rangeError = (idPrefix: string, edge: 'start' | 'end') => {
+    if (fieldError !== edge || problem === null) return null;
+    const suggestExport = problem === 'tooLong' && canExport;
+    return (
+      <>
+        <p id={`${idPrefix}-${edge}-error`} role="alert" className="text-caption text-destructive">
+          {t(suggestExport ? 'tracking.history.rangeTooLongExport' : PROBLEM_KEY[problem], { days: HISTORY_MAX_DAYS })}
+        </p>
+        {suggestExport ? (
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setExportOpen(true)}>
+            <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.history.exportThisRange')}
+          </Button>
+        ) : null}
+      </>
+    );
+  };
 
   const renderPanel = (idPrefix: string) => (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
@@ -183,7 +215,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         </div>
         {canExport ? (
-          <Button type="button" variant="outline" size="sm" className="self-start [@media(pointer:fine)]:min-h-9" onClick={() => setExportOpen(true)}>
+          <Button type="button" size="sm" className="self-start gap-1.5 bg-[#217346] px-2.5 text-white shadow-none hover:bg-[#185c37] active:bg-[#134b2c] focus-visible:ring-[#217346] [@media(pointer:fine)]:min-h-8" onClick={() => setExportOpen(true)}>
             <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.export.button')}
           </Button>
         ) : null}
@@ -231,28 +263,33 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
           <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-2">
             <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
               <FieldLabel htmlFor={`${idPrefix}-from`} className="text-caption">{t('tracking.history.rangeStart')}</FieldLabel>
-              <Input
+              <DateTimePicker
                 id={`${idPrefix}-from`}
-                type="datetime-local"
-                step={1}
+                label={t('tracking.history.rangeStart')}
                 disabled={!hasCamera}
-                value={draft.startDate && draft.startTime ? `${draft.startDate}T${draft.startTime}` : ''}
-                max={`${today}T23:59:59`}
+                value={startDateTime}
+                min={minimumDateTime}
+                max={maximumDateTime}
+                aria-invalid={fieldError === 'start' ? true : undefined}
+                aria-describedby={fieldError === 'start' ? `${idPrefix}-start-error` : undefined}
                 onChange={edit('start')}
-                className="min-w-0 max-w-full px-3 tabular-nums [@media(pointer:fine)]:h-9 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:size-4"
               />
+              {rangeError(idPrefix, 'start')}
             </Field>
             <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
               <FieldLabel htmlFor={`${idPrefix}-to`} className="text-caption">{t('tracking.history.rangeEnd')}</FieldLabel>
-              <Input
+              <DateTimePicker
                 id={`${idPrefix}-to`}
-                type="datetime-local"
-                step={1}
+                label={t('tracking.history.rangeEnd')}
                 disabled={!hasCamera}
-                value={draft.endDate && draft.endTime ? `${draft.endDate}T${draft.endTime}` : ''}
+                value={endDateTime}
+                min={minimumEndDateTime}
+                max={maximumEndDateTime}
+                aria-invalid={fieldError === 'end' ? true : undefined}
+                aria-describedby={fieldError === 'end' ? `${idPrefix}-end-error` : undefined}
                 onChange={edit('end')}
-                className="min-w-0 max-w-full px-3 tabular-nums [@media(pointer:fine)]:h-9 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:size-4"
               />
+              {rangeError(idPrefix, 'end')}
             </Field>
           </FieldGroup>
           <div className="grid grid-cols-2 gap-2">
@@ -264,11 +301,6 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             </Button>
           </div>
         </div>
-        {problem && (draft.startDate || draft.endDate) ? (
-          <p role="alert" className="text-sm text-destructive">
-            {t(PROBLEM_KEY[problem], { hours: HISTORY_MAX_HOURS })}
-          </p>
-        ) : null}
         {pending ? <p className="text-sm font-medium text-warning-foreground">{t('tracking.history.notLoaded')}</p> : null}
         {query.deviceId && hasLoadedRange ? (
           <p className={pending ? 'text-caption text-muted-foreground' : 'sr-only'}>
@@ -326,11 +358,11 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 {route.timeline.map((item) => {
                   const view = timelineView(item, language, withDate);
                   return (
-                    <li key={view.key}>
+                    <li key={view.key} className="rounded-lg hover:bg-muted">
                       <button
                         type="button"
                         onClick={() => { setFocus(view.focus); setMobilePanelOpen(false); }}
-                        className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className={cn('w-full rounded-lg px-3 pt-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', view.point ? 'pb-1' : 'pb-2')}
                       >
                         <span className={view.kind === 'gap' ? 'text-muted-foreground' : undefined}>
                           {t(view.labelKey, view.params)}
@@ -342,6 +374,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                           <span className="block text-xs text-muted-foreground">{t(view.noSignal.key, view.noSignal.params)}</span>
                         ) : null}
                       </button>
+                      {view.point ? (
+                        <CoordinatesCopy lat={view.point.lat} lng={view.point.lng} label={t(view.point.key, view.point.params)}
+                          className="px-3 pb-2 text-muted-foreground" />
+                      ) : null}
                     </li>
                   );
                 })}
@@ -386,7 +422,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
       </DialogContent>
       {canExport ? (
         <GpsExportDialog open={exportOpen} onOpenChange={setExportOpen} initialDeviceId={query.deviceId}
-          initialRange={hasLoadedRange ? query : null} />
+          initialRange={exportRange} />
       ) : null}
     </Dialog>
   );

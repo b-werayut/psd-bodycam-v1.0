@@ -243,7 +243,21 @@ function clusterPoints(points: RoutePoint[], radiusM: number) {
   return { clusters, clusterOf };
 }
 
+type TracedRoute = Omit<BuiltRoute, 'segments'> & { segments: RoutePoint[][] };
+
+export type RouteDistance = { distanceM: number; approx: boolean };
+
 export function buildRoute(raw: RoutePoint[], rules: RouteRules): BuiltRoute {
+  const { segments, ...route } = traceRoute(raw, rules);
+  return { ...route, segments: simplifySegments(segments) };
+}
+
+export function measureRoute(raw: RoutePoint[], rules: RouteRules): RouteDistance {
+  const route = traceRoute(raw, rules);
+  return { distanceM: route.totalDistanceM, approx: route.totalDistanceApprox };
+}
+
+function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
   if (raw.length === 0) {
     return {
       start: null,
@@ -347,7 +361,7 @@ export function buildRoute(raw: RoutePoint[], rules: RouteRules): BuiltRoute {
   return {
     start: { lat: first.lat, lng: first.lng, at: first.at },
     end: { lat: last.lat, lng: last.lng, at: last.at },
-    segments: simplifySegments(segments),
+    segments,
     gaps,
     timeline,
     staleStartCount: fresh.staleStartCount,

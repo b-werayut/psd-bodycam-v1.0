@@ -24,7 +24,7 @@ describe('EvidenceCleanupJob scheduling', () => {
     job.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(0);
     expect(queryReady).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(`Cleanup of evidence exports failed (will retry): ${label}`);
+    expect(warn).toHaveBeenCalledWith(`Cleanup of evidence exports failed, retrying next round: ${label}`);
 
     await vi.advanceTimersByTimeAsync(EXPORT_CLEANUP_INTERVAL_MS);
     expect(queryReady).toHaveBeenCalledTimes(2);

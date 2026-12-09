@@ -61,7 +61,7 @@ production รัน worker 2 Deployment (DL98 · แทน 3 Deployment ขอ�
 - worker เดิมคงชื่อเดิมไว้ (pipeline รู้จักชื่อนี้อยู่แล้ว)
 - แยก `integration` ออกเป็น Deployment ของตัวเองภายหลังได้โดยไม่แก้ code: worker เดิมเปลี่ยนเป็น `tracking` แล้วเพิ่ม Deployment ที่ `WORKER_ROLES=integration`
 - memory: worker แต่ละ role ใช้ RSS ราว 120 MB ตอนว่าง และสูงสุดราว 200–220 MB ตอน boot (วัดบน dev 2026-12-02) · tracking โตตามจำนวนกล้อง · media นับ ffmpeg ที่เป็น process ลูกด้วย
-- memory ของ `worker-media` ตอน export GPS (DL106): เคสใหญ่สุด 30 กล้อง × 92 วัน (~15.9 ล้านแถว) ที่ `GPS_EXPORT_CONCURRENCY=1` ใช้ RSS สูงสุด 355 MB คงที่ตลอดการเขียน (วัดบนเครื่อง dev 2026-12-08 · รายละเอียดท้าย `docs/superpowers/plans/2026-12-03-gps-history-export.md`) ⇒ request 256Mi ต่ำกว่าที่ใช้จริง · **แนะนำ request memory อย่างน้อย 512Mi** (limit 1Gi เท่าเดิม) · ถ้า manifest ตั้ง 256Mi ไปแล้วให้แจ้ง DevOps ปรับ · **ยังไม่ได้วัด memory** เมื่อตั้ง `GPS_EXPORT_CONCURRENCY` มากกว่า 1, เมื่อมี `worker-media` มากกว่า 1 replica หรือเมื่องาน MP4 (ffmpeg) รันพร้อมกับ export GPS ใน pod เดียวกัน ⇒ ถ้าจะเพิ่มค่าเหล่านี้ให้วัดก่อน
+- memory ของ `worker-media` ตอน export GPS (DL106): เคสใหญ่สุด 30 กล้อง × 92 วัน (~15.9 ล้านแถว) ที่ `GPS_EXPORT_CONCURRENCY=1` ใช้ RSS สูงสุด 355 MB คงที่ตลอดการเขียน (วัดบนเครื่อง dev 2026-12-08 · รายละเอียดท้าย `docs/superpowers/plans/2026-12-03-gps-history-export.md`) · หลังเพิ่มระยะทางรวม + รายวันในไฟล์ (DL110, วัด 2026-12-09) เคสเดียวกันใช้ RSS สูงสุด 348 MB เมื่อจำกัด heap ใกล้เคียง pod (`--max-old-space-size=384`) และ 613 MB บน dev ที่ heap กว้าง ~4.3 GB (ส่วนเกินเป็นขยะที่ GC ยังไม่เก็บ) · เวลา ~3–4 นาทีบน dev ⇒ request 256Mi ต่ำกว่าที่ใช้จริง · **แนะนำ request memory อย่างน้อย 512Mi** (limit 1Gi เท่าเดิม) · ถ้า manifest ตั้ง 256Mi ไปแล้วให้แจ้ง DevOps ปรับ · **ยังไม่ได้วัด memory** เมื่อตั้ง `GPS_EXPORT_CONCURRENCY` มากกว่า 1, เมื่อมี `worker-media` มากกว่า 1 replica หรือเมื่องาน MP4 (ffmpeg) รันพร้อมกับ export GPS ใน pod เดียวกัน ⇒ ถ้าจะเพิ่มค่าเหล่านี้ให้วัดก่อน
 - งานใน diagram ที่ยังไม่มีใน code (มาพร้อม P3b / P3c): AlertSweep, recording-index, matching, reconcile · StreamIdle / TalkIdle ไม่ได้ผูกกับ role ใด รันทุก 30 วินาทีในทุก process (api และ worker ทุกตัว) ซ้ำกันได้
 
 **`WORKER_ROLES` ต้องต่างกันต่อ Deployment** ⇒ ห้ามใส่ในชุด env กลางที่ api และ worker ทุกตัวใช้ร่วม (ทุก worker จะได้ค่าเดียวกัน แล้ว role ที่เหลือไม่มีใครรัน) · ใส่เป็น `env` ใน manifest ของแต่ละ worker แทน (Kubernetes ให้ `env` ชนะ `envFrom` เมื่อชื่อซ้ำ) · ถ้า env ตั้งแยกต่อ Deployment ได้อยู่แล้ว ตั้งตรงนั้นได้เลย
@@ -198,7 +198,7 @@ DB ใหม่ไม่มีผู้ใช้เลย และ `db:seed` �
 ### 6.1 ผ่าน env (ไม่ต้องใช้ kubectl · DL100)
 
 1. ตั้ง env ของ api: `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_FIRST_NAME`, `INITIAL_ADMIN_PASSWORD` (ไม่บังคับ: `INITIAL_ADMIN_LAST_NAME`, `INITIAL_ADMIN_EMAIL`) · ใส่ใน Secret ไม่ใช่ ConfigMap
-2. api start ⇒ ถ้ายังไม่มี `SUPER_ADMIN` จะสร้างให้ · log `created SUPER_ADMIN '<username>' (user id …) from INITIAL_ADMIN_PASSWORD - remove INITIAL_ADMIN_PASSWORD from the environment now`
+2. api start ⇒ ถ้ายังไม่มี `SUPER_ADMIN` จะสร้างให้ · log `Created SUPER_ADMIN '<username>' (user id …) from INITIAL_ADMIN_PASSWORD. Remove INITIAL_ADMIN_PASSWORD from the environment now`
 3. เข้าสู่ระบบให้ได้ แล้ว **ลบ `INITIAL_ADMIN_PASSWORD` ออกจาก env ทันที** (ชื่อผู้ใช้ค้างไว้ได้ ไม่มีผล)
 
 - กติกาเดียวกับคำสั่งด้านล่าง: สร้างเฉพาะเมื่อยังไม่มี `SUPER_ADMIN` · ชื่อผู้ใช้ / อีเมลซ้ำ หรือมี `SUPER_ADMIN` แล้ว ⇒ ไม่สร้าง แค่ log warn แล้ว start ต่อ

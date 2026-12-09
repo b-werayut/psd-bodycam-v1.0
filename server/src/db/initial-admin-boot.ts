@@ -36,14 +36,14 @@ export function describeInitialAdminOutcome(outcome: NonNullable<InitialAdminBoo
   message: string;
 } {
   const { request, result } = outcome;
-  const remove = `remove ${INITIAL_ADMIN_ENV.password} from the environment`;
+  const remove = `Remove ${INITIAL_ADMIN_ENV.password} from the environment`;
   if (result.created) {
     return {
       level: 'log',
-      message: `created SUPER_ADMIN '${request.input.username}' (user id ${result.userId}) from ${INITIAL_ADMIN_ENV.password} - ${remove} now`,
+      message: `Created SUPER_ADMIN '${request.input.username}' (user id ${result.userId}) from ${INITIAL_ADMIN_ENV.password}. ${remove} now`,
     };
   }
-  return { level: 'warn', message: `${describeRefusal(result.reason, request.input)} - ${remove}` };
+  return { level: 'warn', message: `${describeRefusal(result.reason, request.input)}. ${remove}` };
 }
 
 export async function createInitialAdminFromEnvOrExit(env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -52,7 +52,7 @@ export async function createInitialAdminFromEnvOrExit(env: NodeJS.ProcessEnv = p
     outcome = await createInitialAdminFromEnv(env);
   } catch (error) {
     Logger.error(
-      `Not starting the process - cannot create the first SUPER_ADMIN from ${INITIAL_ADMIN_ENV.password}: ${error instanceof Error ? error.message : String(error)}`,
+      `Not starting the process because the first SUPER_ADMIN cannot be created from ${INITIAL_ADMIN_ENV.password}: ${error instanceof Error ? error.message : String(error)}`,
       CONTEXT,
     );
     process.exit(1);

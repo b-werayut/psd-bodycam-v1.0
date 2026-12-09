@@ -13,6 +13,8 @@ import { EvidenceExportDialog } from './EvidenceExportDialog';
 import { RecordingFileList } from './RecordingFileList';
 import { RecordingSegmentsPanel } from './RecordingSegmentsPanel';
 
+vi.mock('@/components/ui/date-time-picker', () => import('@/test/nativeDateTimePicker'));
+
 const withLanguage = (ui: ReactElement) => render(<LanguageProvider>{ui}</LanguageProvider>);
 const segment: RecordingFile = {
   startAt: '2026-11-25T03:00:00.000Z',

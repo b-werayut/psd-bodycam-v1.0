@@ -45,7 +45,7 @@ describe('BookingInboxWorker', () => {
     await worker.onApplicationShutdown();
 
     expect(worker.isRunning()).toBe(false);
-    expect(warn).toHaveBeenCalledWith('REDIS_URL is not set - booking-inbox queue not started');
+    expect(warn).toHaveBeenCalledWith('REDIS_URL is not set, so the booking-inbox queue is not started');
     expect(queueConnection).not.toHaveBeenCalled();
   });
 
@@ -110,6 +110,6 @@ describe('BookingInboxWorker', () => {
     await shutdown;
 
     expect(redis.disconnect).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith('Closing booking-inbox queue did not finish in 10000 ms - disconnecting');
+    expect(warn).toHaveBeenCalledWith('Closing booking-inbox queue did not finish in 10000 ms, disconnecting');
   });
 });

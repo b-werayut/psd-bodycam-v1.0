@@ -27,14 +27,14 @@ function checkCors(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'CORS_ORIGINS',
       level: 'fail',
-      message: 'not set - the system falls back to the dev value (localhost), so the real web app cannot call the API',
+      message: 'not set, so the system falls back to the dev value (localhost) and the real web app cannot call the API',
     };
   }
   if (raw.split(',').some((o) => o.trim() === '*')) {
     return {
       id: 'CORS_ORIGINS',
       level: 'fail',
-      message: '`*` is not allowed - the refresh token is an httpOnly cookie that needs credentials:true, which does not work with a wildcard',
+      message: '`*` is not allowed because the refresh token is an httpOnly cookie that needs credentials:true, which does not work with a wildcard',
     };
   }
   const insecure = raw
@@ -45,7 +45,7 @@ function checkCors(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'CORS_ORIGINS',
       level: 'warn',
-      message: `origins still on http: ${insecure.join(', ')} - without HTTPS the browser blocks navigator.geolocation system-wide (check-in has no coordinates)`,
+      message: `origins on http: ${insecure.join(', ')}. Without HTTPS the browser blocks navigator.geolocation system-wide, so check-in has no coordinates`,
     };
   }
   return { id: 'CORS_ORIGINS', level: 'pass', message: raw };
@@ -58,7 +58,7 @@ function checkCookieSameSite(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'COOKIE_SAMESITE',
       level: 'fail',
-      message: `value '${raw}' is invalid - only lax | none | strict are accepted (the system falls back to lax, which may not be what you want)`,
+      message: `value '${raw}' is invalid because only lax, none or strict is accepted. The system falls back to lax, which may not be what you want`,
     };
   }
 
@@ -67,7 +67,7 @@ function checkCookieSameSite(env: NodeJS.ProcessEnv): ReadinessCheck {
       id: 'COOKIE_SAMESITE',
       level: 'warn',
       message:
-        "none = the cookie becomes third-party - Safari blocks it by default and Chrome is phasing it out - iPhones are the field crew's main devices; if the web app and the API can move under the same parent domain, use lax instead",
+        "none means the cookie becomes third-party. Safari blocks it by default, Chrome is phasing it out, and iPhones are the field crew's main devices. If the web app and the API can move under the same parent domain, use lax instead",
     };
   }
 
@@ -75,14 +75,14 @@ function checkCookieSameSite(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'COOKIE_SAMESITE',
       level: 'warn',
-      message: 'strict means the cookie is not sent when the user arrives from an external link (including links in notification emails)',
+      message: 'strict means the cookie is not sent when the user arrives from an external link, including links in notification emails',
     };
   }
 
   return {
     id: 'COOKIE_SAMESITE',
     level: 'pass',
-    message: 'lax - works for the same origin and for sibling subdomains under the same parent domain',
+    message: 'lax works for the same origin and for sibling subdomains under the same parent domain',
   };
 }
 
@@ -94,13 +94,13 @@ function checkTrustProxy(env: NodeJS.ProcessEnv): ReadinessCheck {
       id: 'TRUST_PROXY',
       level: 'warn',
       message:
-        'proxy trust is off - correct only when Node receives requests directly from the internet; with nginx in front, req.ip is the proxy IP on every request (AuditLogs.IpAddress is identical everywhere and the per-IP quota becomes shared by everyone)',
+        'proxy trust is off, which is correct only when Node receives requests directly from the internet. With nginx in front, req.ip is the proxy IP on every request, so AuditLogs.IpAddress is the same everywhere and everyone shares the per-IP quota',
     };
   }
   return {
     id: 'TRUST_PROXY',
     level: 'pass',
-    message: `${Array.isArray(value) ? value.join(', ') : value} - must match the real number of proxy hops`,
+    message: `${Array.isArray(value) ? value.join(', ') : value}, which must match the real number of proxy hops`,
   };
 }
 
@@ -111,25 +111,25 @@ function checkRefreshTtl(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   const checks: ReadinessCheck[] = [];
 
   if (warnings.length) {
-    checks.push({ id: REFRESH_TTL_ENV_WEB, level: 'warn', message: warnings.join(' · ') });
+    checks.push({ id: REFRESH_TTL_ENV_WEB, level: 'warn', message: warnings.join('. ') });
   } else if (webHours > WEB_REFRESH_TTL_WARN_HOURS) {
     checks.push({
       id: REFRESH_TTL_ENV_WEB,
       level: 'warn',
-      message: `${webHours} h - this controls the "web" session, which has no device registry to revoke per device (the only way is a password reset, which kicks every device of that user) · shared machines stay logged in this long · to keep the mobile app logged in longer, set ${REFRESH_TTL_ENV_DEVICE} instead`,
+      message: `${webHours} h for the "web" session, which has no device registry to revoke per device. Only a password reset revokes it, and that signs out every device of that user. Shared machines stay logged in this long. To keep the mobile app logged in longer, set ${REFRESH_TTL_ENV_DEVICE} instead`,
     });
   } else {
     checks.push({
       id: REFRESH_TTL_ENV_WEB,
       level: 'pass',
-      message: `${webHours} h (web - the cookie and the RefreshTokens row use the same value)`,
+      message: `${webHours} h for web, used by both the cookie and the RefreshTokens row`,
     });
   }
 
   checks.push({
     id: REFRESH_TTL_ENV_DEVICE,
     level: 'pass',
-    message: `${deviceHours} h - mobile app sessions (registered device); a user revokes a device from the app, an admin suspends the account`,
+    message: `${deviceHours} h for mobile app sessions on a registered device. A user revokes a device from the app, and an admin suspends the account`,
   });
 
   return checks;
@@ -146,8 +146,8 @@ function checkAzureAd(env: NodeJS.ProcessEnv): ReadinessCheck[] {
         id: 'AZURE_AD_*',
         level: passwordOn ? 'warn' : 'fail',
         message: passwordOn
-          ? 'not set - the corporate-account sign-in button is hidden, leaving only username + password'
-          : 'SSO is not set and password login is disabled too - there is no way to sign in',
+          ? 'not set, so the corporate-account sign-in button is hidden and only username + password is left'
+          : 'SSO is not set and password login is disabled too, so there is no way to sign in',
       },
     ];
   }
@@ -173,21 +173,21 @@ function checkDss(env: NodeJS.ProcessEnv): ReadinessCheck[] {
       : {
           id: 'DSS_DRIVER',
           level: 'fail',
-          message: `'${driver || '(not set = mock)'}' - production must be dss, otherwise the whole system uses simulated cameras`,
+          message: `'${driver || '(not set = mock)'}', but production must be dss or the whole system uses simulated cameras`,
         },
   ];
   checks.push(
     has(env.DSS_BASE_URL)
       ? { id: 'DSS_BASE_URL', level: 'pass', message: 'set' }
-      : { id: 'DSS_BASE_URL', level: 'fail', message: 'not set - cannot fetch positions / status / the camera list' },
+      : { id: 'DSS_BASE_URL', level: 'fail', message: 'not set, so positions, status and the camera list cannot be fetched' },
   );
   const key = (env.DSS_API_KEY ?? '').trim();
-  if (!key) checks.push({ id: 'DSS_API_KEY', level: 'fail', message: 'not set - psd-bwc-dss-services answers 401 to every request' });
+  if (!key) checks.push({ id: 'DSS_API_KEY', level: 'fail', message: 'not set, so psd-bwc-dss-services answers 401 to every request' });
   else if (key.length < MIN_SECRET_LENGTH) {
     checks.push({
       id: 'DSS_API_KEY',
       level: 'warn',
-      message: `shorter than ${MIN_SECRET_LENGTH} characters - this key signs the JWT on every request to DSS`,
+      message: `shorter than ${MIN_SECRET_LENGTH} characters, and this key signs the JWT on every request to DSS`,
     });
   } else checks.push({ id: 'DSS_API_KEY', level: 'pass', message: `${key.length} characters` });
   return checks;
@@ -201,14 +201,14 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
     return { id: 'BOOKING_INBOUND_SECRETS', level: 'fail', message: (err as Error).message };
   }
   if (secrets.length === 0) {
-    return { id: 'BOOKING_INBOUND_SECRETS', level: 'warn', message: 'the work-order inbound endpoint is disabled (answers 401 to every request)' };
+    return { id: 'BOOKING_INBOUND_SECRETS', level: 'warn', message: 'the work-order inbound endpoint is disabled and answers 401 to every request' };
   }
   const placeholder = secrets.findIndex((s) => s.toUpperCase().includes('CHANGE_ME'));
   if (placeholder >= 0) {
     return {
       id: 'BOOKING_INBOUND_SECRETS',
       level: 'fail',
-      message: `BOOKING_INBOUND_SECRETS value #${placeholder + 1} is still a placeholder (CHANGE_ME) - anyone can send fake work orders into the system`,
+      message: `BOOKING_INBOUND_SECRETS value #${placeholder + 1} is a placeholder (CHANGE_ME), so anyone can send fake work orders into the system`,
     };
   }
   const short = secrets.findIndex((s) => s.length < MIN_SECRET_LENGTH);
@@ -216,7 +216,7 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'BOOKING_INBOUND_SECRETS',
       level: 'fail',
-      message: `BOOKING_INBOUND_SECRETS value #${short + 1} is ${secrets[short]!.length} characters - use at least ${MIN_SECRET_LENGTH} random characters`,
+      message: `BOOKING_INBOUND_SECRETS value #${short + 1} has ${secrets[short]!.length} characters but needs at least ${MIN_SECRET_LENGTH} random characters`,
     };
   }
   return { id: 'BOOKING_INBOUND_SECRETS', level: 'pass', message: `set (${secrets.length} values)` };
@@ -230,10 +230,10 @@ function checkInitialAdmin(env: NodeJS.ProcessEnv): ReadinessCheck | null {
     return {
       id,
       level: 'warn',
-      message: `${INITIAL_ADMIN_ENV.password} is set - the api creates SUPER_ADMIN '${request.input.username}' at start only while no SUPER_ADMIN exists · remove it once that account can sign in`,
+      message: `${INITIAL_ADMIN_ENV.password} is set, so the api creates SUPER_ADMIN '${request.input.username}' at start only while no SUPER_ADMIN exists. Remove it once that account can sign in`,
     };
   } catch (err) {
-    return { id, level: 'fail', message: `${(err as Error).message} - the api will not start` };
+    return { id, level: 'fail', message: `${(err as Error).message}, so the api will not start` };
   }
 }
 
@@ -246,14 +246,14 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
       : {
           id: 'NODE_ENV',
           level: 'warn',
-          message: `still '${env.NODE_ENV ?? '(not set)'}' - set it to production to turn off verbose logging and make Nest use production mode`,
+          message: `is '${env.NODE_ENV ?? '(not set)'}' but should be production, which turns off verbose logging and makes Nest use production mode`,
         },
   );
 
   checks.push(
     has(env.DATABASE_URL)
       ? { id: 'DATABASE_URL', level: 'pass', message: 'set' }
-      : { id: 'DATABASE_URL', level: 'fail', message: 'not set - the process cannot boot' },
+      : { id: 'DATABASE_URL', level: 'fail', message: 'not set, so the process cannot boot' },
   );
 
   const jwt = (env.JWT_ACCESS_SECRET ?? '').trim();
@@ -263,7 +263,7 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
     checks.push({
       id: 'JWT_ACCESS_SECRET',
       level: 'fail',
-      message: `${jwt.length} characters - use at least ${MIN_SECRET_LENGTH} random characters`,
+      message: `${jwt.length} characters but needs at least ${MIN_SECRET_LENGTH} random characters`,
     });
   } else {
     checks.push({ id: 'JWT_ACCESS_SECRET', level: 'pass', message: `${jwt.length} characters` });
@@ -277,7 +277,7 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
       : {
           id: 'COOKIE_SECURE',
           level: 'fail',
-          message: 'must be true on HTTPS - otherwise the refresh cookie can be sent over http',
+          message: 'must be true on HTTPS, or the refresh cookie can be sent over http',
         },
   );
 
@@ -291,7 +291,7 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
       : {
           id: 'REDIS_URL',
           level: 'fail',
-          message: 'not set - positions/alerts from the worker are saved to the DB but never pushed to screens, and export jobs stay Queued forever',
+          message: 'not set, so positions and alerts from the worker are saved to the DB but never pushed to screens, and export jobs stay Queued forever',
         },
   );
 
@@ -303,7 +303,7 @@ export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
     checks.push({
       id: 'SEED_DEMO_PASSWORD',
       level: 'fail',
-      message: 'must not be set in production - it is the demo account password used only by db:seed (dev)',
+      message: 'must not be set in production because it is the demo account password that only db:seed uses in dev',
     });
   }
   const initialAdmin = checkInitialAdmin(env);

@@ -24,6 +24,7 @@ export const common = {
   'common.dateTime.time': 'Time',
   'common.dateTime.hour': 'Hour',
   'common.dateTime.minute': 'Minute',
+  'common.dateTime.second': 'Second',
   'common.dateTime.apply': 'Apply',
   'common.dateTime.outOfRange': 'Choose a time between {from} and {to}',
   'common.sampleData': 'Sample data',

@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { Button } from './button';
 import { TremorCalendar } from './tremor-calendar';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
-import { TimePicker } from './time-picker';
+import { TimePicker, type TimePrecision } from './time-picker';
 
 type DateTimePickerProps = Pick<ComponentProps<typeof Button>, 'id' | 'disabled' | 'aria-invalid' | 'aria-describedby'> & {
   label: string;
@@ -20,15 +20,16 @@ type DateTimePickerProps = Pick<ComponentProps<typeof Button>, 'id' | 'disabled'
   onChange(value: string): void;
   min: string;
   max: string;
+  precision?: TimePrecision;
 };
 
-function wallTimeLabel(value: string, language: Language): string {
+function wallTimeLabel(value: string, language: Language, precision: TimePrecision): string {
   // Calendar dates represent the displayed day, independent of the browser's time zone.
   const date = new Intl.DateTimeFormat(LOCALE_TAG[language], { dateStyle: 'medium' }).format(parseISO(value.slice(0, 10)));
-  return `${date} · ${value.slice(11, 16)}`;
+  return `${date} · ${value.slice(11, precision === 'second' ? 19 : 16)}`;
 }
 
-export function DateTimePicker({ label, value, min, max, onChange, ...triggerProps }: DateTimePickerProps) {
+export function DateTimePicker({ label, value, min, max, onChange, precision = 'minute', ...triggerProps }: DateTimePickerProps) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   return (
@@ -37,13 +38,13 @@ export function DateTimePicker({ label, value, min, max, onChange, ...triggerPro
         <Button type="button" variant="outline" aria-label={label} {...triggerProps}
           className="h-9 min-h-9 min-w-0 w-full justify-start rounded-md px-3 py-1 text-control font-normal tabular-nums aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:text-field">
           <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className={cn('min-w-0 truncate', !value && 'text-muted-foreground')}>
-            {value ? wallTimeLabel(value, language) : t('common.dateTime.placeholder')}
+          <span className={cn('min-w-0 truncate', !value && 'text-placeholder')}>
+            {value ? wallTimeLabel(value, language, precision) : t('common.dateTime.placeholder')}
           </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent role="dialog" aria-label={label} align="start" collisionPadding={8} className="flex w-[17.5rem] flex-col overflow-hidden rounded-md p-0">
-        <DateTimePickerPanel key={value} value={value} min={min} max={max} onChange={(next) => {
+        <DateTimePickerPanel key={value} value={value} min={min} max={max} precision={precision} onChange={(next) => {
           onChange(next);
           setOpen(false);
         }} />
@@ -52,20 +53,23 @@ export function DateTimePicker({ label, value, min, max, onChange, ...triggerPro
   );
 }
 
-function DateTimePickerPanel({ value, min, max, onChange }: Pick<DateTimePickerProps, 'value' | 'min' | 'max' | 'onChange'>) {
+function DateTimePickerPanel({ value, min, max, onChange, precision }: Pick<DateTimePickerProps, 'value' | 'min' | 'max' | 'onChange'> & { precision: TimePrecision }) {
   const { t, language } = useLanguage();
   const id = useId();
+  const valueLength = precision === 'second' ? 19 : 16;
   const [day, setDay] = useState(() => value ? parseISO(value.slice(0, 10)) : undefined);
-  const [time, setTime] = useState(() => value ? value.slice(11, 16) : '00:00');
+  const [time, setTime] = useState(() => value ? value.slice(11, valueLength) : precision === 'second' ? '00:00:00' : '00:00');
   const firstDay = parseISO(min.slice(0, 10));
   const lastDay = parseISO(max.slice(0, 10));
   const date = day ? format(day, 'yyyy-MM-dd') : '';
   const draft = `${date}T${time}`;
-  const minimum = min.slice(0, 16);
-  const maximum = max.slice(0, 16);
-  const outOfRange = !!day && (draft < minimum || draft > maximum);
-  const lowerTime = date === min.slice(0, 10) ? minimum.slice(11) : '00:00';
-  const upperTime = date === max.slice(0, 10) ? maximum.slice(11) : '23:59';
+  const minimum = min.slice(0, valueLength);
+  const maximum = max.slice(0, valueLength);
+  const selection = precision === 'second'
+    ? [value, min, max].find((bound) => bound.slice(0, valueLength) === draft) ?? draft : draft;
+  const outOfRange = !!day && (selection < (precision === 'second' ? min : minimum) || selection > (precision === 'second' ? max : maximum));
+  const lowerTime = date === min.slice(0, 10) ? minimum.slice(11) : precision === 'second' ? '00:00:00' : '00:00';
+  const upperTime = date === max.slice(0, 10) ? maximum.slice(11) : precision === 'second' ? '23:59:59' : '23:59';
   const errorId = `${id}-time-error`;
 
   return (
@@ -76,17 +80,17 @@ function DateTimePickerPanel({ value, min, max, onChange }: Pick<DateTimePickerP
           disabled={[{ before: firstDay }, { after: lastDay }]} autoFocus />
       </div>
       <fieldset aria-label={t('common.dateTime.time')} className="shrink-0 border-t border-border p-3">
-        <TimePicker value={time} onChange={setTime} disabled={!day} min={lowerTime} max={upperTime}
+        <TimePicker value={time} onChange={setTime} disabled={!day} min={lowerTime} max={upperTime} precision={precision}
           invalid={outOfRange} errorId={outOfRange ? errorId : undefined} />
         {outOfRange ? (
           <p id={errorId} role="alert" className="mt-2 text-caption text-destructive">
-            {t('common.dateTime.outOfRange', { from: wallTimeLabel(min, language), to: wallTimeLabel(max, language) })}
+            {t('common.dateTime.outOfRange', { from: wallTimeLabel(min, language, precision), to: wallTimeLabel(max, language, precision) })}
           </p>
         ) : null}
       </fieldset>
       <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-popover p-3">
         <PopoverClose asChild><Button type="button" variant="outline" className="h-8 min-h-8 rounded py-1 text-control font-normal [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:min-h-9">{t('common.cancel')}</Button></PopoverClose>
-        <Button type="button" disabled={!day || outOfRange} onClick={() => onChange(draft)}
+        <Button type="button" disabled={!day || outOfRange} onClick={() => onChange(selection)}
           className="h-8 min-h-8 rounded py-1 text-control font-medium [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:min-h-9">
           {t('common.dateTime.apply')}
         </Button>

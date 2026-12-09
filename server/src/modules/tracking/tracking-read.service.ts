@@ -7,8 +7,8 @@ import type { DrizzleDB } from '../../db/db.types';
 import { GpsLocations } from '../../db/schema.partitioned';
 import { Devices, DeviceState } from '../../db/schema';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
-import { fixMaxAgeSeconds } from './fix-freshness';
-import { buildRoute, toRouteJson, type RouteRules } from './route-builder';
+import { buildRoute, toRouteJson } from './route-builder';
+import { loadFixActiveSeconds, loadRouteRules } from './route-rules';
 
 export const ROUTE_READ_CAP = 50_000;
 
@@ -72,7 +72,7 @@ export class TrackingReadService {
         platformStatusFetchedAt: status?.platformStatusFetchedAt ?? null,
       };
     });
-    return { data, total: data.length, fixActiveSeconds: await this.fixActiveSeconds() };
+    return { data, total: data.length, fixActiveSeconds: await loadFixActiveSeconds(this.settings) };
   }
 
   async deviceHistory(deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
@@ -98,11 +98,7 @@ export class TrackingReadService {
     const used = truncated ? rows.slice(0, readCap) : rows;
     const valid = used.filter((row) => row.valid);
 
-    const rules: RouteRules = {
-      stopRadiusM: await this.settings.getInt('tracking.stop-radius-meters'),
-      stopMinMinutes: await this.settings.getInt('tracking.stop-min-minutes'),
-      gapSeconds: await this.fixActiveSeconds(),
-    };
+    const rules = await loadRouteRules(this.settings);
     const route = buildRoute(
       valid.map((row) => ({ at: row.at, lat: row.lat, lng: row.lng })),
       rules,
@@ -121,12 +117,5 @@ export class TrackingReadService {
       truncated,
       ...toRouteJson(route),
     };
-  }
-
-  private async fixActiveSeconds(): Promise<number> {
-    return fixMaxAgeSeconds(
-      await this.settings.getInt('status.unknown-after-seconds'),
-      await this.settings.getInt('gps.poll-interval-seconds'),
-    );
   }
 }
