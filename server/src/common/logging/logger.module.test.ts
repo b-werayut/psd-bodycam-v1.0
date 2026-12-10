@@ -125,16 +125,34 @@ it('logs a server error as one line without the placeholder error pino-http inve
   expect(JSON.stringify(entry)).not.toContain('failed with status code');
 });
 
-it('generates and reuses a correlation ID when request context has not set one', () => {
+function httpOptions() {
   const config = createLoggerOptions(sink).pinoHttp;
-  if (!Array.isArray(config) || typeof config[0] !== 'object' || !config[0].genReqId) {
-    throw new Error('HTTP logger options with request IDs are required');
-  }
+  if (!Array.isArray(config)) throw new Error('HTTP logger options with a stream are required');
+  return config[0];
+}
+
+it('generates and reuses a correlation ID when request context has not set one', () => {
+  const { genReqId } = httpOptions();
+  if (!genReqId) throw new Error('HTTP logger options with request IDs are required');
   const request = new IncomingMessage(new Socket());
   request.headers['x-correlation-id'] = 'logger-fallback-1';
   const response = new ServerResponse(request);
-  expect(config[0].genReqId(request, response)).toBe('logger-fallback-1');
+  expect(genReqId(request, response)).toBe('logger-fallback-1');
   expect((request as IncomingMessage & { id: unknown }).id).toBe('logger-fallback-1');
+});
+
+it('marks an unfinished response as aborted and falls back to the raw URL and socket address', () => {
+  const { customSuccessMessage, customSuccessObject } = httpOptions();
+  if (!customSuccessMessage || !customSuccessObject) throw new Error('HTTP completion log options are required');
+  const socket = new Socket();
+  Object.defineProperty(socket, 'remoteAddress', { value: '10.0.0.7' });
+  const request = new IncomingMessage(socket);
+  request.method = 'GET';
+  request.url = '/api/raw?page=2';
+  const response = new ServerResponse(request);
+
+  expect(customSuccessMessage(request, response, 12)).toBe('GET /api/raw?page=2 200 12ms aborted');
+  expect(customSuccessObject(request, response, {})).toEqual({ ip: '10.0.0.7' });
 });
 
 it('honors the explicit log level in production', () => {
