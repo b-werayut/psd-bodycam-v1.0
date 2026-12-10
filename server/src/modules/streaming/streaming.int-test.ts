@@ -22,6 +22,11 @@ let leader: string;
 let provider: LiveStreamProvider;
 let originalSettings: { key: string; value: string | null }[];
 const start = (auth = owner) => ctx.http.post('/api/streams/live').set('Authorization', auth).send({ deviceCode: CODE });
+const mediaRefs = (playlist: string) => [...playlist.matchAll(/^segment\?s=\S+|(?<=URI=")segment\?s=[^"]+/gm)].map(([ref]) => ref);
+const mediaPath = (playbackUrl: string, ref: string) => {
+  const url = new URL(ref, `http://gateway.test${playbackUrl}`);
+  return url.pathname + url.search;
+};
 const setting = async (key: string, value: string) => {
   await ctx.sql`update "Settings" set "SettingValue" = ${value} where "SettingKey" = ${key}`;
   ctx.app.get(SettingsService).invalidate(key);
@@ -91,12 +96,15 @@ describe('live wall HTTP sessions', () => {
     expect(playlist.status).toBe(200);
     expect(playlist.text).toContain('#EXTM3U');
     expect(playlist.text).not.toContain('media.test');
-    const refs = [...playlist.text.matchAll(/\/api\/streams\/[^"\s]+/g)].map((m) => m[0]);
+    expect(playlist.text).not.toContain('/api/');
+    const refs = mediaRefs(playlist.text);
     expect(refs).toHaveLength(2);
-    const segment = await ctx.http.get(refs[1]);
+    const behindPrefix = new URL(refs[1], `http://gateway.test/psd-bwc${opened.body.playbackUrl}`);
+    expect(behindPrefix.pathname).toBe(`/psd-bwc/api/streams/${opened.body.sessionToken}/segment`);
+    const segment = await ctx.http.get(mediaPath(opened.body.playbackUrl, refs[1]));
     expect(segment.status).toBe(200);
     expect(segment.body).toEqual(Buffer.from([0, 1, 255]));
-    expect((await ctx.http.get(refs[0])).status).toBe(200);
+    expect((await ctx.http.get(mediaPath(opened.body.playbackUrl, refs[0]))).status).toBe(200);
     expect((await ctx.http.get('/api/streams/sessions').set('Authorization', owner)).body.data).toHaveLength(1);
   });
   it('a role with streaming:view-live but without streaming:live-wall can start, list and stop a live view', async () => {
@@ -170,11 +178,11 @@ describe('live wall HTTP sessions', () => {
   it('passes a partial segment through with its status and Content-Range', async () => {
     const opened = (await start()).body;
     const playlist = await ctx.http.get(opened.playbackUrl);
-    const refs = [...playlist.text.matchAll(/\/api\/streams\/[^"\s]+/g)].map(([ref]) => ref);
+    const refs = mediaRefs(playlist.text);
     vi.mocked(provider.fetchMedia).mockImplementationOnce(async (url, range) => ({
       url, status: 206, contentRange: `bytes 0-2/10 (${range})`, contentType: 'video/mp2t', body: Buffer.from([0, 1, 2]),
     }));
-    const partial = await ctx.http.get(refs[1]).set('Range', 'bytes=0-2');
+    const partial = await ctx.http.get(mediaPath(opened.playbackUrl, refs[1])).set('Range', 'bytes=0-2');
     expect(partial.status).toBe(206);
     expect(partial.headers['content-range']).toBe('bytes 0-2/10 (bytes=0-2)');
     expect(partial.body).toEqual(Buffer.from([0, 1, 2]));
@@ -197,13 +205,13 @@ describe('live wall HTTP sessions', () => {
     expect(opened.status).toBe(200);
     const playlist = await ctx.http.get(opened.body.playbackUrl);
     expect(playlist.status).toBe(200);
-    const refs = [...playlist.text.matchAll(/\/api\/streams\/[^"\s]+/g)].map(([ref]) => ref);
+    const refs = mediaRefs(playlist.text);
     expect(refs).toHaveLength(2);
     vi.mocked(provider.fetchMedia).mockImplementation(async (url) => ({
       url, status: 200, contentRange: null, contentType: 'application/octet-stream', body: Buffer.from([0, 1, 255]),
     }));
-    expect((await ctx.http.get(refs[1])).headers['content-type']).toBe('video/mp2t');
-    expect((await ctx.http.get(refs[0])).headers['content-type']).toBe('application/octet-stream');
+    expect((await ctx.http.get(mediaPath(opened.body.playbackUrl, refs[1]))).headers['content-type']).toBe('video/mp2t');
+    expect((await ctx.http.get(mediaPath(opened.body.playbackUrl, refs[0]))).headers['content-type']).toBe('application/octet-stream');
   });
 
   it('returns a temporary media error when DSS fails, without ending the live session', async () => {

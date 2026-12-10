@@ -15,6 +15,7 @@ import { loadRouteRules } from '../tracking/route-rules';
 import { bangkokToday, gpsExportFileName } from './gps-export-rules';
 import { GPS_EXPORT_BATCH_ROWS, GpsExportProcessor } from './gps-export.processor';
 import { writeGpsWorkbook, type GpsPoint } from './gps-workbook';
+import { distanceText } from './workbook-text';
 
 const PREFIX = 'gpsx-proc-';
 const CODE_A = 'GPSX-PROC-A';
@@ -318,15 +319,15 @@ describe('GpsExportProcessor.process', () => {
     await new GpsExportProcessor(db, new SettingsService(db)).process(id);
 
     const route = measureRoute(driven, await loadRouteRules(new SettingsService(db)));
-    const kilometres = Math.round(route.distanceM / 10) / 100;
-    expect(kilometres).toBeGreaterThan(5);
+    expect(route.distanceM).toBeGreaterThan(5000);
+    const distance = distanceText(route.distanceM);
     const workbook = await readBack(join(storageDir, (await rowOf(id)).FilePath as string));
     const summary = workbook.getWorksheet('สรุป')!;
     const cameraRow = summary.getRow(summary.rowCount);
-    expect([1, 3, 4, 5].map((c) => cameraRow.getCell(c).value)).toEqual([CODE_A, driven.length, kilometres, 'ไม่']);
+    expect([1, 3, 4, 5].map((c) => cameraRow.getCell(c).value)).toEqual([CODE_A, driven.length, distance, 'ไม่']);
     const daily = workbook.getWorksheet('ระยะทางรายวัน')!;
     expect(daily.rowCount).toBe(2);
-    expect([1, 2, 4, 5, 6].map((c) => daily.getRow(2).getCell(c).value)).toEqual([CODE_A, 'กล้องเอ', kilometres, 'ไม่', driven.length]);
+    expect([1, 2, 4, 5, 6].map((c) => daily.getRow(2).getCell(c).value)).toEqual([CODE_A, 'กล้องเอ', distance, 'ไม่', driven.length]);
   });
 
   it('points after the claim time are excluded', async () => {

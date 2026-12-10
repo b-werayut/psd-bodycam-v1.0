@@ -78,4 +78,17 @@ describe('WorkOrderLiveCameraLocation', () => {
     expect(await screen.findByText(translate('th', 'tracking.card.copyFailed'))).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith('13.500000, 100.250000');
   });
+
+  it('tags the map and the coordinates card so the live dialog can place them apart', async () => {
+    positions.devices = [camera()];
+    renderWithProviders(<WorkOrderLiveCameraLocation deviceId="1" />);
+    const map = await screen.findByTestId('camera-map');
+    expect(map.closest('[data-slot="location-map"]')).not.toBeNull();
+    expect(screen.getByText('13.500000, 100.250000').closest('[data-slot="location-fix"]')).not.toBeNull();
+  });
+
+  it('places the no-fix message where the map goes', () => {
+    renderWithProviders(<WorkOrderLiveCameraLocation deviceId="1" />);
+    expect(screen.getByRole('status').closest('[data-slot="location-map"]')).not.toBeNull();
+  });
 });

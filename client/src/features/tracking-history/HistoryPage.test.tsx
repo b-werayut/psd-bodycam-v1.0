@@ -434,12 +434,33 @@ describe('HistoryPage', () => {
   it('shows the summary, the route and the timeline of the chosen day', async () => {
     renderAt(q(today));
     expect(await screen.findByTestId('route')).toHaveTextContent('1 segments');
-    expect(within(screen.getByRole('complementary')).getByText('จุดแวะ 1 แห่ง')).toBeInTheDocument();
+    const summary = within(within(screen.getByRole('complementary')).getByRole('region', { name: 'สรุปเส้นทาง' }));
+    expect(summary.getByText('1 แห่ง')).toBeInTheDocument();
     expect(screen.queryByText(/41 จุด/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^จุดแวะที่ 1/ })).toBeInTheDocument();
-    expect(screen.getByText(/^ระยะทางรวม 12\.4\sกม\.$/)).toBeInTheDocument();
+    expect(summary.getByText('ระยะทางรวม')).toBeInTheDocument();
+    expect(summary.getByText(/^12\.4\sกม\.$/)).toBeInTheDocument();
     expect(screen.queryByText('ช่วงไม่มีสัญญาณนับเป็นระยะเส้นตรง')).not.toBeInTheDocument();
     expect(historyApi.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists where the route starts and ends above the total and focuses the map on them', async () => {
+    const user = userEvent.setup();
+    renderAt(q(today));
+    await screen.findByTestId('route');
+    const region = screen.getByRole('region', { name: 'สรุปเส้นทาง' });
+    const [start, end] = within(region).getAllByRole('listitem') as [HTMLElement, HTMLElement];
+    expect(start).toHaveTextContent(`จุดเริ่ม${formatDayMonth('2026-11-23T01:00:00.000Z', 'th')} 08:00:00`);
+    expect(start).toHaveTextContent('13.750000, 100.500000');
+    expect(end).toHaveTextContent(`จุดสิ้นสุด${formatDayMonth('2026-11-23T01:20:00.000Z', 'th')} 08:20:00`);
+    expect(end).toHaveTextContent('13.760000, 100.500000');
+    expect(within(end).getByRole('button', { name: 'คัดลอกพิกัด จุดสิ้นสุด' })).toBeInTheDocument();
+    expect(end.compareDocumentPosition(within(region).getByText('ระยะทางรวม')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(within(end).getByRole('button', { name: /^จุดสิ้นสุด/ }));
+    expect(screen.getByTestId('route')).toHaveAttribute('data-focus', '[13.76,100.5]');
+    await user.click(within(start).getByRole('button', { name: /^จุดเริ่ม/ }));
+    expect(screen.getByTestId('route')).toHaveAttribute('data-focus', '[13.75,100.5]');
   });
 
   it('keeps both date/time fields visible without a disclosure before and after showing the edited route', async () => {
@@ -475,7 +496,7 @@ describe('HistoryPage', () => {
   it('a total that crosses a no-signal stretch is marked approximate', async () => {
     vi.mocked(historyApi.history).mockResolvedValueOnce(route({ totalDistanceApprox: true }));
     renderAt(q(today));
-    expect(await screen.findByText(/^ระยะทางรวม ≈ 12\.4\sกม\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^≈ 12\.4\sกม\.$/)).toBeInTheDocument();
     expect(screen.queryByText('ช่วงไม่มีสัญญาณนับเป็นระยะเส้นตรง')).not.toBeInTheDocument();
     expect(screen.queryByText(/ไม่นำจุดผิดปกติ/)).not.toBeInTheDocument();
   });
@@ -938,8 +959,9 @@ describe('HistoryPage edge cases', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderAt(q(today));
     await screen.findByTestId('route');
-    expect(within(screen.getByRole('complementary')).getByText('13.750000, 100.500000')).toBeInTheDocument();
-    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'คัดลอกพิกัด จุดแวะที่ 1' }));
+    const timeline = within(screen.getByRole('list', { name: 'ลำดับเหตุการณ์' }));
+    expect(timeline.getByText('13.750000, 100.500000')).toBeInTheDocument();
+    await user.click(timeline.getByRole('button', { name: 'คัดลอกพิกัด จุดแวะที่ 1' }));
     expect(writeText).toHaveBeenCalledWith('13.750000, 100.500000');
     expect(await screen.findByText('คัดลอกพิกัดแล้ว')).toBeInTheDocument();
     expect(screen.getByTestId('route')).toHaveAttribute('data-focus', 'null');
@@ -969,9 +991,10 @@ describe('HistoryPage edge cases', () => {
     expect(screen.getByText(/^ห่างจากจุดแวะก่อนหน้า/)).toBeInTheDocument();
     expect(screen.getByText('ไม่มีสัญญาณ 2 นาที')).toBeInTheDocument();
     expect(screen.getByText(/^จุดแวะที่ 1/)).not.toHaveClass('text-muted-foreground');
-    expect(screen.getAllByRole('button', { name: /^คัดลอกพิกัด/ }).map((button) => button.getAttribute('aria-label')))
+    const timeline = within(screen.getByRole('list', { name: 'ลำดับเหตุการณ์' }));
+    expect(timeline.getAllByRole('button', { name: /^คัดลอกพิกัด/ }).map((button) => button.getAttribute('aria-label')))
       .toEqual(['คัดลอกพิกัด จุดแวะที่ 1', 'คัดลอกพิกัด จุดแวะที่ 2']);
-    expect(screen.getByText('13.790000, 100.600000')).toBeInTheDocument();
-    expect(screen.queryByText('13.760000, 100.500000')).toBeNull();
+    expect(timeline.getByText('13.790000, 100.600000')).toBeInTheDocument();
+    expect(timeline.queryByText('13.760000, 100.500000')).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { accessForPath, canEnter, ROUTE_ACCESS } from './routeAccess';
 
 describe('ROUTE_ACCESS', () => {
-  it('lists only the routes of the 11-item menu plus the work-order detail', () => {
+  it('lists only the routes of the 12-item menu plus the work-order detail', () => {
     expect(Object.keys(ROUTE_ACCESS).sort()).toEqual(
       [
         '',
@@ -15,6 +15,7 @@ describe('ROUTE_ACCESS', () => {
         'evidence',
         'users',
         'entra-users',
+        'devices',
         'notifications',
         'audit-logs',
         'settings',
@@ -31,6 +32,10 @@ describe('ROUTE_ACCESS', () => {
       anyOf: ['streaming:live-wall'],
       allOf: ['streaming:view-live'],
     });
+  });
+
+  it('cameras in the system need devices:read', () => {
+    expect(ROUTE_ACCESS['devices']).toEqual({ anyOf: ['devices:read'] });
   });
 
   it('notifications need alerts:view', () => {
@@ -68,7 +73,6 @@ describe('accessForPath', () => {
   it('has no access entry for removed pages', () => {
     for (const path of [
       '/departments',
-      '/devices',
       '/devices/1',
       '/teams',
       '/teams/1',

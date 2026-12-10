@@ -10,6 +10,7 @@ export type DeviceListRow = {
   kind: number;
   status: number;
   streamingEnabled: boolean;
+  vendorSeenAt: Date | null;
   vendorMissingSince: Date | null;
   lastFixAt: Date | null;
   lastLat: number | null;
@@ -26,6 +27,7 @@ export type DeviceView = {
   kind: number;
   status: number;
   streamingEnabled: boolean;
+  vendorSeenAt: string | null;
   vendorMissingSince: string | null;
   platformState: DisplayStatus['platformState'];
   platformStatusFetchedAt: string | null;
@@ -46,6 +48,7 @@ export function toDeviceView(row: DeviceListRow, status: DisplayStatus | undefin
     kind: row.kind,
     status: row.status,
     streamingEnabled: row.streamingEnabled,
+    vendorSeenAt: row.vendorSeenAt?.toISOString() ?? null,
     vendorMissingSince: row.vendorMissingSince?.toISOString() ?? null,
     platformState: status?.platformState ?? 'unknown',
     platformStatusFetchedAt: status?.platformStatusFetchedAt ?? null,

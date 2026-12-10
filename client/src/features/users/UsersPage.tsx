@@ -166,6 +166,7 @@ export function UsersPage() {
       ) : null}
 
       <DataTableFrame
+        stickyEnd
         label={t('users.tableCaption')}
         footer={
           <>

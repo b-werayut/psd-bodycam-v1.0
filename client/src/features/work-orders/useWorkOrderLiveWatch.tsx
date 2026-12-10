@@ -4,12 +4,28 @@ import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDial
 import type { LiveTarget } from '@/features/streaming/livePlayer';
 import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { WorkOrderLiveCameraLocation } from './WorkOrderLiveCameraLocation';
-import type { WorkOrderCamera } from './workOrders.api';
+import type { WorkOrderCamera, WorkOrderRow } from './workOrders.api';
 
-type Watching = LiveTarget & { deviceId: string | null };
+export type LiveWorkOrder = Pick<WorkOrderRow, 'workOrderNo' | 'title'>;
+export type WatchWorkOrderCamera = (
+  camera: WorkOrderCamera & { deviceCode: string },
+  trigger: HTMLElement,
+  workOrder: LiveWorkOrder,
+) => void;
+
+type Watching = LiveTarget & { deviceId: string | null; workOrder: LiveWorkOrder };
+
+function LiveWorkOrderHeading({ workOrder }: { workOrder: LiveWorkOrder }) {
+  return (
+    <div data-slot="live-work-order" className="min-w-0 max-w-full border-l border-border pl-4 sm:max-w-[28rem]">
+      <p className="work-order-id truncate text-sm font-semibold">{workOrder.workOrderNo}</p>
+      <p className="mt-0.5 truncate text-sm text-muted-foreground">{workOrder.title}</p>
+    </div>
+  );
+}
 
 export function useWorkOrderLiveWatch(): {
-  onWatch: (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => void;
+  onWatch: WatchWorkOrderCamera;
   liveDialog: ReactNode;
 } {
   const [watching, setWatching] = useState<Watching | null>(null);
@@ -23,16 +39,22 @@ export function useWorkOrderLiveWatch(): {
     const timer = window.setTimeout(() => { if (trigger.isConnected) trigger.focus(); }, 0);
     return () => window.clearTimeout(timer);
   }, [open]);
-  const onWatch = (camera: WorkOrderCamera & { deviceCode: string }, trigger: HTMLElement) => {
+  const onWatch: WatchWorkOrderCamera = (camera, trigger, workOrder) => {
     const code = deviceCodeSchema.safeParse(camera.deviceCode);
     if (!code.success) return;
     triggerRef.current = trigger;
-    setWatching({ deviceId: camera.deviceId, deviceCode: code.data, deviceName: camera.name });
+    setWatching({
+      deviceId: camera.deviceId,
+      deviceCode: code.data,
+      deviceName: camera.name,
+      workOrder: { workOrderNo: workOrder.workOrderNo, title: workOrder.title },
+    });
   };
   const liveDialog = watching ? (
     <LiveStreamDialog
       device={watching}
       onClose={() => setWatching(null)}
+      headerContext={<LiveWorkOrderHeading workOrder={watching.workOrder} />}
       locationPanel={<WorkOrderLiveCameraLocation deviceId={watching.deviceId} />}
     />
   ) : null;

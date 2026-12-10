@@ -122,13 +122,44 @@ export function historySearch(query: HistoryQuery): string {
   return params.toString();
 }
 
-export function historyHref(input: { deviceId: string; startAt?: string; endAt?: string | null; now?: Date | undefined }): string {
+const floorSecond = (ms: number) => Math.floor(ms / 1000) * 1000;
+const ceilSecond = (ms: number) => Math.ceil(ms / 1000) * 1000;
+
+type WorkPeriod = { startAt: string; endAt?: string | null | undefined; lastFixAt?: string | null | undefined };
+
+function workPeriodWindow(period: WorkPeriod, now: Date): HistoryWindow {
+  const workStart = Date.parse(period.startAt);
+  const workEnd = floorSecond(period.endAt ? Math.min(Date.parse(period.endAt), now.getTime()) : now.getTime());
+  const tailEndingAt = (end: number) => ({
+    from: new Date(floorSecond(Math.max(workStart, end - HISTORY_MAX_MS))).toISOString(),
+    to: new Date(end).toISOString(),
+  });
+  const tail = tailEndingAt(workEnd);
+  const lastFix = period.lastFixAt ? Date.parse(period.lastFixAt) : Number.NaN;
+  return lastFix < Date.parse(tail.from)
+    ? tailEndingAt(Math.max(ceilSecond(lastFix), floorSecond(workStart) + 1000))
+    : tail;
+}
+
+export function historyHref(input: { deviceId: string; now?: Date | undefined } & Partial<WorkPeriod>): string {
   const now = input.now ?? new Date();
-  let window = dayWindowOf(bangkokDateOf(now));
-  if (input.startAt) {
-    const end = input.endAt ? Math.min(Date.parse(input.endAt), now.getTime()) : now.getTime();
-    const start = Math.max(Date.parse(input.startAt), end - HISTORY_MAX_MS);
-    window = { from: new Date(start).toISOString(), to: new Date(end).toISOString() };
-  }
+  const window = input.startAt
+    ? workPeriodWindow({ startAt: input.startAt, endAt: input.endAt, lastFixAt: input.lastFixAt }, now)
+    : dayWindowOf(bangkokDateOf(now));
   return `${HISTORY_PATH}?${historySearch({ deviceId: input.deviceId, ...window })}`;
+}
+
+export async function latestRouteHref(
+  target: { deviceId: string; startAt: string; endAt: string | null },
+  lastFixAt: (from: string, to: string) => Promise<string | null>,
+  now: Date = new Date(),
+): Promise<string> {
+  const plain = historyHref({ ...target, now });
+  const end = target.endAt ? Math.min(Date.parse(target.endAt), now.getTime()) : now.getTime();
+  if (end - Date.parse(target.startAt) <= HISTORY_MAX_MS) return plain;
+  try {
+    return historyHref({ ...target, now, lastFixAt: await lastFixAt(target.startAt, new Date(end).toISOString()) });
+  } catch {
+    return plain;
+  }
 }

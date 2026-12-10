@@ -41,6 +41,29 @@ describe('historyApi.history', () => {
   });
 });
 
+describe('historyApi.lastFixAt', () => {
+  beforeEach(() => vi.mocked(api.get).mockReset());
+
+  it('asks for the newest valid fix of one camera in the range', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { lastFixAt: '2026-11-23T10:00:00.000Z' } });
+
+    await expect(historyApi.lastFixAt(deviceIdSchema.parse('7'), from, to)).resolves.toBe('2026-11-23T10:00:00.000Z');
+    expect(api.get).toHaveBeenCalledWith('/tracking/devices/7/last-fix', { params: { from, to } });
+  });
+
+  it('returns null when the camera has no fix in the range', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { lastFixAt: null } });
+
+    await expect(historyApi.lastFixAt(deviceIdSchema.parse('7'), from, to)).resolves.toBeNull();
+  });
+
+  it('rejects a response without lastFixAt', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: {} });
+
+    await expect(historyApi.lastFixAt(deviceIdSchema.parse('7'), from, to)).rejects.toThrow();
+  });
+});
+
 describe('historyApi.devices (review #8)', () => {
   beforeEach(() => vi.mocked(api.get).mockReset());
 

@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { DSS_CLIENT, type DssClient } from '../../common/dss/dss-client';
+import { DSS_CLIENT, type DssClient, type VendorInventory } from '../../common/dss/dss-client';
+import { AppException } from '../../common/errors/app-exception';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, DeviceState } from '../../db/schema';
 import { ALERT_SEVERITY, ALERT_TYPE, vendorMissingDedupeKey } from '../alerts/alert-types';
 import { AlertWriterService } from '../alerts/alert-writer.service';
-import { planDeviceSync } from './device-sync.plan';
+import { planDeviceSync, type SyncSkipReason } from './device-sync.plan';
 
 export type DeviceSyncResult = {
   created: number;
@@ -17,7 +18,13 @@ export type DeviceSyncResult = {
   skipped: number;
   vendorTotal: number;
   complete: boolean;
+  createdCodes: string[];
+  missingCodes: string[];
+  reappearedCodes: string[];
+  skippedItems: { vendorDeviceId: string; reason: SyncSkipReason }[];
 };
+
+export class DssInventoryError extends Error {}
 
 const LOCK_KEY = 'device:sync';
 const LOCK_TTL_SECONDS = 600;
@@ -38,8 +45,33 @@ export class DeviceSyncService {
     return this.lock.withLock(LOCK_KEY, LOCK_TTL_SECONDS, () => this.run());
   }
 
+  async syncNow(): Promise<DeviceSyncResult> {
+    if (!this.lock.isAvailable()) {
+      throw new AppException(503, 'SERVICE_UNAVAILABLE', 'ระบบยังไม่พร้อม sync กล้อง ลองอีกครั้งภายหลัง');
+    }
+    let result: DeviceSyncResult | null;
+    try {
+      result = await this.syncOnce();
+    } catch (error) {
+      if (error instanceof DssInventoryError) {
+        throw new AppException(502, 'DEVICE_SYNC_FAILED', 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง');
+      }
+      throw error;
+    }
+    if (!result) throw new AppException(409, 'DEVICE_SYNC_BUSY', 'ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่');
+    return result;
+  }
+
+  private async inventory(): Promise<VendorInventory> {
+    try {
+      return await this.dss.listDevices();
+    } catch (error) {
+      throw new DssInventoryError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   private async run(): Promise<DeviceSyncResult> {
-    const inventory = await this.dss.listDevices();
+    const inventory = await this.inventory();
 
     const outcome = await this.db.transaction(async (tx) => {
       const local = await tx
@@ -83,13 +115,13 @@ export class DeviceSyncService {
           .where(eq(Devices.Id, update.id));
       }
 
-      let reappeared: { id: bigint }[] = [];
+      let reappeared: { id: bigint; deviceCode: string }[] = [];
       if (plan.seenIds.length > 0) {
         reappeared = await tx
           .update(Devices)
           .set({ VendorMissingSince: null })
           .where(and(inArray(Devices.Id, plan.seenIds), isNotNull(Devices.VendorMissingSince)))
-          .returning({ id: Devices.Id });
+          .returning({ id: Devices.Id, deviceCode: Devices.DeviceCode });
         await tx.update(Devices).set({ VendorSeenAt: sql`now()` }).where(inArray(Devices.Id, plan.seenIds));
       }
 
@@ -119,7 +151,7 @@ export class DeviceSyncService {
       const sample = plan.skips.slice(0, 5).map((s) => `${s.vendorDeviceId}: ${s.message}`);
       this.logger.warn(`DeviceSync skipped ${plan.skips.length} item(s): ${sample.join('; ')}`);
     }
-    const result: DeviceSyncResult = {
+    const counts = {
       created: plan.creates.length,
       updated: plan.updates.length,
       missing: outcome.newlyMissing.length,
@@ -128,8 +160,14 @@ export class DeviceSyncService {
       vendorTotal: inventory.devices.length,
       complete: outcome.complete,
     };
-    this.logger.log(`DeviceSync: ${JSON.stringify(result)}`);
-    return result;
+    this.logger.log(`DeviceSync: ${JSON.stringify(counts)}`);
+    return {
+      ...counts,
+      createdCodes: plan.creates.map((create) => create.deviceCode),
+      missingCodes: outcome.newlyMissing.map((device) => device.deviceCode),
+      reappearedCodes: outcome.reappeared.map((device) => device.deviceCode),
+      skippedItems: plan.skips.map(({ vendorDeviceId, reason }) => ({ vendorDeviceId, reason })),
+    };
   }
 
   private async reconcileAlerts(): Promise<void> {

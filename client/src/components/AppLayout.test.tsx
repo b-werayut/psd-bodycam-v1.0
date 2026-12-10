@@ -217,7 +217,7 @@ describe('AppLayout', () => {
     ]);
   });
 
-  it('shows SUPER_ADMIN all 11 menu items in four groups', () => {
+  it('shows SUPER_ADMIN all 12 menu items in four groups', () => {
     useAuthStore.setState({ user: { ...operator, roleCode: 'SUPER_ADMIN', permissions: [] } });
     render(<AppLayoutHarness />);
     const nav = screen.getByRole('navigation', { name: t('navigation.label') });
@@ -227,7 +227,7 @@ describe('AppLayout', () => {
       t('navigation.group.people'),
       t('navigation.group.system'),
     ]);
-    expect(within(nav).getAllByRole('link')).toHaveLength(11);
+    expect(within(nav).getAllByRole('link')).toHaveLength(12);
   });
 
   it('hides nav items the user has no permission for', () => {

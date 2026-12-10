@@ -56,6 +56,18 @@ describe('actionToast', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('warning = warning tone with no action button', async () => {
+    renderToaster();
+
+    actionToast.warning('มีรอบ sync ที่กำลังทำงานอยู่', 'ลองอีกครั้งในอีกสักครู่');
+
+    const title = (await screen.findAllByText('มีรอบ sync ที่กำลังทำงานอยู่'))[0]!;
+    expect(screen.getAllByText('ลองอีกครั้งในอีกสักครู่').length).toBeGreaterThan(0);
+    const card = title.closest('.pointer-events-auto')!;
+    expect(card.querySelector('.bg-warning')).not.toBeNull();
+    expect(card.querySelectorAll('button')).toHaveLength(1);
+  });
+
   it('dismisses only the toast whose close button was clicked', async () => {
     renderToaster();
     actionToast.success('คัดลอกพิกัดแล้ว');

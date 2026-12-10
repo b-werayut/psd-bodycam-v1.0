@@ -322,10 +322,6 @@ body {
   height: 50px;
 }
 
-.tracking-marker[data-selected][data-state='online'] .tracking-marker__pin {
-  filter: hue-rotate(70deg);
-}
-
 .leaflet-popup.tracking-camera-popup {
   margin-bottom: 0;
 }

@@ -39,6 +39,7 @@ export class DevicesService {
         kind: Devices.Kind,
         status: Devices.Status,
         streamingEnabled: Devices.StreamingEnabled,
+        vendorSeenAt: Devices.VendorSeenAt,
         vendorMissingSince: Devices.VendorMissingSince,
         lastFixAt: DeviceState.LastFixAt,
         lastLat: DeviceState.LastLat,

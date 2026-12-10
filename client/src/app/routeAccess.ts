@@ -15,6 +15,7 @@ export const ROUTE_ACCESS = {
   evidence: { anyOf: ['playback:view'], allOf: ['devices:read'] },
   users: { anyOf: ['users:read'] },
   'entra-users': { anyOf: ['users:manage'] },
+  devices: { anyOf: ['devices:read'] },
   notifications: { anyOf: ['alerts:view'] },
   'audit-logs': { anyOf: ['audit:view'] },
   settings: { anyOf: ['settings:manage'] },

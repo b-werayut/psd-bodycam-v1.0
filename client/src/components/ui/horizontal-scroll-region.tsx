@@ -17,12 +17,14 @@ const INITIAL_SCROLL_STATE: ScrollState = {
 interface HorizontalScrollRegionProps extends React.HTMLAttributes<HTMLDivElement> {
   label: string;
   viewportClassName?: string;
+  endFade?: boolean;
 }
 
 export function HorizontalScrollRegion({
   label,
   className,
   viewportClassName,
+  endFade = true,
   children,
   onScroll,
   tabIndex,
@@ -80,7 +82,7 @@ export function HorizontalScrollRegion({
         aria-label={label}
         tabIndex={scrollState.overflow ? (tabIndex ?? 0) : tabIndex}
         className={cn(
-          'overflow-x-auto overscroll-x-contain [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           viewportClassName,
         )}
         onScroll={(event) => {
@@ -97,7 +99,7 @@ export function HorizontalScrollRegion({
           className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-card/90 to-transparent"
         />
       ) : null}
-      {scrollState.overflow && !scrollState.end ? (
+      {endFade && scrollState.overflow && !scrollState.end ? (
         <span
           data-slot="scroll-fade-end"
           aria-hidden="true"

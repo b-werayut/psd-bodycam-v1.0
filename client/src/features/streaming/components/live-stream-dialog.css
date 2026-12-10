@@ -17,13 +17,19 @@
   line-height: 1.25rem;
 }
 
+.work-order-live-dialog__status {
+  display: flex;
+  min-width: 0;
+  margin-left: auto;
+}
+
 .work-order-live-dialog__media {
   display: grid;
-  grid-template-areas: 'status' 'video' 'location' 'audit';
+  grid-template-areas: 'video' 'location';
   grid-auto-rows: max-content;
   align-content: start;
   gap: 0.625rem;
-  padding: 0.625rem 0.75rem 0;
+  padding: 0.75rem;
 }
 
 .work-order-live-dialog [data-slot='stream-player'],
@@ -32,7 +38,6 @@
 }
 
 .work-order-live-dialog [data-slot='stream-status'] {
-  grid-area: status;
   min-width: 0;
   gap: 0.75rem;
   color: oklch(var(--muted-foreground));
@@ -66,20 +71,6 @@
 
 .work-order-live-dialog__location {
   grid-area: location;
-}
-
-.work-order-live-dialog [data-slot='stream-audit'] {
-  grid-area: audit;
-  min-width: 0;
-  padding: 0.5rem 0.75rem;
-  border-top: 1px solid oklch(var(--border));
-  color: oklch(var(--muted-foreground));
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.work-order-live-dialog [data-slot='stream-audit'] > svg {
-  flex-shrink: 0;
 }
 
 .work-order-live-dialog__footer {
@@ -139,7 +130,19 @@
 
 @media (min-width: 1024px) {
   .work-order-live-dialog__media {
-    grid-template-areas: 'status status' 'video location' 'audit audit';
-    grid-template-columns: minmax(0, 2.1fr) minmax(18rem, 1fr);
+    grid-template-areas: 'video map' 'fix map';
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+
+  .work-order-live-dialog__location {
+    display: contents;
+  }
+
+  .work-order-live-dialog [data-slot='location-map'] {
+    grid-area: map;
+  }
+
+  .work-order-live-dialog [data-slot='location-fix'] {
+    grid-area: fix;
   }
 }

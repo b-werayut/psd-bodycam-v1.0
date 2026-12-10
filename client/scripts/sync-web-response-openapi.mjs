@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
-import { routeSchema } from '../src/features/tracking-history/history.contract.ts';
+import { lastFixSchema, routeSchema } from '../src/features/tracking-history/history.contract.ts';
 import { positionsSchema } from '../src/features/tracking/tracking.contract.ts';
 import {
   workOrderCamerasSchema,
@@ -12,6 +12,7 @@ import {
 const contracts = {
   trackingPositions: positionsSchema,
   trackingHistory: routeSchema,
+  trackingLastFix: lastFixSchema,
   workOrderList: workOrderListSchema,
   workOrderDetail: workOrderDetailSchema,
   workOrderCameras: workOrderCamerasSchema,

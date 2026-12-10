@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type HlsType from 'hls.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
@@ -38,6 +39,7 @@ export function StreamPlayer({
   hideIdleHint = false,
   hideAuditNotice = false,
   metadataAction,
+  statusSlot,
   quietErrors = false,
   errorFeedback = 'inline',
 }: {
@@ -51,6 +53,7 @@ export function StreamPlayer({
   hideIdleHint?: boolean;
   hideAuditNotice?: boolean;
   metadataAction?: ReactNode;
+  statusSlot?: HTMLElement | null | undefined;
   quietErrors?: boolean;
   errorFeedback?: 'inline' | 'toast';
 }) {
@@ -260,6 +263,34 @@ export function StreamPlayer({
   const isPlayback = playback !== undefined;
   const connectingText = t(playback ? 'evidence.player.connecting' : 'streaming.connecting');
 
+  const status = (
+    <span data-slot="stream-status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {hasPlayableSession && session ? (
+        <span className="flex items-center gap-1.5 font-semibold tracking-[0.06em] text-foreground">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'size-1.5 rounded-full',
+              playback ? 'bg-muted-foreground' : 'bg-destructive',
+            )}
+          />
+          {t(playback ? 'streaming.channelPlayback' : 'streaming.channelLive', {
+            channel: session.channel,
+          })}
+        </span>
+      ) : null}
+      <span className="flex items-center gap-1.5">
+        <Eye aria-hidden="true" size={15} strokeWidth={1.5} />
+        {sessions.data
+          ? t('streaming.quota', {
+              open: sessions.data.data.length,
+              limit: sessions.data.limit,
+            })
+          : '—'}
+      </span>
+    </span>
+  );
+
   useEffect(() => {
     const detail = error || playbackError;
     if (errorFeedback !== 'toast' || quietErrors || !detail) return;
@@ -411,31 +442,7 @@ export function StreamPlayer({
           'flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-border px-4 py-2.5 text-caption text-muted-foreground',
           !hideIdleHint && 'border-b',
         )}>
-          <span data-slot="stream-status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {hasPlayableSession && session ? (
-              <span className="flex items-center gap-1.5 font-semibold tracking-[0.06em] text-foreground">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    playback ? 'bg-muted-foreground' : 'bg-destructive',
-                  )}
-                />
-                {t(playback ? 'streaming.channelPlayback' : 'streaming.channelLive', {
-                  channel: session.channel,
-                })}
-              </span>
-            ) : null}
-            <span className="flex items-center gap-1.5">
-              <Eye aria-hidden="true" size={15} strokeWidth={1.5} />
-              {sessions.data
-                ? t('streaming.quota', {
-                    open: sessions.data.data.length,
-                    limit: sessions.data.limit,
-                  })
-                : '—'}
-            </span>
-          </span>
+          {statusSlot === undefined ? status : statusSlot ? createPortal(status, statusSlot) : null}
           {hideAuditNotice ? null : <span data-slot="stream-audit" className="flex items-center gap-1.5">
             <ShieldAlert aria-hidden="true" size={15} strokeWidth={1.5} />
             {t('streaming.auditNotice')}

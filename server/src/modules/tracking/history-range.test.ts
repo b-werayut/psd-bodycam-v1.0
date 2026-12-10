@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HISTORY_MAX_RANGE_DAYS, parseHistoryRange } from './history-range';
+import { HISTORY_MAX_RANGE_DAYS, parseHistoryRange, parseTimeRange } from './history-range';
 
 const now = new Date('2026-11-23T03:00:00Z');
 const codeOf = (fn: () => unknown) => {
@@ -38,5 +38,20 @@ describe('parseHistoryRange', () => {
 
   it('a start up to 5 minutes ahead (clock skew) is fine', () => {
     expect(codeOf(() => parseHistoryRange('2026-11-23T03:04:00Z', '2026-11-23T04:00:00Z', now))).toBeNull();
+  });
+});
+
+describe('parseTimeRange', () => {
+  it('accepts any length, also longer than 7 days', () => {
+    expect(parseTimeRange('2026-09-01T00:00:00Z', '2026-11-23T03:00:00Z')).toEqual({
+      from: new Date('2026-09-01T00:00:00Z'),
+      to: new Date('2026-11-23T03:00:00Z'),
+    });
+  });
+
+  it('INVALID_RANGE: unreadable dates or an end not after the start', () => {
+    expect(codeOf(() => parseTimeRange('', '2026-11-23T03:00:00Z'))).toBe('INVALID_RANGE');
+    expect(codeOf(() => parseTimeRange('2026-11-23T03:00:00Z', 'soon'))).toBe('INVALID_RANGE');
+    expect(codeOf(() => parseTimeRange('2026-11-23T03:00:00Z', '2026-11-23T03:00:00Z'))).toBe('INVALID_RANGE');
   });
 });

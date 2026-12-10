@@ -505,7 +505,8 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 }
 ```
 
-- `playbackUrl` เป็น path ให้ต่อหน้าด้วย origin ของ server (`https://<host ของเว็บ>`) แล้วเปิดด้วย ExoPlayer หรือ AVPlayer
+- `playbackUrl` เป็น path ที่ขึ้นต้นด้วย `/api` ให้ต่อหน้าด้วย base URL เดียวกับที่ใช้เรียก API โดยตัด `/api` ท้าย base ออก แล้วเปิดด้วย ExoPlayer หรือ AVPlayer เช่น เรียก API ที่ `https://<host>/api` ให้ใช้ `https://<host>` + `playbackUrl` ถ้า server อยู่ใต้ path prefix เช่น `https://<host>/psd-bwc/api` ให้ใช้ `https://<host>/psd-bwc` + `playbackUrl`
+- segment ใน playlist เป็น relative URL (`segment?s=…`) player ต่อกับ URL ของ playlist เอง แอปไม่ต้องแก้ playlist
 - URL นี้ใช้เป็นสิทธิ์ดูภาพในตัว ไม่ต้องใส่ `Authorization` และห้าม log หรือแชร์ URL นี้
 - player ต้องดึง segment ต่อเนื่อง ถ้าไม่ดึงเกิน `idleTimeoutSeconds` วินาที server จะปิด session เอง
 

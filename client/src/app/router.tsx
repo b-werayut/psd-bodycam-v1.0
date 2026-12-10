@@ -123,6 +123,10 @@ export const appRoutes: RouteObject[] = [
         const { WorkOrderDetailPage } = await import('@/features/work-orders/WorkOrderDetailPage');
         return WorkOrderDetailPage;
       }),
+      guardedLazy('devices', async () => {
+        const { DevicesPage } = await import('@/features/devices/DevicesPage');
+        return DevicesPage;
+      }),
       guardedLazy('notifications', async () => {
         const { AlertsPage } = await import('@/features/alerts/AlertsPage');
         return AlertsPage;

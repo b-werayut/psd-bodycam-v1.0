@@ -19,6 +19,8 @@ colors:
   text-primary-dark: "oklch(0.94 0.012 255)"
   text-secondary: "oklch(0.46 0.03 255)"
   text-secondary-dark: "oklch(0.72 0.025 255)"
+  text-placeholder: "oklch(0.53 0.025 255)"
+  text-placeholder-dark: "oklch(0.62 0.025 255)"
   hairline: "oklch(0.89 0.014 255)"
   hairline-dark: "oklch(0.3 0.035 258)"
   control-border: "oklch(0.64 0.025 255)"

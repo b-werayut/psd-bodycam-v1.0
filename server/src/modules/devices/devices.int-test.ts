@@ -2,6 +2,7 @@ import type { RedisClientType } from 'redis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { DSS_CLIENT, type DssClient } from '../../common/dss/dss-client';
+import { lockKey } from '../../common/lock/lock-key';
 import { deviceStatusCacheKey } from '../../common/redis/cache-key';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -12,6 +13,7 @@ import {
   bootHttpContext,
   createTestUsers,
   dropTestUsers,
+  eventually,
   resetDevices,
   type HttpContext,
 } from '../../test/int-helpers';
@@ -24,6 +26,8 @@ const PASSWORD = 'Test@12345';
 let ctx: HttpContext;
 let dss: DssClient;
 let viewer: string;
+let admin: string;
+let operator: string;
 let ids: bigint[];
 
 const clearCache = async () => {
@@ -41,8 +45,18 @@ const byCode = (rows: Row[], code: string) => rows.find((r) => r.deviceCode === 
 beforeAll(async () => {
   ctx = await bootHttpContext();
   await resetDevices(ctx.sql);
-  await createTestUsers(ctx.sql, [{ username: `${PREFIX}viewer`, role: 'VIEWER' }], await hashPassword(PASSWORD));
+  await createTestUsers(
+    ctx.sql,
+    [
+      { username: `${PREFIX}viewer`, role: 'VIEWER' },
+      { username: `${PREFIX}admin`, role: 'ADMIN' },
+      { username: `${PREFIX}operator`, role: 'OPERATOR' },
+    ],
+    await hashPassword(PASSWORD),
+  );
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
+  operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
   dss = ctx.app.get<DssClient>(DSS_CLIENT);
   await ctx.app.get(DeviceSyncService).syncOnce();
   ids = (await ctx.sql`select "Id" from "Devices" order by "Id"`).map((r) => r.Id as bigint);
@@ -83,6 +97,7 @@ describe('GET /api/devices', () => {
     expect(typeof r.body.data[0].id).toBe('string');
     expect(byCode(r.body.data, 'SIM-0010').platformState).toBe('offline');
     expect(Date.parse(r.body.data[0].platformStatusFetchedAt)).not.toBeNaN();
+    expect(Date.parse(r.body.data[0].vendorSeenAt)).not.toBeNaN();
   });
 
   it('two requests within the cache window call DSS once (DL45)', async () => {
@@ -131,6 +146,57 @@ describe('GET /api/devices', () => {
   it('rejects a bad filter and an anonymous caller', async () => {
     expect((await list('online=maybe')).status).toBe(400);
     expect((await ctx.http.get('/api/devices')).status).toBe(401);
+  });
+});
+
+describe('POST /api/devices/sync', () => {
+  const sync = (token: string) => ctx.http.post('/api/devices/sync').set('Authorization', token);
+
+  it('ADMIN syncs with DSS now and gets the result, audited as SYNC_DEVICES', async () => {
+    await ctx.sql`delete from "AuditLogs" where "ActorUsername" = ${`${PREFIX}admin`} and "Action" = 'SYNC_DEVICES'`;
+    const r = await sync(admin);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      vendorTotal: 100,
+      complete: true,
+      created: 0,
+      createdCodes: [],
+      missingCodes: [],
+      reappearedCodes: [],
+      skippedItems: [],
+    });
+    const audit = await eventually(async () => {
+      const [row] = await ctx.sql`
+        select "ResourceType" from "AuditLogs" where "ActorUsername" = ${`${PREFIX}admin`} and "Action" = 'SYNC_DEVICES'`;
+      return row;
+    });
+    expect(audit).toMatchObject({ ResourceType: 'Devices' });
+  });
+
+  it('OPERATOR and VIEWER cannot sync (org:manage)', async () => {
+    expect((await sync(operator)).status).toBe(403);
+    expect((await sync(viewer)).status).toBe(403);
+  });
+
+  it('409 DEVICE_SYNC_BUSY while another sync holds the lock', async () => {
+    const redis = ctx.app.get<RedisClientType | null>(REDIS_CLIENT);
+    if (!redis?.isReady) throw new Error('integration tests need Redis');
+    const key = lockKey('device:sync');
+    await redis.set(key, 'held-by-test', { EX: 30 });
+    try {
+      const r = await sync(admin);
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({ code: 'DEVICE_SYNC_BUSY' });
+    } finally {
+      await redis.del(key);
+    }
+  });
+
+  it('502 DEVICE_SYNC_FAILED when DSS cannot give the device list', async () => {
+    vi.spyOn(dss, 'listDevices').mockRejectedValue(new Error('DSS down'));
+    const r = await sync(admin);
+    expect(r.status).toBe(502);
+    expect(r.body).toMatchObject({ code: 'DEVICE_SYNC_FAILED', message: 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง' });
   });
 });
 

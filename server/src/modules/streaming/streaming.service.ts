@@ -162,7 +162,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     if (!active) throw gone();
     this.notify(active);
     return { sessionToken: active.SessionToken, protocol: 1, device: { id: String(device.Id), deviceCode: device.DeviceCode, deviceName: device.Name }, channel,
-      playbackUrl: this.proxyUrl(active.SessionToken, ticket.vendorUrl, true), idleTimeoutSeconds: await this.settings.getInt('streaming.url-ttl-seconds') };
+      playbackUrl: this.playbackUrl(active.SessionToken, ticket.vendorUrl), idleTimeoutSeconds: await this.settings.getInt('streaming.url-ttl-seconds') };
   }
 
   async startPlayback(user: AuthUser, input: { deviceCode: string; startAt: string; endAt: string; channel?: number }) {
@@ -218,9 +218,17 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     for (const row of expired) this.notify(row);
   }
 
-  private proxyUrl(token: string, url: string, playlist = false) {
+  private seal(token: string, url: string) {
     this.provider.assertAllowed(url);
-    return `/api/streams/${token}/${playlist ? 'playlist.m3u8' : 'segment'}?s=${sealUrl(url, this.key, token)}`;
+    return sealUrl(url, this.key, token);
+  }
+
+  private playbackUrl(token: string, url: string) {
+    return `/api/streams/${token}/playlist.m3u8?s=${this.seal(token, url)}`;
+  }
+
+  private playlistEntryUrl(token: string, url: string) {
+    return `segment?s=${this.seal(token, url)}`;
   }
 
   async media(token: string, sealed: string, range?: string) {
@@ -241,7 +249,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
       if (!touched) throw gone();
       const text = media.body.subarray(0, 1024).toString('utf8');
       if (looksLikePlaylist(media.contentType, text)) {
-        return { ...media, status: 200, contentRange: null, contentType: 'application/vnd.apple.mpegurl', body: Buffer.from(rewritePlaylist(media.body.toString('utf8'), { baseUrl: media.url, toProxyUrl: (absolute) => this.proxyUrl(token, absolute) })) };
+        return { ...media, status: 200, contentRange: null, contentType: 'application/vnd.apple.mpegurl', body: Buffer.from(rewritePlaylist(media.body.toString('utf8'), { baseUrl: media.url, toProxyUrl: (absolute) => this.playlistEntryUrl(token, absolute) })) };
       }
       return { ...media, contentType: media.contentType === 'application/octet-stream' && /\.ts(?:\?|$)/i.test(media.url) ? 'video/mp2t' : media.contentType };
     } catch (error) {

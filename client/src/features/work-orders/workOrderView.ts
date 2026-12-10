@@ -43,3 +43,13 @@ export function workWindowText(
   }
   return { key: ended ? 'workOrders.window.none' : 'workOrders.window.waiting', params: {} };
 }
+
+export type RouteHistoryTarget = { deviceId: string; startAt: string; endAt: string | null };
+export type RouteHistoryLink = { target: RouteHistoryTarget } | { blockedKey: TranslationKey };
+
+export function routeHistoryOf(row: Pick<WorkOrderRow, 'workWindow' | 'cameras'>): RouteHistoryLink {
+  if (!row.workWindow) return { blockedKey: 'workOrders.routeHistory.noWindow' };
+  const deviceId = row.cameras.find((camera) => camera.deviceId)?.deviceId;
+  if (!deviceId) return { blockedKey: 'workOrders.routeHistory.noCamera' };
+  return { target: { deviceId, startAt: row.workWindow.from, endAt: row.workWindow.to } };
+}

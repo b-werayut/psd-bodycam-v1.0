@@ -37,6 +37,7 @@ describe('appRoutes lazy loaders', () => {
       'entra-users',
       'work-orders',
       'work-orders/:id',
+      'devices',
       'notifications',
       'audit-logs',
       'settings',

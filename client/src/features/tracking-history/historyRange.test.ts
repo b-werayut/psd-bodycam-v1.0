@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   bangkokDateOf,
@@ -9,6 +9,7 @@ import {
   historyHref,
   historySearch,
   isFutureDay,
+  latestRouteHref,
   parseHistoryQuery,
   problemField,
   rangeFieldsOf,
@@ -165,10 +166,64 @@ describe('links', () => {
     );
   });
 
+  it('historyHref: drops milliseconds so the range fields match the loaded range', () => {
+    const href = historyHref({
+      deviceId: '7', startAt: '2026-11-23T01:00:00.400Z', now: new Date('2026-11-23T05:30:02.153Z'),
+    });
+    const query = new URLSearchParams(href.split('?')[1]);
+    expect(query.get('from')).toBe('2026-11-23T01:00:00.000Z');
+    expect(query.get('to')).toBe('2026-11-23T05:30:02.000Z');
+    expect(windowOfFields(rangeFieldsOf({ from: query.get('from')!, to: query.get('to')! })))
+      .toEqual({ from: query.get('from'), to: query.get('to') });
+  });
+
   it('historyHref: an end in the future is cut at now', () => {
     const later = new Date(now.getTime() + 3_600_000).toISOString();
     expect(historyHref({ deviceId: '7', startAt: '2026-11-23T00:00:00.000Z', endAt: later, now })).toContain(
       `to=${encodeURIComponent(now.toISOString())}`,
     );
+  });
+});
+
+describe('latestRouteHref', () => {
+  const rangeOf = (href: string) => {
+    const query = new URLSearchParams(href.split('?')[1]);
+    return { deviceId: query.get('deviceId'), from: query.get('from'), to: query.get('to') };
+  };
+  const longOpen = { deviceId: '7', startAt: '2026-11-10T00:00:00.000Z', endAt: null };
+
+  it('shows a work window of up to 7 days whole without asking for the last fix', async () => {
+    const lastFixAt = vi.fn();
+    const href = await latestRouteHref(
+      { deviceId: '7', startAt: '2026-11-16T03:00:00.000Z', endAt: '2026-11-23T03:00:00.000Z' }, lastFixAt, now);
+    expect(rangeOf(href)).toEqual({ deviceId: '7', from: '2026-11-16T03:00:00.000Z', to: '2026-11-23T03:00:00.000Z' });
+    expect(lastFixAt).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last 7 days when the camera has a fix in them', async () => {
+    const lastFixAt = vi.fn().mockResolvedValue('2026-11-22T20:15:00.000Z');
+    const href = await latestRouteHref(longOpen, lastFixAt, now);
+    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('2026-11-10T00:00:00.000Z', now.toISOString());
+    expect(rangeOf(href)).toEqual({ deviceId: '7', from: '2026-11-16T03:00:00.000Z', to: '2026-11-23T03:00:00.000Z' });
+  });
+
+  it('ends at the last fix of the work window when the last 7 days have none', async () => {
+    const atFix = await latestRouteHref(longOpen, async () => '2026-11-14T08:30:12.400Z', now);
+    expect(rangeOf(atFix)).toEqual({ deviceId: '7', from: '2026-11-10T00:00:00.000Z', to: '2026-11-14T08:30:13.000Z' });
+    const weekBeforeFix = await latestRouteHref(
+      { ...longOpen, startAt: '2026-11-01T00:00:00.000Z' }, async () => '2026-11-12T10:00:00.000Z', now);
+    expect(rangeOf(weekBeforeFix)).toEqual({ deviceId: '7', from: '2026-11-05T10:00:00.000Z', to: '2026-11-12T10:00:00.000Z' });
+  });
+
+  it('keeps a range when the only fix is at the very start of the work', async () => {
+    const href = await latestRouteHref(longOpen, async () => '2026-11-10T00:00:00.000Z', now);
+    expect(rangeOf(href)).toEqual({ deviceId: '7', from: '2026-11-10T00:00:00.000Z', to: '2026-11-10T00:00:01.000Z' });
+    expect(parseHistoryQuery(new URLSearchParams(href.split('?')[1]), now).from).toBe('2026-11-10T00:00:00.000Z');
+  });
+
+  it('falls back to the last 7 days without any fix or when the lookup fails', async () => {
+    const lastWeek = { deviceId: '7', from: '2026-11-16T03:00:00.000Z', to: '2026-11-23T03:00:00.000Z' };
+    expect(rangeOf(await latestRouteHref(longOpen, async () => null, now))).toEqual(lastWeek);
+    expect(rangeOf(await latestRouteHref(longOpen, () => Promise.reject(new Error('offline')), now))).toEqual(lastWeek);
   });
 });

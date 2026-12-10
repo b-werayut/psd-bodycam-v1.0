@@ -106,6 +106,7 @@ function show(tone: ActionToastTone, title: string, description?: string, action
 export const actionToast = {
   success: (title: string, description?: string) => show('success', title, description),
   error: (title: string, description?: string) => show('error', title, description),
+  warning: (title: string, description?: string) => show('alert', title, description),
   alert: (title: string, description: string | undefined, action: ActionToastAction) =>
     show('alert', title, description, action),
 };

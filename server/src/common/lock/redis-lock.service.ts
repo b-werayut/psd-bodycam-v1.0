@@ -30,6 +30,10 @@ export class RedisLockService {
 
   constructor(@Inject(REDIS_CLIENT) private readonly client: RedisClientType | null) {}
 
+  isAvailable(): boolean {
+    return this.client?.isReady === true;
+  }
+
   async withLock<T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T | null> {
     const client = this.readyClient(key);
     if (!client) return null;

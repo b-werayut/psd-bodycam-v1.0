@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
 import { AppException } from '../../common/errors/app-exception';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
@@ -75,13 +75,34 @@ export class TrackingReadService {
     return { data, total: data.length, fixActiveSeconds: await loadFixActiveSeconds(this.settings) };
   }
 
-  async deviceHistory(deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
+  private async requireDevice(deviceId: bigint) {
     const [device] = await this.db
       .select({ id: Devices.Id, code: Devices.DeviceCode, name: Devices.Name })
       .from(Devices)
       .where(and(eq(Devices.Id, deviceId), eq(Devices.IsDeleted, false)))
       .limit(1);
     if (!device) throw new AppException(404, 'NOT_FOUND', `ไม่พบกล้อง id ${deviceId}`);
+    return device;
+  }
+
+  async lastFix(deviceId: bigint, from: Date, to: Date): Promise<{ lastFixAt: string | null }> {
+    await this.requireDevice(deviceId);
+    const [row] = await this.db
+      .select({ at: GpsLocations.RecordedAt })
+      .from(GpsLocations)
+      .where(and(
+        eq(GpsLocations.DeviceId, deviceId),
+        gte(GpsLocations.RecordedAt, from),
+        lte(GpsLocations.RecordedAt, to),
+        eq(GpsLocations.IsValidFix, true),
+      ))
+      .orderBy(desc(GpsLocations.RecordedAt))
+      .limit(1);
+    return { lastFixAt: row?.at.toISOString() ?? null };
+  }
+
+  async deviceHistory(deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
+    const device = await this.requireDevice(deviceId);
 
     const rows = await this.db
       .select({

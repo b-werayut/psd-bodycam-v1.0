@@ -32,6 +32,7 @@ export const navigation = {
   'navigation.trackingHistory': 'Route history',
   'navigation.users': 'System users',
   'navigation.entraUsers': 'Entra users',
+  'navigation.devices': 'Cameras',
   'navigation.notifications': 'Notifications',
   'navigation.audit': 'Audit log',
   'navigation.settings': 'System settings',

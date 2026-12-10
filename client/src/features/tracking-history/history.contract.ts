@@ -45,6 +45,8 @@ export const routeSchema = z.object({
   timeline: z.array(timelineItemSchema),
 });
 
+export const lastFixSchema = z.object({ lastFixAt: z.string().nullable() });
+
 export type RouteStop = z.infer<typeof stopSchema>;
 export type RouteGap = z.infer<typeof gapSchema>;
 export type RouteTimelineItem = z.infer<typeof timelineItemSchema>;

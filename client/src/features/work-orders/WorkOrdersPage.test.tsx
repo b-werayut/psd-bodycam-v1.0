@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { historyApi } from '@/features/tracking-history/history.api';
 import { trackingApi } from '@/features/tracking/tracking.api';
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { WorkOrdersPage } from './WorkOrdersPage';
@@ -82,6 +83,7 @@ const row = (over: Partial<WorkOrderRow> = {}): WorkOrderRow => ({
 });
 
 const list = vi.mocked(workOrdersApi.list);
+const lastFixAt = vi.spyOn(historyApi, 'lastFixAt');
 const Where = () => {
   const l = useLocation();
   const navigate = useNavigate();
@@ -117,6 +119,7 @@ const renderPage = (url: string | string[] = '/work-orders') =>
           }
         />
         <Route path="/work-orders/:id" element={<Where />} />
+        <Route path="/tracking/history" element={<Where />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -125,6 +128,7 @@ beforeEach(() => {
   player.unmounts = 0;
   list.mockReset();
   list.mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
+  lastFixAt.mockReset().mockResolvedValue(null);
   vi.mocked(workOrdersApi.detail).mockReset();
   vi.mocked(workOrdersApi.detail).mockResolvedValue({
     ...row(), closeReason: null, reviewReasons: [], note: null, availableActions: [],
@@ -282,6 +286,88 @@ describe('WorkOrdersPage', () => {
     expect(screen.getByRole('button', { name: 'ดูข้อมูลใบงาน WO-0011' })).toBeEnabled();
   });
 
+  it('opens route history of the work order camera over the work time', async () => {
+    signIn(['work-orders:read', 'tracking:history']);
+    list.mockResolvedValue({
+      data: [row({ workWindow: { from: '2026-11-25T02:00:00.000Z', to: '2026-11-25T04:00:00.000Z' } })],
+      page: 1, pageSize: 20, total: 1,
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'ดูประวัติเส้นทาง WO-0011' }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(
+      '/tracking/history?deviceId=1&from=2026-11-25T02%3A00%3A00.000Z&to=2026-11-25T04%3A00%3A00.000Z',
+    ));
+    expect(lastFixAt).not.toHaveBeenCalled();
+  });
+
+  it('opens the latest stretch with points when a long work order has none in its last 7 days', async () => {
+    signIn(['work-orders:read', 'tracking:history']);
+    lastFixAt.mockResolvedValue('2026-11-20T05:00:00.000Z');
+    list.mockResolvedValue({
+      data: [row({ workWindow: { from: '2026-11-01T00:00:00.000Z', to: null } })],
+      page: 1, pageSize: 20, total: 1,
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'ดูประวัติเส้นทาง WO-0011' }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(
+      '/tracking/history?deviceId=1&from=2026-11-13T05%3A00%3A00.000Z&to=2026-11-20T05%3A00%3A00.000Z',
+    ));
+    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-11-01T00:00:00.000Z', expect.any(String));
+  });
+
+  it('ignores a second route history press while the first one is still looking up its camera', async () => {
+    signIn(['work-orders:read', 'tracking:history']);
+    let finish: (value: string | null) => void = () => undefined;
+    lastFixAt.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    list.mockResolvedValue({
+      data: [
+        row({ workWindow: { from: '2026-11-01T00:00:00.000Z', to: null } }),
+        row({ id: '12', workOrderNo: 'WO-0012', workWindow: { from: '2026-11-02T00:00:00.000Z', to: null } }),
+      ],
+      page: 1, pageSize: 20, total: 2,
+    });
+    renderPage();
+
+    const first = await screen.findByRole('button', { name: 'ดูประวัติเส้นทาง WO-0011' });
+    await userEvent.click(first);
+    expect(first).toBeDisabled();
+    expect(first).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'ดูประวัติเส้นทาง WO-0012' }));
+    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-11-01T00:00:00.000Z', expect.any(String));
+
+    finish('2026-11-20T05:00:00.000Z');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(
+      '/tracking/history?deviceId=1&from=2026-11-13T05%3A00%3A00.000Z&to=2026-11-20T05%3A00%3A00.000Z',
+    ));
+  });
+
+  it('disables route history for a work order without work time and explains why', async () => {
+    signIn(['work-orders:read', 'tracking:history']);
+    list.mockResolvedValue({ data: [row({ status: 6, workWindow: null, openedAt: null })], page: 1, pageSize: 20, total: 1 });
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'ดูประวัติเส้นทาง WO-0011' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('ดูประวัติเส้นทางไม่ได้ ใบงานนี้ยังไม่มีเวลาเริ่มงาน');
+  });
+
+  it('hides route history without tracking:history permission', async () => {
+    renderPage();
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: /ดูประวัติเส้นทาง/ })).not.toBeInTheDocument();
+  });
+
+  it('shows each camera name above its status, falling back to the code', async () => {
+    const [named, unnamed] = [row().cameras[0], { ...row().cameras[0], deviceRef: 'CAM-B', deviceId: '2', deviceCode: 'SIM-0002' }];
+    list.mockResolvedValue({ data: [row({ cameras: [{ ...named, name: 'Bodytest' }, unnamed] })], page: 1, pageSize: 20, total: 1 });
+    renderPage();
+    const name = await screen.findByText('Bodytest');
+    const identity = name.closest('[data-slot="camera-identity"]') as HTMLElement;
+    expect(identity).toHaveClass('flex-col');
+    expect(within(identity).getByText('ออนไลน์')).toBeInTheDocument();
+    expect(within(identity).queryByText('SIM-0001')).not.toBeInTheDocument();
+    expect(screen.getByText('SIM-0002').closest('[data-slot="camera-identity"]')).not.toBeNull();
+  });
+
   it('shows the filtered-empty state', async () => {
     list.mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
     renderPage('/work-orders?status=3');
@@ -412,6 +498,28 @@ describe('WorkOrdersPage live dialog', () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith('13.845858, 99.922912');
   });
 
+  it('names the work order and its job beside the camera in the live dialog header', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'ดูสด SIM-0001' }));
+
+    const dialog = within(screen.getByRole('dialog'));
+    const workOrder = dialog.getByText('WO-0011').closest('[data-slot="live-work-order"]') as HTMLElement;
+    expect(workOrder).toBeInTheDocument();
+    expect(within(workOrder).getByText('ส่งของลาดพร้าว')).toBeInTheDocument();
+  });
+
+  it('names the work order in the live dialog opened from the detail dialog', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'ดูข้อมูลใบงาน WO-0011' }));
+    const detail = within(await screen.findByRole('dialog'));
+    await user.click(await detail.findByRole('button', { name: 'ดูสด SIM-0001' }));
+
+    const live = await screen.findByText('WO-0011', { selector: '[data-slot="live-work-order"] p' });
+    expect(live.parentElement).toHaveTextContent('ส่งของลาดพร้าว');
+  });
+
   it('places each camera live button beside the detail tool instead of in the camera column', async () => {
     const camera = row().cameras[0];
     list.mockResolvedValue({ data: [row({ cameras: [
@@ -473,8 +581,9 @@ describe('WorkOrdersPage live dialog', () => {
     list.mockResolvedValue({ data: [row({ id: '12', workOrderNo: 'WO-0012', cameras: [] })], page: 1, pageSize: 20, total: 1 });
     act(() => live.listeners.get('workorder:changed')?.forEach((l) => l()));
     expect(await screen.findByText('WO-0012', {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.queryByText('WO-0011')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table', { hidden: true })).queryByText('WO-0011')).not.toBeInTheDocument();
     expect(screen.getByTestId('player')).toHaveTextContent('SIM-0001');
+    expect(within(screen.getByRole('dialog')).getByText('WO-0011')).toBeInTheDocument();
     expect(player.unmounts).toBe(0);
 
     await user.click(screen.getByRole('button', { name: 'ปิดจอ' }));

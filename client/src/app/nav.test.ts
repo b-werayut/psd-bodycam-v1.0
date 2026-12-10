@@ -5,7 +5,7 @@ import { canSee, isNavItemActive, NAV_GROUPS, NAV_ITEMS, visibleNavItems } from 
 const ROLE_OPERATOR_PERMS = ['dashboard:view', 'org:read', 'work-orders:read', 'tracking:view'];
 
 describe('NAV_ITEMS', () => {
-  it('has exactly 11 items in menu order', () => {
+  it('has exactly 12 items in menu order', () => {
     expect(NAV_ITEMS.map((i) => i.labelKey)).toEqual([
       'navigation.dashboard',
       'navigation.liveWall',
@@ -15,6 +15,7 @@ describe('NAV_ITEMS', () => {
       'navigation.playback',
       'navigation.users',
       'navigation.entraUsers',
+      'navigation.devices',
       'navigation.notifications',
       'navigation.audit',
       'navigation.settings',
@@ -35,7 +36,7 @@ describe('NAV_ITEMS', () => {
         'navigation.playback',
       ],
       people: ['navigation.users', 'navigation.entraUsers'],
-      system: ['navigation.notifications', 'navigation.audit', 'navigation.settings'],
+      system: ['navigation.devices', 'navigation.notifications', 'navigation.audit', 'navigation.settings'],
     });
   });
 
@@ -49,6 +50,7 @@ describe('NAV_ITEMS', () => {
       '/evidence',
       '/users',
       '/entra-users',
+      '/devices',
       '/notifications',
       '/audit-logs',
       '/settings',
@@ -73,6 +75,7 @@ describe('NAV_ITEMS', () => {
       'navigation.trackingHistory': { any: ['tracking:history'], all: [] },
       'navigation.users': { any: ['users:read'], all: [] },
       'navigation.entraUsers': { any: ['users:manage'], all: [] },
+      'navigation.devices': { any: ['devices:read'], all: [] },
       'navigation.notifications': { any: ['alerts:view'], all: [] },
       'navigation.audit': { any: ['audit:view'], all: [] },
       'navigation.settings': { any: ['settings:manage'], all: [] },

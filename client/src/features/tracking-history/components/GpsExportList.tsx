@@ -68,7 +68,8 @@ export function GpsExportList() {
       ) : rows.length === 0 ? (
         <p className="text-caption text-muted-foreground">{t('tracking.export.empty')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul tabIndex={0} aria-labelledby="gps-export-mine-title"
+          className="flex max-h-56 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-md pr-1 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {rows.map((row) => {
             const state = stateOfStatus(row.status);
             const progress = Math.max(0, Math.min(100, row.progress));

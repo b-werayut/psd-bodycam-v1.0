@@ -349,6 +349,7 @@ export function EntraUsersPage() {
       </DataToolbar>
 
       <DataTableFrame
+        stickyEnd
         label={t('users.entraSync.tableCaption')}
         footer={
           result && filtered.length > 0 ? (

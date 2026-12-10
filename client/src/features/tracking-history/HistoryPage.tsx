@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { CoordinatesCopy } from './components/CoordinatesCopy';
 import { GpsExportDialog } from './components/GpsExportDialog';
 import { RouteLayers } from './components/RouteLayers';
+import { RouteSummary } from './components/RouteSummary';
 import { TrackingViewSwitch } from '../tracking/components/TrackingViewSwitch';
 import { VIEW_PARAM } from '../tracking/trackingView';
 import { historyApi } from './history.api';
@@ -44,7 +45,7 @@ import {
   type RangeFields,
   type RangeProblem,
 } from './historyRange';
-import { distanceText, timelineView } from './historyTimeline';
+import { timelineView } from './historyTimeline';
 
 const PROBLEM_KEY: Record<RangeProblem, TranslationKey> = {
   incomplete: 'tracking.history.rangeIncomplete',
@@ -345,16 +346,10 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             </p>
           ) : route ? (
             <>
-              <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-control">
-                <span className="font-medium tabular-nums">
-                  {t('tracking.history.totalDistance', {
-                    distance: distanceText(route.totalDistanceM, route.totalDistanceApprox, language),
-                  })}
-                </span>
-                <span className="text-muted-foreground">{t('tracking.history.summary', { stops })}</span>
-              </p>
-              <h2 className="shrink-0 text-sm font-semibold">{t('tracking.history.timeline')}</h2>
-              <ol className="flex flex-col gap-1">
+              <RouteSummary route={route} stops={stops}
+                onFocus={(point) => { setFocus(point); setMobilePanelOpen(false); }} />
+              <h2 id={`${idPrefix}-timeline`} className="shrink-0 text-sm font-semibold">{t('tracking.history.timeline')}</h2>
+              <ol aria-labelledby={`${idPrefix}-timeline`} className="flex flex-col gap-1">
                 {route.timeline.map((item) => {
                   const view = timelineView(item, language, withDate);
                   return (

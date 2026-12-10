@@ -53,6 +53,24 @@ describe('HorizontalScrollRegion', () => {
     expect(fades(container)).toEqual({ start: false, end: false });
   });
 
+  it('leaves the end side bare when a pinned column already marks it', () => {
+    const { container } = render(
+      <HorizontalScrollRegion label="ตาราง" endFade={false}>
+        <table />
+      </HorizontalScrollRegion>,
+    );
+    const viewport = screen.getByLabelText('ตาราง');
+    setSize(viewport, { scrollWidth: 500, clientWidth: 200, scrollLeft: 150 });
+    fireEvent(window, new Event('resize'));
+    expect(viewport).toHaveAttribute('data-overflow', 'true');
+    expect(fades(container)).toEqual({ start: true, end: false });
+  });
+
+  it('reserves no scrollbar gutter beside the table', () => {
+    render(<HorizontalScrollRegion label="ตาราง"><table /></HorizontalScrollRegion>);
+    expect(screen.getByLabelText('ตาราง').className).not.toContain('scrollbar-gutter');
+  });
+
   it('keeps a given tab index and works without ResizeObserver or children', () => {
     vi.stubGlobal('ResizeObserver', undefined);
     render(<HorizontalScrollRegion label="ว่าง" tabIndex={-1} />);

@@ -14,6 +14,7 @@ import {
   type WorkbookDevice,
   type WorkbookMeta,
 } from './gps-workbook';
+import { distanceText } from './workbook-text';
 
 const createdOutputs = vi.hoisted(() => [] as WriteStream[]);
 
@@ -46,12 +47,16 @@ const NOTES = [
   'ตัดจุดที่กระโดดผิดปกติออกแล้ว',
   'พิกัดเป็นค่าจากกล้อง ไม่ได้ปรับเส้นแบบหน้าแผนที่',
   'ระยะทางคิดด้วยกฎเดียวกับหน้าแผนที่: ต่อเส้นตรงระหว่างจุด ไม่นับ GPS ที่แกว่งตอนจอด และไม่ได้ปรับตามถนน',
-  'ช่วงที่ขาดสัญญาณนับเป็นเส้นตรง ระยะทางของวันนั้นจึงเป็นค่าประมาณ',
+  'ระยะทางแสดงเป็นกิโลเมตร (กม.) และเมตร (ม.) ปัดเศษเป็นเมตร',
+  'ค่าประมาณ "ใช่" = มีช่วงที่ GPS ขาดหายนานกว่า 1 นาที 30 วินาที ช่วงนั้นนับเป็นเส้นตรงจากจุดก่อนขาดถึงจุดที่กลับมา ระยะจริงจึงอาจมากกว่าที่แสดง',
+  'ค่าประมาณ "ไม่" = ระยะทางคิดจากจุด GPS ครบทุกช่วง ขาดสัญญาณขณะจอดอยู่ที่เดิมไม่นับเป็นค่าประมาณ',
+  'ค่าประมาณในตารางสรุปเป็น "ใช่" เมื่อมีวันใดวันหนึ่งของกล้องนั้นเป็นค่าประมาณ',
   'ระยะทางรายวันตัดตามวันเวลาไทย เส้นที่วิ่งข้ามเที่ยงคืนนับในวันถัดไป ยอดรวมต่อกล้องเท่ากับผลรวมรายวัน',
   'ระยะทางเป็นของกล้องที่ติดตัวคน ไม่ใช่ของรถ คนที่นั่งรถคันเดียวกันจะได้ระยะใกล้กัน',
 ];
-const SUMMARY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม (กม.)', 'ค่าประมาณ', 'ชื่อ tab'];
-const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง (กม.)', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
+const SUMMARY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม', 'ค่าประมาณ', 'ชื่อ tab'];
+const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
+const RIGHT_ALIGNED = { horizontal: 'right' };
 const BANGKOK_MIDNIGHT = Date.parse('2026-12-03T17:00:00Z');
 const LNG_PER_METER = 1 / (111_320 * Math.cos((13.7 * Math.PI) / 180));
 
@@ -84,8 +89,6 @@ function drive(fromS: number, toS: number, startLng: number): GpsPoint[] {
   }
   return out;
 }
-
-const km = (meters: number) => Math.round(meters / 10) / 100;
 
 function fromBatches(byDevice: Map<bigint, GpsPoint[][]>) {
   return async function* (device: WorkbookDevice): AsyncGenerator<GpsPoint[]> {
@@ -170,8 +173,8 @@ describe('writeGpsWorkbook', () => {
     expect(text.some((value) => typeof value === 'string' && /booking|แหล่งข้อมูล/i.test(value))).toBe(false);
     expect(tableRows(summary)).toEqual([
       SUMMARY_HEADER,
-      ['CAM-A', 'กล้องหน้า', 3, 0, 'ไม่', 'CAM-A'],
-      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
+      ['CAM-A', 'กล้องหน้า', 3, '0 ม.', 'ไม่', 'CAM-A'],
+      ['CAM-B', null, 0, '0 ม.', 'ไม่', 'CAM-B'],
     ]);
   });
 
@@ -190,19 +193,20 @@ describe('writeGpsWorkbook', () => {
     });
 
     const crossing = metersBetween(evening[evening.length - 1], night[0]);
-    const firstDayKm = km(measureRoute(evening, RULES).distanceM);
-    const secondDayKm = km(measureRoute([...night, ...morning, ...afterLoss], RULES).distanceM + Math.round(crossing));
+    const firstDayM = Math.round(measureRoute(evening, RULES).distanceM);
+    const secondDayM = Math.round(measureRoute([...night, ...morning, ...afterLoss], RULES).distanceM + Math.round(crossing));
     expect(measureRoute([...night, ...morning, ...afterLoss], RULES).approx).toBe(true);
-    expect(firstDayKm).toBeGreaterThan(5);
+    expect(firstDayM).toBeGreaterThan(5000);
     expect(result.rowCount).toBe(evening.length + night.length + morning.length + afterLoss.length);
     const workbook = await readBack(filePath);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A', 'CAM-B']);
     expect(tableRows(workbook.worksheets[0]).slice(1)).toEqual([
-      ['CAM-A', 'กล้องหน้า', result.rowCount, Math.round((firstDayKm + secondDayKm) * 100) / 100, 'ใช่', 'CAM-A'],
-      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
+      ['CAM-A', 'กล้องหน้า', result.rowCount, distanceText(firstDayM + secondDayM), 'ใช่', 'CAM-A'],
+      ['CAM-B', null, 0, '0 ม.', 'ไม่', 'CAM-B'],
     ]);
+    expect(distanceText(firstDayM)).toMatch(/^\d+ กม\. \d{1,3} ม\.$/);
     const summaryRow = workbook.worksheets[0].getRow(workbook.worksheets[0].rowCount - 1);
-    expect(summaryRow.getCell(4).numFmt).toBe('#,##0.00');
+    expect(summaryRow.getCell(4).alignment).toEqual(RIGHT_ALIGNED);
 
     const daily = workbook.getWorksheet('ระยะทางรายวัน') as ExcelJS.Worksheet;
     expect(daily.rowCount).toBe(3);
@@ -217,17 +221,17 @@ describe('writeGpsWorkbook', () => {
     const [firstDate, firstFrom, firstTo] = dayCells(evening[0], evening[evening.length - 1]);
     const [secondDate, secondFrom, secondTo] = dayCells(night[0], afterLoss[afterLoss.length - 1]);
     expect(cells(daily, 2, DAILY_HEADER.length)).toEqual([
-      'CAM-A', 'กล้องหน้า', firstDate, firstDayKm, 'ไม่', evening.length, firstFrom, firstTo,
+      'CAM-A', 'กล้องหน้า', firstDate, distanceText(firstDayM), 'ไม่', evening.length, firstFrom, firstTo,
     ]);
     expect(cells(daily, 3, DAILY_HEADER.length)).toEqual([
-      'CAM-A', 'กล้องหน้า', secondDate, secondDayKm, 'ใช่', night.length + morning.length + afterLoss.length, secondFrom, secondTo,
+      'CAM-A', 'กล้องหน้า', secondDate, distanceText(secondDayM), 'ใช่', night.length + morning.length + afterLoss.length, secondFrom, secondTo,
     ]);
-    expect([3, 4, 7, 8].map((col) => daily.getRow(2).getCell(col).numFmt)).toEqual([
+    expect([3, 7, 8].map((col) => daily.getRow(2).getCell(col).numFmt)).toEqual([
       'dd/mm/yyyy',
-      '#,##0.00',
       'hh:mm:ss',
       'hh:mm:ss',
     ]);
+    expect(daily.getRow(2).getCell(4).alignment).toEqual(RIGHT_ALIGNED);
   });
 
   it('device sheet has the four columns', async () => {
@@ -307,8 +311,8 @@ describe('writeGpsWorkbook', () => {
     });
     expect(lats).toEqual([[all[0].lat, all[1].lat], [all[2].lat, all[3].lat], [all[4].lat]]);
     expect(tableRows(workbook.worksheets[0]).slice(1)).toEqual([
-      ['CAM-A', 'กล้องหน้า', 5, 0, 'ไม่', 'CAM-A, CAM-A (2), CAM-A (3)'],
-      ['CAM-B', null, 0, 0, 'ไม่', 'CAM-B'],
+      ['CAM-A', 'กล้องหน้า', 5, distanceText(measureRoute(all, RULES).distanceM), 'ไม่', 'CAM-A, CAM-A (2), CAM-A (3)'],
+      ['CAM-B', null, 0, '0 ม.', 'ไม่', 'CAM-B'],
     ]);
   });
 
@@ -486,7 +490,7 @@ describe('writeGpsWorkbook', () => {
     expect(sizeHalfway).toBeGreaterThan(MB);
     const workbook = await readBack(filePath);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'ระยะทางรายวัน', 'CAM-A']);
-    expect(tableRows(workbook.worksheets[0])[1]).toEqual(['CAM-A', 'กล้องหน้า', 300_000, expect.any(Number), 'ไม่', 'CAM-A']);
+    expect(tableRows(workbook.worksheets[0])[1]).toEqual(['CAM-A', 'กล้องหน้า', 300_000, expect.any(String), 'ไม่', 'CAM-A']);
     expect(workbook.getWorksheet('ระยะทางรายวัน')?.rowCount).toBe(5);
   }, 120_000);
 });

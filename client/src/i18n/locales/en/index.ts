@@ -13,6 +13,7 @@ import { evidence } from './evidence';
 import { users } from './users';
 import { dashboard } from './dashboard';
 import { alerts } from './alerts';
+import { devices } from './devices';
 import type { TranslationKey } from '../th';
 
 export const en = {
@@ -31,4 +32,5 @@ export const en = {
   ...evidence,
   ...dashboard,
   ...alerts,
+  ...devices,
 } as const satisfies Record<TranslationKey, string>;

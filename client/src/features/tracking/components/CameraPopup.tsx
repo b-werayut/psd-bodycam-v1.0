@@ -53,18 +53,17 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   };
 
   return (
-    <div ref={observeContent} data-slot="map-device-popup" className="relative flex w-56 max-w-full flex-col gap-2.5 text-sm">
-      {onClose ? <Button type="button" variant="ghost" size="icon" className="absolute -right-2 -top-1 size-6 text-muted-foreground"
-        aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" className="size-3.5" /></Button> : null}
-      <div className="flex min-w-0 items-start justify-between gap-3 pr-5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="min-w-0">
-          {}
+    <div ref={observeContent} data-slot="map-device-popup" className="flex w-56 max-w-full flex-col gap-2.5 text-sm">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
           <div className="truncate font-semibold text-foreground">{name ?? device.deviceCode}</div>
           <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</div>
-          </div>
         </div>
-        <DeviceStateBadge state={device.platformState} className="shrink-0" />
+        <div className="flex shrink-0 items-center gap-3">
+          <DeviceStateBadge state={device.platformState} />
+          {onClose ? <Button type="button" variant="ghost" size="icon" className="-mr-1.5 size-6 text-muted-foreground"
+            aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" className="size-3.5" /></Button> : null}
+        </div>
       </div>
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Camera aria-hidden="true" className="size-3.5 shrink-0" />

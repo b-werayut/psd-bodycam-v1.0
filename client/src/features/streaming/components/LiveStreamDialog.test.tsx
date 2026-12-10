@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -168,6 +168,25 @@ describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
     renderDialog();
     expect(await screen.findByText('สด · CH 1')).toBeInTheDocument();
     expect(screen.queryByText(/ถ้าจอไม่ได้รับภาพนานเกิน/)).not.toBeInTheDocument();
+  });
+
+  it('puts the work-order live status beside the camera identity and drops the audit notice', async () => {
+    renderDialog(true);
+    const live = await screen.findByText('สด · CH 1');
+    const header = screen.getByRole('heading', { name: 'หน่วยลาดตระเวน 1' }).closest('.work-order-live-dialog__header') as HTMLElement;
+
+    expect(header).toContainElement(live);
+    expect(within(header).getByText('เปิดดูอยู่ 0 จาก 4 จอ')).toBeInTheDocument();
+    expect(screen.queryByText('การรับชมนี้ถูกบันทึกในบันทึกตรวจสอบ')).not.toBeInTheDocument();
+  });
+
+  it('keeps the live status and audit notice under the video outside work orders', async () => {
+    renderDialog();
+    const live = await screen.findByText('สด · CH 1');
+    const header = screen.getByRole('heading', { name: 'หน่วยลาดตระเวน 1' }).parentElement?.parentElement as HTMLElement;
+
+    expect(header).not.toContainElement(live);
+    expect(screen.getByText('การรับชมนี้ถูกบันทึกในบันทึกตรวจสอบ')).toBeInTheDocument();
   });
 
   it('keeps a work-order stream open until a close button is used', async () => {

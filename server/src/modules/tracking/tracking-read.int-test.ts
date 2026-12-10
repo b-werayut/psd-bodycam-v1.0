@@ -161,3 +161,28 @@ describe('GET /api/tracking/devices/:id/history', () => {
     expect(capped.pointCount).toBe(3);
   });
 });
+
+describe('GET /api/tracking/devices/:id/last-fix', () => {
+  const lastFix = (id: string, from: string, to: string, auth = viewer) =>
+    ctx.http.get(`/api/tracking/devices/${id}/last-fix`).query({ from, to }).set('Authorization', auth);
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it('returns the newest valid fix in the range, skipping a suspect one, over any length', async () => {
+    const r = await lastFix(sim1, iso(t0 - 30 * 24 * 3_600_000), iso(t0 + 3_600_000));
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ lastFixAt: iso(t0 + 1_200_000) });
+    expect((await lastFix(sim1, iso(t0), iso(t0 + 600_000))).body).toEqual({ lastFixAt: iso(t0 + 600_000) });
+  });
+
+  it('null when the camera has no valid fix in the range', async () => {
+    const r = await lastFix(sim1, iso(t0 + 1_201_000), iso(t0 + 3_600_000));
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ lastFixAt: null });
+  });
+
+  it('INVALID_RANGE for a bad range; 404 for an unknown camera; 403 without tracking:history', async () => {
+    expect((await lastFix(sim1, iso(t0 + 3_600_000), iso(t0))).body.code).toBe('INVALID_RANGE');
+    expect((await lastFix('999999999', iso(t0), iso(t0 + 3_600_000))).status).toBe(404);
+    expect((await lastFix(sim1, iso(t0), iso(t0 + 3_600_000), noPerm)).status).toBe(403);
+  });
+});

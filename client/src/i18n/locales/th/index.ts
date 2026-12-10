@@ -13,6 +13,7 @@ import { evidence } from './evidence';
 import { users } from './users';
 import { dashboard } from './dashboard';
 import { alerts } from './alerts';
+import { devices } from './devices';
 
 export const th = {
   ...common,
@@ -30,6 +31,7 @@ export const th = {
   ...evidence,
   ...dashboard,
   ...alerts,
+  ...devices,
 } as const;
 
 export type TranslationKey = keyof typeof th;

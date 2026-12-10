@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { workOrderStatusView, workWindowText } from './workOrderView';
+import { routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
+import type { WorkOrderCamera } from './workOrders.api';
 
 describe('workOrderStatusView', () => {
   it('status labels and tones', () => {
@@ -93,5 +94,28 @@ describe('workWindowText', () => {
       'th',
     );
     expect(r.key).toBe('workOrders.window.actual');
+  });
+});
+
+describe('routeHistoryOf', () => {
+  const camera = (deviceId: string | null): WorkOrderCamera => ({
+    deviceRef: `REF-${deviceId ?? 'x'}`, deviceId, deviceCode: deviceId ? `BC-${deviceId}` : null, name: null,
+    platformState: 'online', platformStatusFetchedAt: null, fromSession: false,
+  });
+
+  it('targets the first camera in the system over the whole work time', () => {
+    expect(routeHistoryOf({
+      workWindow: { from: '2026-12-09T01:00:00.000Z', to: '2026-12-09T03:30:00.000Z' },
+      cameras: [camera(null), camera('7'), camera('8')],
+    })).toEqual({ target: { deviceId: '7', startAt: '2026-12-09T01:00:00.000Z', endAt: '2026-12-09T03:30:00.000Z' } });
+    expect(routeHistoryOf({ workWindow: { from: '2026-11-25T02:00:00.000Z', to: null }, cameras: [camera('7')] }))
+      .toEqual({ target: { deviceId: '7', startAt: '2026-11-25T02:00:00.000Z', endAt: null } });
+  });
+
+  it('is blocked without a work time or a camera in the system', () => {
+    expect(routeHistoryOf({ workWindow: null, cameras: [camera('7')] }))
+      .toEqual({ blockedKey: 'workOrders.routeHistory.noWindow' });
+    expect(routeHistoryOf({ workWindow: { from: '2026-12-09T01:00:00.000Z', to: null }, cameras: [camera(null)] }))
+      .toEqual({ blockedKey: 'workOrders.routeHistory.noCamera' });
   });
 });

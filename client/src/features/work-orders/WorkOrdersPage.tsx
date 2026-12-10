@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Eye, Search, Video } from 'lucide-react';
+import { Eye, Route, Search, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   AsyncState,
@@ -24,8 +24,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { historyApi } from '@/features/tracking-history/history.api';
+import { latestRouteHref } from '@/features/tracking-history/historyRange';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
+import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
@@ -34,7 +37,7 @@ import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
 import { workOrdersApi, workOrderCameraStatusSchema, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
 import { CAMERA_STATUS_FALLBACK_MS, useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
-import { workOrderStatusView, workWindowText } from './workOrderView';
+import { routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
 
 const PAGE_SIZE = 20;
 
@@ -54,6 +57,21 @@ function parseStatus(value: string | null): WorkOrderStatus | undefined {
 export function WorkOrdersPage() {
   const { t, language } = useLanguage();
   const canWatchLive = usePermission('streaming:view-live');
+  const canViewRouteHistory = usePermission('tracking:history');
+  const navigate = useNavigate();
+  const [routingId, setRoutingId] = useState<string | null>(null);
+  const openRouteHistory = async (row: WorkOrderRow) => {
+    const link = routeHistoryOf(row);
+    if (!('target' in link) || routingId) return;
+    const { target } = link;
+    setRoutingId(row.id);
+    try {
+      void navigate(await latestRouteHref(target,
+        (from, to) => historyApi.lastFixAt(deviceIdSchema.parse(target.deviceId), from, to)));
+    } finally {
+      setRoutingId(null);
+    }
+  };
   const [openWorkOrder, setOpenWorkOrder] = useState<WorkOrderRow | null>(null);
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
   const openDetail = (row: WorkOrderRow, trigger: HTMLButtonElement) => {
@@ -198,6 +216,7 @@ export function WorkOrdersPage() {
       </DataToolbar>
 
       <DataTableFrame
+        stickyEnd
         label={t('workOrders.tableCaption')}
         footer={
           <>
@@ -235,7 +254,7 @@ export function WorkOrdersPage() {
                 <TableHead>{t('workOrders.column.status')}</TableHead>
                 <TableHead className="min-w-44">{t('workOrders.column.window')}</TableHead>
                 <TableHead className="min-w-32">{t('workOrders.column.team')}</TableHead>
-                <TableHead className="min-w-44">{t('workOrders.column.cameras')}</TableHead>
+                <TableHead className="min-w-32">{t('workOrders.column.cameras')}</TableHead>
                 <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
                   {t('workOrders.column.tools')}
                 </TableHead>
@@ -245,6 +264,7 @@ export function WorkOrdersPage() {
               {rows.map((row) => {
                 const view = workOrderStatusView(row.status);
                 const window = workWindowText(row, language);
+                const routeHistory = canViewRouteHistory ? routeHistoryOf(row) : null;
                 return (
                   <TableRow
                     key={row.id}
@@ -313,12 +333,24 @@ export function WorkOrdersPage() {
                                 aria-label={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
                                 title={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
                                 disabled={!watchable}
-                                onClick={watchable ? (event) => onWatch(watchable, event.currentTarget) : undefined}
+                                onClick={watchable ? (event) => onWatch(watchable, event.currentTarget, row) : undefined}
                               >
                                 <Video aria-hidden="true" />
                               </ToolButton>;
                             })}
                           </div>
+                        ) : null}
+                        {routeHistory ? (
+                          <ToolButton type="button" tone="view" className="disabled:text-muted-foreground"
+                            aria-label={t('workOrders.routeHistory', { no: row.workOrderNo })}
+                            title={'target' in routeHistory
+                              ? t('workOrders.routeHistory', { no: row.workOrderNo })
+                              : t(routeHistory.blockedKey)}
+                            disabled={!('target' in routeHistory) || routingId === row.id}
+                            aria-busy={routingId === row.id || undefined}
+                            onClick={() => void openRouteHistory(row)}>
+                            <Route aria-hidden="true" />
+                          </ToolButton>
                         ) : null}
                         <ToolButton type="button" tone="view" aria-haspopup="dialog"
                           aria-label={t('workOrders.viewDetail', { no: row.workOrderNo })}

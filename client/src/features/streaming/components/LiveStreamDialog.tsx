@@ -21,14 +21,16 @@ import type { LiveSession } from '../streaming.api';
 import { StreamPlayer } from './StreamPlayer';
 import './live-stream-dialog.css';
 
-export function LiveStreamDialog({ device, onClose, locationPanel }: {
+export function LiveStreamDialog({ device, onClose, locationPanel, headerContext }: {
   device: LiveTarget;
   onClose: () => void;
   locationPanel?: ReactNode;
+  headerContext?: ReactNode;
 }) {
   const { t } = useLanguage();
   const deviceName = normalizedDeviceName(device.deviceName);
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
+  const [headerStatusSlot, setHeaderStatusSlot] = useState<HTMLDivElement | null>(null);
   const canTalk = usePermission(TALK_PERMISSION);
   const talk = useTalkSession(liveSession?.sessionToken ?? null);
   const talkBlocker = talkBlockerOf({
@@ -45,12 +47,12 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
         onEscapeKeyDown={locationPanel ? (event) => event.preventDefault() : undefined}
         className={cn(
           'gap-0 overflow-x-hidden overflow-y-auto p-0 sm:w-[calc(100%-2rem)] sm:max-w-[67rem]',
-          locationPanel && 'work-order-live-dialog overflow-hidden sm:max-w-[77rem] lg:max-w-[min(77rem,calc(160dvh-2rem))]',
+          locationPanel && 'work-order-live-dialog overflow-hidden sm:max-w-[77rem] lg:max-w-[min(90rem,calc((88dvh-15.5rem)*16/9+23.25rem))]',
         )}
       >
         <DialogHeader className={cn(
           'mb-0 shrink-0 border-b border-border px-4 py-3 pr-14',
-          locationPanel && 'work-order-live-dialog__header',
+          locationPanel && 'work-order-live-dialog__header flex-row flex-wrap items-center gap-x-4 gap-y-2',
         )}>
           <div data-slot="device-identity" className={cn(
             'min-w-0',
@@ -73,6 +75,10 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
               )}
             </span>
           </div>
+          {headerContext}
+          {locationPanel ? (
+            <div ref={setHeaderStatusSlot} className="work-order-live-dialog__status" />
+          ) : null}
           <DialogDescription className="sr-only">{t('streaming.description')}</DialogDescription>
         </DialogHeader>
 
@@ -86,6 +92,8 @@ export function LiveStreamDialog({ device, onClose, locationPanel }: {
             forceMuted={talk.state === 'active'}
             errorFeedback="toast"
             hideIdleHint
+            hideAuditNotice={Boolean(locationPanel)}
+            statusSlot={locationPanel ? headerStatusSlot : undefined}
           />
           {locationPanel}
         </div>

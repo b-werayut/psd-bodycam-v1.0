@@ -12,6 +12,7 @@ import {
   type StreamingWorkbook,
 } from './exceljs-stream-internals';
 import { DAILY_DISTANCE_SHEET_NAME, EXCEL_MAX_DATA_ROWS, SUMMARY_SHEET_NAME, createSheetNamer } from './gps-export-rules';
+import { distanceText, durationText } from './workbook-text';
 
 export type GpsPoint = { at: Date; lat: number; lng: number };
 export type WorkbookDevice = { deviceId: bigint; code: string; name: string | null };
@@ -41,20 +42,23 @@ const DEVICE_HEADER = ['วันที่', 'เวลา', 'Latitude', 'Longit
 const DEVICE_COLUMN_WIDTHS = [12, 10, 12, 12];
 const DEVICE_AUTO_FILTER = 'A1:D1';
 const SUMMARY_TITLE = 'ประวัติเส้นทาง GPS';
-const SUMMARY_NOTES = [
+const summaryNotes = (gapSeconds: number) => [
   'เวลาเป็นเวลาประเทศไทย (UTC+7)',
   'มีเฉพาะช่วงที่กล้องจับสัญญาณ GPS ได้',
   'ตัดจุดที่กระโดดผิดปกติออกแล้ว',
   'พิกัดเป็นค่าจากกล้อง ไม่ได้ปรับเส้นแบบหน้าแผนที่',
   'ระยะทางคิดด้วยกฎเดียวกับหน้าแผนที่: ต่อเส้นตรงระหว่างจุด ไม่นับ GPS ที่แกว่งตอนจอด และไม่ได้ปรับตามถนน',
-  'ช่วงที่ขาดสัญญาณนับเป็นเส้นตรง ระยะทางของวันนั้นจึงเป็นค่าประมาณ',
+  'ระยะทางแสดงเป็นกิโลเมตร (กม.) และเมตร (ม.) ปัดเศษเป็นเมตร',
+  `ค่าประมาณ "ใช่" = มีช่วงที่ GPS ขาดหายนานกว่า ${durationText(gapSeconds)} ช่วงนั้นนับเป็นเส้นตรงจากจุดก่อนขาดถึงจุดที่กลับมา ระยะจริงจึงอาจมากกว่าที่แสดง`,
+  'ค่าประมาณ "ไม่" = ระยะทางคิดจากจุด GPS ครบทุกช่วง ขาดสัญญาณขณะจอดอยู่ที่เดิมไม่นับเป็นค่าประมาณ',
+  'ค่าประมาณในตารางสรุปเป็น "ใช่" เมื่อมีวันใดวันหนึ่งของกล้องนั้นเป็นค่าประมาณ',
   'ระยะทางรายวันตัดตามวันเวลาไทย เส้นที่วิ่งข้ามเที่ยงคืนนับในวันถัดไป ยอดรวมต่อกล้องเท่ากับผลรวมรายวัน',
   'ระยะทางเป็นของกล้องที่ติดตัวคน ไม่ใช่ของรถ คนที่นั่งรถคันเดียวกันจะได้ระยะใกล้กัน',
 ];
-const SUMMARY_TABLE_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม (กม.)', 'ค่าประมาณ', 'ชื่อ tab'];
-const SUMMARY_COLUMN_WIDTHS = [18, 30, 12, 16, 10, 40];
-const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง (กม.)', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
-const DAILY_COLUMN_WIDTHS = [18, 30, 12, 14, 10, 10, 10, 10];
+const SUMMARY_TABLE_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'จำนวนจุด', 'ระยะทางรวม', 'ค่าประมาณ', 'ชื่อ tab'];
+const SUMMARY_COLUMN_WIDTHS = [18, 30, 12, 18, 10, 40];
+const DAILY_HEADER = ['รหัสกล้อง', 'ชื่อกล้อง', 'วันที่', 'ระยะทาง', 'ค่าประมาณ', 'จำนวนจุด', 'จุดแรก', 'จุดสุดท้าย'];
+const DAILY_COLUMN_WIDTHS = [18, 30, 12, 18, 10, 10, 10, 10];
 const DAILY_AUTO_FILTER = 'A1:H1';
 const APPROX_YES = 'ใช่';
 const APPROX_NO = 'ไม่';
@@ -65,16 +69,14 @@ const TITLE: Partial<ExcelJS.Style> = { font: { bold: true, size: 14 } };
 const DATE_CELL: Partial<ExcelJS.Style> = { numFmt: 'dd/mm/yyyy' };
 const TIME_CELL: Partial<ExcelJS.Style> = { numFmt: 'hh:mm:ss' };
 const COORDINATE_CELL: Partial<ExcelJS.Style> = { numFmt: '0.000000' };
-const KILOMETRE_CELL: Partial<ExcelJS.Style> = { numFmt: '#,##0.00' };
+const DISTANCE_CELL: Partial<ExcelJS.Style> = { alignment: { horizontal: 'right' } };
 const PLAIN_CELL: Partial<ExcelJS.Style> = {};
 const FROZEN_HEADER: Partial<ExcelJS.AddWorksheetOptions> = { views: [{ state: 'frozen', ySplit: 1 }] };
 
 type DeviceOutcome = { device: WorkbookDevice; rows: number; sheets: string[]; days: DayDistance[] };
 
-const kilometres = (meters: number) => Math.round(meters / 10) / 100;
-
-function totalKilometres(days: readonly DayDistance[]): number {
-  return Math.round(days.reduce((sum, day) => sum + kilometres(day.distanceM), 0) * 100) / 100;
+function totalMeters(days: readonly DayDistance[]): number {
+  return days.reduce((sum, day) => sum + Math.round(day.distanceM), 0);
 }
 
 const approxText = (approx: boolean) => (approx ? APPROX_YES : APPROX_NO);
@@ -130,20 +132,25 @@ function writeDailyDistances(sheet: ExcelJS.Worksheet, outcomes: readonly Device
         outcome.device.code,
         outcome.device.name,
         first.date,
-        kilometres(day.distanceM),
+        distanceText(day.distanceM),
         approxText(day.approx),
         day.points,
         first.time,
         excelDateTimeCells(day.lastAt).time,
       ]);
-      styleCells(row, [PLAIN_CELL, PLAIN_CELL, DATE_CELL, KILOMETRE_CELL, PLAIN_CELL, PLAIN_CELL, TIME_CELL, TIME_CELL]);
+      styleCells(row, [PLAIN_CELL, PLAIN_CELL, DATE_CELL, DISTANCE_CELL, PLAIN_CELL, PLAIN_CELL, TIME_CELL, TIME_CELL]);
       row.commit();
     }
   }
   sheet.commit();
 }
 
-function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: readonly DeviceOutcome[]): void {
+function writeSummary(
+  summary: ExcelJS.Worksheet,
+  meta: WorkbookMeta,
+  gapSeconds: number,
+  outcomes: readonly DeviceOutcome[],
+): void {
   summary.columns = SUMMARY_COLUMN_WIDTHS.map((width) => ({ width }));
   addCommittedRow(summary, [SUMMARY_TITLE], TITLE);
   const period = meta.range
@@ -154,7 +161,7 @@ function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: 
   addCommittedRow(summary, ['สร้างไฟล์เมื่อ', displayBangkokTime(meta.generatedAt)]);
   addCommittedRow(summary, []);
   addCommittedRow(summary, ['หมายเหตุ'], BOLD);
-  for (const note of SUMMARY_NOTES) {
+  for (const note of summaryNotes(gapSeconds)) {
     addCommittedRow(summary, [note]);
   }
   addCommittedRow(summary, []);
@@ -164,11 +171,11 @@ function writeSummary(summary: ExcelJS.Worksheet, meta: WorkbookMeta, outcomes: 
       outcome.device.code,
       outcome.device.name,
       outcome.rows,
-      totalKilometres(outcome.days),
+      distanceText(totalMeters(outcome.days)),
       approxText(outcome.days.some((day) => day.approx)),
       outcome.sheets.join(SHEET_LIST_SEPARATOR),
     ]);
-    row.getCell(4).style = KILOMETRE_CELL;
+    row.getCell(4).style = DISTANCE_CELL;
     row.commit();
   }
   summary.commit();
@@ -250,7 +257,7 @@ async function writeSheets(
     outcomes.push(outcome);
   }
   stop.throwIfAborted();
-  writeSummary(addWorksheetInSlot(workbook, 1, SUMMARY_SHEET_NAME), input.meta, outcomes);
+  writeSummary(addWorksheetInSlot(workbook, 1, SUMMARY_SHEET_NAME), input.meta, input.routeRules.gapSeconds, outcomes);
   writeDailyDistances(addWorksheetInSlot(workbook, 2, DAILY_DISTANCE_SHEET_NAME, FROZEN_HEADER), outcomes);
   await Promise.race([workbook.commit(), rejectWhenAborted(stop)]);
   return {

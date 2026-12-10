@@ -9,6 +9,7 @@ interface DataTableFrameProps {
   children: ReactNode;
   className?: string;
   viewportClassName?: string;
+  stickyEnd?: boolean;
 }
 
 export function DataTableFrame({
@@ -17,6 +18,7 @@ export function DataTableFrame({
   children,
   className,
   viewportClassName,
+  stickyEnd = false,
 }: DataTableFrameProps) {
   return (
     <section
@@ -24,7 +26,7 @@ export function DataTableFrame({
       aria-label={label}
       className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}
     >
-      <HorizontalScrollRegion label={label} viewportClassName={cn('[&>div]:overflow-visible', viewportClassName)}>
+      <HorizontalScrollRegion label={label} endFade={!stickyEnd} viewportClassName={cn('[&>div]:overflow-visible', viewportClassName)}>
         {children}
       </HorizontalScrollRegion>
       {footer ? (

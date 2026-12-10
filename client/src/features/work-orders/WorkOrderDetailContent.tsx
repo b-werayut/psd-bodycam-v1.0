@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useId, type ComponentProps, type ReactNode } from 'react';
+import { lazy, Suspense, useId, type ReactNode } from 'react';
 
 import { AsyncState, StatusBadge } from '@/components/command-center';
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
@@ -10,6 +10,7 @@ import { formatDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
 import { workOrdersApi, type WorkOrderDetail, type WorkOrderEvent } from './workOrders.api';
+import type { WatchWorkOrderCamera } from './useWorkOrderLiveWatch';
 import { workOrderStatusView } from './workOrderView';
 
 const WorkOrderSiteMap = lazy(() => import('./WorkOrderSiteMap').then((module) => ({ default: module.WorkOrderSiteMap })));
@@ -65,7 +66,7 @@ export function WorkOrderDetailStatus({ workOrder }: { workOrder: WorkOrderDetai
 export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatch }: {
   workOrder: WorkOrderDetail;
   inDialog?: boolean;
-  onWatch?: ComponentProps<typeof WorkOrderCameraList>['onWatch'];
+  onWatch?: WatchWorkOrderCamera | undefined;
 }) {
   const { t, language } = useLanguage();
   const MapHeading = inDialog ? 'h3' : 'h2';
@@ -143,7 +144,8 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
 
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
           actions={<span className="text-xs tabular-nums text-muted-foreground">{t('workOrders.detail.cameraCount', { count: wo.cameras.length })}</span>}>
-          <WorkOrderCameraList cameras={wo.cameras} detailed onWatch={onWatch} />
+          <WorkOrderCameraList cameras={wo.cameras} detailed
+            onWatch={onWatch && ((camera, trigger) => onWatch(camera, trigger, wo))} />
         </DetailSection>
 
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.timeline')} className="border-t border-border pt-5">

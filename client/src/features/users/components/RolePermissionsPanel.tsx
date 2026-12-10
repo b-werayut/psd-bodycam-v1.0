@@ -162,7 +162,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
         </Alert>
       ) : null}
 
-      <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)]">
+      <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)] [scrollbar-gutter:stable]">
         <Table
           className="table-fixed [--permission-column-width:8.5rem] [--role-column-width:6.5rem] sm:[--permission-column-width:clamp(13rem,18vw,20rem)] sm:[--role-column-width:8rem]"
           style={{ minWidth: `calc(var(--permission-column-width) + ${roleList.length} * var(--role-column-width))` }}
