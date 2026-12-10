@@ -5,6 +5,7 @@ import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
+import { describeError } from '../../common/errors/describe-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -45,7 +46,9 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     this.timer = setInterval(() => {
       this.pruneTeamScopeChecks();
-      void this.expireIdle().catch(() => this.logger.warn('failed to expire idle stream sessions'));
+      void this.expireIdle().catch((error: unknown) =>
+        this.logger.warn(`failed to expire idle stream sessions: ${describeError(error)}`),
+      );
     }, 30_000);
     this.timer.unref();
   }

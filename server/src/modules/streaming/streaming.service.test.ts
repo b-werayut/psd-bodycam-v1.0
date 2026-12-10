@@ -50,7 +50,7 @@ describe('StreamingService maintenance', () => {
       await service.media(token, ticket);
       expect(canViewDevice).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(warn).toHaveBeenCalledWith('failed to expire idle stream sessions');
+      expect(warn).toHaveBeenCalledWith('failed to expire idle stream sessions: database temporarily unavailable');
       await service.media(token, ticket);
       expect(canViewDevice).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(30_000);

@@ -5,6 +5,7 @@ import type { AuthUser } from '../../common/auth/auth-user';
 import type { RoleCode } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
+import { describeError } from '../../common/errors/describe-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -95,7 +96,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     this.idleTimer = setInterval(() => {
       void this.expireStaleTalks().catch((error: unknown) =>
-        this.logger.warn(`TalkIdle failed: ${error instanceof Error ? error.message : String(error)}`),
+        this.logger.warn(`TalkIdle failed: ${describeError(error)}`),
       );
     }, IDLE_SWEEP_MS);
     this.idleTimer.unref();

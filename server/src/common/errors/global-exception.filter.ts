@@ -2,6 +2,7 @@ import { ArgumentsHost, BadRequestException, Catch, ExceptionFilter, HttpExcepti
 import type { Request, Response } from 'express';
 import { getCorrelationId } from '../context/request-context';
 import { AppException } from './app-exception';
+import { describeError } from './describe-error';
 import { ERROR_CODE_BY_STATUS } from './error-codes';
 
 const INTERNAL_MESSAGE = 'เกิดข้อผิดพลาดภายในระบบ';
@@ -82,7 +83,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     const err = exception instanceof Error ? exception : new Error(String(exception));
-    this.logger.error(`[${correlationId}] ${req.method} ${req.url}: ${err.message}`, err.stack);
+    this.logger.error(`[${correlationId}] ${req.method} ${req.url}: ${describeError(exception)}`, err.stack);
     return { statusCode: 500, code: 'INTERNAL_ERROR', message: INTERNAL_MESSAGE, correlationId };
   }
 }

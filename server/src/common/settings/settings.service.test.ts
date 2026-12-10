@@ -44,6 +44,19 @@ describe('SettingsService', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('DB unavailable'));
   });
 
+  it('logs the database error behind a failed settings query', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { settings, query } = setup();
+    query.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query: select "SettingValue"'), {
+        cause: Object.assign(new Error('relation "Settings" does not exist'), { code: '42P01' }),
+      }),
+    );
+
+    await expect(settings.getInt('gps.poll-interval-seconds')).resolves.toBe(SETTING_DEFAULTS['gps.poll-interval-seconds']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('caused by: [42P01] relation "Settings" does not exist'));
+  });
+
   it('refreshes expired entries and clears cached values on global invalidation', async () => {
     vi.useFakeTimers();
     const { settings, query } = setup();

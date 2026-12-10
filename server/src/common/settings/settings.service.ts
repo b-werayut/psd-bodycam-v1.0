@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Settings } from '../../db/schema';
+import { describeError } from '../errors/describe-error';
 import { SETTING_DEFAULTS, type SettingKey } from './setting-spec';
 
 const CACHE_TTL_MS = 30_000;
@@ -51,7 +52,7 @@ export class SettingsService {
       this.cache.set(key, { value, at: Date.now() });
       return value;
     } catch (error) {
-      this.logger.warn(`Cannot read Settings '${key}', using default: ${error instanceof Error ? error.message : error}`);
+      this.logger.warn(`Cannot read Settings '${key}', using default: ${describeError(error)}`);
       return null;
     }
   }

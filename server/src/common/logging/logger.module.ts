@@ -1,7 +1,19 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DestinationStream } from 'pino';
 import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
 import { resolveCorrelationId } from '../context/request-context';
+
+type LoggedRequest = IncomingMessage & { ip?: string; originalUrl?: string };
+
+function requestLine(req: LoggedRequest, res: ServerResponse, responseTime: number): string {
+  const aborted = req.readableAborted || !res.writableEnded ? ' aborted' : '';
+  return `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} ${responseTime}ms${aborted}`;
+}
+
+function requestFields(req: LoggedRequest): { ip: string | undefined } {
+  return { ip: req.ip ?? req.socket?.remoteAddress };
+}
 
 export function createLoggerOptions(stream?: DestinationStream): Params {
   const isProd = process.env.NODE_ENV === 'production';
@@ -12,17 +24,15 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
       (req as { id?: unknown }).id = id;
       return id;
     },
-    customProps: (req: { id?: unknown }) => ({ correlationId: req.id }),
-    redact: {
-      paths: [
-        'req.headers.authorization',
-        'req.headers.cookie',
-        'req.headers["x-api-key"]',
-        'req.headers["x-booking-signature"]',
-        'req.headers["x-refresh-token"]',
-      ],
-      censor: '[Redacted]',
-    },
+    customAttributeKeys: { reqId: 'correlationId' },
+    quietReqLogger: true,
+    quietResLogger: true,
+    customSuccessObject: (req: LoggedRequest) => requestFields(req),
+    customSuccessMessage: (req: LoggedRequest, res: ServerResponse, responseTime: number) =>
+      requestLine(req, res, responseTime),
+    customErrorObject: (req: LoggedRequest) => requestFields(req),
+    customErrorMessage: (req: LoggedRequest, res: ServerResponse, _error: Error, responseTime: number) =>
+      requestLine(req, res, responseTime),
     transport: !stream && !isProd ? { target: 'pino-pretty', options: { singleLine: true } } : undefined,
   };
   return { pinoHttp: stream ? [options, stream] : options } as Params;

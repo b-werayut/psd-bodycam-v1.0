@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException,
   Body,
@@ -7,6 +7,7 @@ import {
   Get,
   HttpException,
   INestApplication,
+  Logger,
   MiddlewareConsumer,
   Module,
   NestModule,
@@ -50,6 +51,12 @@ class TestController {
   @Get('boom')
   boom(): never {
     throw new Error('boom');
+  }
+  @Get('db-failure')
+  dbFailure(): never {
+    throw Object.assign(new Error('Failed query: select 1\nparams: '), {
+      cause: Object.assign(new Error('password authentication failed for user "bwc"'), { code: '28P01' }),
+    });
   }
   @Get('non-error')
   nonError(): Promise<never> {
@@ -170,6 +177,23 @@ describe('GlobalExceptionFilter', () => {
       correlationId: expect.any(String),
     });
     expect(JSON.stringify(res.body)).not.toContain('boom');
+  });
+
+  it('logs the database error behind a failed query without sending it to the client', async () => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await http.get('/api/t/db-failure');
+
+      expect(res.status).toBe(500);
+      expect(res.body).toMatchObject({ code: 'INTERNAL_ERROR', message: 'เกิดข้อผิดพลาดภายในระบบ' });
+      expect(JSON.stringify(res.body)).not.toContain('password authentication failed');
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining('caused by: [28P01] password authentication failed for user "bwc"'),
+        expect.any(String),
+      );
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('does not expose a rejected non-Error value to the client', async () => {

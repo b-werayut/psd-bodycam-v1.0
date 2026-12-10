@@ -3,9 +3,9 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Controller, Get, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { LoggerModule } from 'nestjs-pino';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import request from 'supertest';
 import { AppController } from '../../app.controller';
 import { HEALTH_STUB_PROVIDERS } from '../../test/health-stubs';
@@ -20,9 +20,25 @@ const sink = new Writable({
   },
 });
 
+@Controller('t')
+class LoggingController {
+  constructor(private readonly logger: PinoLogger) {}
+
+  @Get('inside')
+  inside() {
+    this.logger.info('handler ran');
+    return { ok: true };
+  }
+
+  @Get('boom')
+  boom(): never {
+    throw new Error('boom');
+  }
+}
+
 @Module({
   imports: [LoggerModule.forRoot(createLoggerOptions(sink))],
-  controllers: [AppController],
+  controllers: [AppController, LoggingController],
   providers: HEALTH_STUB_PROVIDERS,
 })
 class M implements NestModule {
@@ -41,55 +57,72 @@ afterAll(async () => {
   await app.close();
 });
 
-const logged = (id: string) =>
-  lines.map((l) => JSON.parse(l)).find((o) => o.req?.url === '/api/health' && o.req?.id === id);
+type Entry = Record<string, unknown> & { msg?: string; correlationId?: string };
+
+const settle = () => new Promise((done) => setTimeout(done, 50));
+const entries = (id: string): Entry[] =>
+  lines.map((l) => JSON.parse(l) as Entry).filter((o) => o.correlationId === id);
+const completion = (id: string, path: string) =>
+  entries(id).find((o) => typeof o.msg === 'string' && o.msg.startsWith(`GET ${path} `));
 
 it.each([
   ['with a valid header', 'logtest-abcdef12'],
   ['without a header', undefined],
-])('log reqId equals X-Correlation-Id %s', async (_n, hdr) => {
-  let r = request(app.getHttpServer()).get('/api/health').set('Authorization', 'Bearer secret').set('Cookie', 'a=b');
+])('writes one short completion line keyed by the X-Correlation-Id %s', async (_n, hdr) => {
+  let r = request(app.getHttpServer()).get('/api/health');
   if (hdr) r = r.set('X-Correlation-Id', hdr);
   const res = await r;
   const id = res.headers['x-correlation-id'];
   if (hdr) expect(id).toBe(hdr);
-  await new Promise((r2) => setTimeout(r2, 50));
-  const entry = logged(id);
-  expect(entry).toBeDefined();
-  expect(entry.correlationId).toBe(id);
-  expect(entry.req.headers.authorization).toBe('[Redacted]');
-  expect(entry.req.headers.cookie).toBe('[Redacted]');
+  await settle();
+
+  const entry = completion(id, '/api/health');
+  expect(entry?.msg).toMatch(/^GET \/api\/health 200 \d+ms$/);
+  expect(entry).toMatchObject({ correlationId: id, ip: expect.any(String) });
+  expect(entry).not.toHaveProperty('req');
+  expect(entry).not.toHaveProperty('res');
+  expect(entry).not.toHaveProperty('err');
 });
 
-it('redacts the Booking inbound secrets (x-api-key, x-booking-signature) and keeps x-booking-timestamp', async () => {
-  const id = 'logtest-booking01';
+it('never writes request headers, so secrets in them stay out of the log', async () => {
+  const id = 'logtest-secrets01';
   await request(app.getHttpServer())
     .get('/api/health')
     .set('X-Correlation-Id', id)
+    .set('Authorization', 'Bearer access-secret')
+    .set('Cookie', 'refresh=cookie-secret')
     .set('X-Api-Key', 'shared-secret-value')
     .set('X-Booking-Signature', 'sha256=deadbeef')
-    .set('X-Booking-Timestamp', '1764000000');
-  await new Promise((r2) => setTimeout(r2, 50));
-  const entry = logged(id);
-  expect(entry).toBeDefined();
-  expect(entry.req.headers['x-api-key']).toBe('[Redacted]');
-  expect(entry.req.headers['x-booking-signature']).toBe('[Redacted]');
-  expect(entry.req.headers['x-booking-timestamp']).toBe('1764000000');
-  expect(JSON.stringify(entry)).not.toContain('shared-secret-value');
-  expect(JSON.stringify(entry)).not.toContain('deadbeef');
+    .set('X-Refresh-Token', 'mobile-refresh-secret');
+  await settle();
+
+  const written = JSON.stringify(entries(id));
+  expect(entries(id)).not.toHaveLength(0);
+  for (const secret of ['access-secret', 'cookie-secret', 'shared-secret-value', 'deadbeef', 'mobile-refresh-secret']) {
+    expect(written).not.toContain(secret);
+  }
 });
 
-it('redacts the mobile refresh token header', async () => {
-  const id = 'logtest-refresh01';
-  await request(app.getHttpServer())
-    .get('/api/health')
-    .set('X-Correlation-Id', id)
-    .set('X-Refresh-Token', 'mobile-refresh-secret');
-  await new Promise((r2) => setTimeout(r2, 50));
-  const entry = logged(id);
-  expect(entry).toBeDefined();
-  expect(entry.req.headers['x-refresh-token']).toBe('[Redacted]');
-  expect(JSON.stringify(entry)).not.toContain('mobile-refresh-secret');
+it('tags a log written inside the request with the correlation ID only', async () => {
+  const id = 'logtest-inside01';
+  await request(app.getHttpServer()).get('/api/t/inside').set('X-Correlation-Id', id);
+  await settle();
+
+  const inside = entries(id).find((o) => o.msg === 'handler ran');
+  expect(inside).toBeDefined();
+  expect(inside).not.toHaveProperty('req');
+  expect(inside).not.toHaveProperty('res');
+});
+
+it('logs a server error as one line without the placeholder error pino-http invents', async () => {
+  const id = 'logtest-boom01';
+  await request(app.getHttpServer()).get('/api/t/boom').set('X-Correlation-Id', id);
+  await settle();
+
+  const entry = completion(id, '/api/t/boom');
+  expect(entry?.msg).toMatch(/^GET \/api\/t\/boom 500 \d+ms$/);
+  expect(entry).not.toHaveProperty('err');
+  expect(JSON.stringify(entry)).not.toContain('failed with status code');
 });
 
 it('generates and reuses a correlation ID when request context has not set one', () => {
