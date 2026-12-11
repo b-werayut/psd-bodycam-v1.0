@@ -57,7 +57,7 @@ export type BuiltRoute = {
   totalDistanceApprox: boolean;
 };
 
-export const MAX_DRAWN_POINTS = 2000;
+export const MAX_DRAWN_POINTS = 10_000;
 const INITIAL_EPSILON_M = 5;
 const MAX_SIMPLIFY_ROUNDS = 20;
 

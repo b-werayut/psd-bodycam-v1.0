@@ -12,27 +12,27 @@ const codeOf = (fn: () => unknown) => {
 };
 
 describe('parseHistoryRange', () => {
-  it('the limit is 7 days', () => {
-    expect(HISTORY_MAX_RANGE_DAYS).toBe(7);
+  it('the limit is 35 days', () => {
+    expect(HISTORY_MAX_RANGE_DAYS).toBe(35);
   });
 
-  it('accepts exactly 7 days and returns Dates', () => {
-    expect(parseHistoryRange('2026-11-16T03:00:00Z', '2026-11-23T03:00:00Z', now)).toEqual({
-      from: new Date('2026-11-16T03:00:00Z'),
+  it('accepts exactly 35 days and returns Dates', () => {
+    expect(parseHistoryRange('2026-10-19T03:00:00Z', '2026-11-23T03:00:00Z', now)).toEqual({
+      from: new Date('2026-10-19T03:00:00Z'),
       to: new Date('2026-11-23T03:00:00Z'),
     });
   });
 
-  it('INVALID_RANGE: unreadable dates, end not after start, 7 days + 1 ms, a start in the future', () => {
+  it('INVALID_RANGE: unreadable dates, end not after start, 35 days + 1 ms, a start in the future', () => {
     expect(codeOf(() => parseHistoryRange('yesterday', '2026-11-23T03:00:00Z', now))).toBe('INVALID_RANGE');
     expect(codeOf(() => parseHistoryRange('2026-11-23T03:00:00Z', '2026-11-23T03:00:00Z', now))).toBe('INVALID_RANGE');
-    expect(codeOf(() => parseHistoryRange('2026-11-16T02:59:59.999Z', '2026-11-23T03:00:00Z', now))).toBe('INVALID_RANGE');
+    expect(codeOf(() => parseHistoryRange('2026-10-19T02:59:59.999Z', '2026-11-23T03:00:00Z', now))).toBe('INVALID_RANGE');
     expect(codeOf(() => parseHistoryRange('2026-11-23T03:06:00Z', '2026-11-23T04:00:00Z', now))).toBe('INVALID_RANGE');
   });
 
-  it('the too-long message names the 7 day limit and points to Export Excel', () => {
-    expect(() => parseHistoryRange('2026-11-16T02:59:59.999Z', '2026-11-23T03:00:00Z', now)).toThrow(
-      'ดูเส้นทางบนแผนที่ได้ครั้งละไม่เกิน 7 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel',
+  it('the too-long message names the 35 day limit and points to Export Excel', () => {
+    expect(() => parseHistoryRange('2026-10-19T02:59:59.999Z', '2026-11-23T03:00:00Z', now)).toThrow(
+      'ดูเส้นทางบนแผนที่ได้ครั้งละไม่เกิน 35 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel',
     );
   });
 
@@ -42,7 +42,7 @@ describe('parseHistoryRange', () => {
 });
 
 describe('parseTimeRange', () => {
-  it('accepts any length, also longer than 7 days', () => {
+  it('accepts any length, also longer than 35 days', () => {
     expect(parseTimeRange('2026-09-01T00:00:00Z', '2026-11-23T03:00:00Z')).toEqual({
       from: new Date('2026-09-01T00:00:00Z'),
       to: new Date('2026-11-23T03:00:00Z'),

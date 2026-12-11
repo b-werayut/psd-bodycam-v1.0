@@ -392,19 +392,19 @@ describe('HistoryPage', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('a work period over 7 days fills its whole range and keeps the 7-day map limit', async () => {
+  it('a work period over 35 days fills its whole range and keeps the 35-day map limit', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);
-    const d9 = shiftDay(todayYmd, -9);
-    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d9, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
+    const d40 = shiftDay(todayYmd, -40);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d40, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
     renderAt('?deviceId=1');
     const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
     await waitFor(() => expect(picker).toBeEnabled());
     await user.click(picker);
     await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
-    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d9}T06:00`);
+    expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d40}T06:00`);
     expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T23:00`);
-    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน$/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน$/);
     expect(screen.queryByRole('button', { name: 'Export ช่วงนี้เป็น Excel' })).toBeNull();
     expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
     expect(historyApi.history).not.toHaveBeenCalled();
@@ -529,21 +529,21 @@ describe('HistoryPage', () => {
     expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T06:00:45.000`);
   });
 
-  it('marks the field to fix: over 7 days, reversed or missing end, missing or future start', async () => {
+  it('marks the field to fix: over 35 days, reversed or missing end, missing or future start', async () => {
     renderAt(q(today));
     await screen.findByTestId('route');
     const show = screen.getByRole('button', { name: 'ดูเส้นทาง' });
     const start = () => screen.getByLabelText('เริ่มต้น');
     const end = () => screen.getByLabelText('สิ้นสุด');
-    const d8 = shiftDay(todayYmd, -8);
+    const d36 = shiftDay(todayYmd, -36);
     const tomorrow = shiftDay(todayYmd, 1);
 
-    setField('เริ่มต้น', `${d8}T00:00`);
+    setField('เริ่มต้น', `${d36}T00:00`);
     setField('สิ้นสุด', `${d1}T00:01`);
     expect(show).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน$/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน$/);
     expect(end()).toHaveAttribute('aria-invalid', 'true');
-    expect(end()).toHaveAccessibleDescription('ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน');
+    expect(end()).toHaveAccessibleDescription('ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน');
     expect(start()).not.toHaveAttribute('aria-invalid');
 
     setField('สิ้นสุด', `${d1}T00:00`);
@@ -576,15 +576,32 @@ describe('HistoryPage', () => {
     expect(start()).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('limits the end picker to 7 days after the start and never past now', async () => {
+  it('limits the end picker to 35 days after the start and never past now', async () => {
     renderAt(q(today));
     await screen.findByTestId('route');
-    const d10 = shiftDay(todayYmd, -10);
-    setField('เริ่มต้น', `${d10}T08:30`);
-    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('min', `${d10}T08:30`);
-    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', `${shiftDay(d10, 7)}T08:30`);
+    const d40 = shiftDay(todayYmd, -40);
+    setField('เริ่มต้น', `${d40}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('min', `${d40}T08:30`);
+    expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', `${shiftDay(d40, 35)}T08:30`);
     setField('เริ่มต้น', `${d1}T08:30`);
     expect(screen.getByLabelText('สิ้นสุด')).toHaveAttribute('max', screen.getByLabelText('เริ่มต้น').getAttribute('max'));
+  });
+
+  it('adds the year to the loaded range and timeline when the window spans two years', async () => {
+    const newYear = { from: bangkokInstant('2025-12-31', '20:00')!, to: bangkokInstant('2026-01-01', '06:00')! };
+    vi.mocked(historyApi.history).mockResolvedValue(route({
+      from: newYear.from,
+      to: newYear.to,
+      start: { lat: 13.75, lng: 100.5, at: '2025-12-31T14:00:00.000Z' },
+      end: { lat: 13.76, lng: 100.5, at: '2025-12-31T22:00:00.000Z' },
+      timeline: [{
+        kind: 'gap', startAt: '2025-12-31T16:30:00.000Z', endAt: '2025-12-31T17:20:00.000Z', seconds: 3000,
+        from: { lat: 13.75, lng: 100.5 }, to: { lat: 13.76, lng: 100.5 }, distanceM: 100,
+      }],
+    }));
+    renderAt(q(newYear));
+    expect(await screen.findByText(/^ไม่มีสัญญาณ 31\sธ\.ค\.\s2568\s23:30–1\sม\.ค\.\s2569\s00:20 \(50\sนาที\)$/)).toBeInTheDocument();
+    expect(screen.getByText(/^ช่วงที่แสดง 31\sธ\.ค\.\s2568\s20:00 – 1\sม\.ค\.\s2569\s06:00$/)).toBeInTheDocument();
   });
 
   it('the loaded range is named under the fields', async () => {
@@ -926,11 +943,11 @@ describe('HistoryPage edge cases', () => {
     }));
   });
 
-  it('offers Export Excel for a work period over 7 days and exports its whole range', async () => {
+  it('offers Export Excel for a work period over 35 days and exports its whole range', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read', 'tracking:export']);
-    const d9 = shiftDay(todayYmd, -9);
-    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d9, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
+    const d40 = shiftDay(todayYmd, -40);
+    vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('LONG', bangkokInstant(d40, '06:00')!, bangkokInstant(d1, '23:00')!)], page: 1, pageSize: 100, total: 1 });
     vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
     vi.mocked(gpsExportsApi.request).mockResolvedValue({
       id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
@@ -941,14 +958,14 @@ describe('HistoryPage edge cases', () => {
     await waitFor(() => expect(picker).toBeEnabled());
     await user.click(picker);
     await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
-    expect(screen.getByRole('alert')).toHaveTextContent('ช่วงเวลาบนแผนที่ต้องไม่เกิน 7 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel');
+    expect(screen.getByRole('alert')).toHaveTextContent('ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel');
     expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Export ช่วงนี้เป็น Excel' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
     await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
-      deviceIds: ['1'], startAt: bangkokInstant(d9, '06:00'), endAt: bangkokInstant(d1, '23:00'),
+      deviceIds: ['1'], startAt: bangkokInstant(d40, '06:00'), endAt: bangkokInstant(d1, '23:00'),
     }));
     expect(historyApi.history).not.toHaveBeenCalled();
   });
@@ -985,7 +1002,7 @@ describe('HistoryPage edge cases', () => {
       ],
     }));
     renderAt(q(today));
-    const gap = await screen.findByText(/^ไม่มีสัญญาณ .*\(60 นาที\)$/);
+    const gap = await screen.findByText(/^ไม่มีสัญญาณ .*\(1\sชม\.\)$/);
     expect(gap).toHaveClass('text-muted-foreground');
     expect(screen.getByText(/^ระยะเส้นตรง/)).toBeInTheDocument();
     expect(screen.getByText(/^ห่างจากจุดแวะก่อนหน้า/)).toBeInTheDocument();

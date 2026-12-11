@@ -10,7 +10,7 @@ import { DeviceStatusDisplayService } from '../devices/device-status-display.ser
 import { buildRoute, toRouteJson } from './route-builder';
 import { loadFixActiveSeconds, loadRouteRules } from './route-rules';
 
-export const ROUTE_READ_CAP = 50_000;
+export const ROUTE_READ_CAP = 110_000;
 
 const DEVICE_RETIRED = 4;
 

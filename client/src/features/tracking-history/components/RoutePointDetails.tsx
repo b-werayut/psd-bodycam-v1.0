@@ -1,6 +1,7 @@
 import { Clock3, MapPin } from 'lucide-react';
 
 import { useLanguage } from '@/i18n/useLanguage';
+import { formatDuration } from '@/lib/duration';
 import { formatDayMonthYear, formatTime } from '@/lib/time';
 import type { RouteHistory, RouteStop } from '../history.contract';
 import { CoordinatesCopy } from './CoordinatesCopy';
@@ -50,7 +51,7 @@ export function RoutePointDetails(props: RoutePointDetailsProps) {
                   <span className="route-point-details__date">{formatDayMonthYear(props.point.endAt, language)}</span>
                 ) : null}
                 <span className="route-point-details__date">
-                  {t('tracking.history.stopDuration', { minutes: Math.max(1, Math.round(props.point.seconds / 60)) })}
+                  {t('tracking.history.stopDuration', { duration: formatDuration(props.point.seconds, language) })}
                 </span>
               </div>
             </div>

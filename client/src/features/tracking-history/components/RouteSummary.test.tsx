@@ -28,6 +28,22 @@ const route = (over: Partial<RouteHistory>): RouteHistory => ({
 }) as RouteHistory;
 
 describe('RouteSummary', () => {
+  it('adds the year to the endpoint times only when the window spans two years', () => {
+    const { unmount } = renderWithProviders(<RouteSummary route={route({})} stops={0} onFocus={vi.fn()} />);
+    expect(screen.getByRole('region', { name: 'สรุปเส้นทาง' })).not.toHaveTextContent('2569');
+    unmount();
+
+    renderWithProviders(<RouteSummary route={route({
+      from: '2026-12-31T13:00:00.000Z',
+      to: '2027-01-01T13:00:00.000Z',
+      start: { lat: 13.75, lng: 100.5, at: '2026-12-31T16:30:05.000Z' },
+      end: { lat: 13.8, lng: 100.6, at: '2026-12-31T17:20:00.000Z' },
+    })} stops={0} onFocus={vi.fn()} />);
+    const summary = screen.getByRole('region', { name: 'สรุปเส้นทาง' });
+    expect(summary).toHaveTextContent(/31\sธ\.ค\.\s2569\s23:30:05/);
+    expect(summary).toHaveTextContent(/1\sม\.ค\.\s2570\s00:20:00/);
+  });
+
   it('lists start and end and focuses the map on the one pressed', async () => {
     const onFocus = vi.fn();
     renderWithProviders(<RouteSummary route={route({})} stops={2} onFocus={onFocus} />);

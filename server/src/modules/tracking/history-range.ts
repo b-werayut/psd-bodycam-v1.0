@@ -1,6 +1,6 @@
 import { AppException } from '../../common/errors/app-exception';
 
-export const HISTORY_MAX_RANGE_DAYS = 7;
+export const HISTORY_MAX_RANGE_DAYS = 35;
 const HISTORY_MAX_RANGE_MS = HISTORY_MAX_RANGE_DAYS * 24 * 3_600_000;
 const FUTURE_SKEW_MS = 5 * 60_000;
 

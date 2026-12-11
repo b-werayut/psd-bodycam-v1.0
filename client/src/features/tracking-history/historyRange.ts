@@ -1,6 +1,6 @@
 
 export const HISTORY_PATH = '/tracking/history';
-export const HISTORY_MAX_DAYS = 7;
+export const HISTORY_MAX_DAYS = 35;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -83,6 +83,12 @@ export function shiftWindow(window: HistoryWindow, days: number): HistoryWindow 
 
 export function spansDays(window: HistoryWindow): boolean {
   return bangkokDateOf(new Date(window.from)) !== bangkokDateOf(new Date(Date.parse(window.to) - 1));
+}
+
+const bangkokYearOf = (date: Date) => bangkokDateOf(date).slice(0, 4);
+
+export function spansYears(window: HistoryWindow): boolean {
+  return bangkokYearOf(new Date(window.from)) !== bangkokYearOf(new Date(Date.parse(window.to) - 1));
 }
 
 function startOfDay(dateYmd: string): number {

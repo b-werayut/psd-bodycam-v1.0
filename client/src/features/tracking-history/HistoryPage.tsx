@@ -19,7 +19,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { deviceIdSchema } from '@/lib/deviceIdentity';
-import { formatDayMonth, formatTime } from '@/lib/time';
+import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
 import { CoordinatesCopy } from './components/CoordinatesCopy';
@@ -39,13 +39,13 @@ import {
   problemField,
   rangeFieldsOf,
   rangeProblem,
-  spansDays,
+  spansYears,
   windowOfFields,
   type HistoryWindow,
   type RangeFields,
   type RangeProblem,
 } from './historyRange';
-import { timelineView } from './historyTimeline';
+import { dayLabel, timelineDatesOf, timelineView } from './historyTimeline';
 
 const PROBLEM_KEY: Record<RangeProblem, TranslationKey> = {
   incomplete: 'tracking.history.rangeIncomplete',
@@ -182,14 +182,14 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   };
   const clockOf = (iso: string) => {
     const second = new Date(iso).getUTCSeconds();
-    return `${formatDayMonth(iso, language)} ${formatTime(iso, language)}${second ? `:${String(second).padStart(2, '0')}` : ''}`;
+    return `${dayLabel(iso, language, spansYears(query))} ${formatTime(iso, language)}${second ? `:${String(second).padStart(2, '0')}` : ''}`;
   };
 
   const exportRange = draftWindow && problem !== 'endBeforeStart' ? draftWindow : hasLoadedRange ? { from: query.from, to: query.to } : null;
   const route = hasLoadedRange ? history.data : undefined;
   const error = history.isError ? apiErrorOf(history.error, t).message : null;
   const stops = route?.timeline.filter((item) => item.kind === 'stop').length ?? 0;
-  const withDate = spansDays(query);
+  const timelineDates = timelineDatesOf(query);
 
   const rangeError = (idPrefix: string, edge: 'start' | 'end') => {
     if (fieldError !== edge || problem === null) return null;
@@ -351,7 +351,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
               <h2 id={`${idPrefix}-timeline`} className="shrink-0 text-sm font-semibold">{t('tracking.history.timeline')}</h2>
               <ol aria-labelledby={`${idPrefix}-timeline`} className="flex flex-col gap-1">
                 {route.timeline.map((item) => {
-                  const view = timelineView(item, language, withDate);
+                  const view = timelineView(item, language, timelineDates);
                   return (
                     <li key={view.key} className="rounded-lg hover:bg-muted">
                       <button

@@ -300,19 +300,19 @@ describe('WorkOrdersPage', () => {
     expect(lastFixAt).not.toHaveBeenCalled();
   });
 
-  it('opens the latest stretch with points when a long work order has none in its last 7 days', async () => {
+  it('opens the latest stretch with points when a long work order has none in its last 35 days', async () => {
     signIn(['work-orders:read', 'tracking:history']);
-    lastFixAt.mockResolvedValue('2026-11-20T05:00:00.000Z');
+    lastFixAt.mockResolvedValue('2026-10-01T05:00:00.000Z');
     list.mockResolvedValue({
-      data: [row({ workWindow: { from: '2026-11-01T00:00:00.000Z', to: null } })],
+      data: [row({ workWindow: { from: '2026-08-01T00:00:00.000Z', to: null } })],
       page: 1, pageSize: 20, total: 1,
     });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'ดูประวัติเส้นทาง WO-0011' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(
-      '/tracking/history?deviceId=1&from=2026-11-13T05%3A00%3A00.000Z&to=2026-11-20T05%3A00%3A00.000Z',
+      '/tracking/history?deviceId=1&from=2026-08-27T05%3A00%3A00.000Z&to=2026-10-01T05%3A00%3A00.000Z',
     ));
-    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-11-01T00:00:00.000Z', expect.any(String));
+    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-08-01T00:00:00.000Z', expect.any(String));
   });
 
   it('ignores a second route history press while the first one is still looking up its camera', async () => {
@@ -321,8 +321,8 @@ describe('WorkOrdersPage', () => {
     lastFixAt.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     list.mockResolvedValue({
       data: [
-        row({ workWindow: { from: '2026-11-01T00:00:00.000Z', to: null } }),
-        row({ id: '12', workOrderNo: 'WO-0012', workWindow: { from: '2026-11-02T00:00:00.000Z', to: null } }),
+        row({ workWindow: { from: '2026-08-01T00:00:00.000Z', to: null } }),
+        row({ id: '12', workOrderNo: 'WO-0012', workWindow: { from: '2026-08-02T00:00:00.000Z', to: null } }),
       ],
       page: 1, pageSize: 20, total: 2,
     });
@@ -333,11 +333,11 @@ describe('WorkOrdersPage', () => {
     expect(first).toBeDisabled();
     expect(first).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'ดูประวัติเส้นทาง WO-0012' }));
-    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-11-01T00:00:00.000Z', expect.any(String));
+    expect(lastFixAt).toHaveBeenCalledExactlyOnceWith('1', '2026-08-01T00:00:00.000Z', expect.any(String));
 
-    finish('2026-11-20T05:00:00.000Z');
+    finish('2026-10-01T05:00:00.000Z');
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(
-      '/tracking/history?deviceId=1&from=2026-11-13T05%3A00%3A00.000Z&to=2026-11-20T05%3A00%3A00.000Z',
+      '/tracking/history?deviceId=1&from=2026-08-27T05%3A00%3A00.000Z&to=2026-10-01T05%3A00%3A00.000Z',
     ));
   });
 

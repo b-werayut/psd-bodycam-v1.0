@@ -1,8 +1,9 @@
 import { useLanguage } from '@/i18n/useLanguage';
-import { formatDayMonth, formatTime } from '@/lib/time';
+import { formatTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import type { RouteHistory } from '../history.contract';
-import { distanceText } from '../historyTimeline';
+import { spansYears } from '../historyRange';
+import { dayLabel, distanceText } from '../historyTimeline';
 import { CoordinatesCopy } from './CoordinatesCopy';
 
 type Endpoint = NonNullable<RouteHistory['start']>;
@@ -22,7 +23,8 @@ export function RouteSummary({ route, stops, onFocus }: {
     const point = route[kind];
     return point ? [{ kind, point }] : [];
   });
-  const clock = (point: Endpoint) => `${formatDayMonth(point.at, language)} ${formatTime(point.at, language, { seconds: true })}`;
+  const withYear = spansYears(route);
+  const clock = (point: Endpoint) => `${dayLabel(point.at, language, withYear)} ${formatTime(point.at, language, { seconds: true })}`;
 
   return (
     <section data-slot="route-summary" aria-label={t('tracking.history.routeSummary')}
