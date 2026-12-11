@@ -751,37 +751,41 @@ describe('HistoryPage', () => {
   });
 
   it('exports exact Bangkok times selected through both date pickers', async () => {
-    const user = userEvent.setup();
-    signIn(['tracking:history', 'devices:read', 'tracking:export']);
-    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
-    vi.mocked(gpsExportsApi.request).mockResolvedValue({
-      id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
-      fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
-    });
-    renderAt(q(yesterday));
-    await screen.findByTestId('route');
-    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
-    expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked();
-    expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(bangkokInstant(todayYmd, '12:00')!));
+    try {
+      const user = userEvent.setup();
+      signIn(['tracking:history', 'devices:read', 'tracking:export']);
+      vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+      vi.mocked(gpsExportsApi.request).mockResolvedValue({
+        id: '9', status: 1, progress: 0, fromDate: d1, toDate: d1, deviceCount: 1, rowCount: null,
+        fileName: null, fileSizeBytes: null, requestedAt: today.from, expiresAt: null, errorMessage: null,
+      });
+      renderAt(q(yesterday));
+      await screen.findByTestId('route');
+      await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+      expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked();
+      expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
 
-    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
-    await user.keyboard('{Escape}');
-    expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('00:00');
-    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
-    await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
-    expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('09:00');
-    await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาสิ้นสุด' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '01');
-    await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
-    await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
-    await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
-      deviceIds: ['1'], startAt: bangkokInstant(d1, '09:00'), endAt: bangkokInstant(todayYmd, '01:00'),
-    }));
-    expect(historyApi.history).toHaveBeenCalledTimes(1);
+      await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
+      await user.keyboard('{Escape}');
+      expect(dialog).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('00:00');
+      await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '09');
+      await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+      expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('09:00');
+      await user.click(within(dialog).getByRole('button', { name: 'วันและเวลาสิ้นสุด' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ชั่วโมง' }), '01');
+      await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+      await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
+      await waitFor(() => expect(gpsExportsApi.request).toHaveBeenCalledWith({
+        deviceIds: ['1'], startAt: bangkokInstant(d1, '09:00'), endAt: bangkokInstant(todayYmd, '01:00'),
+      }));
+      expect(historyApi.history).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
   });
 
   it('asks for both export times when no history range was loaded', async () => {
