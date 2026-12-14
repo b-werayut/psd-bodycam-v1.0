@@ -94,8 +94,7 @@ export const users = {
     'เข้าระบบด้วยบัญชี Microsoft ได้ หรือใช้ชื่อผู้ใช้กับรหัสผ่านที่ตั้งตรงนี้',
   'users.form.fromEntraHint': 'มาจาก Entra แก้ได้ที่ Entra เท่านั้น',
   'users.entraSync.title': 'ผู้ใช้จาก Entra',
-  'users.entraSync.description':
-    'เทียบรายชื่อใน Microsoft Entra ID กับบัญชีในระบบ สร้างบัญชีให้คนที่ยังไม่มี หรือผูกบัญชีเดิมกับ Microsoft เพื่อเข้าระบบด้วย SSO',
+  'users.entraSync.description': 'สร้างหรือผูกบัญชีจาก Microsoft Entra ID เพื่อเข้าระบบด้วย SSO',
   'users.entraSync.loading': 'กำลังดึงรายชื่อจาก Microsoft Entra ID…',
   'users.entraSync.loadFailed': 'ดึงรายชื่อจาก Microsoft Entra ID ไม่สำเร็จ',
   'users.entraSync.empty': 'ไม่ได้รับรายชื่อจาก Entra',

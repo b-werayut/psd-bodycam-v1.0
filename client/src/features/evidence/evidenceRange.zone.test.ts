@@ -16,7 +16,8 @@ describe('Bangkok range field under a non-Bangkok zone', () => {
 
   it('resolves the chosen Bangkok calendar day independently of the host zone', () => {
     const now = new Date('2026-11-26T17:40:00Z');
-    expect(recordingDatesFromParams(new URLSearchParams(), now)).toEqual({ fromDay: '2026-11-27', toDay: '2026-11-27' });
+    expect(recordingDatesFromParams(new URLSearchParams('date=2026-11-27'), now)).toEqual({ fromDay: '2026-11-27', toDay: '2026-11-27' });
+    expect(recordingDatesFromParams(new URLSearchParams(), now)).toBeNull();
     expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-25T18:00:00Z' }), now)).toEqual({ fromDay: '2026-11-26', toDay: '2026-11-26' });
     expect(dayRange('2026-11-26', now)).toEqual({ from: '2026-11-25T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' });
     expect(dayRange('2026-11-27', now).to).toBe(now.toISOString());

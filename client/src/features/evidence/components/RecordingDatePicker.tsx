@@ -11,6 +11,7 @@ import { bangkokDateOf, shiftDay } from '@/features/tracking-history/historyRang
 import type { Language } from '@/i18n/types';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatDayMonthYear } from '@/lib/time';
+import { cn } from '@/lib/utils';
 import {
   isSelectableRecordingDateRange, RECORDING_MAX_DAYS_BACK, type RecordingDateRange,
 } from '../evidenceRange';
@@ -22,27 +23,27 @@ function rangeLabel(range: RecordingDateRange, language: Language): string {
 }
 
 export function RecordingDatePicker({ value, now, onChange, disabled = false }: {
-  value: RecordingDateRange;
+  value: RecordingDateRange | null;
   now: Date;
   onChange(range: RecordingDateRange): void;
   disabled?: boolean;
 }) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
-  const label = rangeLabel(value, language);
+  const label = value ? rangeLabel(value, language) : t('evidence.day.placeholder');
   return (
     <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button id="evidence-day" type="button" variant="outline" disabled={disabled} aria-label={t('evidence.day')} title={label}
           className="h-11 w-full min-w-0 justify-start px-3 py-1 font-normal">
           <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-left text-control tabular-nums">{label}</span>
+          <span className={cn('min-w-0 flex-1 truncate text-left text-control tabular-nums', !value && 'text-muted-foreground')}>{label}</span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent role="dialog" aria-label={t('evidence.day')} align="end" collisionPadding={8}
         className="flex w-auto flex-col overflow-hidden rounded-md p-0">
-        <RecordingDateRangeForm key={`${value.fromDay}|${value.toDay}`} now={now}
+        <RecordingDateRangeForm key={value ? `${value.fromDay}|${value.toDay}` : ''} now={now}
           onApply={(range) => { onChange(range); setOpen(false); }} />
       </PopoverContent>
     </Popover>

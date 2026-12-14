@@ -60,8 +60,8 @@ export function EvidencePage() {
   const deviceId = params.get('deviceId')?.trim() ?? '';
   // Work-order selection changes playback bounds, not the loaded recording list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const searchRange = useMemo(() => recordingDateRange(dates, now), [deviceId, dates.fromDay, dates.toDay, today]);
-  const cameraDateContext = `${deviceId}|${dates.fromDay}|${dates.toDay}|${today}`;
+  const searchRange = useMemo(() => dates ? recordingDateRange(dates, now) : null, [deviceId, dates?.fromDay, dates?.toDay, today]);
+  const cameraDateContext = `${deviceId}|${dates?.fromDay ?? ''}|${dates?.toDay ?? ''}|${today}`;
 
   const devices = useQuery({ queryKey: ['evidence', 'devices'], queryFn: streamingApi.devices });
   const device = devices.data?.find((d) => d.id === deviceId) ?? null;
@@ -70,17 +70,17 @@ export function EvidencePage() {
   const cameraWorkOrders = useQuery({
     queryKey: ['evidence', 'work-orders', deviceId],
     queryFn: () => loadCameraWorkOrders(deviceId),
-    enabled: device !== null && canReadWorkOrders,
+    enabled: device !== null && searchRange !== null && canReadWorkOrders,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
 
-  const availableWorkOrders = canReadWorkOrders && cameraWorkOrders.data !== undefined
+  const availableWorkOrders = canReadWorkOrders && searchRange && cameraWorkOrders.data !== undefined
     ? cameraWorkOrders.data.filter((order) =>
       order.cameras.some((camera) => camera.deviceId === deviceId) && workOrderRangeWithin(order, searchRange) !== null)
     : null;
-  const context = `${cameraDateContext}|${searchRange.from}|${searchRange.to}`;
+  const context = `${cameraDateContext}|${searchRange?.from ?? ''}|${searchRange?.to ?? ''}`;
   const [seen, setSeen] = useState(context);
   const [segmentChoice, setSegmentChoice] = useState<SegmentChoice | null>(null);
   const [playingSegment, setPlayingSegment] = useState<RecordingFile | null>(null);
@@ -97,11 +97,11 @@ export function EvidencePage() {
   }
   const selectedWorkOrder = segmentChoice?.kind === 'work-order'
     ? availableWorkOrders?.find((order) => order.id === segmentChoice.workOrderId) ?? null : null;
-  const workOrderRange = selectedWorkOrder ? workOrderRangeWithin(selectedWorkOrder, searchRange) : null;
+  const workOrderRange = selectedWorkOrder && searchRange ? workOrderRangeWithin(selectedWorkOrder, searchRange) : null;
 
   const recordings = useQuery({
-    queryKey: ['evidence', 'recordings', deviceId, searchRange.from, searchRange.to],
-    queryFn: device ? () => streamingApi.recordings({ deviceId: device.id, ...searchRange }) : skipToken,
+    queryKey: ['evidence', 'recordings', deviceId, searchRange?.from, searchRange?.to],
+    queryFn: device && searchRange ? () => streamingApi.recordings({ deviceId: device.id, ...searchRange }) : skipToken,
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -113,12 +113,14 @@ export function EvidencePage() {
     const id = next.deviceId ?? deviceId;
     if (id) search.set('deviceId', id);
     const range = next.dates ?? dates;
-    search.set('fromDate', range.fromDay);
-    search.set('toDate', range.toDay);
+    if (range) {
+      search.set('fromDate', range.fromDay);
+      search.set('toDate', range.toDay);
+    }
     setParams(search);
   };
 
-  const segments: SegmentsState = !device
+  const segments: SegmentsState = !device || !searchRange
     ? { kind: 'idle' }
     : recordings.isFetching
       ? { kind: 'loading' }
@@ -215,7 +217,7 @@ export function EvidencePage() {
                   {t(selection ? 'evidence.player.readyTitle' : 'evidence.player.empty')}
                 </EmptyTitle>
                 <EmptyDescription className="stream-stage__hint text-caption">
-                  {t(!device ? 'evidence.player.chooseCamera' : noRecordings ? 'evidence.player.emptyHint' : selection ? selectedWorkOrder ? 'evidence.player.workOrderSelectionReady' : 'evidence.player.selectionReady' : 'evidence.player.chooseFile')}
+                  {t(!device || !searchRange ? 'evidence.player.chooseCamera' : noRecordings ? 'evidence.player.emptyHint' : selection ? selectedWorkOrder ? 'evidence.player.workOrderSelectionReady' : 'evidence.player.selectionReady' : 'evidence.player.chooseFile')}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -243,13 +245,13 @@ export function EvidencePage() {
                 <SearchSelect id="evidence-work-order" value={selectedWorkOrder?.id ?? ''}
                   onChange={(id) => setSegmentChoice(id ? { kind: 'work-order', workOrderId: id } : null)}
                   options={(availableWorkOrders ?? []).map((order) => ({ value: order.id, label: [order.workOrderNo, order.title].filter(Boolean).join(' · ') }))}
-                  wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : !canReadWorkOrders ? 'evidence.workOrder.noPermission' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
+                  wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : !canReadWorkOrders ? 'evidence.workOrder.noPermission' : !searchRange ? 'evidence.workOrder.pickDate' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
                   emptyText={t('evidence.workOrder.noMatches')} clearLabel={t('evidence.workOrder.clearFilter')}
-                  disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending} />
+                  disabled={!device || !searchRange || !canReadWorkOrders || cameraWorkOrders.isPending} />
               </Field>
             </FieldGroup>
             {selectedWorkOrder && segments.kind === 'ready' && !selection ? <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.segments.emptyWorkOrder')}</p> : null}
-            {device && canReadWorkOrders && cameraWorkOrders.isPending ? (
+            {device && searchRange && canReadWorkOrders && cameraWorkOrders.isPending ? (
               <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.loadingPeriods')}</p>
             ) : null}
             {canReadWorkOrders && cameraWorkOrders.isError ? (
@@ -284,7 +286,7 @@ export function EvidencePage() {
               </Can>
             </div>
             <Can permission="evidence:export">
-              {exportRange ? <p className="mt-2 text-caption tabular-nums text-muted-foreground">{t('evidence.download.chosenRange', { range: recordingClock({ startAt: exportRange.from, endAt: exportRange.to }, language, { includeDate: dates.fromDay !== dates.toDay }) })}</p> : null}
+              {exportRange ? <p className="mt-2 text-caption tabular-nums text-muted-foreground">{t('evidence.download.chosenRange', { range: recordingClock({ startAt: exportRange.from, endAt: exportRange.to }, language, { includeDate: dates?.fromDay !== dates?.toDay }) })}</p> : null}
               <EvidenceDownloadStatus download={download} name={downloadName} blocked={exportBlocked} onRequest={() => setExportOpen(true)} />
               {exportOpen && selection && device ? (
                 <EvidenceExportDialog segment={selection} initialRange={exportRange}
@@ -300,7 +302,7 @@ export function EvidencePage() {
         </aside>
       </div>
 
-      <RecordingSegmentsPanel state={segments} range={searchRange} activeKey={activeKey} selectedRange={selection} onSelect={selectFile} />
+      <RecordingSegmentsPanel state={segments} range={searchRange ?? recordingDateRange({ fromDay: today, toDay: today }, now)} activeKey={activeKey} selectedRange={selection} onSelect={selectFile} />
     </div>
   );
 }

@@ -185,7 +185,8 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     return `${dayLabel(iso, language, spansYears(query))} ${formatTime(iso, language)}${second ? `:${String(second).padStart(2, '0')}` : ''}`;
   };
 
-  const exportRange = draftWindow && problem !== 'endBeforeStart' ? draftWindow : hasLoadedRange ? { from: query.from, to: query.to } : null;
+  const typedExportRange = draftWindow && problem !== 'endBeforeStart' ? draftWindow : null;
+  const exportRange = typedExportRange ?? (hasLoadedRange ? { from: query.from, to: query.to } : null);
   const route = hasLoadedRange ? history.data : undefined;
   const error = history.isError ? apiErrorOf(history.error, t).message : null;
   const stops = route?.timeline.filter((item) => item.kind === 'stop').length ?? 0;
@@ -195,16 +196,9 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     if (fieldError !== edge || problem === null) return null;
     const suggestExport = problem === 'tooLong' && canExport;
     return (
-      <>
-        <p id={`${idPrefix}-${edge}-error`} role="alert" className="text-caption text-destructive">
-          {t(suggestExport ? 'tracking.history.rangeTooLongExport' : PROBLEM_KEY[problem], { days: HISTORY_MAX_DAYS })}
-        </p>
-        {suggestExport ? (
-          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setExportOpen(true)}>
-            <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.history.exportThisRange')}
-          </Button>
-        ) : null}
-      </>
+      <p id={`${idPrefix}-${edge}-error`} role="alert" className="text-caption text-destructive">
+        {t(suggestExport ? 'tracking.history.rangeTooLongExport' : PROBLEM_KEY[problem], { days: HISTORY_MAX_DAYS })}
+      </p>
     );
   };
 
@@ -246,12 +240,14 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
             emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
             disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
-            aria-describedby={`${idPrefix}-work-order-hint`}
+            aria-describedby={canReadWorkOrders ? undefined : `${idPrefix}-work-order-hint`}
             className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
         </Field>
-        <p id={`${idPrefix}-work-order-hint`} className={canReadWorkOrders && (workOrderChoice || hasLoadedRange) ? 'sr-only' : 'text-caption text-muted-foreground'}>
-          {t(canReadWorkOrders ? 'tracking.history.workOrderHint' : 'evidence.workOrder.noPermission')}
-        </p>
+        {canReadWorkOrders ? null : (
+          <p id={`${idPrefix}-work-order-hint`} className="text-caption text-muted-foreground">
+            {t('evidence.workOrder.noPermission')}
+          </p>
+        )}
         {canReadWorkOrders && cameraWorkOrders.isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
             <p>{t('evidence.workOrder.loadFailed')}</p>
@@ -293,6 +289,12 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
               {rangeError(idPrefix, 'end')}
             </Field>
           </FieldGroup>
+          {canExport ? (
+            <Button type="button" variant="outline" className="w-full min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1"
+              disabled={!typedExportRange} onClick={() => setExportOpen(true)}>
+              <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.history.exportThisRange')}
+            </Button>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!hasCamera || problem !== null} onClick={show}>
               {t('tracking.history.show')}

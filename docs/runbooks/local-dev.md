@@ -127,7 +127,7 @@ API ทุก replica ต้องใช้ `STREAM_URL_SECRET` เดียว�
 
 - ต้องรัน worker ที่มี role `media` (`WORKER_ROLES` ไม่ตั้ง = ทุก role) และมี Redis (คิว BullMQ `gps-export`) · ไม่ต้องใช้ ffmpeg หรือ VPN ถ้ามีจุด GPS อยู่ใน DB แล้ว
 - ผู้ใช้ต้องมี `tracking:export` (`admin`, `companyadmin1`, `operator1` ของ seed มี · `viewer1` ไม่มี ⇒ ไม่เห็นปุ่ม)
-- เปิดเมนู ประวัติเส้นทาง → กด Export Excel → เลือกกล้อง 1–30 ตัว + ช่วงวัน (ย้อนได้ 3 เดือน) → สร้างไฟล์ → รอ → ดาวน์โหลด · ไฟล์อยู่ที่ `STORAGE_LOCAL_DIR/gps-exports` ลบเองหลัง 24 ชม. โดย `GpsExportCleanup` (ทุก 60 วินาที)
+- เปิดเมนู ประวัติเส้นทาง → กด Export ข้อมูลประวัติเส้นทาง (หรือ Export ช่วงนี้เป็น Excel ใต้ช่องสิ้นสุด) → เลือกกล้อง 1–30 ตัว + ช่วงวัน (ย้อนได้ 3 เดือน) → สร้างไฟล์ → รอ → ดาวน์โหลด · ไฟล์อยู่ที่ `STORAGE_LOCAL_DIR/gps-exports` ลบเองหลัง 24 ชม. โดย `GpsExportCleanup` (ทุก 60 วินาที)
 - ถ้ามีงานค้างอยู่ สั่งใหม่ไม่ได้ (409 `GPS_EXPORT_IN_PROGRESS`) · พื้นที่ว่างของดิสก์ต่ำกว่า `GPS_EXPORT_MIN_FREE_MB` (2048) งานไม่เริ่ม ⇒ ลดค่านี้ใน `server/.env` ถ้าเครื่อง dev ดิสก์ใกล้เต็ม
 - env ที่เกี่ยวข้อง (ดู `.env.example`): `GPS_EXPORT_CONCURRENCY`, `GPS_EXPORT_TIMEOUT_MINUTES`, `GPS_EXPORT_MIN_FREE_MB`, `GPS_EXPORT_RATE_LIMIT_PER_HOUR` (ต่อผู้ใช้), `GPS_DOWNLOAD_RATE_LIMIT_PER_MIN` (ต่อ IP)
 

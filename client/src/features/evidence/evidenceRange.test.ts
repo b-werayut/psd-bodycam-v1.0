@@ -32,8 +32,8 @@ describe('recording search windows', () => {
     expect(recordingDatesFromParams(new URLSearchParams('date=2026-11-25'), NOW)).toEqual({ fromDay: '2026-11-25', toDay: '2026-11-25' });
     expect(recordingDatesFromParams(new URLSearchParams('fromDate=2026-10-28&toDate=2026-11-26'), NOW)).toEqual({ fromDay: '2026-10-28', toDay: '2026-11-26' });
     expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-23T17:00:00Z', to: '2026-11-25T17:00:00Z' }), NOW)).toEqual({ fromDay: '2026-11-24', toDay: '2026-11-25' });
-    for (const search of ['fromDate=2026-10-27&toDate=2026-11-26', 'fromDate=2026-11-26&toDate=2026-11-27', 'fromDate=2026-11-25&toDate=2026-11-24', 'fromDate=invalid&toDate=2026-11-26', 'fromDate=2026-11-25', 'date=invalid', 'from=invalid']) {
-      expect(recordingDatesFromParams(new URLSearchParams(search), NOW)).toEqual({ fromDay: '2026-11-26', toDay: '2026-11-26' });
+    for (const search of ['', 'deviceId=1', 'fromDate=2026-10-27&toDate=2026-11-26', 'fromDate=2026-11-26&toDate=2026-11-27', 'fromDate=2026-11-25&toDate=2026-11-24', 'fromDate=invalid&toDate=2026-11-26', 'fromDate=2026-11-25', 'date=invalid', 'from=invalid']) {
+      expect(recordingDatesFromParams(new URLSearchParams(search), NOW)).toBeNull();
     }
     expect(ranges.recordingDateRange({ fromDay: '2026-10-28', toDay: '2026-11-26' }, NOW))
       .toEqual({ from: '2026-10-27T17:00:00.000Z', to: NOW.toISOString() });

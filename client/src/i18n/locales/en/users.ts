@@ -94,8 +94,7 @@ export const users = {
     'Can sign in with Microsoft, or with the username and password set here',
   'users.form.fromEntraHint': 'From Entra. Change it in Entra only',
   'users.entraSync.title': 'Entra users',
-  'users.entraSync.description':
-    'Compares the Microsoft Entra ID directory with the accounts in this system. Create accounts for people who have none, or link existing accounts to Microsoft for SSO',
+  'users.entraSync.description': 'Create or link accounts from Microsoft Entra ID for SSO sign-in',
   'users.entraSync.loading': 'Loading the Microsoft Entra ID directory…',
   'users.entraSync.loadFailed': 'Could not load the Microsoft Entra ID directory',
   'users.entraSync.empty': 'No users came back from Entra',

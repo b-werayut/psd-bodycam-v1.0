@@ -53,9 +53,7 @@ export function recordingRangePosition(
   return { left: ((start - origin) / duration) * 100, width: ((end - start) / duration) * 100 };
 }
 
-export function recordingDatesFromParams(params: URLSearchParams, now: Date): RecordingDateRange {
-  const today = bangkokDateOf(now);
-  const fallback = { fromDay: today, toDay: today };
+export function recordingDatesFromParams(params: URLSearchParams, now: Date): RecordingDateRange | null {
   let fromDay = params.get('fromDate') ?? '', toDay = params.get('toDate') ?? '';
   if (!params.has('fromDate') && !params.has('toDate')) {
     const date = params.get('date');
@@ -63,13 +61,13 @@ export function recordingDatesFromParams(params: URLSearchParams, now: Date): Re
     else {
       const from = Date.parse(params.get('from') ?? '');
       const to = Date.parse(params.get('to') ?? '');
-      if (!Number.isFinite(from)) return fallback;
-      if (Number.isFinite(to) && to <= from) return fallback;
+      if (!Number.isFinite(from)) return null;
+      if (Number.isFinite(to) && to <= from) return null;
       fromDay = bangkokDateOf(new Date(from));
       toDay = Number.isFinite(to) ? bangkokDateOf(new Date(to - 1)) : fromDay;
     }
   }
-  return isSelectableRecordingDateRange({ fromDay, toDay }, now) ? { fromDay, toDay } : fallback;
+  return isSelectableRecordingDateRange({ fromDay, toDay }, now) ? { fromDay, toDay } : null;
 }
 
 export function recordingDateRange(dates: RecordingDateRange, now: Date): EvidenceRange {

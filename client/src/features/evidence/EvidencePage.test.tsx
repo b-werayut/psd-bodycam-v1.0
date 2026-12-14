@@ -523,19 +523,39 @@ describe('EvidencePage daily segments', () => {
     expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a fresh current-day snapshot when the camera is selected after leaving the page open', async () => {
+  it('waits for a date before loading recordings or work orders after choosing a camera', async () => {
+    renderAt();
+    const camera = screen.getByRole('combobox', { name: 'กล้อง' });
+    await waitFor(() => expect(camera).toBeEnabled());
+    await userEvent.click(camera);
+    await userEvent.click(screen.getByRole('option', { name: /CAM-1/ }));
+    const workOrderPicker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+    expect(await screen.findByText('เลือกกล้องและช่วงวันที่ แล้วเลือกวิดีโอที่ต้องการดู')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('?deviceId=1');
+    expect(screen.getByTestId('location')).not.toHaveTextContent('Date=');
+    expect(screen.getByRole('button', { name: 'ช่วงวันที่' })).toHaveTextContent('เลือกช่วงวันที่');
+    expect(workOrderPicker).toBeDisabled();
+    expect(workOrderPicker).toHaveAttribute('placeholder', 'เลือกช่วงวันที่ก่อนค้นหาใบงาน');
+    expect(streamingApi.recordings).not.toHaveBeenCalled();
+    expect(workOrdersApi.list).not.toHaveBeenCalled();
+    await chooseDay(NOW_DAY);
+    await readyList();
+    expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({ deviceId: '1', from: at('00:00'), to: at('00:00', TODAY) });
+    expect(workOrdersApi.list).toHaveBeenCalledWith({ deviceId: '1', page: 1, pageSize: 100 });
+    expect(screen.getByTestId('location')).toHaveTextContent(`fromDate=${NOW_DAY}`);
+  });
+
+  it('takes a fresh current-day snapshot when today is chosen after leaving the page open', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {
       vi.setSystemTime(new Date('2026-11-26T09:00:00+07:00'));
       vi.mocked(streamingApi.recordings).mockResolvedValue({
         data: [file(at('10:00', '2026-11-26'), at('10:10', '2026-11-26'))], from: '', to: '',
       });
-      renderAt();
-      const camera = screen.getByRole('combobox', { name: 'กล้อง' });
-      await waitFor(() => expect(camera).toBeEnabled());
+      renderAt('?deviceId=1');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'ช่วงวันที่' })).toBeEnabled());
       act(() => { vi.advanceTimersByTime(3 * 3_600_000); });
-      fireEvent.click(camera);
-      fireEvent.click(await screen.findByRole('option', { name: /CAM-1/ }));
+      await chooseDay('2026-11-26');
       await readyList();
       expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({
         deviceId: '1', from: at('00:00', '2026-11-26'), to: at('12:00', '2026-11-26'),
@@ -563,17 +583,6 @@ describe('EvidencePage daily segments', () => {
       });
       expect(screen.queryByTestId('player')).toBeNull();
       expect(fileRows()[0]).toHaveTextContent('23:50');
-    } finally { vi.useRealTimers(); }
-  });
-
-  it('moves the default day at Bangkok midnight without reloading', () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    try {
-      vi.setSystemTime(new Date('2026-11-26T16:59:40.000Z')); renderAt();
-      const picker = screen.getByRole('button', { name: 'ช่วงวันที่' });
-      expect(picker).toHaveTextContent('26 พ.ย. 2569');
-      act(() => { vi.advanceTimersByTime(60_000); });
-      expect(picker).toHaveTextContent('27 พ.ย. 2569');
     } finally { vi.useRealTimers(); }
   });
 });

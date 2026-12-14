@@ -6,9 +6,9 @@ import { recordingDatesFromParams } from './evidenceRange';
 const NOW = new Date('2026-11-26T08:00:00.000Z');
 
 describe('evidence url and file name edges', () => {
-  it('falls back to today when a legacy from/to range ends before it starts', () => {
+  it('leaves the dates empty when a legacy from/to range ends before it starts', () => {
     expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-25T17:00:00Z', to: '2026-11-24T17:00:00Z' }), NOW))
-      .toEqual({ fromDay: '2026-11-26', toDay: '2026-11-26' });
+      .toBeNull();
     expect(recordingDatesFromParams(new URLSearchParams({ from: '2026-11-25T01:00:00Z' }), NOW))
       .toEqual({ fromDay: '2026-11-25', toDay: '2026-11-25' });
   });
