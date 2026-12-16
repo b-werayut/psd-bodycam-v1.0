@@ -34,6 +34,16 @@ describe('useAppNavigate', () => {
     expect(navigate).toHaveBeenCalledWith('/users', { viewTransition: false });
   });
 
+  it('supports object destinations and query-only targets', () => {
+    const { result } = renderHook(() => useAppNavigate());
+    result.current({ pathname: '/users', search: '?page=2' });
+    expect(navigate).toHaveBeenLastCalledWith({ pathname: '/users', search: '?page=2' }, { viewTransition: true });
+    result.current({ search: '?page=3' });
+    expect(navigate).toHaveBeenLastCalledWith({ search: '?page=3' }, { viewTransition: true });
+    result.current('/login?reason=expired#form');
+    expect(navigate).toHaveBeenLastCalledWith('/login?reason=expired#form', { viewTransition: false });
+  });
+
   it('swallows a rejected navigation', async () => {
     const rejection = Promise.reject(new Error('blocked'));
     navigate.mockReturnValue(rejection);
