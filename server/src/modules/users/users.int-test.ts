@@ -224,6 +224,7 @@ describe('PATCH /api/users/:id', () => {
 
   it('allows setting and clearing a phone for a Microsoft-managed account', async () => {
     const id = ids.get(`${PREFIX}victim`)!;
+    await sql`update "Users" set "AzureObjectId" = '33333333-4444-5555-6666-777777777777' where "Id" = ${id}`;
     const updated = await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ phone: ' 0812345678 ' });
     expect(updated.status).toBe(200);
     expect(updated.body.phone).toBe('0812345678');
@@ -233,8 +234,18 @@ describe('PATCH /api/users/:id', () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.phone).toBeNull();
   });
-  it('rejects manual profile changes for accounts with email without writing any fields', async () => {
+  it('lets an unlinked account with email fix its name and email', async () => {
     const id = ids.get(`${PREFIX}victim`)!;
+    const r = await http.patch(`/api/users/${id}`).set('Authorization', admin)
+      .send({ firstName: 'Fixed', lastName: 'Name', email: 't7u_fixed@example.test' });
+    expect(r.status).toBe(200);
+    const [row] = await sql`select "FirstName", "LastName", "Email" from "Users" where "Id" = ${id}`;
+    expect(row).toEqual({ FirstName: 'Fixed', LastName: 'Name', Email: 't7u_fixed@example.test' });
+  });
+
+  it('rejects manual profile changes for linked accounts without writing any fields', async () => {
+    const id = ids.get(`${PREFIX}victim`)!;
+    await sql`update "Users" set "AzureObjectId" = '33333333-4444-5555-6666-777777777777' where "Id" = ${id}`;
     for (const body of [
       { firstName: 'Changed' }, { lastName: 'Changed' }, { email: 'other@example.test' }, { email: null },
     ]) {
@@ -400,7 +411,7 @@ describe('employee ref of team leader accounts', () => {
 
     const created = await post({ username: `${PREFIX}lead3`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER', bookingEmployeeRef: 'T5U-EMP-1' });
     expect(created.status).toBe(409);
-    expect(created.body).toMatchObject({ code: 'EMPLOYEE_REF_TAKEN', message: 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว' });
+    expect(created.body).toMatchObject({ code: 'EMPLOYEE_REF_TAKEN', message: 'รหัสอ้างอิง Booking นี้ผูกกับบัญชีอื่นแล้ว' });
 
     const updated = await patch(second, { bookingEmployeeRef: 'T5U-EMP-1' });
     expect(updated.status).toBe(409);

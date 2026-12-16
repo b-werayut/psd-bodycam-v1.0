@@ -70,8 +70,7 @@ export function UserFormDialog({
   );
   const ssoOnly = !user && Boolean(original.azureObjectId);
   const microsoftLinked = Boolean(original.azureObjectId || user?.azureLinked);
-  const microsoftProfile = Boolean(original.email.trim() || original.azureObjectId || user?.azureLinked);
-  const entraHint = microsoftProfile ? t('users.form.fromEntraHint') : undefined;
+  const entraHint = microsoftLinked ? t('users.form.fromEntraHint') : undefined;
   const [values, setValues] = useState<UserFormValues>(original);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,14 +223,14 @@ export function UserFormDialog({
               value={values.firstName}
               onChange={(e) => set('firstName', e.target.value)}
               maxLength={NAME_MAX}
-              disabled={microsoftProfile}
+              disabled={microsoftLinked}
               className="min-h-11"
             />
           </FormField>
           <FormField
             id="user-lastname"
             label={t('users.form.lastName')}
-            optionalText={microsoftProfile ? undefined : t('common.optional')}
+            optionalText={microsoftLinked ? undefined : t('common.optional')}
             hint={entraHint}
             error={errorOf('lastName')}
           >
@@ -241,14 +240,14 @@ export function UserFormDialog({
               value={values.lastName}
               onChange={(e) => set('lastName', e.target.value)}
               maxLength={NAME_MAX}
-              disabled={microsoftProfile}
+              disabled={microsoftLinked}
               className="min-h-11"
             />
           </FormField>
           <FormField
             id="user-email"
             label={t('users.form.email')}
-            optionalText={microsoftProfile ? undefined : t('common.optional')}
+            optionalText={microsoftLinked ? undefined : t('common.optional')}
             hint={entraHint}
             error={errorOf('email')}
           >
@@ -259,7 +258,7 @@ export function UserFormDialog({
               value={values.email}
               onChange={(e) => set('email', e.target.value)}
               maxLength={255}
-              disabled={microsoftProfile}
+              disabled={microsoftLinked}
               className="min-h-11"
             />
           </FormField>

@@ -91,7 +91,7 @@ export class SetupCodeService {
       changes: failure ? { reason: failure } : null,
     });
     if (failure || !user) throw setupCodeInvalid();
-    this.notifier.notify(user.Id, { scope: 'account', reason: REVOKE_REASON.SETUP_PASSWORD });
+    this.notifier.notify(user.Id, { scope: 'account', reason: REVOKE_REASON.SETUP_PASSWORD, code: 'password-setup' });
   }
 
   private async consume(tx: DrizzleExecutor, username: string, code: string, newPassword: string): Promise<Outcome> {

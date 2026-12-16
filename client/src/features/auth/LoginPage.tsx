@@ -37,6 +37,7 @@ import {
   type SignInError,
 } from './loginOptions';
 import { MicrosoftMark } from './MicrosoftMark';
+import { isNeutralNotice } from './sessionRevoked';
 import { clearAzureSession, completeAzureSignIn, startAzureSignIn } from './msalClient';
 
 const FIELD_BASE =
@@ -208,6 +209,8 @@ export function LoginPage() {
         setError({ key: 'auth.errorInvalid' });
       } else if (rejected && info.code) {
         setError({ message: info.message });
+      } else if (info.status === 429) {
+        setError({ key: 'auth.errorTooMany' });
       } else {
         setError({ key: 'auth.errorUnavailable' });
       }
@@ -292,11 +295,11 @@ export function LoginPage() {
           {signedOutNotice ? (
             <Alert
               data-slot="signed-out-notice"
-              variant={signedOutNotice.key === 'auth.passwordChanged' ? 'default' : 'destructive'}
+              variant={isNeutralNotice(signedOutNotice.key) ? 'default' : 'destructive'}
               feedbackScope="page"
               className="mb-5"
             >
-              {signedOutNotice.key === 'auth.passwordChanged' ? (
+              {isNeutralNotice(signedOutNotice.key) ? (
                 <CheckCircle2 className="size-4" aria-hidden="true" />
               ) : (
                 <AlertCircle className="size-4" aria-hidden="true" />

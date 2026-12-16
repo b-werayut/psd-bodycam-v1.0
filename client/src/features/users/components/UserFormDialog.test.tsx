@@ -215,7 +215,7 @@ describe('Microsoft-managed profile fields', () => {
     expect(vi.mocked(api.post).mock.calls[0]![1]).not.toHaveProperty('password');
   });
   it.each([
-    ['an account with email', account()],
+    ['a linked account with email', account({ azureLinked: true })],
     ['a linked account without email', account({ email: null, azureLinked: true })],
   ])('disables name, surname, and email for %s while allowing role changes', async (_label, user) => {
     const events = userEvent.setup();
@@ -229,6 +229,20 @@ describe('Microsoft-managed profile fields', () => {
     await events.selectOptions(role, 'VIEWER');
     await events.click(within(dialog).getByRole('button', { name: /^บันทึก$/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { roleCode: 'VIEWER' }));
+  });
+
+  it('keeps an unlinked account with email editable so a typo can be fixed', async () => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+    const email = document.getElementById('user-email')!;
+    expect(document.getElementById('user-firstname')).toBeEnabled();
+    expect(document.getElementById('user-lastname')).toBeEnabled();
+    expect(email).toBeEnabled();
+    expect(screen.queryByText('มาจาก Entra แก้ได้ที่ Entra เท่านั้น')).not.toBeInTheDocument();
+    await events.clear(email);
+    await events.type(email, 'somchai.j@example.test');
+    await events.click(screen.getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { email: 'somchai.j@example.test' }));
   });
 
   it('keeps local profiles without email editable, including while entering their first email', async () => {

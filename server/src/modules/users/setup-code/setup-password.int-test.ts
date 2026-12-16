@@ -88,7 +88,11 @@ describe('POST /api/auth/setup-password', () => {
     expect((await login(`${PREFIX}op`, NEW_PASSWORD)).status).toBe(200);
     expect((await login(`${PREFIX}op`, PASSWORD)).status).toBe(401);
     expect((await http.post('/api/auth/refresh').set('Cookie', cookie)).status).toBe(401);
-    expect(revoked).toHaveBeenCalledWith(ids.get(`${PREFIX}op`), { scope: 'account', reason: REVOKE_REASON.SETUP_PASSWORD });
+    expect(revoked).toHaveBeenCalledWith(ids.get(`${PREFIX}op`), {
+      scope: 'account',
+      reason: REVOKE_REASON.SETUP_PASSWORD,
+      code: 'password-setup',
+    });
     expect(await codeRow('op')).toEqual({ SetupCodeHash: null, SetupCodeExpiresAt: null, SetupCodeAttempts: 0 });
     expect(failure(await setup(`${PREFIX}op`, code, 'Another-Pass-12'))).toEqual(INVALID);
   });

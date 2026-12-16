@@ -7,6 +7,10 @@ describe('revokedNoticeKey', () => {
     expect(revokedNoticeKey({ scope: 'account', reason: 'x', code: 'password-changed' })).toBe('auth.passwordChanged');
   });
 
+  it('picks the password-setup notice from the code', () => {
+    expect(revokedNoticeKey({ scope: 'account', reason: 'x', code: 'password-setup' })).toBe('auth.passwordSetup');
+  });
+
   it('keeps the revoked notice for other reasons', () => {
     expect(revokedNoticeKey({ scope: 'account', reason: 'x' })).toBe('auth.sessionRevoked');
     expect(revokedNoticeKey(null)).toBe('auth.sessionRevoked');

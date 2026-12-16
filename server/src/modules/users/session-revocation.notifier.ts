@@ -1,7 +1,7 @@
 export const SESSION_REVOCATION_NOTIFIER = Symbol('SESSION_REVOCATION_NOTIFIER');
 
 export type SessionRevocation =
-  | { scope: 'account'; reason: string; code?: 'password-changed' }
+  | { scope: 'account'; reason: string; code?: 'password-changed' | 'password-setup' }
   | { scope: 'device'; userDeviceId: string; reason: string };
 
 export interface SessionRevocationNotifier {

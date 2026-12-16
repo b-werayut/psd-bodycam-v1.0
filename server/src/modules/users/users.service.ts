@@ -34,7 +34,7 @@ const UNIQUE_CODES: Record<string, [string, string]> = {
   UQ_Users_Username: ['USERNAME_TAKEN', 'ชื่อผู้ใช้นี้ถูกใช้แล้ว'],
   UQ_Users_Email: ['EMAIL_TAKEN', 'อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว'],
   UQ_Users_AzureObjectId: ['AZURE_ACCOUNT_TAKEN', 'บัญชี Microsoft นี้ผูกกับผู้ใช้อื่นแล้ว'],
-  UQ_Users_BookingEmployeeRef: ['EMPLOYEE_REF_TAKEN', 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว'],
+  UQ_Users_BookingEmployeeRef: ['EMPLOYEE_REF_TAKEN', 'รหัสอ้างอิง Booking นี้ผูกกับบัญชีอื่นแล้ว'],
   UQ_Users_EmployeeCode: ['EMPLOYEE_CODE_TAKEN', 'รหัสพนักงานนี้ถูกใช้แล้ว'],
 };
 
@@ -169,15 +169,14 @@ export class UsersService {
     const nextRole = dto.roleCode ?? target.RoleCode;
     if (dto.password && adminSetsPassword(nextRole)) throw passwordSelfService(nextRole);
     const username = dto.username === undefined ? undefined : normalizeUsername(dto.username);
-    if (username !== undefined && username !== normalizeUsername(target.Username) &&
-      (target.AzureObjectId || dto.azureObjectId)) {
+    const microsoftLinked = Boolean(target.AzureObjectId || dto.azureObjectId);
+    if (microsoftLinked && username !== undefined && username !== normalizeUsername(target.Username)) {
       throw new AppException(
         409, 'MICROSOFT_USERNAME_READ_ONLY',
         'ชื่อผู้ใช้ของบัญชีนี้อ้างอิงจาก Microsoft ให้แก้ไขที่ Microsoft',
       );
     }
-    const microsoftProfile = Boolean(target.Email?.trim() || target.AzureObjectId || dto.azureObjectId);
-    if (microsoftProfile && (
+    if (microsoftLinked && (
       (dto.firstName !== undefined && dto.firstName !== target.FirstName) ||
       (dto.lastName !== undefined && dto.lastName !== target.LastName) ||
       (dto.email !== undefined && dto.email !== target.Email)

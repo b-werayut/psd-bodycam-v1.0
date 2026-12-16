@@ -165,6 +165,15 @@ describe('LoginPage', () => {
     expect(notice?.className).not.toContain('text-destructive');
   });
 
+  it('the password-setup notice is neutral, not the destructive alert', async () => {
+    useAuthStore.setState({ notice: { key: 'auth.passwordSetup' } });
+    renderLogin();
+    await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
+    const notice = document.querySelector('[data-slot="signed-out-notice"]');
+    expect(notice).toHaveTextContent('ตั้งรหัสผ่านใหม่ด้วยรหัสตั้งค่าแล้ว เข้าสู่ระบบด้วยรหัสผ่านใหม่');
+    expect(notice?.className).not.toContain('text-destructive');
+  });
+
   it('other signed-out notices stay destructive', async () => {
     useAuthStore.setState({ notice: { key: 'auth.sessionRevoked' } });
     renderLogin();
@@ -766,6 +775,21 @@ describe('LoginPage', () => {
     expect(document.querySelector('#password-form')).toContainElement(alert);
     expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveAttribute('aria-invalid', 'false');
     expect(screen.getByLabelText('รหัสผ่าน')).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('too many attempts says so instead of a connection error', async () => {
+    vi.mocked(authApi.login).mockRejectedValue(
+      apiRejection(429, { code: 'TOO_MANY_REQUESTS', message: 'ส่งคำขอถี่เกินไป ลองใหม่ภายหลัง' }),
+    );
+    renderLogin();
+    await openPasswordForm();
+
+    fireEvent.change(screen.getByLabelText('ชื่อผู้ใช้'), { target: { value: 'operator' } });
+    fireEvent.change(screen.getByLabelText('รหัสผ่าน'), { target: { value: 'password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('ลองเข้าสู่ระบบหลายครั้งเกินไป รอสักครู่แล้วลองใหม่');
+    expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('เก็บค่าที่กรอกไว้และบอกว่ารหัสผ่านไม่ถูกต้อง', async () => {
