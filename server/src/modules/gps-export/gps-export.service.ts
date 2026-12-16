@@ -11,6 +11,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, GpsExports } from '../../db/schema';
 import { GpsLocations } from '../../db/schema.partitioned';
+import { visibleDeviceCondition } from '../devices/device-visibility';
 import { openDownloadTicket, sealDownloadTicket } from '../evidence-export/download-ticket';
 import { exportNotFound, resolveReadyFile, userHasLiveGrant } from '../evidence-export/export-download';
 import { streamUrlKey } from '../streaming/url-seal';
@@ -84,7 +85,7 @@ export class GpsExportService {
     const devices = await this.db
       .select({ deviceId: Devices.Id, code: Devices.DeviceCode })
       .from(Devices)
-      .where(and(inArray(Devices.Id, wanted), eq(Devices.IsDeleted, false)));
+      .where(and(inArray(Devices.Id, wanted), eq(Devices.IsDeleted, false), visibleDeviceCondition(user)));
     if (devices.length !== wanted.length) {
       throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
     }

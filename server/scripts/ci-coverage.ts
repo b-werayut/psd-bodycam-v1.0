@@ -1,8 +1,8 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { createCoverageMap } from 'istanbul-lib-coverage';
+import { join, relative } from 'node:path';
+import { createCoverageMap, type CoverageSummary } from 'istanbul-lib-coverage';
 import { createContext } from 'istanbul-lib-report';
 import { create as createReport } from 'istanbul-reports';
 
@@ -10,6 +10,8 @@ const ROOT = join(__dirname, '..');
 const POSTGRES_IMAGE = process.env.CI_POSTGRES_IMAGE || 'postgres:16-alpine';
 const REDIS_IMAGE = process.env.CI_REDIS_IMAGE || 'redis:7-alpine';
 const READY_TIMEOUT_MS = 90_000;
+const COVERAGE_THRESHOLD = 100;
+const COVERAGE_METRICS = ['statements', 'branches', 'functions', 'lines'] as const;
 const SUITE_COVERAGE = {
   unit: join(ROOT, 'coverage', 'unit', 'coverage-final.json'),
   integration: join(ROOT, 'coverage', 'integration', 'coverage-final.json'),
@@ -128,7 +130,13 @@ function vitest(label: string, configArgs: string[], coverageDir: string, junitF
   return result.status === 0;
 }
 
-function mergeCoverage(): void {
+function belowThreshold(summary: CoverageSummary): string[] {
+  return COVERAGE_METRICS.filter((metric) => summary[metric].pct < COVERAGE_THRESHOLD).map(
+    (metric) => `${metric} ${summary[metric].pct}%`,
+  );
+}
+
+function mergeCoverage(): string[] {
   const map = createCoverageMap({});
   for (const [label, file] of Object.entries(SUITE_COVERAGE)) {
     if (!existsSync(file)) {
@@ -146,6 +154,13 @@ function mergeCoverage(): void {
   createReport('lcov', { projectRoot: ROOT }).execute(context);
   createReport('cobertura', { projectRoot: ROOT }).execute(context);
   createReport('text-summary').execute(context);
+
+  const shortfalls = map.files().flatMap((file) => {
+    const missing = belowThreshold(map.fileCoverageFor(file).toSummary());
+    return missing.length ? [`${relative(ROOT, file)}: ${missing.join(', ')}`] : [];
+  });
+  for (const line of shortfalls) console.warn(`[!] ${line}`);
+  return belowThreshold(map.getCoverageSummary());
 }
 
 function main(): void {
@@ -166,12 +181,15 @@ function main(): void {
   );
 
   console.log('\n=== merged unit + integration coverage ===');
-  mergeCoverage();
+  const coverageShortfall = mergeCoverage();
 
   if (!unitOk || !integrationOk) {
     throw new Error(
       `tests failed (unit: ${unitOk ? 'pass' : 'fail'}, integration: ${integrationOk ? 'pass' : 'fail'})`,
     );
+  }
+  if (coverageShortfall.length) {
+    throw new Error(`coverage below ${COVERAGE_THRESHOLD}%: ${coverageShortfall.join(', ')}`);
   }
 }
 

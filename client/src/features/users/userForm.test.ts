@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   emptyUserForm,
+  passwordApplies,
   toCreatePayload,
   toUpdatePayload,
   userFormFrom,
@@ -51,6 +52,7 @@ describe('validateUserForm', () => {
   });
 
   it('requires a password only when asked and always enforces the minimum length', () => {
+    const valid = { ...emptyUserForm(), username: 'root2', firstName: 'Root', lastName: '', roleCode: 'SUPER_ADMIN' };
     expect(validateUserForm(valid).password).toBeUndefined();
     expect(validateUserForm(valid, { requirePassword: true }).password).toBe(
       'users.form.errorPasswordRequired',
@@ -82,8 +84,8 @@ describe('toCreatePayload', () => {
     });
   });
 
-  it('keeps a given password and email', () => {
-    const payload = toCreatePayload({ ...valid, password: 'secret-pass', email: 'a@b.co' });
+  it('keeps a given SUPER_ADMIN password and email', () => {
+    const payload = toCreatePayload({ ...valid, roleCode: 'SUPER_ADMIN', password: 'secret-pass', email: 'a@b.co' });
     expect(payload.password).toBe('secret-pass');
     expect(payload.email).toBe('a@b.co');
   });
@@ -169,7 +171,8 @@ describe('toUpdatePayload', () => {
       email: null,
     });
     expect(toUpdatePayload(original, original)).toEqual({});
-    expect(toUpdatePayload({ ...original, password: 'new-password' }, original)).toEqual({
+    const root = { ...original, roleCode: 'SUPER_ADMIN' };
+    expect(toUpdatePayload({ ...root, password: 'new-password' }, root)).toEqual({
       password: 'new-password',
     });
     expect(toUpdatePayload({ ...original, roleCode: 'VIEWER' }, original)).toEqual({
@@ -184,7 +187,7 @@ describe('employee ref', () => {
     const user = {
       id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
       roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
-      azureLinked: false, bookingEmployeeRef: 'EMP-7', availableActions: [],
+      azureLinked: false, bookingEmployeeRef: 'EMP-7', employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
     } satisfies UserRow;
     expect(userFormFrom(user).employeeRef).toBe('EMP-7');
     expect(userFormFrom({ ...user, bookingEmployeeRef: null }).employeeRef).toBe('');
@@ -239,5 +242,51 @@ describe('userFormFromEntra with half a structured name', () => {
       firstName: 'Mary',
       lastName: '',
     });
+  });
+});
+
+describe('employee code and team leader passwords', () => {
+  it('fills the employee code from the row and sends it trimmed', () => {
+    const user = {
+      id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
+      roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
+      azureLinked: false, bookingEmployeeRef: null, employeeCode: 'EMP-0002', mobileAccess: null, passwordSetup: null, availableActions: [],
+    } satisfies UserRow;
+    expect(emptyUserForm().employeeCode).toBe('');
+    expect(userFormFrom(user).employeeCode).toBe('EMP-0002');
+    expect(toCreatePayload({ ...valid, employeeCode: ' EMP-1 ' }).employeeCode).toBe('EMP-1');
+    expect(toCreatePayload({ ...valid, employeeCode: '  ' })).not.toHaveProperty('employeeCode');
+    const original = { ...valid, employeeCode: 'EMP-1' };
+    expect(toUpdatePayload({ ...original, employeeCode: '' }, original)).toEqual({ employeeCode: null });
+    expect(toUpdatePayload({ ...original, employeeCode: 'EMP-2' }, original)).toEqual({ employeeCode: 'EMP-2' });
+  });
+
+  it('rejects an employee code longer than 32 characters', () => {
+    expect(validateUserForm({ ...valid, employeeCode: 'x'.repeat(33) }).employeeCode).toBe('users.form.errorEmployeeCodeLong');
+    expect(validateUserForm({ ...valid, employeeCode: 'x'.repeat(32) }).employeeCode).toBeUndefined();
+  });
+
+  it('never asks for or sends a password for a team leader', () => {
+    const leader = { ...valid, roleCode: 'TEAM_LEADER', password: 'short' };
+    expect(validateUserForm({ ...leader, password: '' }, { requirePassword: true })).toEqual({});
+    expect(validateUserForm(leader)).toEqual({});
+    expect(toCreatePayload(leader)).not.toHaveProperty('password');
+    expect(toUpdatePayload(leader, { ...valid, password: '' })).toEqual({ roleCode: 'TEAM_LEADER' });
+  });
+});
+
+describe('web accounts set their own password', () => {
+  it('offers a password only for SUPER_ADMIN accounts', () => {
+    expect(passwordApplies({ roleCode: 'SUPER_ADMIN' })).toBe(true);
+    for (const roleCode of ['ADMIN', 'OPERATOR', 'VIEWER', 'TEAM_LEADER', '']) {
+      expect(passwordApplies({ roleCode })).toBe(false);
+    }
+  });
+
+  it('never asks for or sends a password for a web role', () => {
+    const operator = { ...valid, roleCode: 'OPERATOR', password: 'typed-before' };
+    expect(validateUserForm({ ...operator, password: '' }, { requirePassword: true })).toEqual({});
+    expect(toCreatePayload(operator)).not.toHaveProperty('password');
+    expect(toUpdatePayload(operator, { ...operator, password: '' })).toEqual({});
   });
 });

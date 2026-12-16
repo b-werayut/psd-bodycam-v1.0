@@ -39,6 +39,7 @@ erDiagram
   Users ||--o{ UserDevices : registers
   Users ||--o{ RefreshTokens : holds
   Users ||--o{ PushTokens : holds
+  Users ||--o{ AuthCodeRequests : requests
   Teams ||--o{ TeamMembers : has
   Users ||--o{ TeamMembers : "member as"
   Teams ||--o{ DeviceAssignments : "assigned camera"
@@ -52,6 +53,7 @@ erDiagram
     varchar AzureObjectId UK
     varchar Phone
     varchar BookingEmployeeRef UK
+    varchar EmployeeCode UK
     bigint RoleId FK
     smallint Status
   }
@@ -299,7 +301,8 @@ erDiagram
 | `IntegrationCallLogs.Outcome` | 1 Success · 2 HttpError · 3 Timeout · 4 NetworkError · 5 CircuitOpen · 6 InvalidResponse |
 | `Alerts.Severity` / `Alerts.Status` | 1 Info · 2 Warning · 3 Critical / 1 New · 2 Acknowledged · 3 Resolved · 4 Dismissed |
 | `Alerts.AlertType` | ดู [05-api-design.md §5.6](05-api-design.md#56-alert-types) |
-| `Notifications.NotificationType` | 1 TeamJobCreated ("ใบงานใหม่ของทีม" · API ส่งเป็นชื่อ `team-job-created`) (DL105) |
+| `Notifications.NotificationType` | 1 TeamJobCreated ("ใบงานใหม่ของทีม" · API ส่งเป็นชื่อ `team-job-created`) (DL105) · 2 SecurityNotice ("ความปลอดภัยของบัญชี" · `security-notice` · `Data.event` = `device-bound` / `pin-changed` / `pin-reset` / `password-reset`) (DL116) |
+| `AuthCodeRequests.Purpose` / `Status` | 1 Activation · 2 PasswordReset / 1 PendingApproval · 2 CodeSent · 3 Used · 4 Expired · 5 Rejected · 6 Superseded · `PushStatus` ใช้ค่าเดียวกับ `Notifications.PushStatus` (DL116) |
 | `Notifications.PushStatus` | 1 Pending · 2 Sent (ส่งถึง token ได้ ≥ 1) · 3 Failed (ครบ 5 ครั้ง / token ใช้ไม่ได้ทั้งหมด / ค้างเกิน 24 ชม.) · 4 Skipped (ไม่มี token ที่ส่งได้) · `CK_Notif_PushStatus` (DL105) |
 | `UserDevices.Platform` / `PushTokens.Platform` | 1 Android · 2 iOS · 3 Web (แอปส่งได้แค่ 1 / 2) |
 | Streaming / Talk / Evidence | คงค่าจาก reference (`server/src/modules/streaming/streaming-constants.ts`, `talk/talk-constants.ts`) · Protocol 1 HLS · SessionType 1 Live 2 Playback · Evidence 1 Queued 2 Processing 3 Ready 4 Failed 5 Expired |
@@ -324,10 +327,19 @@ erDiagram
 |---|---|---|---|
 | Id | bigint identity | PK | |
 | Username | varchar(50) | NN | `UQ_Users_Username` partial |
-| PasswordHash | varchar(255) | | null = SSO-only · argon2 |
+| PasswordHash | varchar(255) | | null = SSO-only, `TEAM_LEADER` ที่ยังไม่เปิดใช้งาน หรือผู้ใช้เว็บที่ยังไม่ตั้งรหัสผ่าน · argon2 · admin ตั้งได้เฉพาะบัญชี `SUPER_ADMIN` · `TEAM_LEADER` (DL116) และ `ADMIN` / `OPERATOR` / `VIEWER` (DL117) ⇒ 400 `PASSWORD_SELF_SERVICE` |
 | Email | varchar(200) | | `UQ_Users_Email` on `lower(Email)` partial |
 | Phone | varchar(30) | | เบอร์โทร · กรอกแก้ไขได้ · เติมจาก Microsoft เมื่อยังว่าง · DL80 |
 | BookingEmployeeRef | varchar(64) | | `UQ_Users_BookingEmployeeRef` partial · ใช้ resolve `leaderRef` **[Assumption: Booking มีรหัสอ้างอิงบุคคล]** · DL80 · ตั้ง / แก้ / ล้างได้ที่หน้า ผู้ใช้ระบบ (`bookingEmployeeRef` · ซ้ำ ⇒ 409 `EMPLOYEE_REF_TAKEN` · เปลี่ยนแล้ว re-resolve `LeaderUserId` ของใบงานทันที — DL105) |
+| EmployeeCode | varchar(32) | | รหัสพนักงานบริษัท (คนละรหัสกับ `BookingEmployeeRef`) · `UQ_Users_EmployeeCode` on `lower(EmployeeCode)` partial (`IsDeleted = false`) · ใช้คู่กับ `Phone` ยืนยันตัวตนตอนกู้บัญชีเอง · ซ้ำ ⇒ 409 `EMPLOYEE_CODE_TAKEN` · DL116 |
+| PinHash | varchar(255) | | PIN 6 หลักของบัญชี (argon2) · ทุกเครื่องที่ผูกใช้ค่าเดียวกัน · ตั้ง / แทนตอนผูกเครื่อง เปลี่ยน / กู้ PIN · ล้างตอนรีเซ็ตการเข้าใช้ · DL116 |
+| PinSetAt | timestamptz | | เวลาตั้ง PIN ล่าสุด · DL116 |
+| SelfServiceFailedCount | smallint | NN | default 0 · นับข้อมูลยืนยันตัวตนผิด (รหัสพนักงาน / เบอร์ / PIN / ลายเซ็น key กู้ PIN) · ครบ 5 ⇒ ตั้ง `SelfServiceLockedAt` · สำเร็จแล้วรีเซ็ต · DL116 |
+| SelfServiceLockedAt | timestamptz | | ไม่ null = ช่องทางกู้บัญชีเองถูกล็อก (423 `SELF_SERVICE_LOCKED`) จน admin ปลด · ไม่กระทบการเปิดแอปด้วย PIN · DL116 |
+| LastSelfResetAt | timestamptz | | เวลากู้รหัสผ่าน / PIN เองล่าสุด · badge ในหน้า ผู้ใช้ระบบ 7 วัน · DL116 |
+| SetupCodeHash | varchar(255) | | argon2 ของรหัสตั้งค่ารหัสผ่าน 8 ตัว (ตัวอักษร A–Z ไม่มี I / O + ตัวเลข 2–9) · ไม่เก็บรหัสจริง · ออกตอนสร้างบัญชีเว็บที่ไม่มี `AzureObjectId` หรือ `POST /users/:id/setup-code` · ล้างเมื่อตั้งรหัสสำเร็จ, ผิดครบ 5 ครั้ง หรือเปลี่ยน role ออกนอกขอบเขต · `CK_Users_SetupCode`: `SetupCodeHash` กับ `SetupCodeExpiresAt` null พร้อมกัน · DL117 |
+| SetupCodeExpiresAt | timestamptz | | หมดอายุ 72 ชม. หลังออก · DL117 |
+| SetupCodeAttempts | smallint | NN | default 0 · รหัสผิดของรหัสที่ออกล่าสุด · ครบ 5 ⇒ ล้างรหัส · ออกใหม่แล้วเริ่มนับ 0 · DL117 |
 | FirstName | varchar(200) | NN | ชื่อ · DL78 |
 | LastName | varchar(200) | NN | นามสกุล · ค่าว่างได้เมื่อไม่มีนามสกุล · DL78 |
 | AzureObjectId | varchar(64) | | `UQ_Users_AzureObjectId` partial · null = ยังไม่เคย link (ไม่ใช่ "ห้ามเข้า") |
@@ -342,7 +354,7 @@ erDiagram
 
 **RefreshTokens** — port ตรงจาก reference: `Id`, `UserId NN`, `TokenHash char(64) UQ`, `ExpiresAt NN`, `RevokedAt`, `ReplacedByTokenId FK self`, `ReplacedAt` (เวลาที่ถูกหมุน — token เก่าที่ถูกใช้ซ้ำภายใน 10 วินาทีหลังหมุน = แท็บแย่งกัน ตอบ `REFRESH_RACE` ไม่ revoke ทั้งหมด · migration `0004_refresh_replaced_at`), `UserDeviceId FK`, `CreatedAt` · IX `(UserId, ExpiresAt)` · `UserDeviceId` ตั้งเมื่อ login แบบมือถือ (DL105): rotation คงค่าเดิม · อายุ `REFRESH_TOKEN_TTL_HOURS_DEVICE` (720 ชม.) แทน `REFRESH_TOKEN_TTL_HOURS` (8 ชม.) ของเว็บ · เครื่องยังมีแถวที่ `RevokedAt IS NULL` และ `ExpiresAt > now()` = เงื่อนไขหนึ่งของการส่ง push
 
-**UserDevices** — ทะเบียนเครื่องมือถือ (**ไม่มีคอลัมน์ PIN/biometric** — แอปมีหน้า PIN แต่ค่าอยู่บนเครื่องเท่านั้น DL61) · เขียนโดย login แบบมือถือ (upsert ตาม `UserId` + `InstallationId` · login ซ้ำบนเครื่องที่ถูกเพิกถอนตั้ง `IsRevoked = false`) และ `/auth/devices` (`DeviceName`, `PushEnabled`, เพิกถอน) — DL105 · ไม่มีกฎ retention
+**UserDevices** — ทะเบียนเครื่องมือถือ · เขียนโดย login แบบมือถือ (upsert ตาม `UserId` + `InstallationId` · login ซ้ำบนเครื่องที่ถูกเพิกถอนตั้ง `IsRevoked = false`) และ `/auth/devices` (`DeviceName`, `PushEnabled`, เพิกถอน) — DL105 · **ผูกเครื่อง** (DL116 แทน DL61 ที่ PIN อยู่บนเครื่องล้วน): `POST /auth/device-binding` เก็บ public key สองตัว + `BoundAt` · ผูกได้ 2 เครื่องต่อบัญชี (นับแถว `BoundAt IS NOT NULL AND IsRevoked = false`) · เพิกถอน / ระงับ / ลบ / รีเซ็ตการเข้าใช้ ล้าง key + `BoundAt` · ไม่มีกฎ retention
 | Column | Type | Null | หมายเหตุ |
 |---|---|---|---|
 | Id | bigint identity | PK | |
@@ -352,10 +364,39 @@ erDiagram
 | DeviceName | varchar(100) | | |
 | PushEnabled | boolean | NN | default true |
 | IsRevoked | boolean | NN | default false |
+| PublicKey | text | | key ประจำเครื่อง ECDSA P-256 (SPKI DER base64) · ตรวจลายเซ็น challenge ของ `pin/login` · DL116 |
+| RecoveryPublicKey | text | | key กู้ PIN (ระบบมือถือบังคับปลดล็อกหน้าจอก่อนเซ็น) · ตรวจลายเซ็นของ `pin/reset` · DL116 |
+| BoundAt | timestamptz | | เวลาผูกเครื่อง · null = ยังไม่ผูก · `CK_UserDevices_Keys`: `BoundAt`, `PublicKey`, `RecoveryPublicKey` null พร้อมกันหรือไม่ null พร้อมกัน · DL116 |
+| PinFailedCount | smallint | NN | default 0 · PIN ผิดของเครื่องนี้ · ครบ 5 ⇒ `PinLockedAt` · DL116 |
+| PinLockedAt | timestamptz | | ไม่ null = เครื่องถูกล็อก PIN (423 `DEVICE_PIN_LOCKED`) · ปลดเมื่อผูกเครื่องใหม่หรือกู้ PIN · DL116 |
+| LastNonce | char(64) | | sha256 ของ challenge ล่าสุดที่ออกให้เครื่องนี้ · ใช้ได้ครั้งเดียว (ล้างเมื่อใช้) · DL116 |
 | LastSeenAt | timestamptz | | |
 | CreatedAt | timestamptz | NN | |
 
-**PushTokens** — `Id`, `UserId NN`, `UserDeviceId FK`, `Token varchar(512) UQ` (global unique — login ใหม่บนเครื่องเดิมโอนเจ้าของ), `Platform`, `IsRevoked`, `FailureCount`, `LastUsedAt`, `CreatedAt` · IX `(UserId, IsRevoked)` · P5 (DL105): token ทุกตัวผูกเครื่อง (`POST /notifications/push-tokens` บังคับ `installationId`) · logout / เพิกถอนเครื่อง revoke token ของเครื่องนั้น · FCM ตอบว่า token ใช้ไม่ได้ ⇒ revoke · ไม่มีกฎ retention
+**PushTokens** — `Id`, `UserId NN`, `UserDeviceId FK`, `Token varchar(512) UQ` (global unique — login ใหม่บนเครื่องเดิมโอนเจ้าของ), `Platform`, `IsRevoked`, `FailureCount`, `LastUsedAt`, `CreatedAt` · IX `(UserId, IsRevoked)` · P5 (DL105): token ทุกตัวผูกเครื่อง (`POST /notifications/push-tokens` บังคับ `installationId`) · logout ของเครื่องที่ยังไม่ผูก / เพิกถอนเครื่อง revoke token ของเครื่องนั้น (logout ของเครื่องที่ผูกแล้วเก็บ token ไว้ — DL116) · FCM ตอบว่า token ใช้ไม่ได้ ⇒ revoke · ไม่มีกฎ retention
+
+**AuthCodeRequests** — คำขอรหัสยืนยัน 4 หลักทาง push (DL116 · migration `0021_mobile_pin_binding`) · เขียนโดย `ActivationService` / `PasswordResetService` (api) · worker `integration` ส่ง push (`AuthCodePushService`, queue `notification-push` + sweep) · retention 30 วันตาม `CreatedAt`
+| Column | Type | Null | หมายเหตุ |
+|---|---|---|---|
+| Id | bigint identity | PK | `requestId` ใน API |
+| UserId | bigint | NN | FK → Users · `IX_AuthCode_User` |
+| Purpose | smallint | NN | 1 Activation · 2 PasswordReset · `CK_AuthCode_Purpose` |
+| Status | smallint | NN | 1 PendingApproval · 2 CodeSent · 3 Used · 4 Expired · 5 Rejected · 6 Superseded (ขอใหม่ / ส่งใหม่แทนชุดเดิม) · `CK_AuthCode_Status` · `UX_AuthCode_OpenPerUser (UserId, Purpose) WHERE Status IN (1, 2)` = เปิดได้ทีละคำขอต่อบัญชีต่อวัตถุประสงค์ · `IX_AuthCode_Pending (Status, CreatedAt) WHERE Status = 1` (รายการรออนุมัติในหน้า ผู้ใช้ระบบ) |
+| InstallationId | varchar(100) | NN | เครื่องที่ขอ · verify / poll ต้องส่งค่าเดียวกัน |
+| Platform | smallint | | ของเครื่องที่ขอเปิดใช้งาน |
+| DeviceName | varchar(100) | | แสดงให้ admin ตอนอนุมัติ |
+| PushToken | varchar(512) | | ปลายทางรหัสเปิดใช้งาน (เครื่องยังไม่ผูก) · การกู้รหัสผ่านส่งไปเครื่องที่ผูกไว้แทน |
+| CodeHash | varchar(255) | | รหัส 4 หลัก (argon2) · ไม่เก็บรหัสตรง ๆ |
+| CodeSealed | text | | รหัสที่ seal ไว้ให้ worker ส่ง · ล้างเป็น null เมื่อส่งเสร็จ (สำเร็จ / ล้มเหลว / ข้าม) |
+| CodeAttempts | smallint | NN | default 0 · ผิดครบ 5 ⇒ Expired (410 `CODE_EXPIRED`) |
+| CodeExpiresAt | timestamptz | | กู้รหัสผ่าน 5 นาที · เปิดใช้งาน 30 นาทีหลังอนุมัติ |
+| RequestExpiresAt | timestamptz | | คำขอเปิดใช้งานที่ไม่มีใครอนุมัติหมดอายุใน 24 ชม. |
+| PushStatus | smallint | NN | default 1 · ค่าเดียวกับ `Notifications.PushStatus` · `CK_AuthCode_PushStatus` · `IX_AuthCode_PushPending (CreatedAt) WHERE PushStatus = 1` |
+| PushAttempts | smallint | NN | default 0 |
+| DecidedBy | bigint | | FK → Users (admin ที่อนุมัติ / ปฏิเสธ) · `IX_AuthCode_DecidedBy` partial |
+| DecidedAt | timestamptz | | เวลาอนุมัติ · ส่งรหัสใหม่ได้ภายใน 24 ชม. หลังเวลานี้ |
+| UsedAt | timestamptz | | |
+| CreatedAt | timestamptz | NN | default `now()` |
 
 ### B. Teams
 
@@ -400,7 +441,7 @@ Constraints: `CK_TeamMembers_Window` (`ValidTo IS NULL OR ValidTo > ValidFrom`) 
 | Kind | smallint | NN | 1 Primary · 2 Spare |
 | Status | smallint | NN | default 1 |
 | StreamingEnabled | boolean | NN | default true (toggle ต่ออุปกรณ์จาก reference · ระยะแรกไม่มีหน้าแก้ไข — คงค่า default · DL53) |
-| VendorSeenAt / VendorMissingSince | timestamptz | | จาก `DeviceSync` · DSS ไม่ส่งเครื่องนี้มา ⇒ ตั้ง `VendorMissingSince` (ไม่ลบ) + alert `DEVICE_VENDOR_MISSING` · ตั้งได้เฉพาะเมื่อ device list ครบ (`totalCount` ≤ จำนวนแถวที่ได้) — list ที่แบ่งหน้า / ไม่ครบไม่ตั้งให้ใคร · กล้องกลับมาใน list ⇒ ล้างค่า + resolve alert |
+| VendorSeenAt / VendorMissingSince | timestamptz | | จาก `DeviceSync` · DSS ไม่ส่งเครื่องนี้มา ⇒ ตั้ง `VendorMissingSince` (ไม่ลบ) + alert `DEVICE_VENDOR_MISSING` · ตั้งได้เฉพาะเมื่อ device list ครบ (`totalCount` ≤ จำนวนแถวที่ได้) — list ที่แบ่งหน้า / ไม่ครบไม่ตั้งให้ใคร · กล้องกลับมาใน list ⇒ ล้างค่า + resolve alert · มีค่า ⇒ กล้องซ่อนจากผู้ที่ไม่ใช่ผู้ดูแล (เห็นเฉพาะ `SUPER_ADMIN` และ role scope `all` ที่มี `org:manage`) ทุก endpoint ที่อ่าน / ใช้กล้อง และแดชบอร์ดตัดออกสำหรับทุกคน (DL114) |
 | AUDIT, SOFT | | | IX `(Status)` |
 
 **DeviceState** — hot row 1:1 · **1 แถวต่อกล้อง สร้างโดย `DeviceSync` ใน transaction เดียวกับการ insert `Devices`** · observation ใช้ `UPDATE` อย่างเดียว (ไม่ upsert) — transaction สั้น 1 ต่อกล้อง เรียงตาม `DeviceId` · ไม่เขียน null · `StateSince` เปลี่ยนเฉพาะเมื่อสถานะเปลี่ยน · เวลาสถานะใช้ DB `now()` (DL67)
@@ -643,11 +684,12 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 | Alerts (ทำแล้ว — DL92) · Notifications (ทำแล้ว — DL105) | 90 วัน | DELETE batch | `Alerts` ลบทุกสถานะ · `Notifications` ลบตาม `CreatedAt` ทุกสถานะ (อ่าน / ไม่อ่าน · push สถานะใดก็ได้) · `UserDevices` / `PushTokens` ไม่มีกฎลบ |
 | IntegrationInbox | 30 วัน เฉพาะแถวที่จบแล้ว (Dead เก็บจนกว่าจะ resolve — ประมวลผลใหม่จาก `Payload` ได้ DL54) | DELETE batch | ลบโดย job `Retention` เฉพาะ `Processed` (2) / `Ignored` (4) — `Pending` / `Failed` / `Dead` ไม่ลบไม่ว่าจะเก่าแค่ไหน (POST ที่รับแล้วไม่หาย แม้ worker `integration` หยุดไปหลายสัปดาห์) (DL92) |
 | IntegrationCallLogs | 30 วัน | DELETE batch | ลบโดย job `Retention` (DL92) |
+| AuthCodeRequests | 30 วัน | DELETE batch | ลบตาม `CreatedAt` ทุกสถานะ โดย job `Retention` (DL116) |
 | `dss."RequestLogs"` | 90 วัน (`REQUEST_LOG_RETENTION_DAYS`) | DELETE batch รายวัน (ชุดละ 5000) โดย DSS middleware | ไม่ใช่ job ของ NestJS · `0` = ไม่ลบ |
 
 **สถานะ: ทำแล้ว (DL92)** — job `Retention` (worker `tracking` · `server/src/modules/retention/` · ทุกวัน 03:30 Asia/Bangkok · **ไม่รันตอน worker start** · lock `retention:daily` TTL 1800 วินาที · ปิดด้วย `RETENTION_ENABLED=false`) ระยะเวลาเก็บเป็นค่าคงที่ในโค้ด ไม่ใช่ setting (นโยบายที่ยืนยันแล้ว — Q12) เวลาเทียบกับ DB `now()` อ่านครั้งเดียวต่อรอบ
 
-- ลำดับต่อรอบ: `IntegrationCallLogs` → `IntegrationInbox` → `Alerts` → `Notifications` → `DeviceStatusHistory` → `TalkSessions` → `StreamingSessions` (ลบเมื่อไม่เหลือแถว talk) → `EvidenceExports` → `GpsExports` → ใบงาน (+ `WorkOrderEvents`, `BookingJobs`, `TrackingSessions` ที่ผูก) → `TrackingSessions` ที่ไม่มีใบงาน → `GpsLocations` → `AuditLogs`
+- ลำดับต่อรอบ: `IntegrationCallLogs` → `IntegrationInbox` → `Alerts` → `Notifications` → `AuthCodeRequests` → `DeviceStatusHistory` → `TalkSessions` → `StreamingSessions` (ลบเมื่อไม่เหลือแถว talk) → `EvidenceExports` → `GpsExports` → ใบงาน (+ `WorkOrderEvents`, `BookingJobs`, `TrackingSessions` ที่ผูก) → `TrackingSessions` ที่ไม่มีใบงาน → `GpsLocations` → `AuditLogs`
 - ลบเป็นชุดละ 5,000 แถว ไม่เกิน 200 ชุดต่อตารางต่อรอบ แต่ละชุดเป็น transaction ของตัวเอง · ใบงาน: ลำดับล็อก `BookingJobs` → `WorkOrders` → `TrackingSessions` ตรวจซ้ำใต้ล็อก (`FOR UPDATE`): ใบที่กลับมาเปิดระหว่างทางถูกข้าม ใบอื่นในชุดลบต่อ · ใบที่ปิดแล้วแต่ยังมี session เปิดไม่ถูกลบ
 - session ที่ปิดล่าสุด (ตาม `StartedAt`) ของกล้องแต่ละตัวไม่ถูกลบไม่ว่าจะเก่าแค่ไหน (ทั้ง session ที่ไม่มีใบงานและที่ผูกใบงาน): `SessionSweep` ใช้ `EndedAt` ของมันเป็นจุดเริ่มต่ำสุดของ session ถัดไป (`lastEndedAt` ใน `onlineFromOf`) ถ้าลบไป กล้องที่กลับมาใช้งานอาจได้ session ที่เริ่มย้อนหลัง · ใบงานที่ผูก session นั้นจึงยังไม่ถูกลบ (พร้อม `BookingJobs` / events) จนกว่ากล้องจะปิด session ที่ใหม่กว่า — ค้างได้ไม่เกินหนึ่งใบต่อกล้อง
 - null-out แทนการลบ (ข้อมูลที่เก็บนานกว่า): `Alerts.WorkOrderId` / `BookingJobId` · `EvidenceExports.WorkOrderId` · `WorkOrderEvents.BookingJobId` · `Alerts.TrackingSessionId` / `WorkOrderEvents.TrackingSessionId` (ไม่มี FK) · `TrackingSessions.PrevSessionId` ของ session ที่เก็บต่อ เมื่อ session ก่อนหน้าถูกลบ
@@ -680,6 +722,8 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 3. **Migration ของ P2 (มีแล้ว)**: `0016_p2_tracking_sessions` (`TrackingSessions` + index / CHECK ตามชื่อใน code + `EX_TS_NoOverlap` EXCLUDE gist + คอลัมน์ `DeviceState.ObservationGapFrom` / `ObservationGapUntil` + settings 4 ตัว Category `session` — DL89)
 3. **Migration index บน FK (มีแล้ว)**: `0017_fk_indexes` (drizzle-kit generate — 6 index บน FK ที่ retention ใช้ตอนลบ / null-out ดู §4.5)
 3. **Migration ของ P5 (มีแล้ว)**: `0018_p5_mobile` (`Notifications` + `CK_Notif_PushStatus` + 4 index · `IX_WO_LeaderUser` · data: grant `TEAM_LEADER` = `work-orders:read`, `booking:read`, `devices:read`, `streaming:view-live`, `notifications:read` แบบ `ON CONFLICT DO NOTHING` — DL105) · `0020_team_leader_gps` (data อย่างเดียว: grant `TEAM_LEADER` = `tracking:view` แบบ `ON CONFLICT DO NOTHING` — DL107)
+3. **Migration ผูกเครื่อง + PIN (มีแล้ว)**: `0021_mobile_pin_binding` (drizzle-kit generate — `AuthCodeRequests` + 3 CHECK + 5 index + FK `UserId` / `DecidedBy` · คอลัมน์ใหม่ของ `Users` (`EmployeeCode` + `UQ_Users_EmployeeCode`, `PinHash`, `PinSetAt`, `SelfServiceFailedCount`, `SelfServiceLockedAt`, `LastSelfResetAt`) และ `UserDevices` (`PublicKey`, `RecoveryPublicKey`, `BoundAt`, `PinFailedCount`, `PinLockedAt`, `LastNonce` + `CK_UserDevices_Keys`) · ไม่มี data — DL116)
+3. **Migration รหัสตั้งค่ารหัสผ่านของผู้ใช้เว็บ (มีแล้ว)**: `0022_web_setup_code` (drizzle-kit generate — คอลัมน์ `Users.SetupCodeHash`, `SetupCodeExpiresAt`, `SetupCodeAttempts` + `CK_Users_SetupCode` · ไม่มี data — DL117)
 3. **Migration ของ GPS export (มีแล้ว)**: `0019_gps_exports` (`GpsExports` + 2 index + 3 CHECK + FK `RequestedBy` · data: permission `tracking:export` + grant `SUPER_ADMIN` / `ADMIN` / `OPERATOR` แบบ `ON CONFLICT DO NOTHING` — DL106)
 3. **Migration ของ P4 (มีแล้ว)**: `0015_p4_evidence_exports` (`EvidenceExports` + index + setting `streaming.download-max-minutes` — DL88) ต่อจาก `0013_p4_live_streaming` / `0014_p4_talk`
 3. **Migration ของ P1 (มีแล้ว)**: `0005_p1_devices` (drizzle-kit generate — `Devices`, `DeviceState`, `DeviceStatusHistory`, `Teams`, `TeamMembers`, `Depots`, `Alerts`) + `0006_p1_tracking_custom` (custom SQL — `GpsLocations` partitioned + BRIN แบบเดียวกับ `AuditLogs`, `EX_TeamMembers_LeaderNoOverlap` และ settings ของ P1 Category `tracking`) · **Custom SQL ของ phase ถัดไป** (ช่วง dev แก้ไฟล์เดิมแล้ว reset DB หรือแยกไฟล์ใหม่ก็ได้ — DL50): exclusion constraints ใส่ใน migration ของ phase ที่สร้างตารางนั้น เพราะ drizzle-kit generate `EXCLUDE` ไม่ได้: `EX_TS_NoOverlap` (P2) · `EX_DevAsg_NoOverlap` (phase ที่สร้าง `DeviceAssignments`) — ตัวอย่างใน §4.9

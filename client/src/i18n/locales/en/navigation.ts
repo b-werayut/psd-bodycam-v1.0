@@ -20,6 +20,7 @@ export const navigation = {
   'header.notificationsUnread': '{count} unread notifications',
   'header.userMenu': 'User menu {username}',
   'header.userFallback': 'User',
+  'header.changePassword': 'Change password',
   'header.logout': 'Log out',
   'header.logoutFailedTitle': 'Could not sign out on the server',
   'navigation.label': 'Main menu',

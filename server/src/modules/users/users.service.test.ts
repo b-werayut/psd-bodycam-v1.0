@@ -36,9 +36,9 @@ describe('UsersService.update', () => {
     const tx = { update: () => ({ set: () => ({ where: () => Promise.reject(reason) }) }) };
     const db = { select: () => queryResult([target]), transaction: (run: (executor: unknown) => Promise<unknown>) => run(tx) };
     const notify = vi.fn();
-    const [drizzle, tokens, notifier] = [db, {}, { notify }] as unknown as ConstructorParameters<typeof UsersService>;
+    const [drizzle, tokens, setupCodes, notifier] = [db, {}, {}, { notify }] as unknown as ConstructorParameters<typeof UsersService>;
 
-    await expect(new UsersService(drizzle, tokens, notifier).update(superAdmin, 5n, { phone: '0812345678' })).rejects.toBe(reason);
+    await expect(new UsersService(drizzle, tokens, setupCodes, notifier).update(superAdmin, 5n, { phone: '0812345678' })).rejects.toBe(reason);
     expect(notify).not.toHaveBeenCalled();
   });
 });

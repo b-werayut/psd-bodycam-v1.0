@@ -111,6 +111,12 @@ describe('router', () => {
     expect(screen.queryByRole('banner')).toBeNull();
   });
 
+  it('opens the setup password page without signing in', async () => {
+    renderAt('/setup-password');
+    expect(await screen.findByRole('heading', { level: 1, name: t('auth.setup.title') })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+  });
+
   it('redirects unauthenticated users to the login page', async () => {
     renderAt('/users');
     expect(await screen.findByRole('status', { name: t('auth.preparing') })).toBeInTheDocument();

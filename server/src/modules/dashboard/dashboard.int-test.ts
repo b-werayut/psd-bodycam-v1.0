@@ -19,6 +19,7 @@ const PASSWORD = 'Test@12345';
 let ctx: HttpContext;
 let viewer: string;
 let teamLeader: string;
+let admin: string;
 let display: DeviceStatusDisplayService;
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -89,11 +90,13 @@ beforeAll(async () => {
     [
       { username: `${USER_PREFIX}viewer`, role: 'VIEWER' },
       { username: `${USER_PREFIX}leader`, role: 'TEAM_LEADER' },
+      { username: `${USER_PREFIX}admin`, role: 'ADMIN' },
     ],
     hash,
   );
   viewer = await bearerFor(ctx.http, `${USER_PREFIX}viewer`, PASSWORD);
   teamLeader = await bearerFor(ctx.http, `${USER_PREFIX}leader`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${USER_PREFIX}admin`, PASSWORD);
 });
 
 beforeEach(async () => {
@@ -224,6 +227,27 @@ describe('GET /api/dashboard/overview', () => {
     expect(topCameras[0]).toMatchObject({ deviceId: String(ids[5]), usageSeconds: 6 * 3600 });
     expect(topCameras[0].sessions).toBe(1);
     expect(topCameras.some((t: { deviceCode: string }) => t.deviceCode === `${PREFIX}IDLE`)).toBe(false);
+  });
+
+  it('leaves cameras missing from DSS out of every count', async () => {
+    const now = await dbNow();
+    const shown = await addDevice(`${PREFIX}SHOWN`);
+    const hidden = await addDevice(`${PREFIX}HIDDEN`);
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${hidden}`;
+    await addSession(shown, new Date(now.getTime() - 2 * 3600_000), new Date(now.getTime() - 3600_000));
+    await addSession(hidden, new Date(now.getTime() - 5 * 3600_000), new Date(now.getTime() - 4 * 3600_000));
+    await addSession(hidden, new Date(now.getTime() - 1800_000), null);
+    stubStatuses({ [`${PREFIX}SHOWN`]: 'online', [`${PREFIX}HIDDEN`]: 'online' });
+
+    const r = await overview(admin);
+
+    expect(r.status).toBe(200);
+    expect(r.body.cameras).toEqual({ total: 1, online: 1, offline: 0, unknown: 0 });
+    expect(r.body.activeSessions).toEqual([]);
+    const { days, topCameras } = r.body.usage;
+    expect(days.reduce((sum: number, d: { usageSeconds: number }) => sum + d.usageSeconds, 0)).toBe(3600);
+    expect(Math.max(...days.map((d: { camerasUsed: number }) => d.camerasUsed))).toBe(1);
+    expect(topCameras.map((t: { deviceCode: string }) => t.deviceCode)).toEqual([`${PREFIX}SHOWN`]);
   });
 
   it('a session crossing Bangkok midnight counts as one session per camera in topCameras', async () => {

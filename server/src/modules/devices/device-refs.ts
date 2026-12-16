@@ -2,7 +2,13 @@ import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DrizzleExecutor } from '../../db/db.types';
 import { Devices } from '../../db/schema';
 
-export type ResolvedDevice = { id: bigint; deviceCode: string; name: string | null; vendorDeviceId: string };
+export type ResolvedDevice = {
+  id: bigint;
+  deviceCode: string;
+  name: string | null;
+  vendorDeviceId: string;
+  vendorMissingSince: Date | null;
+};
 
 const norm = (value: string) => value.trim().toLowerCase();
 
@@ -17,6 +23,7 @@ export async function resolveDeviceRefs(db: DrizzleExecutor, refs: string[]): Pr
       deviceCode: Devices.DeviceCode,
       name: Devices.Name,
       vendorDeviceId: Devices.VendorDeviceId,
+      vendorMissingSince: Devices.VendorMissingSince,
       serialNo: Devices.SerialNo,
     })
     .from(Devices)

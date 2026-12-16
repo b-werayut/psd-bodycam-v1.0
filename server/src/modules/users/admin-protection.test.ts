@@ -88,6 +88,15 @@ describe('availableUserActions', () => {
     expect(availableUserActions(companyAdmin, { id: 1n, status: 1 })).toEqual(['edit']);
   });
 
+  it('web accounts except SUPER_ADMIN offer issue-setup-code', () => {
+    for (const roleCode of ['ADMIN', 'OPERATOR', 'VIEWER']) {
+      expect(availableUserActions(companyAdmin, { id: 9n, status: 1, roleCode })).toEqual(['edit', 'suspend', 'delete', 'issue-setup-code']);
+    }
+    expect(availableUserActions(admin, { id: 9n, status: 1, roleCode: 'SUPER_ADMIN' })).not.toContain('issue-setup-code');
+    expect(availableUserActions(admin, { id: 9n, status: 1, roleCode: 'TEAM_LEADER' })).not.toContain('issue-setup-code');
+    expect(availableUserActions(viewer, { id: 9n, status: 1, roleCode: 'OPERATOR' })).toEqual([]);
+  });
+
   it('SUPER_ADMIN bypasses the permission list', () => {
     expect(availableUserActions(admin, { id: 9n, status: 1 })).toEqual(['edit', 'suspend', 'delete']);
   });

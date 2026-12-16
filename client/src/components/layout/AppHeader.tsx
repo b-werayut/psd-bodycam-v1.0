@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  KeyRound,
   LogOut,
   Menu,
   Shield,
@@ -19,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { useLogout } from '@/features/auth/useLogout';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import { useAuthStore } from '@/stores/authStore';
@@ -68,6 +70,7 @@ export function AppHeader() {
   const emailLine = user?.email?.trim() || '-';
 
   const onLogout = useLogout();
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-header flex min-h-14 items-center gap-3 border-b border-border bg-card px-3 sm:px-5">
@@ -136,6 +139,12 @@ export function AppHeader() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
+            {user?.hasPassword === true ? (
+              <DropdownMenuItem onClick={() => setChangePasswordOpen(true)} className="min-h-11">
+                <KeyRound aria-hidden="true" size={16} strokeWidth={1.5} />
+                {t('header.changePassword')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               onClick={onLogout}
               className="min-h-11 text-destructive focus:bg-destructive/10 focus:text-destructive"
@@ -146,6 +155,7 @@ export function AppHeader() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      <ChangePasswordDialog open={changePasswordOpen} onOpenChange={setChangePasswordOpen} />
     </header>
   );
 }

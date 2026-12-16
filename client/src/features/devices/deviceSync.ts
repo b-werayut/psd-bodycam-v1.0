@@ -24,3 +24,7 @@ export function syncSummary(result: DeviceSyncResult): SyncSummaryPart[] {
 export function syncTone(result: DeviceSyncResult): 'success' | 'warning' {
   return result.missing > 0 || !result.complete ? 'warning' : 'success';
 }
+
+export function shouldToastAutoSync(result: DeviceSyncResult): boolean {
+  return result.created + result.missing + result.reappeared > 0 || !result.complete;
+}

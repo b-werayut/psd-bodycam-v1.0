@@ -27,7 +27,7 @@ describe('TrackingReadService.positions', () => {
       { statuses: async () => new Map() } as unknown as DeviceStatusDisplayService,
     );
 
-    const { data } = await service.positions();
+    const { data } = await service.positions({ roleCode: 'SUPER_ADMIN', permissions: [] });
 
     expect(data).toEqual([
       {

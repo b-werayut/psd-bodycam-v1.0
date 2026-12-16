@@ -20,10 +20,14 @@ export function gpsExportJobId(id: bigint | string): string {
 
 export const NOTIFICATION_PUSH = 'notification-push';
 
-export type NotificationPushJob = { notificationId: string };
+export type NotificationPushJob = { notificationId: string } | { authCodeRequestId: string };
 
 export function notificationPushJobId(notificationId: bigint | string): string {
   return `${NOTIFICATION_PUSH}-${notificationId}`;
+}
+
+export function authCodePushJobId(requestId: bigint | string): string {
+  return `auth-code-push-${requestId}`;
 }
 
 export function queuePrefix(env: Record<string, string | undefined> = process.env): string {

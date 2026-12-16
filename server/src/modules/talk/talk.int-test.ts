@@ -157,6 +157,14 @@ describe('start', () => {
     expect([playback.status, playback.body.code]).toEqual([404, 'TALK_LIVE_NOT_FOUND']);
   });
 
+  it('refuses a call on a camera that went missing during live -> 404 TALK_LIVE_NOT_FOUND', async () => {
+    const device = await kit.makeDevice();
+    const liveToken = await kit.openLive(kit.auth.owner, device.code);
+    await sql()`update "Devices" set "VendorMissingSince" = now() where "Id" = ${device.id}`;
+    const res = await kit.startTalk(kit.auth.owner, liveToken);
+    expect([res.status, res.body.code]).toEqual([404, 'TALK_LIVE_NOT_FOUND']);
+  });
+
   it('device retired or streaming turned off after the live opened -> 403 DEVICE_STREAM_DISABLED', async () => {
     const a = await kit.makeDevice();
     const tokenA = await kit.openLive(kit.auth.owner, a.code);
@@ -563,6 +571,13 @@ describe('revalidate (relay, no request context)', () => {
     const c = await startFor('owner');
     await sql()`update "Devices" set "StreamingEnabled" = false where "Id" = ${c.device.id}`;
     expect(await talk.revalidate(c.id)).toEqual({ ok: false, closeCode: TALK_CLOSE_CODE.POLICY });
+  });
+
+  it('ends a call when its camera goes missing -> 4006', async () => {
+    const { id, device } = await startFor('owner');
+    await sql()`update "Devices" set "VendorMissingSince" = now() where "Id" = ${device.id}`;
+    expect(await talk.revalidate(id)).toEqual({ ok: false, closeCode: TALK_CLOSE_CODE.POLICY });
+    expect(await talkRow(id)).toMatchObject({ Status: TALK_STATUS.ENDED, EndReason: TALK_END_REASON.POLICY_DISABLED });
   });
 
   it('call already hung up by REST stop -> 4004 and no second audit from revalidate', async () => {

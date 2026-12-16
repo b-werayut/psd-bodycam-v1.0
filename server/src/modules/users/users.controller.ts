@@ -67,6 +67,30 @@ export class UsersController {
     return this.users.setAccess(actor, id, dto.enabled);
   }
 
+  @Post(':id/reset-access')
+  @RequirePermission('users:manage')
+  @Audit('RESET_MOBILE_ACCESS', 'Users')
+  @HttpCode(200)
+  resetAccess(@CurrentUser() actor: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
+    return this.users.resetMobileAccess(actor, id);
+  }
+
+  @Post(':id/setup-code')
+  @RequirePermission('users:manage')
+  @Audit('ISSUE_SETUP_CODE', 'Users')
+  @HttpCode(200)
+  issueSetupCode(@CurrentUser() actor: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
+    return this.users.issueSetupCode(actor, id);
+  }
+
+  @Post(':id/unlock-self-service')
+  @RequirePermission('users:manage')
+  @Audit('UNLOCK_SELF_SERVICE', 'Users')
+  @HttpCode(200)
+  unlockSelfService(@CurrentUser() actor: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
+    return this.users.unlockSelfService(actor, id);
+  }
+
   @Delete(':id')
   @HttpCode(204)
   @RequirePermission('users:manage')

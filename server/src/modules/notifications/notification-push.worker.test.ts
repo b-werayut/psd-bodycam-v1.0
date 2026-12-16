@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { Worker, type Processor } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queueConnection, type NotificationPushJob } from '../../common/queue/queue.constants';
+import type { AuthCodePushService } from './auth-code-push.service';
 import type { NotificationPushService, PushOutcome } from './notification-push.service';
 import { NotificationPushWorker } from './notification-push.worker';
 
@@ -18,8 +19,12 @@ function setup() {
   vi.mocked(queueConnection).mockReturnValue(redis as unknown as ReturnType<typeof queueConnection>);
   vi.mocked(Worker).mockImplementation(function () { return queue as unknown as Worker; });
   const deliver = vi.fn<NotificationPushService['deliver']>().mockResolvedValue('sent');
-  const worker = new NotificationPushWorker({ deliver } as unknown as NotificationPushService);
-  return { redis, queue, deliver, worker };
+  const deliverCode = vi.fn<AuthCodePushService['deliver']>().mockResolvedValue('sent');
+  const worker = new NotificationPushWorker(
+    { deliver } as unknown as NotificationPushService,
+    { deliver: deliverCode } as unknown as AuthCodePushService,
+  );
+  return { redis, queue, deliver, deliverCode, worker };
 }
 
 describe('NotificationPushWorker', () => {
@@ -35,6 +40,18 @@ describe('NotificationPushWorker', () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it('routes an auth code job to the code service and a notification job to the notification service', async () => {
+    const { worker, deliver, deliverCode } = setup();
+
+    await worker.handle({ authCodeRequestId: '77' });
+    await worker.handle({ notificationId: '78' });
+
+    expect(deliverCode).toHaveBeenCalledWith(77n);
+    expect(deliver).toHaveBeenCalledWith(78n);
+    expect(deliverCode).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the queue disabled when Redis is unavailable in configuration', async () => {

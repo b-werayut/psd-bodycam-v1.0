@@ -20,6 +20,18 @@ describe('redactBody', () => {
     });
   });
 
+  it('hides setup codes but keeps other codes', () => {
+    expect(
+      redactBody({ username: 'a', setupCode: 'ABCD-EFGH', setup_code: 'x', roleCode: 'OPERATOR', employeeCode: 'EMP-1' }),
+    ).toEqual({
+      username: 'a',
+      setupCode: '[REDACTED]',
+      setup_code: '[REDACTED]',
+      roleCode: 'OPERATOR',
+      employeeCode: 'EMP-1',
+    });
+  });
+
   it('returns null for empty or non-object bodies', () => {
     expect(redactBody(undefined)).toBeNull();
     expect(redactBody({})).toBeNull();

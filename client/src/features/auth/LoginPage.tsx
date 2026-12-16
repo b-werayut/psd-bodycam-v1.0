@@ -1,10 +1,11 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -47,6 +48,7 @@ const FIELD_INVALID =
 type Phase = 'preparing' | 'idle' | 'redirecting' | 'exchanging' | 'submitting';
 type ConfigStatus = 'loading' | 'ready' | 'unavailable';
 const loginLocationSchema = z.object({ from: z.string().default('/') }).catch({ from: '/' });
+const prefillSchema = z.object({ username: z.string() }).catch({ username: '' });
 
 export function LoginPage() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -61,7 +63,9 @@ export function LoginPage() {
   const [phase, setPhase] = useState<Phase>('preparing');
   const [error, setError] = useState<SignInError | null>(null);
   const [errorSource, setErrorSource] = useState<'sso' | 'password' | null>(null);
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(
+    () => prefillSchema.parse(location.state).username || (useAuthStore.getState().notice?.username ?? ''),
+  );
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const usernameInputRef = useRef<HTMLInputElement>(null);
@@ -288,11 +292,15 @@ export function LoginPage() {
           {signedOutNotice ? (
             <Alert
               data-slot="signed-out-notice"
-              variant="destructive"
+              variant={signedOutNotice.key === 'auth.passwordChanged' ? 'default' : 'destructive'}
               feedbackScope="page"
               className="mb-5"
             >
-              <AlertCircle className="size-4" aria-hidden="true" />
+              {signedOutNotice.key === 'auth.passwordChanged' ? (
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="size-4" aria-hidden="true" />
+              )}
               <AlertDescription className="text-body">
                 {t(signedOutNotice.key, signedOutNotice.params)}
               </AlertDescription>
@@ -531,6 +539,12 @@ export function LoginPage() {
                     </>
                   )}
                 </Button>
+                <Link
+                  to="/setup-password"
+                  className="mx-auto inline-flex min-h-11 items-center text-caption font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t('auth.setupLink')}
+                </Link>
               </form>
             ) : null}
           </div>

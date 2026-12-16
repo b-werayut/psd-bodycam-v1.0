@@ -10,6 +10,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, Roles, StreamingSessions as Sessions, Users } from '../../db/schema';
+import { hiddenFrom, visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
 import { TeamScopeService } from '../mobile/team-scope.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
@@ -26,6 +27,7 @@ const TEAM_SCOPE_RECHECK_MS = 15_000;
 const gone = () => new AppException(404, 'STREAM_NOT_FOUND', 'จอภาพนี้ปิดหรือหมดอายุแล้ว');
 const deviceNotFound = () => new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
 const teamScoped = (access: Access) => ROLE_SCOPE[access.roleCode] === 'team';
+const viewerOf = (access: Access): DeviceViewer => ({ roleCode: access.roleCode, permissions: access.grants });
 
 @Injectable()
 export class StreamingService implements OnModuleInit, OnModuleDestroy {
@@ -59,10 +61,14 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     catch { this.logger.warn('failed to push stream status via realtime'); }
   }
 
-  private async currentAccess(row: SessionRow): Promise<boolean> {
-    if (row.SessionType !== LIVE) return this.hasPermission(row.UserId, 'playback:view');
+  private async currentAccess(row: SessionRow, vendorMissingSince: Date | null): Promise<boolean> {
+    if (row.SessionType !== LIVE) {
+      const access = await this.accessWith(row.UserId, 'playback:view');
+      return !!access && !hiddenFrom(viewerOf(access), { vendorMissingSince });
+    }
     const access = await this.accessOf(row.UserId);
     if (!access?.grants.includes('streaming:view-live')) return false;
+    if (hiddenFrom(viewerOf(access), { vendorMissingSince })) return false;
     return !teamScoped(access) || this.teamLiveStillAllowed(row);
   }
 
@@ -90,18 +96,19 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     return { roleCode, grants: await this.permissions.roleGrants(user.roleId, roleCode) };
   }
 
-  private async hasPermission(userId: bigint, permission: PermissionCode): Promise<boolean> {
+  private async accessWith(userId: bigint, permission: PermissionCode): Promise<Access | null> {
     const access = await this.accessOf(userId);
-    return !!access && !teamScoped(access) && access.grants.includes(permission);
+    return access && !teamScoped(access) && access.grants.includes(permission) ? access : null;
   }
 
   async searchRecordings(user: AuthUser, query: { deviceId: string; from: string; to: string }) {
     const from = new Date(query.from);
     const to = new Date(query.to);
     assertRecordingSearchRange(from, to);
-    if (!await this.hasPermission(user.id, 'playback:view')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูวิดีโอย้อนหลัง');
+    const access = await this.accessWith(user.id, 'playback:view');
+    if (!access) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูวิดีโอย้อนหลัง');
     const [device] = await this.db.select({ vendorDeviceId: Devices.VendorDeviceId }).from(Devices)
-      .where(and(eq(Devices.Id, BigInt(query.deviceId)), eq(Devices.IsDeleted, false)));
+      .where(and(eq(Devices.Id, BigInt(query.deviceId)), eq(Devices.IsDeleted, false), visibleDeviceCondition(viewerOf(access))));
     if (!device) throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
     try {
       const files = await this.recordings.search(device.vendorDeviceId, from, to);
@@ -120,7 +127,8 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     if (!await this.settings.getBool('streaming.enabled')) throw new AppException(403, 'STREAMING_DISABLED', 'ระบบปิดการดูภาพสดไว้');
     const access = await this.accessOf(user.id);
     if (!access?.grants.includes('streaming:view-live')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพสด');
-    const [device] = await this.db.select().from(Devices).where(and(eq(Devices.DeviceCode, deviceCode), eq(Devices.IsDeleted, false)));
+    const [device] = await this.db.select().from(Devices)
+      .where(and(eq(Devices.DeviceCode, deviceCode), eq(Devices.IsDeleted, false), visibleDeviceCondition(viewerOf(access))));
     if (!device) throw deviceNotFound();
     if (teamScoped(access) && !await this.teamScope.canViewDevice({ userId: user.id, deviceId: device.Id })) throw deviceNotFound();
     if (!device.StreamingEnabled || device.Status === 4) throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพสด');
@@ -171,8 +179,10 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     const endAt = new Date(input.endAt);
     assertRecordingRange(startAt, endAt);
     if (!await this.settings.getBool('streaming.enabled')) throw new AppException(403, 'STREAMING_DISABLED', 'ระบบปิดการดูวิดีโอไว้');
-    if (!await this.hasPermission(user.id, 'playback:view')) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูวิดีโอย้อนหลัง');
-    const [device] = await this.db.select().from(Devices).where(and(eq(Devices.DeviceCode, input.deviceCode), eq(Devices.IsDeleted, false)));
+    const access = await this.accessWith(user.id, 'playback:view');
+    if (!access) throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ดูวิดีโอย้อนหลัง');
+    const [device] = await this.db.select().from(Devices)
+      .where(and(eq(Devices.DeviceCode, input.deviceCode), eq(Devices.IsDeleted, false), visibleDeviceCondition(viewerOf(access))));
     if (!device) throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
     if (!device.StreamingEnabled) throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพ');
     const reserved = await this.reserve(user, device.Id, channel, { sessionType: 2, playbackStartAt: startAt, playbackEndAt: endAt });
@@ -237,8 +247,8 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     if (!row) throw gone();
     const seconds = await this.settings.getInt('streaming.url-ttl-seconds');
     if (Date.now() - (row.LastAccessAt ?? row.StartedAt ?? row.RequestedAt).getTime() > seconds * 1000) { await this.end(row, 2); throw gone(); }
-    const [device] = await this.db.select({ enabled: Devices.StreamingEnabled, status: Devices.Status, deleted: Devices.IsDeleted }).from(Devices).where(eq(Devices.Id, row.DeviceId));
-    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row)) {
+    const [device] = await this.db.select({ enabled: Devices.StreamingEnabled, status: Devices.Status, deleted: Devices.IsDeleted, missingSince: Devices.VendorMissingSince }).from(Devices).where(eq(Devices.Id, row.DeviceId));
+    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row, device.missingSince)) {
       await this.end(row, 4); throw gone();
     }
     let url: string;

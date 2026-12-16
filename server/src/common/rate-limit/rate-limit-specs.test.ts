@@ -3,7 +3,7 @@ import { rateLimitKey, rateLimitSpec, type RateLimitName } from './rate-limit-sp
 
 describe('rate limit specs (P0: auth only)', () => {
   it('defaults: login 60, sso 60, refresh 120, booking-inbound 600 per minute, keyed by IP', () => {
-    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download' | 'gps-export' | 'gps-download'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
+    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download' | 'gps-export' | 'gps-download' | 'auth-self-service' | 'auth-pin' | 'auth-binding' | 'auth-setup'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
     expect(rateLimitSpec('evidence-export', {})).toEqual({ limit: 30, windowSeconds: 3600, keyBy: 'user' });
     expect(rateLimitSpec('evidence-download', {})).toEqual({ limit: 60, windowSeconds: 60 });
     expect(rateLimitSpec('gps-export', {})).toEqual({ limit: 10, windowSeconds: 3600, keyBy: 'user' });
@@ -11,6 +11,20 @@ describe('rate limit specs (P0: auth only)', () => {
     for (const [name, limit] of Object.entries(expected) as [RateLimitName, number][]) {
       expect(rateLimitSpec(name, {})).toEqual({ limit, windowSeconds: 60 });
     }
+  });
+
+  it('self-service is 10 per hour and pin is 30 per minute, keyed by IP, both read from env', () => {
+    expect(rateLimitSpec('auth-self-service', {})).toEqual({ limit: 10, windowSeconds: 3600 });
+    expect(rateLimitSpec('auth-pin', {})).toEqual({ limit: 30, windowSeconds: 60 });
+    expect(rateLimitSpec('auth-self-service', { AUTH_SELF_SERVICE_RATE_LIMIT_PER_HOUR: '4' }).limit).toBe(4);
+    expect(rateLimitSpec('auth-pin', { AUTH_PIN_RATE_LIMIT_PER_MIN: '5' }).limit).toBe(5);
+  });
+
+  it('device binding has its own per-minute quota of 60, keyed by IP, read from env', () => {
+    expect(rateLimitSpec('auth-binding', {})).toEqual({ limit: 60, windowSeconds: 60 });
+    expect(rateLimitSpec('auth-setup', {})).toEqual({ limit: 10, windowSeconds: 3600 });
+    expect(rateLimitSpec('auth-setup', { AUTH_SETUP_RATE_LIMIT_PER_HOUR: '3' }).limit).toBe(3);
+    expect(rateLimitSpec('auth-binding', { AUTH_BINDING_RATE_LIMIT_PER_MIN: '12' }).limit).toBe(12);
   });
 
   it('reads the per-minute limit from env', () => {

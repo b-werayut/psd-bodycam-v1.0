@@ -7,6 +7,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bookingProcessor, cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, recordingGateway, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, testDevice } from '../../test/mobile-session';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { WorkOrderChange } from '../work-orders/work-order-writer.service';
 import { TeamJobNotifier } from './team-job-notifier';
@@ -34,10 +35,9 @@ const notificationsOf = (workOrderId: string) =>
           where "Data"->>'workOrderId' = ${workOrderId} order by "UserId"`;
 const get = (path: string, token: string) => ctx.http.get(path).set('Authorization', token);
 const mobileLogin = async (username: string) => {
-  const installationId = randomUUID();
-  const r = await ctx.http
-    .post('/api/auth/login')
-    .send({ username, password: PASSWORD, device: { installationId, platform: 1, deviceName: 'Pixel' } });
+  const device = testDevice({ deviceName: 'Pixel' });
+  const installationId = device.installationId;
+  const r = await mobileSignIn(ctx.http, username, PASSWORD, device);
   if (r.status !== 200) throw new Error(`mobile login failed: ${r.status}`);
   return { bearer: `Bearer ${r.body.accessToken as string}`, installationId, deviceId: r.body.device.id as string };
 };
@@ -69,6 +69,7 @@ beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
   await ctx.sql`delete from "Notifications" where "UserId" in (${userA}, ${userB})`;
   await ctx.sql`delete from "PushTokens" where "UserId" in (${userA}, ${userB})`;
+  await ctx.sql`update "UserDevices" set "IsRevoked" = true where "UserId" in (${userA}, ${userB})`;
 });
 
 afterAll(async () => {

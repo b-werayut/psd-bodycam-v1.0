@@ -13,6 +13,7 @@ let ctx: HttpContext;
 let operator: string;
 let viewer: string;
 let leader: string;
+let admin: string;
 let deviceId: string;
 let provider: RecordingProvider;
 
@@ -28,15 +29,17 @@ beforeAll(async () => {
     { username: `${PREFIX}operator`, role: 'OPERATOR' },
     { username: `${PREFIX}viewer`, role: 'VIEWER' },
     { username: `${PREFIX}leader`, role: 'TEAM_LEADER' },
+    { username: `${PREFIX}admin`, role: 'ADMIN' },
   ], await hashPassword(PASSWORD));
   operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
   leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   provider = ctx.app.get(RecordingProvider);
 });
 
 beforeEach(async () => {
-  await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1 where "DeviceCode" = ${CODE}`;
+  await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1, "VendorMissingSince" = null where "DeviceCode" = ${CODE}`;
 });
 afterEach(() => { vi.restoreAllMocks(); });
 afterAll(async () => {
@@ -89,6 +92,15 @@ describe('GET /api/streams/recordings', () => {
     expect((await search({ ...q, deviceId })).body.code).toBe('DEVICE_NOT_FOUND');
     await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 4 where "DeviceCode" = ${CODE}`;
     expect((await search({ ...q, deviceId })).status).toBe(200);
+  });
+
+  it('answers DEVICE_NOT_FOUND for a missing camera without org:manage', async () => {
+    const q = { deviceId, from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date().toISOString() };
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const hidden = await search(q);
+    expect(hidden.status).toBe(404);
+    expect(hidden.body.code).toBe('DEVICE_NOT_FOUND');
+    expect((await search(q, admin)).status).toBe(200);
   });
 
   it('400 INVALID_RANGE for too old, future, and malformed input', async () => {

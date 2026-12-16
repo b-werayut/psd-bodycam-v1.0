@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FcmPushProvider, isInvalidTokenError, signJwt } from './fcm.push.provider';
 import { MockPushProvider } from './mock.push.provider';
@@ -137,6 +138,15 @@ describe('FcmPushProvider', () => {
     expect(await new FcmPushProvider(env).send(['t1'], message)).toEqual({ sent: 0, failed: 1, invalidTokens: [] });
   });
 
+  it('never sends the dev-only code field to FCM', async () => {
+    const calls = stubFetch(() => new Response('{}', { status: 200 }));
+    await new FcmPushProvider(env).send(['t1'], { ...message, devCode: '4821' });
+    const sent = calls.filter((call) => call.url.includes('messages:send'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).not.toContain('4821');
+    expect(sent[0].body).not.toContain('devCode');
+  });
+
   it('no tokens sends nothing', async () => {
     const calls = stubFetch(() => new Response('{}', { status: 200 }));
     expect(await new FcmPushProvider(env).send([], message)).toEqual({ sent: 0, failed: 0, invalidTokens: [] });
@@ -151,6 +161,38 @@ describe('MockPushProvider', () => {
 
   it('a token containing invalid is reported invalid', async () => {
     expect(await new MockPushProvider().send(['ok', 'invalid-9'], message)).toEqual({ sent: 1, failed: 1, invalidTokens: ['invalid-9'] });
+  });
+
+  const codeMessage = {
+    title: 'รหัสยืนยัน',
+    body: 'รหัสยืนยัน 4821 ใช้ได้ 5 นาที',
+    data: { type: 'auth-code', purpose: 'password-reset', requestId: '77' },
+    devCode: '4821',
+  };
+
+  it('mock provider logs the code outside production', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    await new MockPushProvider().send(['t1'], codeMessage);
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(lines).toContain('Mock auth code 4821 for request 77 (password-reset)');
+    expect(lines).toContain('Mock push to 1 token(s): auth-code');
+    log.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('mock provider never logs the code in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const lines: string[] = [];
+    const capture = (...args: unknown[]) => void lines.push(args.map(String).join(' '));
+    const spies = (['log', 'warn', 'error', 'debug', 'verbose'] as const).map((level) =>
+      vi.spyOn(Logger.prototype, level).mockImplementation(capture),
+    );
+    await new MockPushProvider().send(['t1'], codeMessage);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.some((line) => line.includes('4821'))).toBe(false);
+    for (const spy of spies) spy.mockRestore();
+    vi.unstubAllEnvs();
   });
 });
 

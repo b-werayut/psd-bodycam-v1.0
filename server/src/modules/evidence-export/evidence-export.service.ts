@@ -10,6 +10,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, EvidenceExports } from '../../db/schema';
+import { visibleDeviceCondition } from '../devices/device-visibility';
 import { streamUrlKey } from '../streaming/url-seal';
 import { openDownloadTicket, sealDownloadTicket } from './download-ticket';
 import { EVIDENCE_EXPORT_STATUS, assertExportRange, isReusableExport } from './evidence-export-rules';
@@ -73,7 +74,7 @@ export class EvidenceExportService {
     const [device] = await this.db
       .select({ id: Devices.Id, streamingEnabled: Devices.StreamingEnabled })
       .from(Devices)
-      .where(and(eq(Devices.DeviceCode, input.deviceCode), eq(Devices.IsDeleted, false)));
+      .where(and(eq(Devices.DeviceCode, input.deviceCode), eq(Devices.IsDeleted, false), visibleDeviceCondition(user)));
     if (!device) throw new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
     if (!device.streamingEnabled) {
       throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพ');

@@ -9,9 +9,9 @@ import {
 
 import { createRealtimeSubscribe, type RealtimeSubscribe } from '@/lib/realtimeEvents';
 import { connectRealtime, REALTIME_UNAUTHORIZED, type RealtimeSocket } from '@/lib/socket';
-import { refreshToken, resetRefreshState } from '@/lib/apiClient';
-import { resetQueryCache } from '@/lib/queryClient';
-import { shouldSignOutWeb } from '@/features/auth/sessionRevoked';
+import { refreshToken } from '@/lib/apiClient';
+import { revokedNoticeKey, shouldSignOutWeb } from '@/features/auth/sessionRevoked';
+import { signOutLocally } from '@/features/auth/signOutLocally';
 import { useAuthStore } from '@/stores/authStore';
 
 export type RealtimeContextValue = {
@@ -52,9 +52,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
     const onSessionRevoked = (payload: unknown) => {
       if (!shouldSignOutWeb(payload)) return;
-      resetQueryCache();
-      resetRefreshState();
-      useAuthStore.getState().clear({ key: 'auth.sessionRevoked' });
+      signOutLocally({ key: revokedNoticeKey(payload) });
     };
 
     nextSocket.on('connect', onConnect);

@@ -1,4 +1,4 @@
-const SENSITIVE_KEY = /pass(word)?|token|hash|secret|otp|pin/i;
+const SENSITIVE_KEY = /pass(word)?|token|hash|secret|otp|pin|setup_?code/i;
 const MAX_CHARS = 4000;
 
 export function redactBody(body: unknown): unknown {

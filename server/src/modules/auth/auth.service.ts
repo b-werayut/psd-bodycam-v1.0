@@ -1,22 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { signAccessToken } from '../../common/auth/access-token';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { hashPassword, verifyPassword } from '../../common/auth/password';
 import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { normalizeUsername } from '../../common/auth/username';
 import { AppException } from '../../common/errors/app-exception';
 import { DRIZZLE } from '../../db/db.constants';
-import type { DrizzleDB } from '../../db/db.types';
-import { Roles, Users } from '../../db/schema';
+import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
+import { Roles, UserDevices, Users } from '../../db/schema';
 import { AUTH_SETTINGS, type AuthSettings } from './auth-settings';
 import { EntraTokenVerifier } from './azure/entra-token.verifier';
+import { bindingRequiredFor, type BindingRequired } from './device-binding/binding-required';
 import { toAuthUserView, type AuthUserView, type UserWithRole } from './auth.mapper';
 import { USER_STATUS, checkLoginGate, decideFailure, lockedMessage } from './lockout';
 import type { MobileDeviceDto } from './dto/mobile-device.dto';
 import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 export type SignedIn = {
   accessToken: string;
@@ -26,7 +29,24 @@ export type SignedIn = {
 };
 
 export type AuthAuditEvent = {
-  action: 'LOGIN' | 'LOGIN_FAILED' | 'LOGIN_SSO' | 'LOGIN_SSO_DENIED' | 'LOGOUT';
+  action:
+    | 'LOGIN'
+    | 'LOGIN_FAILED'
+    | 'LOGIN_SSO'
+    | 'LOGIN_SSO_DENIED'
+    | 'LOGOUT'
+    | 'BIND_DEVICE'
+    | 'PIN_LOGIN_FAILED'
+    | 'PIN_LOCKED'
+    | 'CHANGE_PIN'
+    | 'RESET_PIN_SELF'
+    | 'REQUEST_PASSWORD_RESET'
+    | 'RESET_PASSWORD_SELF'
+    | 'REQUEST_ACTIVATION'
+    | 'ACTIVATE_ACCOUNT'
+    | 'SELF_SERVICE_FAILED'
+    | 'SELF_SERVICE_LOCKED'
+    | 'REVOKE_DEVICE_SIGNED';
   userId: bigint | null;
   username: string | null;
   role?: string | null;
@@ -42,6 +62,8 @@ const mobileRoleNotAllowed = () =>
   new AppException(403, 'MOBILE_ROLE_NOT_ALLOWED', 'แอปนี้สำหรับหัวหน้าทีม ใช้งานบทบาทอื่นผ่านเว็บ');
 const locked = (minutes: number) =>
   new AppException(401, 'ACCOUNT_LOCKED_TEMPORARY', lockedMessage(minutes), { retryAfterMinutes: minutes });
+const lockedSignedIn = (minutes: number) =>
+  new AppException(423, 'ACCOUNT_LOCKED_TEMPORARY', lockedMessage(minutes), { retryAfterMinutes: minutes });
 
 @Injectable()
 export class AuthService {
@@ -55,9 +77,10 @@ export class AuthService {
     @Inject(AUTH_AUDIT) private readonly audit: AuthAudit,
     private readonly entra: EntraTokenVerifier,
     private readonly devices: UserDevicesService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
-  async login(rawUsername: string, password: string, device?: MobileDeviceDto): Promise<SignedIn> {
+  async login(rawUsername: string, password: string, device?: MobileDeviceDto): Promise<SignedIn | BindingRequired> {
     const username = normalizeUsername(rawUsername);
     const [user] = await this.db
       .select({
@@ -112,12 +135,16 @@ export class AuthService {
       .set({ FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
       .where(eq(Users.Id, user.Id));
 
-    const signedIn = await this.signIn(user, device);
+    if (device) {
+      this.audit({ action: 'LOGIN', userId: user.Id, username, role: user.RoleCode, result: 1, changes: { bindingTicket: true } });
+      return bindingRequiredFor(this.db, user.Id, device, 'login');
+    }
+    const signedIn = await this.signIn(user);
     this.audit({ action: 'LOGIN', userId: user.Id, username, role: user.RoleCode, result: 1 });
     return signedIn;
   }
 
-  async loginWithAzure(idToken: string, device?: MobileDeviceDto): Promise<SignedIn> {
+  async loginWithAzure(idToken: string, device?: MobileDeviceDto): Promise<SignedIn | BindingRequired> {
     const identity = await this.entra.verify(idToken);
     const select = () =>
       this.db
@@ -175,16 +202,45 @@ export class AuthService {
       .update(Users)
       .set({ AzureObjectId: identity.objectId, FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
       .where(eq(Users.Id, user.Id));
-    const signedIn = await this.signIn(user, device);
+    const changes = {
+      ...(byOid ? {} : { linkedAzureAccount: true }),
+      ...(device ? { bindingTicket: true } : {}),
+    };
+    const result = device ? await bindingRequiredFor(this.db, user.Id, device, 'login') : await this.signIn(user);
     this.audit({
       action: 'LOGIN_SSO',
       userId: user.Id,
       username: user.Username,
       role: user.RoleCode,
       result: 1,
-      changes: byOid ? undefined : { linkedAzureAccount: true },
+      changes: Object.keys(changes).length ? changes : undefined,
     });
-    return signedIn;
+    return result;
+  }
+
+  async signInBoundDevice(userId: bigint, userDeviceId: bigint): Promise<SignedIn> {
+    const user = await this.activeUser(userId);
+    if (!user || !isMobileRole(user.RoleCode)) throw deviceRevoked();
+    const [device] = await this.db
+      .select({ installationId: UserDevices.InstallationId })
+      .from(UserDevices)
+      .where(
+        and(
+          eq(UserDevices.Id, userDeviceId),
+          eq(UserDevices.UserId, userId),
+          eq(UserDevices.IsRevoked, false),
+          isNotNull(UserDevices.BoundAt),
+        ),
+      );
+    if (!device) throw deviceRevoked();
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, userDeviceId);
+    return {
+      accessToken: await this.accessToken(user, permissions, userDeviceId),
+      refreshToken,
+      user: toAuthUserView(user, permissions),
+      device: { id: userDeviceId.toString(), installationId: device.installationId },
+    };
   }
 
   async refresh(raw: string): Promise<SignedIn> {
@@ -211,7 +267,9 @@ export class AuthService {
     if (!raw) return;
     const owner = await this.db.transaction(async (tx) => {
       const revoked = await this.tokens.revoke(raw, tx);
-      if (revoked?.userDeviceId) await this.devices.revokePushTokensOfDevice(tx, revoked.userDeviceId);
+      if (revoked?.userDeviceId && !(await isBound(tx, revoked.userDeviceId))) {
+        await this.devices.revokePushTokensOfDevice(tx, revoked.userDeviceId);
+      }
       return revoked;
     });
     if (owner === null) return;
@@ -225,25 +283,71 @@ export class AuthService {
     return toAuthUserView(user, await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode));
   }
 
-  async changePassword(userId: bigint, oldPassword: string, newPassword: string, currentRaw?: string): Promise<void> {
-    const [user] = await this.db
-      .select({ PasswordHash: Users.PasswordHash, Username: Users.Username })
-      .from(Users)
-      .where(and(eq(Users.Id, userId), eq(Users.IsDeleted, false)))
-      .limit(1);
-    if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
-    if (user.PasswordHash === null) {
-      throw new AppException(400, 'PASSWORD_NOT_SET', 'บัญชีนี้เข้าสู่ระบบด้วยบัญชีองค์กร (Microsoft) จึงไม่มีรหัสผ่านให้เปลี่ยน');
-    }
-    if (!(await verifyPassword(user.PasswordHash, oldPassword))) {
-      throw new AppException(400, 'INVALID_CURRENT_PASSWORD', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
-    }
-
-    const passwordHash = await hashPassword(newPassword);
-    await this.db.transaction(async (tx) => {
-      await tx.update(Users).set({ PasswordHash: passwordHash, UpdatedAt: new Date() }).where(eq(Users.Id, userId));
-      await this.tokens.revokeAllForUser(userId, tx, currentRaw);
+  async changePassword(
+    actor: Pick<AuthUser, 'id' | 'userDeviceId'>,
+    oldPassword: string,
+    newPassword: string,
+    currentRaw?: string,
+  ): Promise<void> {
+    const deviceSession = Boolean(actor.userDeviceId);
+    const policy = await this.settings.getLockoutPolicy();
+    const failure = await this.db.transaction(async (tx) => {
+      const [user] = await tx
+        .select({
+          PasswordHash: Users.PasswordHash,
+          LockedUntil: Users.LockedUntil,
+          FailedLoginCount: Users.FailedLoginCount,
+        })
+        .from(Users)
+        .where(and(eq(Users.Id, actor.id), eq(Users.IsDeleted, false)))
+        .limit(1)
+        .for('update');
+      if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
+      if (user.PasswordHash === null) {
+        throw new AppException(400, 'PASSWORD_NOT_SET', 'บัญชีนี้เข้าสู่ระบบด้วยบัญชีองค์กร (Microsoft) จึงไม่มีรหัสผ่านให้เปลี่ยน');
+      }
+      const gate = checkLoginGate({ status: USER_STATUS.ACTIVE, lockedUntil: user.LockedUntil }, new Date());
+      if (!gate.ok && gate.reason === 'temporary') throw lockedSignedIn(gate.retryAfterMinutes);
+      if (!(await verifyPassword(user.PasswordHash, oldPassword))) {
+        const next = decideFailure(
+          { failedCount: user.FailedLoginCount, lockedUntil: user.LockedUntil },
+          policy,
+          new Date(),
+        );
+        await tx
+          .update(Users)
+          .set({ FailedLoginCount: next.failedCount, LockedUntil: next.lockedUntil })
+          .where(eq(Users.Id, actor.id));
+        return { lockMinutes: next.lockedUntil ? policy.lockMinutes : null };
+      }
+      const passwordHash = await hashPassword(newPassword);
+      await tx
+        .update(Users)
+        .set({
+          PasswordHash: passwordHash,
+          UpdatedAt: new Date(),
+          FailedLoginCount: 0,
+          LockedUntil: null,
+          SetupCodeHash: null,
+          SetupCodeExpiresAt: null,
+          SetupCodeAttempts: 0,
+        })
+        .where(eq(Users.Id, actor.id));
+      await this.tokens.revokeAllForUser(actor.id, tx, deviceSession ? currentRaw : undefined);
+      return null;
     });
+    if (failure === null) {
+      if (!deviceSession) {
+        this.realtime.revokeUserSessions(actor.id, {
+          scope: 'account',
+          reason: REVOKE_REASON.CHANGE_PASSWORD,
+          code: 'password-changed',
+        });
+      }
+      return;
+    }
+    if (failure.lockMinutes !== null) throw lockedSignedIn(failure.lockMinutes);
+    throw new AppException(400, 'INVALID_CURRENT_PASSWORD', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
   }
 
   private async registerFailure(userId: bigint): Promise<number | null> {
@@ -264,17 +368,14 @@ export class AuthService {
     });
   }
 
-  private async signIn(user: UserWithRole, device?: MobileDeviceDto): Promise<SignedIn> {
+  private async signIn(user: UserWithRole): Promise<SignedIn> {
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
-    const { refreshToken, registered } = await this.db.transaction(async (tx) => {
-      const registered = device ? await this.devices.register(tx, user.Id, device) : null;
-      return { refreshToken: await this.tokens.issueRefreshToken(user.Id, tx, registered?.id ?? null), registered };
-    });
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, null);
     return {
-      accessToken: await this.accessToken(user, permissions, registered?.id ?? null),
+      accessToken: await this.accessToken(user, permissions, null),
       refreshToken,
       user: toAuthUserView(user, permissions),
-      device: registered ? { id: registered.id.toString(), installationId: registered.installationId } : null,
+      device: null,
     };
   }
 
@@ -311,6 +412,14 @@ export class AuthService {
 
 const isMobileRole = (roleCode: string) => ROLE_SCOPE[roleCode as RoleCode] === 'team';
 
+async function isBound(executor: DrizzleExecutor, userDeviceId: bigint): Promise<boolean> {
+  const [row] = await executor
+    .select({ id: UserDevices.Id })
+    .from(UserDevices)
+    .where(and(eq(UserDevices.Id, userDeviceId), isNotNull(UserDevices.BoundAt)));
+  return Boolean(row);
+}
+
 const userColumns = {
   Id: Users.Id,
   Username: Users.Username,
@@ -320,4 +429,5 @@ const userColumns = {
   RoleId: Users.RoleId,
   RoleCode: Roles.Code,
   RoleName: Roles.Name,
+  HasPassword: sql<boolean>`${Users.PasswordHash} is not null`,
 };

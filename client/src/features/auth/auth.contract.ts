@@ -11,6 +11,7 @@ export const authUserSchema = z.object({
   roleCode: roleCodeSchema,
   roleName: z.string(),
   permissions: z.array(z.string()),
+  hasPassword: z.boolean().optional(),
 });
 
 export const loginResponseSchema = z.object({

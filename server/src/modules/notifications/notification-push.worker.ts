@@ -9,6 +9,8 @@ import { Worker } from 'bullmq';
 import type IORedis from 'ioredis';
 import { parseJobId } from '../../common/queue/parse-job-id';
 import { NOTIFICATION_PUSH, queueConnection, queuePrefix, type NotificationPushJob } from '../../common/queue/queue.constants';
+import { isRecord } from '../../common/validation/record';
+import { AuthCodePushService } from './auth-code-push.service';
 import { NotificationPushService, type PushOutcome } from './notification-push.service';
 
 export const NOTIFICATION_PUSH_CONCURRENCY = 4;
@@ -20,7 +22,10 @@ export class NotificationPushWorker implements OnApplicationBootstrap, BeforeApp
   private worker: Worker<NotificationPushJob, PushOutcome> | null = null;
   private connection: IORedis | null = null;
 
-  constructor(private readonly push: NotificationPushService) {}
+  constructor(
+    private readonly push: NotificationPushService,
+    private readonly codes: AuthCodePushService,
+  ) {}
 
   onApplicationBootstrap(): void {
     const url = (process.env.REDIS_URL ?? '').trim();
@@ -34,12 +39,17 @@ export class NotificationPushWorker implements OnApplicationBootstrap, BeforeApp
 
     const worker = new Worker<NotificationPushJob, PushOutcome>(
       NOTIFICATION_PUSH,
-      (job) => this.push.deliver(parseJobId(job.data, 'notificationId')),
+      (job) => this.handle(job.data),
       { connection, prefix: queuePrefix(), concurrency: NOTIFICATION_PUSH_CONCURRENCY },
     );
     worker.on('error', (err) => this.logger.warn(`notification-push queue: ${err.message}`));
     worker.on('failed', (job, err) => this.logger.warn(`notification-push job ${job?.id ?? '?'} failed: ${err.message}`));
     this.worker = worker;
+  }
+
+  handle(data: unknown): Promise<PushOutcome> {
+    if (isRecord(data) && 'authCodeRequestId' in data) return this.codes.deliver(parseJobId(data, 'authCodeRequestId'));
+    return this.push.deliver(parseJobId(data, 'notificationId'));
   }
 
   async beforeApplicationShutdown(): Promise<void> {

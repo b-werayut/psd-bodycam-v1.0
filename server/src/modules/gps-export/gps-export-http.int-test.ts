@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +10,7 @@ import { GPS_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, eventually, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn } from '../../test/mobile-session';
 import { sealDownloadTicket } from '../evidence-export/download-ticket';
 import { streamUrlKey } from '../streaming/url-seal';
 import { bangkokToday, earliestExportDay } from './gps-export-rules';
@@ -106,11 +106,7 @@ beforeAll(async () => {
   operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
   admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
-  const leaderLogin = await ctx.http.post('/api/auth/login').send({
-    username: `${PREFIX}leader`,
-    password: PASSWORD,
-    device: { installationId: randomUUID(), platform: 1, deviceName: 'Pixel 8' },
-  });
+  const leaderLogin = await mobileSignIn(ctx.http, `${PREFIX}leader`, PASSWORD);
   teamLeader = `Bearer ${leaderLogin.body.accessToken}`;
   other = await bearerFor(ctx.http, `${PREFIX}other`, PASSWORD);
 });
@@ -134,6 +130,18 @@ afterAll(async () => {
 });
 
 describe('POST /tracking/exports', () => {
+  it('refuses a GPS export that includes a missing camera without org:manage', async () => {
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${deviceIds[4]}`;
+    try {
+      const hidden = await post(operator, body([deviceIds[0], deviceIds[4]]));
+      expect(hidden.status).toBe(404);
+      expect(hidden.body.code).toBe('DEVICE_NOT_FOUND');
+      expect((await post(admin, body([deviceIds[0], deviceIds[4]]))).status).toBe(201);
+    } finally {
+      await ctx.sql`update "Devices" set "VendorMissingSince" = null where "Id" = ${deviceIds[4]}`;
+    }
+  });
+
   it('forbids VIEWER and TEAM_LEADER', async () => {
     expect((await post(viewer, body([deviceIds[0]]))).status).toBe(403);
     expect((await post(teamLeader, body([deviceIds[0]]))).status).toBe(403);

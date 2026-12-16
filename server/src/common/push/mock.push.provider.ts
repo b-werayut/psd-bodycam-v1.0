@@ -6,7 +6,10 @@ export class MockPushProvider implements PushProvider {
 
   send(tokens: string[], message: PushMessage): Promise<PushResult> {
     const invalidTokens = tokens.filter((token) => token.includes('invalid'));
-    this.logger.log(`Mock push to ${tokens.length} token(s): ${message.title}`);
+    this.logger.log(`Mock push to ${tokens.length} token(s): ${message.data.type ?? 'notification'}`);
+    if (message.devCode && process.env.NODE_ENV !== 'production') {
+      this.logger.log(`Mock auth code ${message.devCode} for request ${message.data.requestId} (${message.data.purpose})`);
+    }
     return Promise.resolve({ sent: tokens.length - invalidTokens.length, failed: invalidTokens.length, invalidTokens });
   }
 }

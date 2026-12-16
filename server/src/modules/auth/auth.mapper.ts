@@ -9,6 +9,7 @@ export type AuthUserView = {
   roleCode: RoleCode;
   roleName: string;
   permissions: PermissionCode[];
+  hasPassword: boolean;
 };
 
 export type UserWithRole = {
@@ -20,6 +21,7 @@ export type UserWithRole = {
   RoleId: bigint;
   RoleCode: string;
   RoleName: string;
+  HasPassword: boolean;
 };
 
 export function toAuthUserView(user: UserWithRole, permissions: PermissionCode[]): AuthUserView {
@@ -32,5 +34,6 @@ export function toAuthUserView(user: UserWithRole, permissions: PermissionCode[]
     roleCode: user.RoleCode as RoleCode,
     roleName: user.RoleName,
     permissions,
+    hasPassword: user.HasPassword,
   };
 }

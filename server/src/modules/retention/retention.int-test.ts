@@ -24,6 +24,7 @@ const TABLE_ORDER = [
   'IntegrationInbox',
   'Alerts',
   'Notifications',
+  'AuthCodeRequests',
   'DeviceStatusHistory',
   'TalkSessions',
   'StreamingSessions',
@@ -166,6 +167,14 @@ const addNotification = async (created: string): Promise<bigint> => {
   return row.Id as bigint;
 };
 
+const addAuthCode = async (created: string): Promise<bigint> => {
+  const [row] = await sql`
+    insert into "AuthCodeRequests" ("UserId", "Purpose", "Status", "InstallationId", "DeviceName", "CreatedAt")
+    values (${userId}, 2, 3, ${key()}, ${PREFIX + 'device'}, ${ago(created)})
+    returning "Id"`;
+  return row.Id as bigint;
+};
+
 const addStream = async (deviceId: bigint, requested: string, ended: boolean): Promise<bigint> => {
   const [row] = await sql`
     insert into "StreamingSessions" ("DeviceId", "UserId", "SessionToken", "Status", "RequestedAt", "EndedAt")
@@ -273,6 +282,7 @@ const cleanup = async () => {
   const workOrders = sql`select "Id" from "WorkOrders" where "BookingJobId" in (${jobs})`;
   await sql`delete from "Alerts" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "Notifications" where "Title" like ${PREFIX + '%'}`;
+  await sql`delete from "AuthCodeRequests" where "UserId" = ${userId}`;
   await sql`delete from "EvidenceExports" where "DeviceId" in (${devices}) or "RequestedBy" = ${userId}`;
   await sql`delete from "GpsExports" where "RequestedBy" = ${userId}`;
   await sql`delete from "WorkOrderEvents" where "WorkOrderId" in (${workOrders}) or "BookingJobId" in (${jobs})`;
@@ -310,6 +320,7 @@ const seedOldAndNew = async (): Promise<{ ids: Seeded; gps: { old: number; kept:
     IntegrationInbox: { old: await addInbox(OLD_30D, 2), kept: await addInbox(NEW_30D, 2) },
     Alerts: { old: await addAlert(OLD_90D), kept: await addAlert(NEW_90D) },
     Notifications: { old: await addNotification(OLD_90D), kept: await addNotification(NEW_90D) },
+    AuthCodeRequests: { old: await addAuthCode(OLD_30D), kept: await addAuthCode(NEW_30D) },
     DeviceStatusHistory: { old: await addHistory(device, OLD_3M), kept: await addHistory(device, NEW_3M) },
     TalkSessions: {
       old: await addTalk(device, streamOld, OLD_12M, true),

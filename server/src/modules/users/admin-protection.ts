@@ -5,6 +5,7 @@ import {
 } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import { USER_STATUS } from '../auth/lockout';
+import { setupCodeApplies } from './setup-code/setup-code';
 
 export function canSeeUser(actorRole: RoleCode, targetRole: string): boolean {
   return actorRole === 'SUPER_ADMIN' || targetRole !== 'SUPER_ADMIN';
@@ -26,11 +27,18 @@ export function assertGrantablePermissions(roleCode: string, codes: readonly Per
   }
 }
 
-export type UserAction = 'edit' | 'suspend' | 'restore' | 'delete';
+export type UserAction =
+  | 'edit'
+  | 'suspend'
+  | 'restore'
+  | 'delete'
+  | 'reset-access'
+  | 'unlock-self-service'
+  | 'issue-setup-code';
 
 export function availableUserActions(
   actor: { id: bigint; roleCode: RoleCode; permissions: readonly PermissionCode[] },
-  target: { id: bigint; status: number },
+  target: { id: bigint; status: number; roleCode?: string; selfServiceLocked?: boolean },
 ): UserAction[] {
   if (actor.roleCode !== 'SUPER_ADMIN' && !actor.permissions.includes('users:manage')) return [];
   const self = actor.id === target.id;
@@ -38,5 +46,10 @@ export function availableUserActions(
   if (target.status === USER_STATUS.ACTIVE && !self) actions.push('suspend');
   if (target.status !== USER_STATUS.ACTIVE) actions.push('restore');
   if (!self) actions.push('delete');
+  if (target.roleCode !== undefined && setupCodeApplies(target.roleCode)) actions.push('issue-setup-code');
+  if (target.roleCode === 'TEAM_LEADER') {
+    actions.push('reset-access');
+    if (target.selfServiceLocked) actions.push('unlock-self-service');
+  }
   return actions;
 }

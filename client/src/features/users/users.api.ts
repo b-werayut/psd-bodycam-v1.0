@@ -5,7 +5,19 @@ import { pagedSchema } from '@/lib/paged';
 
 export const USER_STATUS = { ACTIVE: 1, INACTIVE: 2, LOCKED: 3 } as const;
 
-const actionSchema = z.enum(['edit', 'suspend', 'restore', 'delete']);
+const actionSchema = z.enum(['edit', 'suspend', 'restore', 'delete', 'reset-access', 'unlock-self-service', 'issue-setup-code']);
+const passwordSetupSchema = z.object({
+  state: z.enum(['set', 'pending', 'expired', 'none']),
+  expiresAt: z.string().nullable(),
+});
+const mobileAccessSchema = z.object({
+  state: z.enum(['pending', 'active', 'unbound']),
+  boundDeviceCount: z.number().int().nonnegative(),
+  lastBoundAt: z.string().nullable(),
+  lastSelfResetAt: z.string().nullable(),
+  selfServiceLocked: z.boolean(),
+  pendingActivationRequestId: z.string().nullable(),
+});
 const userSchema = z.object({
   id: z.string(),
   username: z.string(),
@@ -20,8 +32,16 @@ const userSchema = z.object({
   lastLoginAt: z.string().nullable(),
   azureLinked: z.boolean(),
   bookingEmployeeRef: z.string().nullable(),
+  employeeCode: z.string().nullable().default(null),
+  mobileAccess: mobileAccessSchema.nullable().default(null),
+  passwordSetup: passwordSetupSchema.nullable().default(null),
   availableActions: z.array(actionSchema).default([]),
 });
+const createdUserSchema = userSchema.extend({
+  setupCode: z.string().nullable().default(null),
+  setupCodeExpiresAt: z.string().nullable().default(null),
+});
+const issuedSetupCodeSchema = z.object({ setupCode: z.string(), setupCodeExpiresAt: z.string() });
 const userPageSchema = pagedSchema(userSchema);
 const roleSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), isSystem: z.boolean() });
 const roleListSchema = z.object({
@@ -30,7 +50,24 @@ const roleListSchema = z.object({
   reservedPermissions: z.array(z.string()).default([]),
 });
 
+const activationRequestSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  displayName: z.string(),
+  employeeCode: z.string().nullable(),
+  phoneMasked: z.string().nullable(),
+  deviceName: z.string().nullable(),
+  platform: z.number().int().nullable(),
+  createdAt: z.string(),
+});
+const activationRequestListSchema = z.object({ data: z.array(activationRequestSchema) });
+
 export type UserAction = z.infer<typeof actionSchema>;
+export type MobileAccessView = z.infer<typeof mobileAccessSchema>;
+export type PasswordSetupView = z.infer<typeof passwordSetupSchema>;
+export type CreatedUser = z.infer<typeof createdUserSchema>;
+export type IssuedSetupCode = z.infer<typeof issuedSetupCodeSchema>;
+export type ActivationRequest = z.infer<typeof activationRequestSchema>;
 export type UserRow = z.infer<typeof userSchema>;
 export type RoleRow = z.infer<typeof roleSchema>;
 export type RolesResponse = Awaited<ReturnType<typeof rolesApi.list>>;
@@ -47,6 +84,7 @@ export type CreateUserPayload = {
   password?: string;
   azureObjectId?: string;
   bookingEmployeeRef?: string;
+  employeeCode?: string;
 };
 
 export type UpdateUserPayload = {
@@ -59,6 +97,7 @@ export type UpdateUserPayload = {
   password?: string;
   azureObjectId?: string | null;
   bookingEmployeeRef?: string | null;
+  employeeCode?: string | null;
 };
 
 const conflictReasonSchema = z.enum([
@@ -138,7 +177,8 @@ export const usersApi = {
         params: { page: query.page, pageSize: query.pageSize, ...(query.q ? { q: query.q } : {}) },
       })
       .then(({ data }) => userPageSchema.parse(data)),
-  create: (payload: CreateUserPayload) => api.post<unknown>('/users', payload).then(({ data }) => userSchema.parse(data)),
+  create: (payload: CreateUserPayload) =>
+    api.post<unknown>('/users', payload).then(({ data }) => createdUserSchema.parse(data)),
   update: (id: string, payload: UpdateUserPayload) =>
     api.patch<unknown>(`/users/${id}`, payload).then(({ data }) => userSchema.parse(data)),
   setAccess: async (id: string, enabled: boolean): Promise<void> => {
@@ -146,6 +186,22 @@ export const usersApi = {
   },
   remove: async (id: string): Promise<void> => {
     await api.delete<unknown>(`/users/${id}`);
+  },
+  resetAccess: (id: string) =>
+    api.post<unknown>(`/users/${id}/reset-access`).then(({ data }) => userSchema.parse(data)),
+  issueSetupCode: (id: string) =>
+    api.post<unknown>(`/users/${id}/setup-code`).then(({ data }) => issuedSetupCodeSchema.parse(data)),
+  unlockSelfService: (id: string) =>
+    api.post<unknown>(`/users/${id}/unlock-self-service`).then(({ data }) => userSchema.parse(data)),
+  activationRequests: () =>
+    api
+      .get<unknown>('/users/activation-requests')
+      .then(({ data }) => activationRequestListSchema.parse(data).data),
+  approveActivation: async (id: string): Promise<void> => {
+    await api.post<unknown>(`/users/activation-requests/${id}/approve`);
+  },
+  rejectActivation: async (id: string): Promise<void> => {
+    await api.post<unknown>(`/users/activation-requests/${id}/reject`);
   },
   entraDirectory: () =>
     api.get<unknown>('/users/entra-directory').then(({ data }) => syncResultSchema.parse(data)),

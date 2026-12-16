@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { verifyAccessToken } from '../../common/auth/access-token';
 import { hashPassword } from '../../common/auth/password';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, testDevice, type TestDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 const PREFIX = 't5a_';
@@ -17,8 +18,9 @@ let http: ReturnType<typeof supertest>;
 let leaderId: bigint;
 
 const device = (installationId: string = randomUUID()) => ({ installationId, platform: 1, deviceName: 'Pixel 8' });
-const mobileLogin = (username: string, body: object = device(), password = PASSWORD) =>
+const rawLogin = (username: string, body: object = device(), password = PASSWORD) =>
   http.post('/api/auth/login').send({ username, password, device: body });
+const mobileLogin = (username: string, bound: TestDevice = testDevice()) => mobileSignIn(http, username, PASSWORD, bound);
 const refreshHeader = (token: string) => http.post('/api/auth/refresh').set('x-refresh-token', token);
 const cookieOf = (res: supertest.Response) =>
   ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('refresh_token='));
@@ -59,8 +61,8 @@ afterAll(async () => {
 });
 
 describe('mobile login', () => {
-  it('password login with device returns tokens in body and registers the device', async () => {
-    const body = device();
+  it('binding after a password login returns tokens in body and registers the device', async () => {
+    const body = testDevice();
     const r = await mobileLogin(leader, body);
 
     expect(r.status).toBe(200);
@@ -87,7 +89,7 @@ describe('mobile login', () => {
   });
 
   it('non team leader cannot log in from the app', async () => {
-    const r = await mobileLogin(operator);
+    const r = await rawLogin(operator);
     expect(r.status).toBe(403);
     expect(r.body.code).toBe('MOBILE_ROLE_NOT_ALLOWED');
     const [count] = await ctx.sql`
@@ -97,21 +99,21 @@ describe('mobile login', () => {
 
   it('wrong password with device still counts toward lockout', async () => {
     const codes: string[] = [];
-    for (let i = 0; i < 3; i++) codes.push((await mobileLogin(leader, device(), 'wrong-password')).body.code);
+    for (let i = 0; i < 3; i++) codes.push((await rawLogin(leader, device(), 'wrong-password')).body.code);
     expect(codes).toEqual(['INVALID_CREDENTIALS', 'INVALID_CREDENTIALS', 'ACCOUNT_LOCKED_TEMPORARY']);
   });
 
   it('invalid device payload is 400', async () => {
-    const r = await mobileLogin(leader, { installationId: 'not-a-uuid', platform: 3, deviceName: 'x' });
+    const r = await rawLogin(leader, { installationId: 'not-a-uuid', platform: 3, deviceName: 'x' });
     expect(r.status).toBe(400);
   });
 
-  it('login again on a revoked device re-enables it and keeps the name when none is sent', async () => {
-    const body = device();
+  it('binding again on a revoked device re-enables it and keeps the name when none is sent', async () => {
+    const body = testDevice();
     await mobileLogin(leader, body);
     await ctx.sql`update "UserDevices" set "IsRevoked" = true where "UserId" = ${leaderId}`;
 
-    const again = await mobileLogin(leader, { installationId: body.installationId, platform: 2 });
+    const again = await mobileLogin(leader, { ...testDevice({ installationId: body.installationId, platform: 2 }), deviceName: undefined });
     expect(again.status).toBe(200);
     const [row] = await ctx.sql`select "IsRevoked", "Platform", "DeviceName" from "UserDevices" where "UserId" = ${leaderId}`;
     expect(row).toMatchObject({ IsRevoked: false, Platform: 2, DeviceName: 'Pixel 8' });
@@ -202,8 +204,9 @@ describe('mobile refresh', () => {
 });
 
 describe('mobile logout and change-password', () => {
-  it('logout with header revokes the token and the device push tokens', async () => {
+  it('logout of a device that is not bound revokes the token and the device push tokens', async () => {
     const login = await mobileLogin(leader);
+    await ctx.sql`update "UserDevices" set "BoundAt" = null, "PublicKey" = null, "RecoveryPublicKey" = null where "UserId" = ${leaderId}`;
     await ctx.sql`
       insert into "PushTokens" ("UserId", "UserDeviceId", "Token", "Platform")
       values (${leaderId}, ${login.body.device.id}, ${`t5a-push-${randomUUID()}`}, 1)`;
@@ -251,6 +254,7 @@ describe('mobile logout and change-password', () => {
   it('change-password in body mode keeps the current device session only', async () => {
     const current = await mobileLogin(leader);
     const other = await mobileLogin(leader);
+    const revoked = vi.spyOn(ctx.app.get(RealtimeGateway), 'revokeUserSessions');
 
     const r = await http
       .post('/api/auth/change-password')
@@ -261,7 +265,9 @@ describe('mobile logout and change-password', () => {
       expect(r.status).toBe(204);
       expect((await tokenRow(current.body.refreshToken)).RevokedAt).toBeNull();
       expect((await tokenRow(other.body.refreshToken)).RevokedAt).not.toBeNull();
+      expect(revoked).not.toHaveBeenCalled();
     } finally {
+      revoked.mockRestore();
       await ctx.sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Id" = ${leaderId}`;
     }
   });

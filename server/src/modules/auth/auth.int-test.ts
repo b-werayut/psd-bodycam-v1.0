@@ -6,6 +6,7 @@ import { hashPassword } from '../../common/auth/password';
 import { LoginOnly } from '../../common/auth/login-only.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
 import { bootHttpContext, type HttpContext, type TestSql } from '../../test/int-helpers';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 @Controller('guard-test')
 class GuardTestController {
@@ -44,6 +45,9 @@ let http: ReturnType<typeof supertest>;
 
 const login = (username: string, password = PASSWORD) =>
   http.post('/api/auth/login').send({ username, password });
+
+const changePassword = (accessToken: string, oldPassword: string, newPassword = 'New-Password-1') =>
+  http.post('/api/auth/change-password').set('Authorization', `Bearer ${accessToken}`).send({ oldPassword, newPassword });
 
 const refreshCookieOf = (res: supertest.Response): string => {
   const header = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
@@ -206,6 +210,13 @@ describe('GET /api/auth/config and /api/auth/me', () => {
     });
   });
 
+  it('login and /auth/me report hasPassword for a password account', async () => {
+    const signedIn = await login('t4a_operator');
+    expect(signedIn.body.user.hasPassword).toBe(true);
+    const me = await http.get('/api/auth/me').set('Authorization', `Bearer ${signedIn.body.accessToken}`);
+    expect(me.body.hasPassword).toBe(true);
+  });
+
   it('me returns the current user with a valid access token, 401 without', async () => {
     const { body } = await login('t4a_operator');
     const me = await http.get('/api/auth/me').set('Authorization', `Bearer ${body.accessToken}`);
@@ -326,34 +337,152 @@ describe('logout and change-password', () => {
     }
   });
 
-  it('change-password: wrong current password ⇒ 400; success revokes other sessions', async () => {
+  it('change-password on the web signs out every session, including the current one', async () => {
+    const gateway = ctx.app.get(RealtimeGateway);
+    const revoked = vi.spyOn(gateway, 'revokeUserSessions');
     const first = await login('t4a_operator');
-    const otherSession = refreshCookieOf(await login('t4a_operator'));
-    const auth = `Bearer ${first.body.accessToken}`;
+    const currentCookie = refreshCookieOf(first);
+    const otherCookie = refreshCookieOf(await login('t4a_operator'));
+    const [{ Id }] = await sql`select "Id" from "Users" where "Username" = 't4a_operator'`;
 
-    const wrong = await http
-      .post('/api/auth/change-password')
-      .set('Authorization', auth)
-      .send({ oldPassword: 'nope', newPassword: 'New-Password-1' });
+    try {
+      const short = await changePassword(first.body.accessToken, PASSWORD, 'short');
+      expect(short.body.code).toBe('VALIDATION_FAILED');
+
+      const ok = await http
+        .post('/api/auth/change-password')
+        .set('Authorization', `Bearer ${first.body.accessToken}`)
+        .set('Cookie', currentCookie)
+        .send({ oldPassword: PASSWORD, newPassword: 'New-Password-1' });
+      expect(ok.status).toBe(204);
+      const cleared = ([] as string[]).concat(ok.headers['set-cookie'] ?? []).find((c) => c.startsWith('refresh_token='));
+      expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect((await refreshWith(currentCookie)).status).toBe(401);
+      expect((await refreshWith(otherCookie)).status).toBe(401);
+      expect(revoked).toHaveBeenCalledWith(BigInt(Id), {
+        scope: 'account',
+        reason: 'เปลี่ยนรหัสผ่านแล้ว เข้าสู่ระบบด้วยรหัสผ่านใหม่',
+        code: 'password-changed',
+      });
+      expect((await login('t4a_operator', 'New-Password-1')).status).toBe(200);
+      expect((await login('t4a_operator')).status).toBe(401);
+    } finally {
+      revoked.mockRestore();
+      await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Username" = 't4a_operator'`;
+    }
+  });
+
+  it('change-password with a wrong current password ⇒ 400', async () => {
+    const first = await login('t4a_operator');
+    const wrong = await changePassword(first.body.accessToken, 'nope');
     expect(wrong.status).toBe(400);
     expect(wrong.body.code).toBe('INVALID_CURRENT_PASSWORD');
+  });
+});
 
-    const short = await http
-      .post('/api/auth/change-password')
-      .set('Authorization', auth)
-      .send({ oldPassword: PASSWORD, newPassword: 'short' });
-    expect(short.body.code).toBe('VALIDATION_FAILED');
+describe('change-password lockout', () => {
+  afterEach(async () => {
+    await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)}, "SetupCodeHash" = null,
+              "SetupCodeExpiresAt" = null, "SetupCodeAttempts" = 0 where "Username" = 't4a_operator'`;
+  });
 
-    const ok = await http
-      .post('/api/auth/change-password')
-      .set('Authorization', auth)
-      .send({ oldPassword: PASSWORD, newPassword: 'New-Password-1' });
-    expect(ok.status).toBe(204);
-    expect((await refreshWith(otherSession)).status).toBe(401);
-    expect((await login('t4a_operator', 'New-Password-1')).status).toBe(200);
-    expect((await login('t4a_operator')).status).toBe(401);
+  it('wrong current password counts toward the login lockout', async () => {
+    const token = (await login('t4a_operator')).body.accessToken;
+    expect((await changePassword(token, 'wrong-1')).body.code).toBe('INVALID_CURRENT_PASSWORD');
+    expect((await changePassword(token, 'wrong-2')).body.code).toBe('INVALID_CURRENT_PASSWORD');
+    const third = await changePassword(token, 'wrong-3');
+    expect(third.status).toBe(423);
+    expect(third.body.code).toBe('ACCOUNT_LOCKED_TEMPORARY');
+    expect(third.body.details.retryAfterMinutes).toBe(15);
+    const relogin = await login('t4a_operator');
+    expect(relogin.status).toBe(401);
+    expect(relogin.body.code).toBe('ACCOUNT_LOCKED_TEMPORARY');
+  });
 
-    await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Username" = 't4a_operator'`;
+  it('locked account cannot change password even with the right one', async () => {
+    const token = (await login('t4a_operator')).body.accessToken;
+    await sql`update "Users" set "LockedUntil" = now() + interval '10 minutes' where "Username" = 't4a_operator'`;
+    const r = await changePassword(token, PASSWORD);
+    expect(r.status).toBe(423);
+    expect(r.body.code).toBe('ACCOUNT_LOCKED_TEMPORARY');
+    await sql`update "Users" set "LockedUntil" = null where "Username" = 't4a_operator'`;
+    expect((await login('t4a_operator')).status).toBe(200);
+  });
+
+  it('success clears the failure count', async () => {
+    const token = (await login('t4a_operator')).body.accessToken;
+    await changePassword(token, 'wrong-1');
+    await changePassword(token, 'wrong-2');
+    expect((await changePassword(token, PASSWORD)).status).toBe(204);
+    const [row] = await sql`select "FailedLoginCount", "LockedUntil" from "Users" where "Username" = 't4a_operator'`;
+    expect(row.FailedLoginCount).toBe(0);
+    expect(row.LockedUntil).toBeNull();
+  });
+
+  it('parallel wrong guesses queued on the row lock cannot exceed the lockout', async () => {
+    const token = (await login('t4a_operator')).body.accessToken;
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const holder = sql.begin(async (tx) => {
+      await tx`select "Id" from "Users" where "Username" = 't4a_operator' for update`;
+      held();
+      await released;
+    });
+    await holding;
+    const waitingOnLock = async (expected: number) => {
+      const deadline = Date.now() + 4_000;
+      let waiting = 0;
+      while (waiting < expected && Date.now() < deadline) {
+        const [row] = await sql`select count(*)::int as n from pg_stat_activity
+                                where wait_event_type = 'Lock' and datname = current_database()`;
+        waiting = row.n;
+        if (waiting < expected) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return waiting;
+    };
+    const guesses = ['wrong-1', 'wrong-2', 'wrong-3', 'wrong-4', PASSWORD];
+    const attempts: Promise<supertest.Response>[] = [];
+    let waiting = 0;
+    try {
+      for (const guess of guesses) {
+        attempts.push(changePassword(token, guess).then((res) => res));
+        waiting = await waitingOnLock(attempts.length);
+      }
+    } finally {
+      release();
+      await holder;
+    }
+    const results = await Promise.all(attempts);
+    expect(waiting).toBe(5);
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(2);
+    expect(statuses.filter((s) => s === 423)).toHaveLength(3);
+    expect(results[4].status).toBe(423);
+    const [counters] = await sql`select "FailedLoginCount", "LockedUntil" from "Users" where "Username" = 't4a_operator'`;
+    expect(counters.FailedLoginCount).toBe(3);
+    expect(counters.LockedUntil).not.toBeNull();
+    await sql`update "Users" set "FailedLoginCount" = 0, "LockedUntil" = null where "Username" = 't4a_operator'`;
+    expect((await login('t4a_operator')).status).toBe(200);
+  });
+
+  it('success clears a pending setup code', async () => {
+    await sql`update "Users" set "SetupCodeHash" = ${await hashPassword('ABCDEFGH')}, "SetupCodeExpiresAt" = now() + interval '1 hour' where "Username" = 't4a_operator'`;
+    const token = (await login('t4a_operator')).body.accessToken;
+    expect((await changePassword(token, PASSWORD)).status).toBe(204);
+    const reuse = await http
+      .post('/api/auth/setup-password')
+      .send({ username: 't4a_operator', setupCode: 'ABCD-EFGH', newPassword: 'Other-Password-2' });
+    expect(reuse.status).toBe(400);
+    expect(reuse.body.code).toBe('SETUP_CODE_INVALID');
+    const [row] = await sql`select "SetupCodeHash", "SetupCodeExpiresAt" from "Users" where "Username" = 't4a_operator'`;
+    expect(row.SetupCodeHash).toBeNull();
+    expect(row.SetupCodeExpiresAt).toBeNull();
   });
 });
 

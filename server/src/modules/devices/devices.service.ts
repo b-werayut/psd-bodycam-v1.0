@@ -6,6 +6,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, DeviceState } from '../../db/schema';
 import { DeviceStatusDisplayService } from './device-status-display.service';
+import { visibleDeviceCondition, type DeviceViewer } from './device-visibility';
 import { toDeviceView, type DeviceView } from './devices.mapper';
 import type { QueryDevicesDto } from './dto/query-devices.dto';
 
@@ -16,8 +17,8 @@ export class DevicesService {
     private readonly display: DeviceStatusDisplayService,
   ) {}
 
-  async list(query: QueryDevicesDto): Promise<Paged<DeviceView>> {
-    const where: SQL[] = [eq(Devices.IsDeleted, false)];
+  async list(viewer: DeviceViewer, query: QueryDevicesDto): Promise<Paged<DeviceView>> {
+    const where: (SQL | undefined)[] = [eq(Devices.IsDeleted, false), visibleDeviceCondition(viewer)];
     if (query.status !== undefined) where.push(eq(Devices.Status, query.status));
     if (query.kind !== undefined) where.push(eq(Devices.Kind, query.kind));
     const q = query.q?.trim();

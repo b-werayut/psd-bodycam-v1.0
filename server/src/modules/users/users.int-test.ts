@@ -54,9 +54,10 @@ const post = (body: object) => http.post('/api/users').set('Authorization', admi
 describe('POST /api/users', () => {
   it('creates TEAM_LEADER accounts without access to web administration', async () => {
     const username = `${PREFIX}teamleader`;
-    const created = await post({ username, firstName: 'หัวหน้า', lastName: 'ทีม', roleCode: 'TEAM_LEADER', password: PASSWORD });
+    const created = await post({ username, firstName: 'หัวหน้า', lastName: 'ทีม', roleCode: 'TEAM_LEADER' });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ roleId: '5', roleCode: 'TEAM_LEADER' });
+    await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Id" = ${created.body.id}`;
     const login = await http.post('/api/auth/login').send({ username, password: PASSWORD });
     expect(login.status).toBe(200);
     expect(login.body.user.permissions).toEqual([
@@ -73,7 +74,7 @@ describe('POST /api/users', () => {
     }
   });
   it('creates a user with a normalized username and returns the row', async () => {
-    const r = await post({ username: ' T7U_Bob ', firstName: 'Bob', lastName: 'Builder', roleCode: 'OPERATOR', password: 'Bob-Password-1' });
+    const r = await post({ username: ' T7U_Bob ', firstName: 'Bob', lastName: 'Builder', roleCode: 'OPERATOR' });
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({
       username: 't7u_bob',
@@ -88,7 +89,8 @@ describe('POST /api/users', () => {
     expect(typeof r.body.id).toBe('string');
     expect(r.body).not.toHaveProperty('fullName');
     expect(typeof r.body.roleId).toBe('string');
-    expect((await http.post('/api/auth/login').send({ username: 't7u_bob', password: 'Bob-Password-1' })).status).toBe(200);
+    expect(r.body.passwordSetup.state).toBe('pending');
+    expect(r.body.setupCode).toEqual(expect.any(String));
   });
 
   it('without a password the account is SSO-only (cannot log in with a password)', async () => {
@@ -99,7 +101,7 @@ describe('POST /api/users', () => {
   });
 
   it('duplicate username (any case) ⇒ 409 USERNAME_TAKEN; duplicate email ⇒ 409 EMAIL_TAKEN', async () => {
-    const dupUser = await post({ username: 'T7U_VICTIM', firstName: 'x', lastName: '', roleCode: 'VIEWER', password: 'Some-Password-1' });
+    const dupUser = await post({ username: 'T7U_VICTIM', firstName: 'x', lastName: '', roleCode: 'VIEWER' });
     expect(dupUser.status).toBe(409);
     expect(dupUser.body.code).toBe('USERNAME_TAKEN');
     const dupEmail = await post({ username: `${PREFIX}other`, firstName: 'x', lastName: '', roleCode: 'VIEWER', email: 'T7U_VICTIM@example.test' });
@@ -154,7 +156,7 @@ describe('GET /api/users', () => {
     const self = r.body.data.find((u: { username: string }) => u.username === `${PREFIX}admin`);
     const victim = r.body.data.find((u: { username: string }) => u.username === `${PREFIX}victim`);
     expect(typeof victim.id).toBe('string');
-    expect(victim.availableActions).toEqual(['edit', 'suspend', 'delete']);
+    expect(victim.availableActions).toEqual(['edit', 'suspend', 'delete', 'issue-setup-code']);
     expect(self.availableActions).toEqual(['edit']);
   });
 
@@ -269,16 +271,15 @@ describe('PATCH /api/users/:id', () => {
     expect(r.body).toMatchObject({ firstName: 'Renamed', lastName: '', email: null, roleCode: 'VIEWER' });
   });
 
-  it('a new password cuts every session of the user', async () => {
-    const login = await http.post('/api/auth/login').send({ username: `${PREFIX}victim`, password: PASSWORD });
+  it('a new password for a SUPER_ADMIN account cuts every session of the user', async () => {
+    const extra = await createTestUsers(sql, [{ username: `${PREFIX}root2`, role: 'SUPER_ADMIN' }], await hashPassword(PASSWORD));
+    const id = extra.get(`${PREFIX}root2`)!;
+    const login = await http.post('/api/auth/login').send({ username: `${PREFIX}root2`, password: PASSWORD });
     const cookie = ([] as string[]).concat(login.headers['set-cookie']).find((c) => c.startsWith('refresh_token='))!.split(';')[0];
-    const r = await http
-      .patch(`/api/users/${ids.get(`${PREFIX}victim`)}`)
-      .set('Authorization', admin)
-      .send({ password: 'Reset-Password-1' });
+    const r = await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ password: 'Reset-Password-1' });
     expect(r.status).toBe(200);
     expect((await http.post('/api/auth/refresh').set('Cookie', cookie)).status).toBe(401);
-    expect((await http.post('/api/auth/login').send({ username: `${PREFIX}victim`, password: 'Reset-Password-1' })).status).toBe(200);
+    expect((await http.post('/api/auth/login').send({ username: `${PREFIX}root2`, password: 'Reset-Password-1' })).status).toBe(200);
   });
 });
 
@@ -326,7 +327,7 @@ describe('DELETE /api/users/:id', () => {
     const [user] = await sql`select "IsDeleted" from "Users" where "Id" = ${id}`;
     expect(user.IsDeleted).toBe(true);
     expect((await http.get(`/api/users/${id}`).set('Authorization', admin)).status).toBe(404);
-    expect((await post({ username: `${PREFIX}victim`, firstName: 'again', lastName: '', roleCode: 'VIEWER', password: 'Again-Password-1' })).status).toBe(201);
+    expect((await post({ username: `${PREFIX}victim`, firstName: 'again', lastName: '', roleCode: 'VIEWER' })).status).toBe(201);
   });
 
   it('deleting yourself ⇒ 400 CANNOT_DELETE_SELF', async () => {
@@ -336,14 +337,14 @@ describe('DELETE /api/users/:id', () => {
   });
 
   it('writes are audited', async () => {
-    const created = await post({ username: `${PREFIX}audited`, firstName: 'x', lastName: '', roleCode: 'VIEWER', password: 'Audit-Password-1' });
+    const created = await post({ username: `${PREFIX}audited`, firstName: 'x', lastName: '', roleCode: 'VIEWER' });
     const row = await eventually(async () => {
       const [found] = await sql`select "Action", "Result", "ResourceType", "ResourceId", "Changes" from "AuditLogs"
                                 where "Action" = 'CREATE_USER' and "ResourceId" = ${created.body.id}`;
       return found;
     });
     expect(row).toMatchObject({ Action: 'CREATE_USER', Result: 1, ResourceType: 'Users' });
-    expect(row.Changes.password).toBe('[REDACTED]');
+    expect(row.Changes).toMatchObject({ username: `${PREFIX}audited`, roleCode: 'VIEWER' });
   });
 });
 
@@ -364,7 +365,6 @@ describe('employee ref of team leader accounts', () => {
       firstName: 'หัวหน้า',
       lastName: suffix,
       roleCode: 'TEAM_LEADER',
-      password: PASSWORD,
       ...(ref === undefined ? {} : { bookingEmployeeRef: ref }),
     });
     if (r.status !== 201) throw new Error(`create leader failed: ${r.status} ${JSON.stringify(r.body)}`);
@@ -385,13 +385,12 @@ describe('employee ref of team leader accounts', () => {
       firstName: 'หัวหน้า',
       lastName: 'หนึ่ง',
       roleCode: 'TEAM_LEADER',
-      password: PASSWORD,
       bookingEmployeeRef: '  T5U-EMP-1  ',
     });
     expect(r.status).toBe(201);
     expect(r.body.bookingEmployeeRef).toBe('T5U-EMP-1');
     expect((await http.get(`/api/users/${r.body.id}`).set('Authorization', admin)).body.bookingEmployeeRef).toBe('T5U-EMP-1');
-    const operator = await post({ username: `${PREFIX}op1`, firstName: 'op', lastName: '', roleCode: 'OPERATOR', password: PASSWORD });
+    const operator = await post({ username: `${PREFIX}op1`, firstName: 'op', lastName: '', roleCode: 'OPERATOR' });
     expect(operator.body.bookingEmployeeRef).toBeNull();
   });
 
@@ -399,7 +398,7 @@ describe('employee ref of team leader accounts', () => {
     await createLeader('lead1', 'T5U-EMP-1');
     const second = await createLeader('lead2');
 
-    const created = await post({ username: `${PREFIX}lead3`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER', password: PASSWORD, bookingEmployeeRef: 'T5U-EMP-1' });
+    const created = await post({ username: `${PREFIX}lead3`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER', bookingEmployeeRef: 'T5U-EMP-1' });
     expect(created.status).toBe(409);
     expect(created.body).toMatchObject({ code: 'EMPLOYEE_REF_TAKEN', message: 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว' });
 
@@ -486,4 +485,45 @@ it('returns a server error and leaves no account when PostgreSQL rejects an inse
     failed.mockRestore();
   }
   expect(await sql`select 1 from "Users" where "Username" = ${username}`).toHaveLength(0);
+});
+
+describe('employee code and self-service passwords', () => {
+  const patchUser = (id: string | bigint, body: object) => http.patch(`/api/users/${id}`).set('Authorization', admin).send(body);
+
+  it('employeeCode is saved, unique case-insensitively, and cleared with null', async () => {
+    const created = await post({ username: `${PREFIX}emp1`, firstName: 'หนึ่ง', lastName: '', roleCode: 'TEAM_LEADER', employeeCode: '  emp-7001 ' });
+    expect(created.status).toBe(201);
+    expect(created.body.employeeCode).toBe('emp-7001');
+
+    const clash = await post({ username: `${PREFIX}emp2`, firstName: 'สอง', lastName: '', roleCode: 'OPERATOR', employeeCode: 'EMP-7001' });
+    expect([clash.status, clash.body.code, clash.body.message]).toEqual([409, 'EMPLOYEE_CODE_TAKEN', 'รหัสพนักงานนี้ถูกใช้แล้ว']);
+    const viaPatch = await patchUser(ids.get(`${PREFIX}victim`)!, { employeeCode: 'Emp-7001' });
+    expect([viaPatch.status, viaPatch.body.code]).toEqual([409, 'EMPLOYEE_CODE_TAKEN']);
+
+    const cleared = await patchUser(created.body.id, { employeeCode: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.employeeCode).toBeNull();
+    expect((await patchUser(ids.get(`${PREFIX}victim`)!, { employeeCode: 'EMP-7001' })).body.employeeCode).toBe('EMP-7001');
+    expect((await patchUser(created.body.id, { employeeCode: 'x'.repeat(33) })).status).toBe(400);
+  });
+
+  it('admin setting a password for TEAM_LEADER answers PASSWORD_SELF_SERVICE', async () => {
+    const created = await post({ username: `${PREFIX}selfpw`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER', password: PASSWORD });
+    expect([created.status, created.body.code]).toEqual([400, 'PASSWORD_SELF_SERVICE']);
+
+    const leader = await post({ username: `${PREFIX}selfpw`, firstName: 'x', lastName: '', roleCode: 'TEAM_LEADER' });
+    const patched = await patchUser(leader.body.id, { password: 'Another@12345' });
+    expect([patched.status, patched.body.code]).toEqual([400, 'PASSWORD_SELF_SERVICE']);
+  });
+
+  it('changing role to TEAM_LEADER with a password answers PASSWORD_SELF_SERVICE', async () => {
+    const r = await patchUser(ids.get(`${PREFIX}victim`)!, { roleCode: 'TEAM_LEADER', password: 'Another@12345' });
+    expect([r.status, r.body.code]).toEqual([400, 'PASSWORD_SELF_SERVICE']);
+  });
+
+  it('non team leaders have no mobileAccess', async () => {
+    const r = await http.get(`/api/users/${ids.get(`${PREFIX}victim`)}`).set('Authorization', admin);
+    expect(r.body.mobileAccess).toBeNull();
+    expect(r.body.employeeCode).toBeNull();
+  });
 });

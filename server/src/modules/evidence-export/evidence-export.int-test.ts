@@ -23,6 +23,7 @@ let viewer: string;
 let quota1: string;
 let quota2: string;
 let leader: string;
+let admin: string;
 let add: ReturnType<typeof vi.fn>;
 let storageDir: string;
 
@@ -53,6 +54,7 @@ beforeAll(async () => {
     { username: `${PREFIX}quota2`, role: 'OPERATOR' },
     { username: `${PREFIX}viewer`, role: 'VIEWER' },
     { username: `${PREFIX}leader`, role: 'TEAM_LEADER' },
+    { username: `${PREFIX}admin`, role: 'ADMIN' },
   ], await hashPassword(PASSWORD));
   operatorId = ids.get(`${PREFIX}operator`)!;
   operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
@@ -60,12 +62,13 @@ beforeAll(async () => {
   quota2 = await bearerFor(ctx.http, `${PREFIX}quota2`, PASSWORD);
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
   leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
 });
 
 beforeEach(async () => {
   add.mockClear();
   await ctx.sql`delete from "EvidenceExports" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
-  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1, "IsDeleted" = false where "DeviceCode" = ${CODE}`;
+  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1, "IsDeleted" = false, "VendorMissingSince" = null where "DeviceCode" = ${CODE}`;
   const settings = ctx.app.get(SettingsService);
   await ctx.sql`update "Settings" set "SettingValue" = 'true' where "SettingKey" = 'streaming.enabled'`;
   await ctx.sql`update "Settings" set "SettingValue" = '120' where "SettingKey" = 'streaming.download-max-minutes'`;
@@ -183,6 +186,14 @@ describe('POST /api/evidence-exports', () => {
     const sys = await post();
     expect(sys.status).toBe(403);
     expect(sys.body.code).toBe('STREAMING_DISABLED');
+  });
+
+  it('refuses an export of a missing camera without org:manage', async () => {
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const hidden = await post();
+    expect(hidden.status).toBe(404);
+    expect(hidden.body.code).toBe('DEVICE_NOT_FOUND');
+    expect((await post({}, admin)).status).toBe(201);
   });
 
   it('VIEWER and TEAM_LEADER are forbidden', async () => {

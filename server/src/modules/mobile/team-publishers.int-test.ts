@@ -92,6 +92,7 @@ beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
   await restoreLeaderGrants();
   await ctx.sql`update "Users" set "Status" = 1 where "Id" in (${leaderA}, ${leaderB})`;
+  await ctx.sql`update "Devices" set "VendorMissingSince" = null where "DeviceCode" like ${PREFIX + '%'}`;
 });
 
 afterAll(async () => {
@@ -109,6 +110,15 @@ describe('TeamGpsPublisher', () => {
     expect(await publish(pointsFor(cams.one, cams.two, cams.three))).toEqual([
       [`user:${leaderA}`, 'gps:batch', { points: pointsFor(cams.one) }],
       [`user:${leaderB}`, 'gps:batch', { points: pointsFor(cams.two) }],
+    ]);
+  });
+
+  it('sends no GPS of a missing camera to the leader', async () => {
+    await twoTeamsWorking();
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cams.two}`;
+
+    expect(await publish(pointsFor(cams.one, cams.two))).toEqual([
+      [`user:${leaderA}`, 'gps:batch', { points: pointsFor(cams.one) }],
     ]);
   });
 

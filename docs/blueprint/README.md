@@ -55,6 +55,8 @@
 - Role IDs ใช้ `1 SUPER_ADMIN`, `2 ADMIN`, `3 OPERATOR`, `4 VIEWER`, `5 TEAM_LEADER`; ย้ายสิทธิ์ผู้ดูแลสูงสุดไป `SUPER_ADMIN` โดยคงการผูก role และสิทธิ์เดิม (DL81)
 
 - Mobile API ของหัวหน้าทีมทำครบใน P5 (DL105): role scope `team` เรียกได้เฉพาะ route `@TeamScoped()` (ที่เหลือ 403 `FORBIDDEN`) · `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id` · login มือถือผูก `UserDevices` + refresh token 30 วัน · `Notifications` + push FCM เมื่อมีใบงานใหม่ของทีม · ผูก `Users.BookingEmployeeRef` ที่หน้า ผู้ใช้ระบบ
+- แอปหัวหน้าทีมแบบแอปธนาคาร (DL116 · ทำแล้ว 2026-12-15): login ได้ binding ticket ⇒ ผูกเครื่องด้วย key P-256 + PIN 6 หลักของบัญชีที่ server ตรวจ (ผูกได้ 2 เครื่อง) · เปิดใช้งานบัญชีครั้งแรก (admin อนุมัติ) และกู้รหัสผ่าน / PIN เองตอนกลางคืนด้วยรหัส 4 หลักทาง push · `Users.EmployeeCode` + `Phone` ใช้ยืนยันตัวตนคู่กับความลับเสมอ · ตาราง `AuthCodeRequests` · admin "รีเซ็ตการเข้าใช้" แทนการตั้งรหัสผ่านให้หัวหน้าทีม · ปุ่ม "ไม่ใช่คุณ กดยกเลิก" ยกเลิกเครื่องอื่นด้วยลายเซ็น key กู้ PIN ไม่ต้องใช้ PIN (DL118)
+- ผู้ใช้เว็บตั้งรหัสผ่านเอง (DL117 · ทำแล้ว 2026-12-16): admin ไม่ตั้งรหัสผ่านให้ `ADMIN` / `OPERATOR` / `VIEWER` อีก (400 `PASSWORD_SELF_SERVICE`) ⇒ สร้างบัญชีหรือกด "ออกรหัสตั้งค่ารหัสผ่าน" (`POST /users/:id/setup-code`) ได้รหัส 8 ตัว `XXXX-XXXX` อายุ 72 ชม. แสดงครั้งเดียว ⇒ ผู้ใช้ตั้งรหัสผ่านที่ `/setup-password` (`POST /auth/setup-password` · rate limit `auth-setup` 10 / ชม. ต่อ IP) · ผิด 5 ครั้งล้างรหัส · ตอบ `SETUP_CODE_INVALID` เหมือนกันทุกกรณี · สำเร็จแล้วเพิกถอน session ทั้งหมด · คอลัมน์ `Users.SetupCodeHash` / `SetupCodeExpiresAt` / `SetupCodeAttempts` (migration `0022_web_setup_code`) · `SUPER_ADMIN` คงแบบเดิม
 
 ## Glossary
 
@@ -171,7 +173,7 @@ flowchart LR
 
 | กลุ่ม | ตาราง |
 |---|---|
-| Identity & Access | `Users`, `Users`, `Roles`, `Permissions`, `RolePermissions`, `RefreshTokens`, `UserDevices`, `PushTokens` |
+| Identity & Access | `Users`, `Users`, `Roles`, `Permissions`, `RolePermissions`, `RefreshTokens`, `UserDevices`, `PushTokens`, `AuthCodeRequests` (DL116) |
 | Teams | `Teams`, `TeamMembers` (สร้างจากใบงาน Booking — DL53) |
 | Devices | `Devices` (sync จาก DSS — DL53), `DeviceState`, `DeviceStatusHistory`, `DeviceAssignments`, `Depots` (ระยะแรกว่าง — DL53) |
 | Tracking | `GpsLocations` (partitioned), `TrackingSessions`, `RecordingSegments` |
@@ -199,7 +201,7 @@ Invariant สำคัญที่ DB บังคับ:
 | P2 Sessions & Work Orders | session engine (`AwaitingMatch` / `IdleOrCharging`) — **ส่วนฝั่งกล้องทำแล้ว (DL89 · `TrackingSessions` ไม่ผูกใบงานจนกว่า P3b)**, คอลัมน์ / panel จาก session ในหน้า ใบงาน, `NeedsReview` 36 ชม. / `SafetyTimeout`, alert กล้อง · หน้า แจ้งเตือน (alert อย่างเดียว + ระฆัง) ทำแล้ว — DL101 (API / หน้า ใบงาน อ่านอย่างเดียวทำแล้วใน P3a — DL84) · แดชบอร์ด `/` (สถานการณ์ตอนนี้ + usage 7 วัน) ทำแล้ว — DL90 (ส่วน session รอจับคู่ / match rate / alert รอ P3b) | Must |
 | P3 Booking Integration | P3a inbound endpoint `POST /api/integration/booking/jobs` + inbox + mapper `v1` + simulator → projection + ทีม / หัวหน้าทีมจากใบงาน + upsert WO 1:1 + API / หน้า ใบงาน อ่านอย่างเดียว (DL84) · P3b matching อัตโนมัติ + rematch + settings `booking.*` + alert integration · P3c Smart Booking go-live: ตกลง contract/auth, mapper `smart-booking` ถ้าจำเป็น, read API adapter + breaker + sync `DeviceAssignments` (optional), pilot (**ติด Booking spec gate**) | Must |
 | P4 Media | ภาพสดหลายจอ + talk (Must — DL48), ดูสด / ดูย้อนหลังจากหน้า ใบงาน (dialog ดูสดทุกจุดมี talk — DL62, DL86 · ทำแล้ว: talk + ดูสดจากแผนที่ / ใบงาน), วิดีโอย้อนหลัง `/evidence` (ค้น + เล่นย้อนหลัง 30 วันทำแล้ว — DL87 · ดาวน์โหลด MP4 ครั้งละ ≤ 120 นาที ทำแล้ว — DL88 · Local disk PVC) | Must |
-| P5 Mobile app (หัวหน้าทีม) API & Notifications | **ทำแล้ว (2026-12-02 · DL105)**: role `TEAM_LEADER` + scope `team` (allowlist `@TeamScoped()` ที่ guard · `TeamScopeService`), auth แบบมือถือ + device registry `/auth/devices` (refresh token 30 วัน · PIN อยู่บนเครื่องเท่านั้น — DL61), `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id`, live กล้องของทีม, push "ใบงานใหม่ของทีม" (FCM · worker integration), ตาราง `Notifications` + กล่องข้อความ `/notifications*` (DL101), รหัสพนักงานในหน้า ผู้ใช้ระบบ, หน้าเว็บ "ใช้งานผ่านแอปมือถือ", Swagger + เอกสาร `docs/mobile/` (DL47) · ยังรอ: `sessions` ของใบงานจาก matching (P3b) · ฟิลด์ Booking จริง (P3c) | Must |
+| P5 Mobile app (หัวหน้าทีม) API & Notifications | **ทำแล้ว (2026-12-02 · DL105)**: role `TEAM_LEADER` + scope `team` (allowlist `@TeamScoped()` ที่ guard · `TeamScopeService`), auth แบบมือถือ + device registry `/auth/devices` (refresh token 30 วัน · PIN อยู่บนเครื่องเท่านั้น — DL61 · **แก้โดย DL116**: ผูกเครื่อง + PIN ที่ server ตรวจ + กู้บัญชีเอง), `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id`, live กล้องของทีม, push "ใบงานใหม่ของทีม" (FCM · worker integration), ตาราง `Notifications` + กล่องข้อความ `/notifications*` (DL101), รหัสพนักงานในหน้า ผู้ใช้ระบบ, หน้าเว็บ "ใช้งานผ่านแอปมือถือ", Swagger + เอกสาร `docs/mobile/` (DL47) · ยังรอ: `sessions` ของใบงานจาก matching (P3b) · ฟิลด์ Booking จริง (P3c) | Must |
 | P6 Hardening & Go-live | retention 3/12 เดือน, observability, security (รวม inbound endpoint), load test, ตั้ง master data ใหม่, UAT | Must |
 
 Critical path: P0 → P1 → P2 → P3 → P6 · ไม่มี Booking ก็ขึ้นระบบได้ในโหมด tracking + ภาพสดหลายจอ + วิดีโอย้อนหลังรายกล้อง (DL59) — ใบงานจะมีเมื่อ Smart Booking เริ่ม POST (DL33, DL46)

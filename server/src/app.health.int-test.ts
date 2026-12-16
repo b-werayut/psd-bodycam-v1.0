@@ -83,9 +83,14 @@ describe('health, docs and security headers (normal app)', () => {
     expect(doc.paths['/api/mobile/me'].get.tags).toEqual(['mobile']);
     expect(doc.paths['/api/auth/devices'].get.tags).toEqual(['auth']);
     expect(doc.paths['/api/streams/live'].post.tags).toEqual(['streams']);
-    expect(doc.paths['/api/auth/login'].post.responses['200'].content['application/json'].schema.$ref).toBe(
+    expect(doc.paths['/api/auth/login'].post.responses['200'].content['application/json'].schema.oneOf).toEqual([
+      { $ref: '#/components/schemas/AuthTokensDto' },
+      { $ref: '#/components/schemas/BindingRequiredDto' },
+    ]);
+    expect(doc.paths['/api/auth/device-binding'].post.responses['200'].content['application/json'].schema.$ref).toBe(
       '#/components/schemas/AuthTokensDto',
     );
+    expect(doc.paths['/api/auth/pin/challenge'].post.tags).toEqual(['auth']);
     expect(doc.paths['/api/mobile/jobs/{id}'].get.responses['404'].content['application/json'].schema.$ref).toBe(
       '#/components/schemas/ErrorResponseDto',
     );

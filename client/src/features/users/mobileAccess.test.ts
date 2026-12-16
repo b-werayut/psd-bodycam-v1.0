@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+
+import { mobileAccessBadges } from './mobileAccess';
+import type { MobileAccessView } from './users.api';
+
+const NOW = new Date('2026-12-15T12:00:00Z');
+const DAY_MS = 86_400_000;
+
+const view = (over: Partial<MobileAccessView>): MobileAccessView => ({
+  state: 'active',
+  boundDeviceCount: 1,
+  lastBoundAt: null,
+  lastSelfResetAt: null,
+  selfServiceLocked: false,
+  pendingActivationRequestId: null,
+  ...over,
+});
+
+const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+
+describe('mobileAccessBadges', () => {
+  it('shows nothing for other roles or a quiet active account', () => {
+    expect(mobileAccessBadges(null, NOW)).toEqual([]);
+    expect(mobileAccessBadges(view({ lastBoundAt: ago(8 * DAY_MS) }), NOW)).toEqual([]);
+  });
+
+  it('marks a pending account and its open request', () => {
+    expect(mobileAccessBadges(view({ state: 'pending', boundDeviceCount: 0, pendingActivationRequestId: '9' }), NOW)).toEqual([
+      { tone: 'warning', key: 'users.mobile.pending' },
+      { tone: 'info', key: 'users.mobile.activationRequested' },
+    ]);
+  });
+
+  it('shows no pending badge for an unbound account', () => {
+    expect(mobileAccessBadges(view({ state: 'unbound', boundDeviceCount: 0 }), NOW)).toEqual([]);
+  });
+
+  it('shows recent binding and self reset within 7 days only', () => {
+    const recent = ago(7 * DAY_MS - 1000);
+    expect(mobileAccessBadges(view({ lastBoundAt: recent, lastSelfResetAt: recent }), NOW)).toEqual([
+      { tone: 'info', key: 'users.mobile.recentlyBound', at: recent },
+      { tone: 'info', key: 'users.mobile.recentlySelfReset', at: recent },
+    ]);
+    const old = ago(7 * DAY_MS + 1000);
+    expect(mobileAccessBadges(view({ lastBoundAt: old, lastSelfResetAt: old }), NOW)).toEqual([]);
+  });
+
+  it('flags a locked self-service channel', () => {
+    expect(mobileAccessBadges(view({ selfServiceLocked: true }), NOW)).toEqual([
+      { tone: 'destructive', key: 'users.mobile.selfServiceLocked' },
+    ]);
+  });
+});

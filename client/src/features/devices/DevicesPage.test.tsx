@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { toast } from 'sonner';
+import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
@@ -75,28 +76,41 @@ const result: DeviceSyncResult = {
   skippedItems: [{ vendorDeviceId: 'NVR-01', reason: 'unsupportedType' }],
 };
 
+const noChange: DeviceSyncResult = {
+  ...result, created: 0, missing: 0, skipped: 0, createdCodes: [], missingCodes: [], skippedItems: [],
+};
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="location">{location.search}</output>;
 }
 
-const renderPage = (url = '/devices') =>
-  renderWithProviders(
+const renderPage = (url = '/devices', { strict = false } = {}) => {
+  const page = (
     <MemoryRouter initialEntries={[url]}>
       <DevicesPage />
       <LocationProbe />
       <Link to="/devices?q=BC-002">ค้นหา BC-002</Link>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  return renderWithProviders(strict ? <StrictMode>{page}</StrictMode> : page);
+};
+
+const afterAutoSync = async () => {
+  await waitFor(() => expect(devicesApi.sync).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sync กับ DSS' })).not.toHaveAttribute('aria-disabled'));
+};
 
 const tableRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
 
 describe('DevicesPage', () => {
   beforeEach(() => {
     vi.mocked(devicesApi.all).mockResolvedValue(rows);
+    vi.mocked(devicesApi.sync).mockResolvedValue(noChange);
   });
 
   afterEach(() => {
+    toast.dismiss();
     signOut();
     realtime.handlers.clear();
     vi.clearAllMocks();
@@ -115,7 +129,7 @@ describe('DevicesPage', () => {
     expect(screen.getByRole('tab', { name: /ทั้งหมด/ })).toHaveTextContent('3');
     expect(screen.getByRole('tab', { name: /ออนไลน์/ })).toHaveTextContent('1');
     expect(screen.getByRole('tab', { name: /หายจาก DSS/ })).toHaveTextContent('1');
-    expect(screen.getByText(/หายจาก DSS ตั้งแต่/)).toBeInTheDocument();
+    expect(screen.queryByText(/หายจาก DSS ตั้งแต่/)).not.toBeInTheDocument();
   });
 
   it('filters by tab and by search and keeps both in the URL', async () => {
@@ -201,48 +215,125 @@ describe('DevicesPage', () => {
     expect(screen.queryByRole('button', { name: 'Sync กับ DSS' })).not.toBeInTheDocument();
   });
 
+  it('syncs once on open for org:manage and stays quiet when nothing changed', async () => {
+    signIn(['devices:read', 'org:manage']);
+    renderPage('/devices', { strict: true });
+    await screen.findByText('BC-001');
+
+    await afterAutoSync();
+    await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(2));
+    expect(devicesApi.sync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('ข้อมูลตรงกับ DSS แล้ว ไม่มีกล้องเปลี่ยนแปลง')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Sync เสร็จ/)).not.toBeInTheDocument();
+  });
+
+  it('does not sync on open without org:manage', async () => {
+    signIn(['devices:read']);
+    renderPage();
+    await screen.findByText('BC-001');
+
+    await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(1));
+    expect(devicesApi.sync).not.toHaveBeenCalled();
+  });
+
+  it('toasts an automatic sync that found changes', async () => {
+    signIn(['devices:read', 'org:manage']);
+    vi.mocked(devicesApi.sync).mockResolvedValue({ ...noChange, missing: 1, missingCodes: ['BC-003'] });
+    renderPage();
+
+    const title = (await screen.findAllByText('Sync เสร็จ · DSS ส่งมา 4 ตัว'))[0]!;
+    expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
+    expect(screen.getAllByText('หายจาก DSS 1').length).toBeGreaterThan(0);
+  });
+
+  it('stays quiet when the automatic sync finds another sync running', async () => {
+    signIn(['devices:read', 'org:manage']);
+    vi.mocked(devicesApi.sync).mockRejectedValue(
+      apiError(409, { code: 'DEVICE_SYNC_BUSY', message: 'ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่' }),
+    );
+    renderPage();
+    await screen.findByText('BC-001');
+
+    await afterAutoSync();
+    expect(screen.queryByText('มีรอบ sync ที่กำลังทำงานอยู่')).not.toBeInTheDocument();
+    expect(screen.queryByText('ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่')).not.toBeInTheDocument();
+  });
+
+  it('toasts an automatic sync that failed', async () => {
+    signIn(['devices:read', 'org:manage']);
+    vi.mocked(devicesApi.sync).mockRejectedValue(
+      apiError(502, { code: 'DEVICE_SYNC_FAILED', message: 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง' }),
+    );
+    renderPage();
+
+    expect((await screen.findAllByText('Sync กับ DSS ไม่สำเร็จ'))[0]).toBeInTheDocument();
+    expect(screen.getAllByText('ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง').length).toBeGreaterThan(0);
+  });
+
+  it('shows the DSS column only with org:manage', async () => {
+    signIn(['devices:read']);
+    const { unmount } = renderPage();
+    await screen.findByText('BC-001');
+    expect(screen.queryByRole('columnheader', { name: 'ใน DSS' })).not.toBeInTheDocument();
+    unmount();
+
+    signIn(['devices:read', 'org:manage']);
+    renderPage();
+    await screen.findByText('BC-001');
+    const headers = within(screen.getByRole('table')).getAllByRole('columnheader').map((cell) => cell.textContent);
+    expect(headers.indexOf('ใน DSS')).toBe(headers.indexOf('สถานะ') + 1);
+    const cellsOf = (code: string) => within(tableRows().find((row) => row.textContent?.includes(code))!).getAllByRole('cell');
+    const dssColumn = headers.indexOf('ใน DSS');
+    expect(cellsOf('BC-001')[dssColumn]).toHaveTextContent(/^พบ$/);
+    expect(cellsOf('BC-003')[dssColumn]).toHaveTextContent(/^ไม่พบตั้งแต่ /);
+    expect(within(cellsOf('BC-003')[dssColumn]!).getByText('ไม่พบ')).toHaveClass('text-warning-foreground');
+    expect(cellsOf('BC-003')[headers.indexOf('สถานะ')]).not.toHaveTextContent(/DSS/);
+  });
+
   it('syncs with DSS, shows the result in a toast and reloads the list', async () => {
     signIn(['devices:read', 'org:manage']);
-    let finish: (value: DeviceSyncResult) => void = () => undefined;
-    vi.mocked(devicesApi.sync).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('BC-001');
+    await afterAutoSync();
+    await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(2));
+    let finish: (value: DeviceSyncResult) => void = () => undefined;
+    vi.mocked(devicesApi.sync).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
 
     await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
     const running = screen.getByRole('button', { name: 'กำลัง sync…' });
     expect(running).toHaveAttribute('aria-disabled', 'true');
     expect(running).toHaveFocus();
     await user.click(running);
-    expect(devicesApi.sync).toHaveBeenCalledTimes(1);
+    expect(devicesApi.sync).toHaveBeenCalledTimes(2);
 
     finish({ ...result, missing: 0, missingCodes: [] });
     expect((await screen.findAllByText('Sync เสร็จ · DSS ส่งมา 4 ตัว'))[0]).toBeInTheDocument();
     expect(screen.getAllByText('เพิ่มใหม่ 1 · ข้าม 1').length).toBeGreaterThan(0);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(3));
   });
 
   it('says when nothing changed', async () => {
     signIn(['devices:read', 'org:manage']);
-    vi.mocked(devicesApi.sync).mockResolvedValue({
-      ...result, created: 0, missing: 0, skipped: 0, createdCodes: [], missingCodes: [], skippedItems: [],
-    });
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('BC-001');
+    await afterAutoSync();
 
     await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
 
     expect((await screen.findAllByText('ข้อมูลตรงกับ DSS แล้ว ไม่มีกล้องเปลี่ยนแปลง'))[0]).toBeInTheDocument();
+    expect(devicesApi.sync).toHaveBeenCalledTimes(2);
   });
 
   it('warns in the toast when cameras went missing or DSS sent a partial list', async () => {
     signIn(['devices:read', 'org:manage']);
-    vi.mocked(devicesApi.sync).mockResolvedValue({ ...result, complete: false });
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('BC-001');
+    await afterAutoSync();
+    vi.mocked(devicesApi.sync).mockResolvedValue({ ...result, complete: false });
 
     await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
 
@@ -255,12 +346,13 @@ describe('DevicesPage', () => {
 
   it('shows a running sync as a warning toast, not a failure', async () => {
     signIn(['devices:read', 'org:manage']);
-    vi.mocked(devicesApi.sync).mockRejectedValue(
-      apiError(409, { code: 'DEVICE_SYNC_BUSY', message: 'ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่' }),
-    );
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('BC-001');
+    await afterAutoSync();
+    vi.mocked(devicesApi.sync).mockRejectedValue(
+      apiError(409, { code: 'DEVICE_SYNC_BUSY', message: 'ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่' }),
+    );
 
     await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
 
@@ -272,12 +364,13 @@ describe('DevicesPage', () => {
 
   it('shows the server message in an error toast when sync fails and lets the user try again', async () => {
     signIn(['devices:read', 'org:manage']);
-    vi.mocked(devicesApi.sync).mockRejectedValue(
-      apiError(502, { code: 'DEVICE_SYNC_FAILED', message: 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง' }),
-    );
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('BC-001');
+    await afterAutoSync();
+    vi.mocked(devicesApi.sync).mockRejectedValue(
+      apiError(502, { code: 'DEVICE_SYNC_FAILED', message: 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง' }),
+    );
 
     await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
 

@@ -27,6 +27,7 @@ export const RETENTION_TABLES = [
   'IntegrationInbox',
   'Alerts',
   'Notifications',
+  'AuthCodeRequests',
   'DeviceStatusHistory',
   'TalkSessions',
   'StreamingSessions',
@@ -100,6 +101,7 @@ const BATCH_TABLES: Record<BatchTable, { due: Due; guard?: (t: SQLWrapper) => SQ
   },
   Alerts: { due: (t, c) => sql`${t}."OccurredAt" < ${at(c.alerts)}` },
   Notifications: { due: (t, c) => sql`${t}."CreatedAt" < ${at(c.notifications)}` },
+  AuthCodeRequests: { due: (t, c) => sql`${t}."CreatedAt" < ${at(c.authCodeRequests)}` },
   DeviceStatusHistory: { due: (t, c) => sql`${t}."ObservedAt" < ${at(c.statusHistory)}` },
   TalkSessions: { due: talkDue },
   StreamingSessions: { due: streamDue, guard: noTalkLeft },
@@ -223,6 +225,7 @@ export class RetentionService {
       case 'AuditLogs':
         return this.partitioned(table, mode, cutoffs, result);
       case 'Alerts':
+      case 'AuthCodeRequests':
       case 'DeviceStatusHistory':
       case 'EvidenceExports':
       case 'GpsExports':

@@ -6,10 +6,12 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { and, asc, eq, lt } from 'drizzle-orm';
+import { and, asc, eq, gt, lt } from 'drizzle-orm';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { Notifications } from '../../db/schema';
+import { AuthCodeRequests, Notifications } from '../../db/schema';
+import { AUTH_CODE_STATUS } from '../auth/device-binding/auth-code';
+import { AuthCodePushService } from './auth-code-push.service';
 import { NotificationPushService } from './notification-push.service';
 import { PUSH_STATUS } from './notification-types';
 
@@ -27,6 +29,7 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly push: NotificationPushService,
+    private readonly codes: AuthCodePushService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -60,6 +63,31 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
         await this.push.deliver(id, now);
       } catch (err) {
         this.logger.warn(`Push for notification ${id} failed: ${(err as Error).message}`);
+      }
+    }
+    return rows.length + (await this.sweepCodes(now));
+  }
+
+  private async sweepCodes(now: Date): Promise<number> {
+    const rows = await this.db
+      .select({ id: AuthCodeRequests.Id })
+      .from(AuthCodeRequests)
+      .where(
+        and(
+          eq(AuthCodeRequests.PushStatus, PUSH_STATUS.PENDING),
+          eq(AuthCodeRequests.Status, AUTH_CODE_STATUS.CODE_SENT),
+          gt(AuthCodeRequests.CodeExpiresAt, now),
+        ),
+      )
+      .orderBy(asc(AuthCodeRequests.Id))
+      .limit(PUSH_SWEEP_BATCH);
+
+    for (const { id } of rows) {
+      if (this.stopped) break;
+      try {
+        await this.codes.deliver(id, now);
+      } catch (err) {
+        this.logger.warn(`Push for auth code request ${id} failed: ${(err as Error).message}`);
       }
     }
     return rows.length;

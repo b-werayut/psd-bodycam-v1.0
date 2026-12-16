@@ -37,8 +37,8 @@ import { formatDateTime, formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
 import { useRealtime } from '@/providers/RealtimeProvider';
-import { devicesApi, type DeviceRow } from './devices.api';
-import { syncSummary, syncTone } from './deviceSync';
+import { devicesApi, type DeviceRow, type DeviceSyncResult } from './devices.api';
+import { shouldToastAutoSync, syncSummary, syncTone } from './deviceSync';
 import {
   DEVICE_TABS,
   filterDevices,
@@ -166,21 +166,30 @@ export function DevicesPage() {
 
   const query = useQuery({ queryKey: DEVICES_KEY, queryFn: devicesApi.all, refetchInterval: REFRESH_MS });
 
-  const sync = useMutation({
-    mutationFn: devicesApi.sync,
-    onSuccess: (result) => {
+  const sync = useMutation<DeviceSyncResult, Error, { auto: boolean }>({
+    mutationFn: () => devicesApi.sync(),
+    onSuccess: (result, { auto }) => {
+      if (auto && !shouldToastAutoSync(result)) return;
       const title = t('devices.sync.doneTitle', { n: result.vendorTotal });
       const description = syncSummary(result).map((part) => t(part.key, { n: part.n })).join(' · ');
       if (syncTone(result) === 'warning') actionToast.warning(title, description);
       else actionToast.success(title, description);
     },
-    onError: (error) => {
+    onError: (error, { auto }) => {
       const info = apiErrorOf(error, t);
+      if (auto && info.code === 'DEVICE_SYNC_BUSY') return;
       if (info.code === 'DEVICE_SYNC_BUSY') actionToast.warning(t('devices.sync.busy'), info.message);
       else actionToast.error(t('devices.sync.failed'), info.message);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: DEVICES_KEY }),
   });
+  const autoSynced = useRef(false);
+  const { mutate: runSync } = sync;
+  useEffect(() => {
+    if (!canSync || autoSynced.current) return;
+    autoSynced.current = true;
+    runSync({ auto: true });
+  }, [canSync, runSync]);
 
   const all = useMemo(() => query.data ?? [], [query.data]);
   const counts = useMemo(() => tabCounts(all), [all]);
@@ -242,7 +251,7 @@ export function DevicesPage() {
               type="button"
               aria-disabled={sync.isPending || undefined}
               onClick={() => {
-                if (!sync.isPending) sync.mutate();
+                if (!sync.isPending) sync.mutate({ auto: false });
               }}
               className="min-h-11 gap-2 aria-disabled:cursor-progress"
             >
@@ -328,6 +337,7 @@ export function DevicesPage() {
                 <TableHead className="min-w-28">{t('devices.column.code')}</TableHead>
                 <TableHead className="min-w-36">{t('devices.column.name')}</TableHead>
                 <TableHead className="min-w-36">{t('devices.column.status')}</TableHead>
+                {canSync ? <TableHead className="min-w-32">{t('devices.column.dss')}</TableHead> : null}
                 <TableHead className="min-w-32">{t('devices.column.gps')}</TableHead>
                 <TableHead className="min-w-36">{t('devices.column.model')}</TableHead>
                 {canViewLive ? (
@@ -343,6 +353,7 @@ export function DevicesPage() {
                   key={row.id}
                   row={row}
                   canViewLive={canViewLive}
+                  showDss={canSync}
                   checkedAt={query.dataUpdatedAt}
                   onWatch={(trigger) => watch(row, trigger)}
                 />
@@ -366,11 +377,13 @@ export function DevicesPage() {
 function DeviceTableRow({
   row,
   canViewLive,
+  showDss,
   checkedAt,
   onWatch,
 }: {
   row: DeviceRow;
   canViewLive: boolean;
+  showDss: boolean;
   checkedAt: number;
   onWatch: (trigger: HTMLElement) => void;
 }) {
@@ -411,12 +424,21 @@ function DeviceTableRow({
         {note?.kind === 'fallback' ? (
           <span className="mt-1 block text-xs text-muted-foreground">{t('devices.statusFallback')}</span>
         ) : null}
-        {row.vendorMissingSince ? (
-          <span className="mt-1 block text-xs font-medium text-warning-foreground">
-            {t('devices.missingSince', { time: formatDateTime(row.vendorMissingSince, language) })}
-          </span>
-        ) : null}
       </TableCell>
+      {showDss ? (
+        <TableCell className="text-sm">
+          {row.vendorMissingSince ? (
+            <>
+              <span className="font-medium text-warning-foreground">{t('devices.dss.missing')}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {t('devices.dss.since', { time: formatDateTime(row.vendorMissingSince, language) })}
+              </span>
+            </>
+          ) : (
+            <span>{t('devices.dss.found')}</span>
+          )}
+        </TableCell>
+      ) : null}
       <TableCell className="text-sm">
         {fix && row.lastFixAt ? (
           <>

@@ -99,6 +99,8 @@ export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<v
   await sql`delete from "TeamMembers" where "UserId" in ${sql(ids)}`;
   await sql`update "TeamMembers" set "AssignedBy" = null where "AssignedBy" in ${sql(ids)}`;
   await sql`delete from "Notifications" where "UserId" in ${sql(ids)}`;
+  await sql`update "AuthCodeRequests" set "DecidedBy" = null where "DecidedBy" in ${sql(ids)}`;
+  await sql`delete from "AuthCodeRequests" where "UserId" in ${sql(ids)}`;
   await sql`update "WorkOrders" set "LeaderUserId" = null where "LeaderUserId" in ${sql(ids)}`;
   await sql`update "BookingJobs" set "LeaderUserId" = null where "LeaderUserId" in ${sql(ids)}`;
   await sql`delete from "PushTokens" where "UserId" in ${sql(ids)}`;

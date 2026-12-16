@@ -9,6 +9,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, TrackingSessions, Users, WorkOrders } from '../../db/schema';
 import { resolveDeviceRefs } from '../devices/device-refs';
+import { hiddenFrom, notMissingDevice } from '../devices/device-visibility';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
 import type { DisplayState } from '../device-status/observation';
 import { selectWorkOrderRecords } from '../work-orders/work-order-records.query';
@@ -114,7 +115,7 @@ export class MobileService {
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize);
 
-    const camerasOf = await this.jobCameras(records);
+    const camerasOf = (await this.jobRefs(user, records)).cameras;
     return paged(
       records.map((r) => toJobRow(r, camerasOf(r))),
       total,
@@ -133,34 +134,40 @@ export class MobileService {
     if (!record) throw notFound();
 
     const leaderName = `${record.leaderFirstName ?? ''} ${record.leaderLastName ?? ''}`.trim();
+    const refs = await this.jobRefs(user, [record]);
     return {
       workOrderId: String(record.id),
       workOrderNo: record.workOrderNo,
       status: record.status,
       title: record.title,
-      booking: hasPermission(user, 'booking:read') ? bookingFullOf(record) : bookingSummaryOf(record),
+      booking: hasPermission(user, 'booking:read') ? bookingFullOf(record, refs.visibleRefs(record)) : bookingSummaryOf(record),
       team: teamOf(record),
       leader: record.leaderId !== null ? { id: String(record.leaderId), name: leaderName } : null,
-      cameras: await this.detailCameras(user, record),
+      cameras: await this.detailCameras(user, refs.cameras(record)),
       sessions: await this.sessionsOf(record.id),
     };
   }
 
-  private async jobCameras(records: WorkOrderRecord[]): Promise<(r: WorkOrderRecord) => MobileJobCameraDto[]> {
+  private async jobRefs(user: AuthUser, records: WorkOrderRecord[]) {
     const resolved = await resolveDeviceRefs(this.db, records.flatMap((r) => r.deviceRefs ?? []));
-    return (record) => {
+    const visibleRefs = (record: WorkOrderRecord) =>
+      (record.deviceRefs ?? []).filter((ref) => {
+        const device = resolved.get(ref);
+        return !device || !hiddenFrom(user, device);
+      });
+    const cameras = (record: WorkOrderRecord): MobileJobCameraDto[] => {
       const seen = new Set<bigint>();
-      return (record.deviceRefs ?? []).flatMap((ref) => {
+      return visibleRefs(record).flatMap((ref) => {
         const device = resolved.get(ref);
         if (!device || seen.has(device.id)) return [];
         seen.add(device.id);
         return [{ deviceId: String(device.id), deviceCode: device.deviceCode, name: device.name }];
       });
     };
+    return { visibleRefs, cameras };
   }
 
-  private async detailCameras(user: AuthUser, record: WorkOrderRecord): Promise<MobileJobDetailCameraDto[]> {
-    const cameras = (await this.jobCameras([record]))(record);
+  private async detailCameras(user: AuthUser, cameras: MobileJobCameraDto[]): Promise<MobileJobDetailCameraDto[]> {
     if (!cameras.length) return [];
     const devices = await this.db
       .select({
@@ -209,7 +216,7 @@ export class MobileService {
       .select({ deviceCode: Devices.DeviceCode, startedAt: TrackingSessions.StartedAt, endedAt: TrackingSessions.EndedAt })
       .from(TrackingSessions)
       .innerJoin(Devices, eq(Devices.Id, TrackingSessions.DeviceId))
-      .where(eq(TrackingSessions.WorkOrderId, workOrderId))
+      .where(and(eq(TrackingSessions.WorkOrderId, workOrderId), notMissingDevice()))
       .orderBy(asc(TrackingSessions.StartedAt), asc(TrackingSessions.Id));
     return rows.map((r) => ({ deviceCode: r.deviceCode, startedAt: r.startedAt.toISOString(), endedAt: iso(r.endedAt) }));
   }

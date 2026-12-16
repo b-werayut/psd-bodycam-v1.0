@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiHeader, ApiNoContentResponse, ApiOkResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Audit } from '../../common/audit/audit.decorator';
 import type { AuthUser } from '../../common/auth/auth-user';
@@ -20,12 +20,17 @@ import { readRefreshToken, type RefreshTokenSource } from './refresh-token-sourc
 import { AZURE_AD_CONFIG, publicAzureAdConfig, type AzureAdConfig } from './azure/azure-ad.config';
 import { AzureLoginDto } from './dto/azure-login.dto';
 import { AuthTokensDto, AuthUserDto } from './dto/auth-response.dto';
+import { isBindingRequired, type BindingRequired } from './device-binding/binding-required';
+import { BindingRequiredDto } from './device-binding/dto/binding-required.dto';
 
 const REFRESH_HEADER_DOC = {
   name: 'x-refresh-token',
   required: false,
   description: 'refresh token ของแอปมือถือ (แทน cookie ของเว็บ) · ส่งทาง body { refreshToken } ก็ได้',
 };
+
+const LOGIN_RESPONSE = { oneOf: [{ $ref: getSchemaPath(AuthTokensDto) }, { $ref: getSchemaPath(BindingRequiredDto) }] };
+const LOGIN_RESPONSE_DOC = 'เว็บ: AuthTokensDto (refresh อยู่ใน cookie) · แอปมือถือ (ส่ง device): BindingRequiredDto แล้วเรียก POST /auth/device-binding';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -48,7 +53,8 @@ export class AuthController {
   @RateLimit('auth-login')
   @Post('login')
   @HttpCode(200)
-  @ApiOkResponse({ type: AuthTokensDto, description: 'แอปมือถือส่ง device มาด้วย จะได้ refreshToken + device ใน body' })
+  @ApiExtraModels(AuthTokensDto, BindingRequiredDto)
+  @ApiOkResponse({ schema: LOGIN_RESPONSE, description: LOGIN_RESPONSE_DOC })
   @ApiErrorResponses({
     401: 'INVALID_CREDENTIALS · ACCOUNT_DISABLED · ACCOUNT_LOCKED_TEMPORARY',
     403: 'PASSWORD_LOGIN_DISABLED · MOBILE_ROLE_NOT_ALLOWED (บัญชีเว็บ login จากแอปไม่ได้)',
@@ -65,7 +71,8 @@ export class AuthController {
   @RateLimit('auth-sso')
   @Post('azure')
   @HttpCode(200)
-  @ApiOkResponse({ type: AuthTokensDto })
+  @ApiExtraModels(AuthTokensDto, BindingRequiredDto)
+  @ApiOkResponse({ schema: LOGIN_RESPONSE, description: LOGIN_RESPONSE_DOC })
   @ApiErrorResponses({
     401: 'id_token ไม่ผ่าน หรือไม่พบบัญชีที่ผูกกับ Microsoft นี้',
     403: 'MOBILE_ROLE_NOT_ALLOWED',
@@ -97,8 +104,7 @@ export class AuthController {
     const source = readRefreshToken(req);
     await this.auth.logout(source?.raw);
     if (source?.mode === 'body') return;
-    const { path, sameSite, secure, httpOnly } = refreshCookieOptions(process.env);
-    res.clearCookie(REFRESH_COOKIE, { path, sameSite, secure, httpOnly });
+    this.clearRefreshCookie(res);
   }
 
   @LoginOnly()
@@ -119,15 +125,31 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiHeader(REFRESH_HEADER_DOC)
   @ApiNoContentResponse()
-  @ApiErrorResponses({ 400: 'PASSWORD_NOT_SET · INVALID_CURRENT_PASSWORD', 401: 'UNAUTHORIZED' })
-  async changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto, @Req() req: Request) {
-    await this.auth.changePassword(user.id, dto.oldPassword, dto.newPassword, readRefreshToken(req)?.raw);
+  @ApiErrorResponses({
+    400: 'PASSWORD_NOT_SET · INVALID_CURRENT_PASSWORD',
+    401: 'UNAUTHORIZED',
+    423: 'ACCOUNT_LOCKED_TEMPORARY',
+  })
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.changePassword(user, dto.oldPassword, dto.newPassword, readRefreshToken(req)?.raw);
+    if (!user.userDeviceId) this.clearRefreshCookie(res);
   }
 
-  private issue(res: Response, signedIn: SignedIn, mode: RefreshTokenSource['mode']) {
+  private clearRefreshCookie(res: Response): void {
+    const { path, sameSite, secure, httpOnly } = refreshCookieOptions(process.env);
+    res.clearCookie(REFRESH_COOKIE, { path, sameSite, secure, httpOnly });
+  }
+
+  private issue(res: Response, signedIn: SignedIn | BindingRequired, mode: RefreshTokenSource['mode']) {
+    if (isBindingRequired(signedIn)) return signedIn;
     if (mode === 'body') {
-      const { accessToken, refreshToken, user, device } = signedIn;
-      return device ? { accessToken, refreshToken, user, device } : { accessToken, refreshToken, user };
+      const { accessToken, refreshToken, user } = signedIn;
+      return { accessToken, refreshToken, user };
     }
     res.cookie(REFRESH_COOKIE, signedIn.refreshToken, refreshCookieOptions(process.env));
     return { accessToken: signedIn.accessToken, user: signedIn.user };

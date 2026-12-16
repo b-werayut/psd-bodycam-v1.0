@@ -1,0 +1,218 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+
+import { ThemeLogo } from '@/components/ThemeLogo';
+import { actionToast } from '@/components/ui/action-toast';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
+import type { TranslationKey } from '@/i18n/locales/th';
+import { useLanguage } from '@/i18n/useLanguage';
+import { apiErrorOf } from '@/lib/apiError';
+import { useAppNavigate } from '@/lib/useAppNavigate';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
+import { authApi } from './auth.api';
+import { LoginPageLayout } from './LoginPageLayout';
+import { PASSWORD_MIN } from './passwordRules';
+
+const PASSWORD_MAX = 200;
+const FIELD_CLASS =
+  'auth-glass-field h-[46px] rounded-lg border border-input px-3.5 text-field focus:outline-none focus:ring-[3px] focus:ring-ring/65 focus:ring-offset-2 [@media(pointer:fine)]:h-[46px] [@media(pointer:fine)]:min-h-[46px]';
+
+type FormValues = { username: string; setupCode: string; newPassword: string; confirmPassword: string };
+type FieldKey = keyof FormValues;
+
+function validate(values: FormValues): Partial<Record<FieldKey, TranslationKey>> {
+  const errors: Partial<Record<FieldKey, TranslationKey>> = {};
+  if (!values.username.trim()) errors.username = 'auth.setup.required';
+  if (!values.setupCode.trim()) errors.setupCode = 'auth.setup.required';
+  if (!values.newPassword) errors.newPassword = 'auth.setup.required';
+  else if (values.newPassword.length < PASSWORD_MIN) errors.newPassword = 'auth.setup.short';
+  if (!values.confirmPassword) errors.confirmPassword = 'auth.setup.required';
+  else if (values.confirmPassword !== values.newPassword) errors.confirmPassword = 'auth.setup.mismatch';
+  return errors;
+}
+
+export function SetupPasswordPage() {
+  const { t } = useLanguage();
+  const navigate = useAppNavigate();
+  useDocumentTitle(t('auth.setup.title'));
+
+  const [values, setValues] = useState<FormValues>({ username: '', setupCode: '', newPassword: '', confirmPassword: '' });
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const errors = validate(values);
+  const errorOf = (key: FieldKey) => (touched && errors[key] ? t(errors[key]) : null);
+  const set = (key: FieldKey, value: string) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    setServerError(null);
+  };
+
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTouched(true);
+    const firstInvalid = (['username', 'setupCode', 'newPassword', 'confirmPassword'] as const).find((key) => errors[key]);
+    if (firstInvalid) {
+      document.getElementById(`setup-${firstInvalid}`)?.focus();
+      return;
+    }
+    setSubmitting(true);
+    setServerError(null);
+    const username = values.username.trim();
+    try {
+      await authApi.setupPassword({ username, setupCode: values.setupCode.trim(), newPassword: values.newPassword });
+      actionToast.success(t('auth.setup.done'));
+      navigate('/login', { replace: true, state: { username } });
+    } catch (cause) {
+      const info = apiErrorOf(cause, t);
+      setServerError(info.status === 429 ? t('auth.setup.tooMany') : info.message);
+      setSubmitting(false);
+    }
+  };
+
+  const describedBy = (key: FieldKey, hint?: string) =>
+    [errorOf(key) ? `setup-${key}-error` : null, hint ?? null, serverError ? 'setup-error' : null]
+      .filter(Boolean)
+      .join(' ') || undefined;
+
+  return (
+    <LoginPageLayout>
+      <section
+        role="region"
+        aria-labelledby="setup-title"
+        className="auth-glass-panel auth-glass-panel--clear auth-login-card auth-login-card--premium auth-login-card--thin-glass min-w-0 w-full max-w-[430px] overflow-hidden rounded-2xl border backdrop-blur-2xl backdrop-saturate-150"
+      >
+        <div className="auth-login-card-body px-6 sm:px-8">
+          <header className="auth-login-card-header text-center">
+            <span className="auth-login-brand mx-auto mb-4 flex h-16 w-40 items-center justify-center p-3 [@media(max-height:780px)]:mb-2 [@media(max-height:780px)]:h-14">
+              <ThemeLogo alt="PSD" width={932} height={235} className="h-auto w-full object-contain" />
+            </span>
+            <h1 id="setup-title" className="auth-login-title text-balance font-semibold">
+              {t('auth.setup.title')}
+            </h1>
+            <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
+              {t('auth.setup.description')}
+            </p>
+          </header>
+
+          <form onSubmit={(event) => void onSubmit(event)} className="auth-login-password-form flex flex-col" noValidate>
+            {serverError ? (
+              <Alert id="setup-error" variant="destructive" feedbackScope="form">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription className="text-body">{serverError}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <FieldGroup>
+              <Field data-invalid={Boolean(errorOf('username')) || undefined}>
+                <FieldLabel htmlFor="setup-username">{t('auth.username')}</FieldLabel>
+                <Input
+                  id="setup-username"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoFocus
+                  placeholder={t('auth.usernamePlaceholder')}
+                  value={values.username}
+                  onChange={(event) => set('username', event.target.value)}
+                  disabled={submitting}
+                  maxLength={100}
+                  aria-invalid={Boolean(errorOf('username'))}
+                  aria-describedby={describedBy('username')}
+                  className={FIELD_CLASS}
+                />
+                <FieldError id="setup-username-error">{errorOf('username')}</FieldError>
+              </Field>
+
+              <Field data-invalid={Boolean(errorOf('setupCode')) || undefined}>
+                <FieldLabel htmlFor="setup-setupCode">{t('auth.setup.code')}</FieldLabel>
+                <Input
+                  id="setup-setupCode"
+                  name="setupCode"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  placeholder={t('auth.setup.codePlaceholder')}
+                  value={values.setupCode}
+                  onChange={(event) => set('setupCode', event.target.value)}
+                  disabled={submitting}
+                  maxLength={40}
+                  aria-invalid={Boolean(errorOf('setupCode'))}
+                  aria-describedby={describedBy('setupCode')}
+                  className={`${FIELD_CLASS} nwl-mono uppercase tracking-widest`}
+                />
+                <FieldError id="setup-setupCode-error">{errorOf('setupCode')}</FieldError>
+              </Field>
+
+              <Field data-invalid={Boolean(errorOf('newPassword')) || undefined}>
+                <FieldLabel htmlFor="setup-newPassword">{t('auth.setup.newPassword')}</FieldLabel>
+                <PasswordInput
+                  id="setup-newPassword"
+                  name="newPassword"
+                  autoComplete="new-password"
+                  showLabel={t('auth.showPassword')}
+                  hideLabel={t('auth.hidePassword')}
+                  value={values.newPassword}
+                  onChange={(event) => set('newPassword', event.target.value)}
+                  disabled={submitting}
+                  maxLength={PASSWORD_MAX}
+                  aria-invalid={Boolean(errorOf('newPassword'))}
+                  aria-describedby={describedBy('newPassword', 'setup-newPassword-hint')}
+                  className={FIELD_CLASS}
+                />
+                <FieldDescription id="setup-newPassword-hint">{t('auth.setup.newPasswordHint')}</FieldDescription>
+                <FieldError id="setup-newPassword-error">{errorOf('newPassword')}</FieldError>
+              </Field>
+
+              <Field data-invalid={Boolean(errorOf('confirmPassword')) || undefined}>
+                <FieldLabel htmlFor="setup-confirmPassword">{t('auth.setup.confirmPassword')}</FieldLabel>
+                <PasswordInput
+                  id="setup-confirmPassword"
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  showLabel={t('auth.showPassword')}
+                  hideLabel={t('auth.hidePassword')}
+                  value={values.confirmPassword}
+                  onChange={(event) => set('confirmPassword', event.target.value)}
+                  disabled={submitting}
+                  maxLength={PASSWORD_MAX}
+                  aria-invalid={Boolean(errorOf('confirmPassword'))}
+                  aria-describedby={describedBy('confirmPassword')}
+                  className={FIELD_CLASS}
+                />
+                <FieldError id="setup-confirmPassword-error">{errorOf('confirmPassword')}</FieldError>
+              </Field>
+            </FieldGroup>
+
+            <Button type="submit" variant="auth" size="xl" disabled={submitting} className="w-full">
+              {submitting ? (
+                <>
+                  <Loader2 data-icon="inline-start" className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  {t('auth.setup.submitting')}
+                </>
+              ) : (
+                t('auth.setup.submit')
+              )}
+            </Button>
+          </form>
+        </div>
+
+        <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">
+          <Link
+            to="/login"
+            className="inline-flex min-h-11 items-center gap-2 text-caption font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            {t('auth.setup.back')}
+          </Link>
+        </footer>
+      </section>
+    </LoginPageLayout>
+  );
+}

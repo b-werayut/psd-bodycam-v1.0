@@ -39,10 +39,20 @@ describe('resolveDeviceRefs', () => {
     const found = await resolveDeviceRefs(db, refs);
 
     expect([...found.keys()].sort()).toEqual([' 1000027 ', 'Bwc-0010', 'bwc-0009', 'sn-abc'].sort());
-    expect(found.get(' 1000027 ')).toEqual({ id: cam, deviceCode: 'BWC-0009', name: 'cam BWC-0009', vendorDeviceId: '1000027' });
+    expect(found.get(' 1000027 ')).toEqual({ id: cam, deviceCode: 'BWC-0009', name: 'cam BWC-0009', vendorDeviceId: '1000027', vendorMissingSince: null });
     expect(found.get('bwc-0009')?.id).toBe(cam);
     expect(found.get('sn-abc')?.id).toBe(cam);
-    expect(found.get('Bwc-0010')).toEqual({ id: other, deviceCode: 'BWC-0010', name: 'cam BWC-0010', vendorDeviceId: '1000028' });
+    expect(found.get('Bwc-0010')).toEqual({ id: other, deviceCode: 'BWC-0010', name: 'cam BWC-0010', vendorDeviceId: '1000028', vendorMissingSince: null });
+  });
+
+  it('still resolves a camera that is missing from DSS', async () => {
+    const cam = await insertDevice('BWC-0012', '1000030', null);
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cam}`;
+
+    const found = await resolveDeviceRefs(db, ['1000030']);
+
+    expect(found.get('1000030')?.id).toBe(cam);
+    expect(found.get('1000030')?.vendorMissingSince).toBeInstanceOf(Date);
   });
 
   it('no refs (or only blanks) ⇒ empty map', async () => {

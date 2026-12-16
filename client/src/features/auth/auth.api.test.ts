@@ -66,4 +66,27 @@ describe('authApi', () => {
     await authApi.logout(null);
     expect(api.post).toHaveBeenCalledWith('/auth/logout', null, {});
   });
+
+  it('posts the change password request', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: '' });
+
+    await expect(authApi.changePassword({ oldPassword: 'Old-Password-1', newPassword: 'New-Password-1' })).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledWith('/auth/change-password', { oldPassword: 'Old-Password-1', newPassword: 'New-Password-1' });
+  });
+
+  it('parses hasPassword on the current user and tolerates its absence', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { ...USER, hasPassword: true } });
+    await expect(authApi.me()).resolves.toMatchObject({ hasPassword: true });
+
+    vi.mocked(api.get).mockResolvedValue({ data: USER });
+    const withoutFlag = await authApi.me();
+    expect(withoutFlag.hasPassword).toBeUndefined();
+  });
+
+  it('posts the setup password request', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: '' });
+
+    await expect(authApi.setupPassword({ username: 'op9', setupCode: 'ABCD-EFGH', newPassword: 'New-Password-1' })).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledWith('/auth/setup-password', { username: 'op9', setupCode: 'ABCD-EFGH', newPassword: 'New-Password-1' });
+  });
 });

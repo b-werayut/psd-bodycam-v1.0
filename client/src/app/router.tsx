@@ -67,6 +67,15 @@ export const appRoutes: RouteObject[] = [
     },
   },
   {
+    path: '/setup-password',
+    HydrateFallback: LoginPageLoading,
+    errorElement: <RouteErrorPage />,
+    lazy: async () => {
+      const { SetupPasswordPage } = await import('@/features/auth/SetupPasswordPage');
+      return { Component: SetupPasswordPage };
+    },
+  },
+  {
     path: '/',
     HydrateFallback: RouteHydrationFallback,
     errorElement: <RouteErrorPage />,

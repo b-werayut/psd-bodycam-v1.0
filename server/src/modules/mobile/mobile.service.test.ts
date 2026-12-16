@@ -62,7 +62,7 @@ describe('MobileService.job', () => {
     vi.mocked(selectWorkOrderRecords).mockReturnValue({
       where: () => ({ limit: async () => [record] }),
     } as unknown as ReturnType<typeof selectWorkOrderRecords>);
-    const resolvedRef = { id: 5n, deviceCode: 'CAM-5', name: null, vendorDeviceId: 'cam-5', serialNo: null };
+    const resolvedRef = { id: 5n, deviceCode: 'CAM-5', name: null, vendorDeviceId: 'cam-5', vendorMissingSince: null, serialNo: null };
     const select = vi
       .fn()
       .mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: async () => [resolvedRef] }) }) })

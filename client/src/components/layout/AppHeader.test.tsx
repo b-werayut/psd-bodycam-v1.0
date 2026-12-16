@@ -94,6 +94,30 @@ describe('AppHeader', () => {
     expect(within(menu).getByText('VIEWER')).toBeInTheDocument();
   });
 
+  it('offers change password only to accounts with a password', async () => {
+    setUser({ ...baseUser, hasPassword: true });
+    const first = renderHeader();
+    fireEvent.keyDown(userMenuButton(), { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText(th['header.changePassword'])).toBeInTheDocument();
+    first.unmount();
+
+    setUser({ ...baseUser, hasPassword: false });
+    renderHeader();
+    fireEvent.keyDown(userMenuButton(), { key: 'Enter' });
+    const second = await screen.findByRole('menu');
+    expect(within(second).queryByText(th['header.changePassword'])).not.toBeInTheDocument();
+  });
+
+  it('opens the change password dialog from the user menu', async () => {
+    setUser({ ...baseUser, hasPassword: true });
+    renderHeader();
+    fireEvent.keyDown(userMenuButton(), { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByText(th['header.changePassword']));
+    expect(await screen.findByRole('heading', { name: th['auth.change.title'] })).toBeInTheDocument();
+  });
+
   it('shows a question mark avatar when no display name is available', () => {
     blankFallback.on = true;
     renderHeader();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, KeySquare, LockOpen, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
 
 import {
   AsyncState,
@@ -35,8 +35,12 @@ import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { ActivationRequestsPanel } from './components/ActivationRequestsPanel';
+import { MobileAccessBadges } from './components/MobileAccessBadges';
 import { RolePermissionsPanel } from './components/RolePermissionsPanel';
+import { SetupCodeDialog } from './components/SetupCodeDialog';
 import { UserFormDialog } from './components/UserFormDialog';
+import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserRow } from './users.api';
 
 const PAGE_SIZE = 50;
@@ -65,6 +69,7 @@ export function UsersPage() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
   const [error, setError] = useState<{ titleKey: TranslationKey; message: string } | null>(null);
+  const [issued, setIssued] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -114,6 +119,49 @@ export function UsersPage() {
     },
   });
 
+  const resetAccess = useMutation({
+    mutationFn: (user: UserRow) => usersApi.resetAccess(user.id),
+    onSuccess: (_result, user) => {
+      setError(null);
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      void qc.invalidateQueries({ queryKey: ['activation-requests'] });
+      actionToast.success(t('users.resetAccessToast'), t('users.toastBody', { name: user.username }));
+    },
+    onError: (resetError) => {
+      const { message } = apiErrorOf(resetError, t);
+      setError({ titleKey: 'users.resetAccessFailed', message });
+      actionToast.error(t('users.resetAccessFailed'), message);
+    },
+  });
+
+  const issueSetupCode = useMutation({
+    mutationFn: (user: UserRow) => usersApi.issueSetupCode(user.id),
+    onSuccess: (result, user) => {
+      setError(null);
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      setIssued({ code: result.setupCode, expiresAt: result.setupCodeExpiresAt, username: user.username });
+    },
+    onError: (issueError) => {
+      const { message } = apiErrorOf(issueError, t);
+      setError({ titleKey: 'users.setup.issueFailed', message });
+      actionToast.error(t('users.setup.issueFailed'), message);
+    },
+  });
+
+  const unlockSelfService = useMutation({
+    mutationFn: (user: UserRow) => usersApi.unlockSelfService(user.id),
+    onSuccess: (_result, user) => {
+      setError(null);
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      actionToast.success(t('users.unlockSelfServiceToast'), t('users.toastBody', { name: user.username }));
+    },
+    onError: (unlockError) => {
+      const { message } = apiErrorOf(unlockError, t);
+      setError({ titleKey: 'users.unlockSelfServiceFailed', message });
+      actionToast.error(t('users.unlockSelfServiceFailed'), message);
+    },
+  });
+
   const rows = query.data?.data ?? [];
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -140,6 +188,7 @@ export function UsersPage() {
 
   const usersList = (
     <div className="flex flex-col gap-4">
+      <ActivationRequestsPanel />
       <DataToolbar label={t('users.toolbar')}>
         <div className="relative w-full min-w-0 sm:max-w-sm">
           <Search
@@ -220,15 +269,37 @@ export function UsersPage() {
                     ? 'suspend'
                     : null;
                 const statusKey = STATUS_KEY[user.status];
+                const canResetAccess = actions.has('reset-access');
+                const canUnlockSelfService = actions.has('unlock-self-service');
+                const canIssueSetupCode = actions.has('issue-setup-code');
+                const hasMenu =
+                  Boolean(accessAction) || actions.has('delete') || canResetAccess || canUnlockSelfService || canIssueSetupCode;
+                const setupBadge = passwordSetupBadge(user.passwordSetup);
                 return (
                   <TableRow key={user.id}>
                     <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
-                    <TableCell className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</TableCell>
+                    <TableCell>
+                      <span className="flex flex-col items-start gap-0.5">
+                        <span className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
+                        {user.employeeCode ? (
+                          <span className="nwl-mono text-caption text-muted-foreground">{user.employeeCode}</span>
+                        ) : null}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-sm">
                       <span className="flex flex-col items-start gap-1">
                         <span>{user.roleName}</span>
                         {user.roleCode === 'TEAM_LEADER' && !user.bookingEmployeeRef ? (
                           <StatusBadge tone="warning">{t('users.employeeRefMissing')}</StatusBadge>
+                        ) : null}
+                        <MobileAccessBadges view={user.mobileAccess} />
+                        {setupBadge ? (
+                          <StatusBadge tone={setupBadge.tone}>{t(setupBadge.key)}</StatusBadge>
+                        ) : null}
+                        {setupBadge?.tone === 'warning' && setupBadge.at ? (
+                          <span className="text-caption text-muted-foreground">
+                            {t('users.setup.pendingUntil', { time: formatDateTime(setupBadge.at, language) })}
+                          </span>
                         ) : null}
                       </span>
                     </TableCell>
@@ -264,7 +335,7 @@ export function UsersPage() {
                               <Pencil aria-hidden="true" />
                             </ToolButton>
                           ) : null}
-                          {accessAction || actions.has('delete') ? (
+                          {hasMenu ? (
                             <RowActionsMenu label={t('users.moreActions', { name: user.username })}>
                               {accessAction ? (
                                 <RowActionItem
@@ -306,6 +377,48 @@ export function UsersPage() {
                                       onConfirm: () => setAccess.mutate({ user, enabled }),
                                     });
                                   }}
+                                />
+                              ) : null}
+                              {canIssueSetupCode ? (
+                                <RowActionItem
+                                  icon={<KeySquare aria-hidden="true" />}
+                                  label={t('users.setup.issue', { name: user.username })}
+                                  tone="neutral"
+                                  disabled={issueSetupCode.isPending}
+                                  onSelect={() =>
+                                    ask({
+                                      title: t('users.setup.issueConfirmTitle'),
+                                      description: t('users.setup.issueConfirmBody', { name: user.username }),
+                                      confirmLabel: t('users.setup.issueConfirmLabel'),
+                                      onConfirm: () => issueSetupCode.mutate(user),
+                                    })
+                                  }
+                                />
+                              ) : null}
+                              {canResetAccess ? (
+                                <RowActionItem
+                                  icon={<KeyRound aria-hidden="true" />}
+                                  label={t('users.resetAccess', { name: user.username })}
+                                  tone="danger"
+                                  disabled={resetAccess.isPending}
+                                  onSelect={() =>
+                                    ask({
+                                      title: t('users.resetAccessConfirmTitle'),
+                                      description: t('users.resetAccessConfirmBody', { name: user.username }),
+                                      confirmLabel: t('users.resetAccessConfirmLabel'),
+                                      tone: 'destructive',
+                                      onConfirm: () => resetAccess.mutate(user),
+                                    })
+                                  }
+                                />
+                              ) : null}
+                              {canUnlockSelfService ? (
+                                <RowActionItem
+                                  icon={<LockOpen aria-hidden="true" />}
+                                  label={t('users.unlockSelfService', { name: user.username })}
+                                  tone="neutral"
+                                  disabled={unlockSelfService.isPending}
+                                  onSelect={() => unlockSelfService.mutate(user)}
                                 />
                               ) : null}
                               {actions.has('delete') ? (
@@ -370,6 +483,15 @@ export function UsersPage() {
         <UserFormDialog
           user={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+
+      {issued ? (
+        <SetupCodeDialog
+          code={issued.code}
+          expiresAt={issued.expiresAt}
+          username={issued.username}
+          onClose={() => setIssued(null)}
         />
       ) : null}
 

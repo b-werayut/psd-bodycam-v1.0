@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DeviceSyncResult } from './devices.api';
-import { syncChanges, syncSummary, syncTone } from './deviceSync';
+import { shouldToastAutoSync, syncChanges, syncSummary, syncTone } from './deviceSync';
 
 const base: DeviceSyncResult = {
   vendorTotal: 3, complete: true, created: 0, updated: 0, missing: 0, reappeared: 0, skipped: 0,
@@ -41,5 +41,22 @@ describe('syncSummary', () => {
       { key: 'devices.sync.noChanges', n: 0 },
       { key: 'devices.sync.incomplete', n: 0 },
     ]);
+  });
+});
+
+describe('shouldToastAutoSync', () => {
+  it('stays quiet when only details were updated or unsupported items were skipped', () => {
+    expect(shouldToastAutoSync(base)).toBe(false);
+    expect(shouldToastAutoSync({ ...base, updated: 2, skipped: 1 })).toBe(false);
+  });
+
+  it('speaks up when cameras were added, went missing or came back', () => {
+    expect(shouldToastAutoSync({ ...base, created: 1 })).toBe(true);
+    expect(shouldToastAutoSync({ ...base, missing: 1 })).toBe(true);
+    expect(shouldToastAutoSync({ ...base, reappeared: 1 })).toBe(true);
+  });
+
+  it('speaks up when DSS sent a partial list', () => {
+    expect(shouldToastAutoSync({ ...base, complete: false })).toBe(true);
   });
 });

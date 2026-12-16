@@ -106,7 +106,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
   await dropSessions();
-  await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1, "StreamingEnabled" = true where "DeviceCode" like ${PREFIX + '%'}`;
+  await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1, "StreamingEnabled" = true, "VendorMissingSince" = null where "DeviceCode" like ${PREFIX + '%'}`;
   await setStreaming('true');
   await clearStatusCache();
 });
@@ -409,6 +409,51 @@ describe('GET /api/mobile/jobs/:id', () => {
         where "Id" > ${last} and "ActorUsername" = ${leadA} and "Action" = 'VIEW_WORK_ORDER'`;
       expect(rows.map((r) => [r.ResourceType, String(r.ResourceId)])).toEqual([['WorkOrders', id]]);
     });
+  });
+});
+
+describe('cameras missing from DSS', () => {
+  const openJob = () =>
+    ingest({
+      jobId: 'T5M-J40',
+      status: 'IN_PROGRESS',
+      teamRef: 'T5M-TEAM-A',
+      leaderRef: 'T5M-EMP-A',
+      checkInAt: CHECK_IN,
+      deviceRefs: ['T5M-CAM-1', 'T5M-CAM-2'],
+    });
+  const deviceIdsOf = (cameras: { deviceId: string }[]) => cameras.map((c) => c.deviceId);
+
+  it('hides a missing camera from /mobile/me and job cameras', async () => {
+    const id = await openJob();
+    await ctx.sql`
+      insert into "TrackingSessions" ("DeviceId", "StartedAt", "EndedAt", "MatchState", "WorkOrderId")
+      values (${cams.one}, now() - interval '4 hours', now() - interval '3 hours', 1, ${id}),
+             (${cams.two}, now() - interval '2 hours', now() - interval '1 hour', 1, ${id})`;
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cams.two}`;
+
+    expect(deviceIdsOf((await get('/api/mobile/me', tokenA)).body.cameras)).toEqual([String(cams.one)]);
+    const detail = await get(`/api/mobile/jobs/${id}`, tokenA);
+    expect(deviceIdsOf(detail.body.cameras)).toEqual([String(cams.one)]);
+    expect(detail.body.booking).toMatchObject({ detail: true, deviceRefs: ['T5M-CAM-1'] });
+    expect(detail.body.sessions.map((s: { deviceCode: string }) => s.deviceCode)).toEqual(['T5M-CAM-1']);
+    const list = await get('/api/mobile/jobs', tokenA);
+    const row = list.body.data.find((j: { workOrderId: string }) => j.workOrderId === id);
+    expect(deviceIdsOf(row.cameras)).toEqual([String(cams.one)]);
+    const live = await ctx.http.post('/api/streams/live').set('Authorization', tokenA).send({ deviceCode: 'T5M-CAM-2' });
+    expect([live.status, live.body.code]).toEqual([404, 'DEVICE_NOT_FOUND']);
+  });
+
+  it('still hides a missing camera when TEAM_LEADER is granted org:manage', async () => {
+    await openJob();
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cams.two}`;
+    await setLeaderGrant('org:manage', true);
+    try {
+      const token = await bearerFor(ctx.http, leadA, PASSWORD);
+      expect(deviceIdsOf((await get('/api/mobile/me', token)).body.cameras)).toEqual([String(cams.one)]);
+    } finally {
+      await setLeaderGrant('org:manage', false);
+    }
   });
 });
 

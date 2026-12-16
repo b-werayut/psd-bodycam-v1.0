@@ -3,6 +3,7 @@ import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 const PREFIX = 't5d_';
@@ -18,9 +19,7 @@ let ownerId: bigint;
 let otherId: bigint;
 
 const mobileLogin = async (username: string, deviceName = 'Pixel 8'): Promise<Session> => {
-  const r = await http
-    .post('/api/auth/login')
-    .send({ username, password: PASSWORD, device: { installationId: randomUUID(), platform: 1, deviceName } });
+  const r = await mobileSignIn(http, username, PASSWORD, testDevice({ deviceName }));
   if (r.status !== 200) throw new Error(`mobile login failed: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body as Session;
 };
@@ -73,6 +72,8 @@ describe('/api/auth/devices', () => {
       isRevoked: false,
       lastSeenAt: expect.any(String),
       createdAt: expect.any(String),
+      boundAt: expect.any(String),
+      pinLocked: false,
     });
   });
 
@@ -162,4 +163,14 @@ it('a blank deviceName clears the name and a device never seen lists lastSeenAt 
 
   expect(response.status).toBe(200);
   expect(response.body).toMatchObject({ id: session.device.id, deviceName: null, lastSeenAt: null });
+});
+
+it('lists a revoked device with boundAt null', async () => {
+  const a = await mobileLogin(owner);
+  const b = await mobileLogin(owner);
+  expect((await http.delete(`/api/auth/devices/${a.device.id}`).set('Authorization', bearer(b))).status).toBe(200);
+
+  const list = await http.get('/api/auth/devices').set('Authorization', bearer(b));
+  expect(list.status).toBe(200);
+  expect(list.body.data.find((d: { id: string }) => d.id === a.device.id)).toMatchObject({ isRevoked: true, boundAt: null });
 });

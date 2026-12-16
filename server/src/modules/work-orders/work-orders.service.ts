@@ -8,6 +8,7 @@ import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, Teams, WorkOrderEvents, WorkOrders } from '../../db/schema';
 import { resolveDeviceRefs } from '../devices/device-refs';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
+import { hiddenFrom, visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
 import type { QueryWorkOrdersDto } from './dto/query-work-orders.dto';
 import { selectWorkOrderRecords } from './work-order-records.query';
 import {
@@ -32,18 +33,22 @@ export class WorkOrdersService {
     return selectWorkOrderRecords(this.db);
   }
 
-  private async camerasFor(records: Pick<WorkOrderRecord, 'deviceRefs'>[]) {
+  private async camerasFor(viewer: DeviceViewer, records: Pick<WorkOrderRecord, 'deviceRefs'>[]) {
     const refs = [...new Set(records.flatMap((r) => r.deviceRefs ?? []))];
     const resolved = await resolveDeviceRefs(this.db, refs);
+    const hidden = new Set([...resolved].filter(([, d]) => hiddenFrom(viewer, d)).map(([ref]) => ref));
     const devices = new Map<string, { id: bigint; vendorDeviceId: string }>();
-    for (const d of resolved.values()) devices.set(String(d.id), { id: d.id, vendorDeviceId: d.vendorDeviceId });
+    for (const d of resolved.values()) {
+      if (!hiddenFrom(viewer, d)) devices.set(String(d.id), { id: d.id, vendorDeviceId: d.vendorDeviceId });
+    }
     const statuses = await this.display.statuses([...devices.values()]);
-    return (record: Pick<WorkOrderRecord, 'deviceRefs'>) => camerasOf(record.deviceRefs, resolved, statuses);
+    return (record: Pick<WorkOrderRecord, 'deviceRefs'>) =>
+      camerasOf(record.deviceRefs?.filter((ref) => !hidden.has(ref)) ?? null, resolved, statuses);
   }
 
-  async list(query: QueryWorkOrdersDto): Promise<Paged<WorkOrderRow>> {
+  async list(viewer: DeviceViewer, query: QueryWorkOrdersDto): Promise<Paged<WorkOrderRow>> {
     const where: SQL[] = [];
-    if (query.deviceId !== undefined) where.push(await this.cameraCondition(query.deviceId));
+    if (query.deviceId !== undefined) where.push(await this.cameraCondition(viewer, query.deviceId));
     if (query.status !== undefined) where.push(eq(WorkOrders.Status, query.status));
     const q = query.q?.trim();
     if (q) {
@@ -61,7 +66,7 @@ export class WorkOrdersService {
     }
     let condition = where.length ? and(...where) : undefined;
     const cameraMatches = query.cameraStatus
-      ? await this.cameraStatusMatches(condition, query.cameraStatus)
+      ? await this.cameraStatusMatches(viewer, condition, query.cameraStatus)
       : null;
     if (cameraMatches) {
       if (!cameraMatches.ids.length) return paged([], 0, query.page, query.pageSize);
@@ -85,7 +90,7 @@ export class WorkOrdersService {
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize);
 
-    const camerasOf = cameraMatches?.camerasOf ?? await this.camerasFor(records);
+    const camerasOf = cameraMatches?.camerasOf ?? await this.camerasFor(viewer, records);
     return paged(
       records.map((r) => toWorkOrderRow(r, camerasOf(r))),
       total,
@@ -94,36 +99,36 @@ export class WorkOrdersService {
     );
   }
 
-  async detail(id: string, fullBooking: boolean) {
+  async detail(viewer: DeviceViewer, id: string, fullBooking: boolean) {
     const record = await this.find(id);
-    const camerasOf = await this.camerasFor([record]);
+    const camerasOf = await this.camerasFor(viewer, [record]);
     return toWorkOrderDetail(record, camerasOf(record), fullBooking);
   }
 
-  private async cameraStatusMatches(condition: SQL | undefined, status: 'online' | 'offline') {
+  private async cameraStatusMatches(viewer: DeviceViewer, condition: SQL | undefined, status: 'online' | 'offline') {
     const candidates = await this.db
       .select({ id: WorkOrders.Id, deviceRefs: BookingJobs.DeviceRefs })
       .from(WorkOrders)
       .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId))
       .leftJoin(Teams, eq(Teams.Id, WorkOrders.TeamId))
       .where(condition);
-    const camerasOf = await this.camerasFor(candidates);
+    const camerasOf = await this.camerasFor(viewer, candidates);
     const ids = candidates
       .filter((record) => camerasOf(record).some((camera) => camera.platformState === status))
       .map((record) => record.id);
     return { ids, camerasOf };
   }
 
-  async cameras(id: string) {
+  async cameras(viewer: DeviceViewer, id: string) {
     const record = await this.find(id);
-    const camerasOf = await this.camerasFor([record]);
+    const camerasOf = await this.camerasFor(viewer, [record]);
     return camerasOf(record);
   }
 
-  private async cameraCondition(deviceId: string): Promise<SQL> {
+  private async cameraCondition(viewer: DeviceViewer, deviceId: string): Promise<SQL> {
     const [device] = await this.db.select({
       id: Devices.Id, code: Devices.DeviceCode, vendorId: Devices.VendorDeviceId, serial: Devices.SerialNo,
-    }).from(Devices).where(and(eq(Devices.Id, BigInt(deviceId)), eq(Devices.IsDeleted, false)));
+    }).from(Devices).where(and(eq(Devices.Id, BigInt(deviceId)), eq(Devices.IsDeleted, false), visibleDeviceCondition(viewer)));
     if (!device) return sql`false`;
     const refs = [device.code, device.vendorId, device.serial].filter((ref): ref is string => Boolean(ref));
     const resolved = await resolveDeviceRefs(this.db, refs);

@@ -51,7 +51,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
-  await ctx.sql`update "Devices" set "IsDeleted" = false where "DeviceCode" like ${PREFIX + '%'}`;
+  await ctx.sql`update "Devices" set "IsDeleted" = false, "VendorMissingSince" = null where "DeviceCode" like ${PREFIX + '%'}`;
 });
 
 afterAll(async () => {
@@ -139,6 +139,14 @@ describe('TeamScopeService', () => {
     await ctx.sql`update "Devices" set "IsDeleted" = true where "Id" = ${cams.three}`;
 
     expect(await cameraIds(leaderA)).toEqual([cams.one]);
+  });
+
+  it("leaves a missing camera out of the leader's scope", async () => {
+    await ingest({ jobId: 'T5S-J9', leaderRef: 'T5S-EMP-A', deviceRefs: ['T5S-CAM-1', 'T5S-CAM-3'] });
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cams.three}`;
+
+    expect(await cameraIds(leaderA)).toEqual([cams.one]);
+    expect((await scope.cameraIdsByOwner([{ userId: leaderA, teamId: null }])).get(leaderA)).toEqual([cams.one]);
   });
 
   it('returns camera details for the app', async () => {

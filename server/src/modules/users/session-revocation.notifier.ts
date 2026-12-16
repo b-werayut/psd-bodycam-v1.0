@@ -1,7 +1,7 @@
 export const SESSION_REVOCATION_NOTIFIER = Symbol('SESSION_REVOCATION_NOTIFIER');
 
 export type SessionRevocation =
-  | { scope: 'account'; reason: string }
+  | { scope: 'account'; reason: string; code?: 'password-changed' }
   | { scope: 'device'; userDeviceId: string; reason: string };
 
 export interface SessionRevocationNotifier {
@@ -11,6 +11,9 @@ export interface SessionRevocationNotifier {
 export const REVOKE_REASON = {
   SUSPENDED: 'ผู้ดูแลระงับการเข้าระบบของบัญชีนี้',
   PASSWORD_RESET: 'ผู้ดูแลตั้งรหัสผ่านใหม่ให้บัญชีนี้',
+  SETUP_PASSWORD: 'ตั้งรหัสผ่านใหม่ด้วยรหัสตั้งค่าแล้ว เข้าสู่ระบบด้วยรหัสผ่านใหม่',
+  CHANGE_PASSWORD: 'เปลี่ยนรหัสผ่านแล้ว เข้าสู่ระบบด้วยรหัสผ่านใหม่',
+  ACCESS_RESET: 'ผู้ดูแลรีเซ็ตการเข้าใช้ของบัญชีนี้',
   DELETED: 'บัญชีนี้ถูกลบ',
   DEVICE: 'เครื่องนี้ถูกเพิกถอนแล้ว',
   LOGOUT: 'ออกจากระบบแล้ว',

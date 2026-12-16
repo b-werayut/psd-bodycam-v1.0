@@ -1,0 +1,8 @@
+export const PIN_MAX_FAILURES = 5;
+export const SELF_SERVICE_MAX_FAILURES = 5;
+export const MAX_BOUND_DEVICES = 2;
+export const AUTH_CODE_MAX_ATTEMPTS = 5;
+export const AUTH_CODE_REQUESTS_PER_HOUR = 3;
+export const PASSWORD_RESET_CODE_TTL_MS = 300_000;
+export const ACTIVATION_CODE_TTL_MS = 1_800_000;
+export const ACTIVATION_REQUEST_TTL_MS = 86_400_000;

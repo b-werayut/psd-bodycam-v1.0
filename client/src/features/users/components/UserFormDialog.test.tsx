@@ -7,7 +7,9 @@ import { deferred } from '@/test/deferred';
 import { renderWithProviders, signIn, signOut } from '../testUtils';
 import { useAuthStore } from '@/stores/authStore';
 import type { UserRow } from '../users.api';
+import { emptyUserForm } from '../userForm';
 import { UserFormDialog } from './UserFormDialog';
+import { translate } from '@/i18n/translate';
 
 vi.mock('@/lib/apiClient', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
@@ -16,6 +18,7 @@ vi.mock('@/lib/apiClient', () => ({
 const account = (over: Partial<UserRow> = {}): UserRow => ({
   id: '7', username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
   email: 'somchai@example.test', phone: null, azureLinked: false, bookingEmployeeRef: null,
+  employeeCode: null, mobileAccess: null, passwordSetup: null,
   roleId: '2', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่',
   status: 1, lastLoginAt: null, availableActions: ['edit'], ...over,
 });
@@ -30,11 +33,22 @@ beforeEach(() => {
 });
 afterEach(signOut);
 
+const rootPrefill = () => ({ ...emptyUserForm(), roleCode: 'SUPER_ADMIN' });
+
+function renderPasswordForm(mode: 'create' | 'edit', onClose = vi.fn()) {
+  signIn(['users:manage'], { roleCode: 'SUPER_ADMIN' });
+  renderWithProviders(
+    mode === 'edit'
+      ? <UserFormDialog user={account({ roleCode: 'SUPER_ADMIN', roleName: 'ผู้ดูแลระบบ' })} onClose={onClose} />
+      : <UserFormDialog prefill={rootPrefill()} onClose={onClose} />,
+  );
+}
+
 describe('password visibility', () => {
   it.each(['create', 'edit'] as const)('toggles the %s password without clearing it or saving the form', async (mode) => {
     const events = userEvent.setup();
     const onClose = vi.fn();
-    renderWithProviders(<UserFormDialog user={mode === 'edit' ? account() : undefined} onClose={onClose} />);
+    renderPasswordForm(mode, onClose);
     const password = document.getElementById('user-password')!;
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveAttribute('aria-describedby', 'user-password-description');
@@ -57,7 +71,7 @@ describe('password visibility', () => {
 
   it.each(['create', 'edit'] as const)('updates the %s password counter when typing and clearing', async (mode) => {
     const events = userEvent.setup();
-    renderWithProviders(<UserFormDialog user={mode === 'edit' ? account() : undefined} onClose={vi.fn()} />);
+    renderPasswordForm(mode);
     const password = document.getElementById('user-password')!;
     expect(screen.getByText('0/200')).toBeInTheDocument();
     await events.type(password, 'sample-password');
@@ -71,15 +85,13 @@ describe('password visibility', () => {
 });
 
 describe('password requirement', () => {
-  it('blocks creating a user without a password', async () => {
+  it('blocks creating a SUPER_ADMIN without a password', async () => {
     const events = userEvent.setup();
-    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    renderPasswordForm('create');
     const dialog = screen.getByRole('dialog');
     expect(dialog.querySelector('label[for="user-password"]')).not.toHaveTextContent('ไม่บังคับ');
-    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
+    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'root2');
     await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
-    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
-    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
     expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ตั้งรหัสผ่าน');
     expect(api.post).not.toHaveBeenCalled();
@@ -90,15 +102,69 @@ describe('password requirement', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it('keeps the password optional when editing', async () => {
-    const events = userEvent.setup();
-    renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+  it('keeps the SUPER_ADMIN password optional when editing', async () => {
+    renderPasswordForm('edit');
     const dialog = screen.getByRole('dialog');
     expect(dialog.querySelector('label[for="user-password"]')).toHaveTextContent('ไม่บังคับ');
+  });
+
+  it('a SUPER_ADMIN choosing role SUPER_ADMIN still sees the password field', async () => {
+    const events = userEvent.setup();
+    signIn(['users:manage'], { roleCode: 'SUPER_ADMIN' });
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [
+      { id: '1', code: 'SUPER_ADMIN', name: 'ผู้ดูแลระบบ', isSystem: true },
+      { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
+    ], total: 2 } });
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'ผู้ดูแลระบบ' })).toBeInTheDocument());
+    expect(document.getElementById('user-password')).toBeNull();
+    await events.selectOptions(role, 'SUPER_ADMIN');
+    expect(document.getElementById('user-password')).not.toBeNull();
+    await events.selectOptions(role, 'OPERATOR');
+    expect(document.getElementById('user-password')).toBeNull();
+  });
+});
+
+describe('web accounts get a setup code', () => {
+  async function createOperator(events: ReturnType<typeof userEvent.setup>) {
+    const dialog = screen.getByRole('dialog');
+    await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'op9');
+    await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
     await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
-    await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
-    await events.click(within(dialog).getByRole('button', { name: /^บันทึก$/ }));
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { roleCode: 'VIEWER' }));
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'OPERATOR');
+    expect(document.getElementById('user-password')).toBeNull();
+    expect(within(dialog).getByText(translate('th', 'users.form.setupCodeCreateHint'))).toBeInTheDocument();
+    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+  }
+
+  it('creating an OPERATOR sends no password and shows the one-time code instead of closing', async () => {
+    const events = userEvent.setup();
+    const onClose = vi.fn();
+    vi.mocked(api.post).mockResolvedValue({ data: {
+      ...account({ id: '8', username: 'op9' }), setupCode: 'ABCD-EFGH', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z',
+    } });
+    renderWithProviders(<UserFormDialog onClose={onClose} />);
+    await createOperator(events);
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', {
+      username: 'op9', firstName: 'ใหม่', lastName: '', roleCode: 'OPERATOR',
+    }));
+    const codeDialog = await screen.findByRole('dialog', { name: translate('th', 'users.setup.dialogTitle') });
+    expect(codeDialog).toHaveTextContent('ABCD-EFGH');
+    expect(onClose).not.toHaveBeenCalled();
+    await events.click(within(codeDialog).getByRole('button', { name: translate('th', 'users.setup.done') }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes as before when the response has no setup code', async () => {
+    const events = userEvent.setup();
+    const onClose = vi.fn();
+    vi.mocked(api.post).mockResolvedValue({ data: { ...account({ id: '8', username: 'op9' }), setupCode: null } });
+    renderWithProviders(<UserFormDialog onClose={onClose} />);
+    await createOperator(events);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(translate('th', 'users.setup.dialogTitle'))).toBeNull();
   });
 });
 
@@ -131,7 +197,6 @@ describe('Microsoft-managed profile fields', () => {
   });
   it('keeps the UPN-derived username disabled when creating from Entra and allows a phone', async () => {
     const events = userEvent.setup();
-    const { emptyUserForm } = await import('../userForm');
     vi.mocked(api.post).mockResolvedValue({ data: account({ id: '8', azureLinked: true, phone: '0812345678' }) });
     renderWithProviders(<UserFormDialog prefill={{
       ...emptyUserForm(), username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
@@ -142,11 +207,12 @@ describe('Microsoft-managed profile fields', () => {
     const phone = screen.getByLabelText(/เบอร์โทร/);
     expect(phone).toBeEnabled();
     await events.type(phone, '0812345678');
-    await events.type(screen.getByLabelText('รหัสผ่าน'), 'Somchai-Pass-123');
+    expect(document.getElementById('user-password')).toBeNull();
     await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', expect.objectContaining({
-      username: 'somchai', phone: '0812345678', password: 'Somchai-Pass-123',
+      username: 'somchai', phone: '0812345678',
     })));
+    expect(vi.mocked(api.post).mock.calls[0]![1]).not.toHaveProperty('password');
   });
   it.each([
     ['an account with email', account()],
@@ -186,7 +252,7 @@ describe('Microsoft-managed profile fields', () => {
   });
 });
 
-describe('employee ref field', () => {
+describe('booking employee ref field', () => {
   const rolesWithLeader = () =>
     vi.mocked(api.get).mockResolvedValue({ data: { data: [
       { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
@@ -198,15 +264,15 @@ describe('employee ref field', () => {
     rolesWithLeader();
     const events = userEvent.setup();
     renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
-    expect(screen.queryByLabelText(/^รหัสพนักงาน/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^รหัสอ้างอิง Booking/)).not.toBeInTheDocument();
 
     const role = document.getElementById('user-role')!;
     await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
     await events.selectOptions(role, 'TEAM_LEADER');
-    expect(screen.getByLabelText(/^รหัสพนักงาน/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^รหัสอ้างอิง Booking/)).toBeInTheDocument();
 
     await events.selectOptions(role, 'OPERATOR');
-    expect(screen.queryByLabelText(/^รหัสพนักงาน/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^รหัสอ้างอิง Booking/)).not.toBeInTheDocument();
   });
 
   it('keeps showing a ref an account already has and sends null when it is cleared', async () => {
@@ -216,7 +282,7 @@ describe('employee ref field', () => {
     vi.mocked(api.patch).mockResolvedValue({ data: account({ bookingEmployeeRef: null }) });
     renderWithProviders(<UserFormDialog user={account({ email: null, bookingEmployeeRef: 'EMP-1' })} onClose={vi.fn()} />);
 
-    const field = screen.getByLabelText(/^รหัสพนักงาน/);
+    const field = screen.getByLabelText(/^รหัสอ้างอิง Booking/);
     expect(field).toHaveValue('EMP-1');
     await events.clear(field);
     await events.click(screen.getByRole('button', { name: 'บันทึก' }));
@@ -241,7 +307,6 @@ describe('save failures and focus', () => {
     await events.type(document.getElementById('user-lastname')!, 'นามสกุล');
     await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
     await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
-    await events.type(document.getElementById('user-password')!, 'Long-Enough-Pass');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
 
     await waitFor(() =>
@@ -289,5 +354,36 @@ describe('save failures and focus', () => {
     await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
     expect(document.getElementById('user-role')).toHaveFocus();
+  });
+});
+
+describe('team leader access fields', () => {
+  const rolesWithLeader = () =>
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [
+      { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
+      { id: '5', code: 'TEAM_LEADER', name: 'หัวหน้าทีม', isSystem: true },
+    ], total: 2 } });
+
+  it('hides the password field for TEAM_LEADER and shows employee code', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    expect(screen.getByLabelText(/^รหัสพนักงาน/)).toBeInTheDocument();
+
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
+    await events.selectOptions(role, 'TEAM_LEADER');
+    expect(screen.queryByLabelText(/^รหัสผ่าน/)).not.toBeInTheDocument();
+    expect(screen.getByText(translate('th', 'users.form.teamLeaderPasswordHint'))).toBeInTheDocument();
+
+    await events.type(screen.getByLabelText('ชื่อผู้ใช้'), 'lead9');
+    await events.type(screen.getByLabelText('ชื่อ'), 'หัวหน้า');
+    await events.type(screen.getByLabelText(/^รหัสพนักงาน/), 'EMP-0009');
+    await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', {
+      username: 'lead9', firstName: 'หัวหน้า', lastName: '', roleCode: 'TEAM_LEADER', employeeCode: 'EMP-0009',
+    }));
   });
 });

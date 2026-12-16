@@ -6,6 +6,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { actionToast } from '@/components/ui/action-toast';
 import { useAuthStore } from '@/stores/authStore';
 import { AlertRealtimeBridge } from '@/features/alerts/AlertRealtimeBridge';
+import { UsersRealtimeBridge } from '@/features/users/UsersRealtimeBridge';
 import { usePermission } from '@/lib/usePermission';
 import { AppHeader } from './layout/AppHeader';
 import { AppSidebar } from './layout/AppSidebar';
@@ -26,6 +27,7 @@ function AppLayoutContent() {
   const isFullBleedRoute = FULL_BLEED_ROUTES.has(location.pathname);
   const { t } = useLanguage();
   const canViewAlerts = usePermission('alerts:view');
+  const canManageUsers = usePermission('users:manage');
 
   useEffect(() => {
     setMobileNavigationOpen(false);
@@ -53,6 +55,7 @@ function AppLayoutContent() {
         {t('app.skipToMain')}
       </a>
       {canViewAlerts ? <AlertRealtimeBridge /> : null}
+      {canManageUsers ? <UsersRealtimeBridge /> : null}
       <AppSidebar />
       <Dialog open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

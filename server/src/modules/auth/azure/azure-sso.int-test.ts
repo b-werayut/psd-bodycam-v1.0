@@ -143,7 +143,7 @@ describe('POST /api/auth/azure', () => {
     expect(r.body.code).toBe('ACCOUNT_DISABLED');
   });
 
-  it('an organization-only account cannot change a local password that was never set', async () => {
+  it('an organization-only account cannot change a local password that was never set, and PASSWORD_NOT_SET does not count toward the lockout', async () => {
     await sql`update "Users" set "PasswordHash" = null where "Username" = ${`${PREFIX}sso`}`;
     const login = await azureLogin(await signIdToken());
     expect(login.status).toBe(200);
@@ -153,6 +153,16 @@ describe('POST /api/auth/azure', () => {
       .send({ oldPassword: PASSWORD, newPassword: 'New-password-for-fixture' });
 
     expect([response.status, response.body.code]).toEqual([400, 'PASSWORD_NOT_SET']);
+    expect((await userRow()).FailedLoginCount).toBe(0);
+  });
+
+  it('an organization-only account reports hasPassword false', async () => {
+    await sql`update "Users" set "PasswordHash" = null where "Username" = ${`${PREFIX}sso`}`;
+    const res = await azureLogin(await signIdToken());
+    expect(res.status).toBe(200);
+    expect(res.body.user.hasPassword).toBe(false);
+    const me = await http.get('/api/auth/me').set('Authorization', `Bearer ${res.body.accessToken}`);
+    expect(me.body.hasPassword).toBe(false);
   });
 
   it('a password lockout does not block SSO, and SSO lifts it', async () => {
@@ -186,14 +196,16 @@ describe('POST /api/auth/azure', () => {
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}other`, password: PASSWORD })).status).toBe(200);
   });
 
-  it('a team leader signing in from the app gets tokens in the body and a registered device', async () => {
+  it('a team leader signing in from the app gets a binding ticket and no tokens', async () => {
     await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Username" = ${`${PREFIX}sso`}`;
     const installationId = '0b8f2c34-6a1e-4c2d-9f00-5f3a7d1e2b44';
     const r = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: { installationId, platform: 2 } });
 
     expect(r.status).toBe(200);
-    expect(typeof r.body.refreshToken).toBe('string');
-    expect(r.body.device.installationId).toBe(installationId);
+    expect(typeof r.body.bindingTicket).toBe('string');
+    expect(r.body.expiresIn).toBe(600);
+    expect(r.body.refreshToken).toBeUndefined();
+    expect(r.body.accessToken).toBeUndefined();
     expect(([] as string[]).concat(r.headers['set-cookie'] ?? []).some((c) => c.startsWith('refresh_token='))).toBe(false);
   });
 

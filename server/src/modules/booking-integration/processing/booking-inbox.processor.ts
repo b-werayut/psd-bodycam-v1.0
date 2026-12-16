@@ -8,8 +8,6 @@ import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
 import { IntegrationInbox, WorkOrders } from '../../../db/schema';
 import {
   NOTIFICATION_NEW,
-  NOTIFICATION_TYPE_NAME,
-  NOTIFICATION_TYPE,
   type NotificationNewEvent,
   type RecordedNotification,
 } from '../../notifications/notification-types';
@@ -182,7 +180,7 @@ export class BookingInboxProcessor {
       try {
         const event: NotificationNewEvent = {
           notificationId,
-          type: NOTIFICATION_TYPE_NAME[NOTIFICATION_TYPE.TEAM_JOB_CREATED],
+          type: 'team-job-created',
           workOrderId: String(n.workOrderId),
         };
         this.realtime.bus?.to(userRoom(n.userId)).emit(NOTIFICATION_NEW, event);

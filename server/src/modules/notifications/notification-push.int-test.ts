@@ -5,7 +5,9 @@ import type { PushMessage, PushProvider, PushResult } from '../../common/push/pu
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, testDevice } from '../../test/mobile-session';
 import { TokensService } from '../auth/tokens.service';
+import { AuthCodePushService } from './auth-code-push.service';
 import { NotificationPushService } from './notification-push.service';
 import { PushSweepJob } from './push-sweep.job';
 
@@ -30,9 +32,7 @@ let provider: FakePushProvider;
 let service: NotificationPushService;
 
 const mobileLogin = async (): Promise<bigint> => {
-  const r = await ctx.http
-    .post('/api/auth/login')
-    .send({ username: leader, password: PASSWORD, device: { installationId: randomUUID(), platform: 1, deviceName: 'Pixel' } });
+  const r = await mobileSignIn(ctx.http, leader, PASSWORD, testDevice({ deviceName: 'Pixel' }));
   if (r.status !== 200) throw new Error(`mobile login failed: ${r.status}`);
   return BigInt(r.body.device.id as string);
 };
@@ -122,9 +122,10 @@ describe('NotificationPushService.deliver', () => {
     expect((await notification(id)).PushStatus).toBe(4);
   });
 
-  it('device without live refresh token gets no push', async () => {
+  it('device that is not bound and has no live refresh token gets no push', async () => {
     const deviceId = await mobileLogin();
     await addPushToken(deviceId);
+    await ctx.sql`update "UserDevices" set "BoundAt" = null, "PublicKey" = null, "RecoveryPublicKey" = null where "Id" = ${deviceId}`;
     await ctx.app.get(TokensService).revokeAllForUser(userId);
     const { id } = await addNotification();
 
@@ -198,7 +199,7 @@ describe('PushSweepJob', () => {
     const old = await addNotification(new Date(Date.now() - 2 * 60_000));
     const fresh = await addNotification();
 
-    await new PushSweepJob(db, service).runOnce(new Date());
+    await new PushSweepJob(db, service, new AuthCodePushService(db, provider)).runOnce(new Date());
 
     expect((await notification(old.id)).PushStatus).toBe(2);
     expect((await notification(fresh.id)).PushStatus).toBe(1);

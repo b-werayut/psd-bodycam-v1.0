@@ -45,8 +45,9 @@ describe('dev seed', () => {
     expect(await verifyPassword(admin?.PasswordHash, 'Adm-1st')).toBe(true);
     expect(await verifyPassword(viewer?.PasswordHash, 'Demo-1st')).toBe(true);
 
-    const [leader] = await sql`select "BookingEmployeeRef" from "Users" where "Username" = 'teamleader1'`;
-    expect(leader.BookingEmployeeRef).toBe('BK-EMP-0002');
+    const [leader] = await sql`
+      select "BookingEmployeeRef", "EmployeeCode", "Phone" from "Users" where "Username" = 'teamleader1'`;
+    expect({ ...leader }).toEqual({ BookingEmployeeRef: 'BK-EMP-0002', EmployeeCode: 'EMP-0002', Phone: '0812345678' });
   });
 
   it('creates 2 mock depots (DEPOT-01 / DEPOT-02, radius 150 m) and keeps them on a re-run', async () => {
@@ -65,6 +66,8 @@ describe('dev seed', () => {
   it('is idempotent and resets demo passwords on a re-run', async () => {
     await sql`update "Users" set "FailedLoginCount" = 3, "LockedUntil" = now() + interval '1 hour'
               where "Username" = 'operator1'`;
+    await sql`update "Users" set "SelfServiceFailedCount" = 5, "SelfServiceLockedAt" = now()
+              where "Username" = 'teamleader1'`;
 
     await runDevSeed(sql, { SEED_DEMO_PASSWORD: 'Demo-2nd' });
 
@@ -76,5 +79,8 @@ describe('dev seed', () => {
     const [lock] = await sql`select "FailedLoginCount", "LockedUntil" from "Users" where "Username" = 'operator1'`;
     expect(lock.FailedLoginCount).toBe(0);
     expect(lock.LockedUntil).toBeNull();
+    const [leader] = await sql`
+      select "SelfServiceFailedCount", "SelfServiceLockedAt" from "Users" where "Username" = 'teamleader1'`;
+    expect({ ...leader }).toEqual({ SelfServiceFailedCount: 0, SelfServiceLockedAt: null });
   });
 });

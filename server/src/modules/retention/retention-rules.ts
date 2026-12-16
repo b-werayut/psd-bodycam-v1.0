@@ -9,6 +9,7 @@ export type RetentionCutoffs = {
   gpsExports: Date;
   alerts: Date;
   notifications: Date;
+  authCodeRequests: Date;
   inbox: Date;
   callLogs: Date;
 };
@@ -61,6 +62,7 @@ export function retentionCutoffs(now: Date): RetentionCutoffs {
     gpsExports: monthsAgo(now, 12),
     alerts: daysAgo(now, 90),
     notifications: daysAgo(now, 90),
+    authCodeRequests: daysAgo(now, 30),
     inbox: daysAgo(now, 30),
     callLogs: daysAgo(now, 30),
   };

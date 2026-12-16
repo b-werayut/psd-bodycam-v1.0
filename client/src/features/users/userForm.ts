@@ -8,6 +8,9 @@ export const PHONE_MAX = 30;
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 200;
 export const EMPLOYEE_REF_MAX = 64;
+export const EMPLOYEE_CODE_MAX = 32;
+export const TEAM_LEADER_ROLE = 'TEAM_LEADER';
+export const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
 const EMAIL_MAX = 200;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,13 +23,14 @@ export type UserFormValues = {
   password: string;
   roleCode: string;
   employeeRef: string;
+  employeeCode: string;
   azureObjectId?: string;
 };
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, TranslationKey>>;
 
 export function emptyUserForm(): UserFormValues {
-  return { username: '', firstName: '', lastName: '', email: '', phone: '', password: '', roleCode: '', employeeRef: '' };
+  return { username: '', firstName: '', lastName: '', email: '', phone: '', password: '', roleCode: '', employeeRef: '', employeeCode: '' };
 }
 
 export function userFormFrom(user: UserRow): UserFormValues {
@@ -39,6 +43,7 @@ export function userFormFrom(user: UserRow): UserFormValues {
     password: '',
     roleCode: user.roleCode,
     employeeRef: user.bookingEmployeeRef ?? '',
+    employeeCode: user.employeeCode ?? '',
   };
 }
 
@@ -83,6 +88,10 @@ export function userFormFromEntra(source: EntraPrefillSource): UserFormValues {
   };
 }
 
+export function passwordApplies(values: Pick<UserFormValues, 'roleCode'>): boolean {
+  return values.roleCode === SUPER_ADMIN_ROLE;
+}
+
 export function validateUserForm(
   values: UserFormValues,
   options: { requirePassword?: boolean } = {},
@@ -97,12 +106,14 @@ export function validateUserForm(
   if (values.lastName.trim().length > NAME_MAX) errors.lastName = 'users.form.errorNameLong';
   if (values.phone.trim().length > PHONE_MAX) errors.phone = 'users.form.errorPhoneLong';
   if (values.employeeRef.trim().length > EMPLOYEE_REF_MAX) errors.employeeRef = 'users.form.errorEmployeeRefLong';
+  if (values.employeeCode.trim().length > EMPLOYEE_CODE_MAX) errors.employeeCode = 'users.form.errorEmployeeCodeLong';
 
   if (!values.roleCode) errors.roleCode = 'users.form.errorRoleRequired';
 
   const email = values.email.trim();
   if (email && !EMAIL_RE.test(email)) errors.email = 'users.form.errorEmail';
 
+  if (!passwordApplies(values)) return errors;
   if (!values.password) {
     if (options.requirePassword) errors.password = 'users.form.errorPasswordRequired';
   } else if (values.password.length < PASSWORD_MIN) {
@@ -115,6 +126,7 @@ export function toCreatePayload(values: UserFormValues): CreateUserPayload {
   const email = values.email.trim();
   const phone = values.phone.trim();
   const employeeRef = values.employeeRef.trim();
+  const employeeCode = values.employeeCode.trim();
   return {
     username: values.username.trim().toLowerCase(),
     firstName: values.firstName.trim(),
@@ -122,9 +134,10 @@ export function toCreatePayload(values: UserFormValues): CreateUserPayload {
     roleCode: values.roleCode,
     ...(email ? { email } : {}),
     ...(phone ? { phone } : {}),
-    ...(values.password ? { password: values.password } : {}),
+    ...(values.password && passwordApplies(values) ? { password: values.password } : {}),
     ...(values.azureObjectId ? { azureObjectId: values.azureObjectId } : {}),
     ...(employeeRef ? { bookingEmployeeRef: employeeRef } : {}),
+    ...(employeeCode ? { employeeCode } : {}),
   };
 }
 
@@ -138,11 +151,14 @@ export function toUpdatePayload(
   if (values.firstName.trim() !== original.firstName.trim()) payload.firstName = values.firstName.trim();
   if (values.lastName.trim() !== original.lastName.trim()) payload.lastName = values.lastName.trim();
   if (values.roleCode !== original.roleCode) payload.roleCode = values.roleCode;
-  if (values.password) payload.password = values.password;
+  if (values.password && passwordApplies(values)) payload.password = values.password;
   if (values.email.trim() !== original.email.trim()) payload.email = values.email.trim() || null;
   if (values.phone.trim() !== original.phone.trim()) payload.phone = values.phone.trim() || null;
   if (values.employeeRef.trim() !== original.employeeRef.trim()) {
     payload.bookingEmployeeRef = values.employeeRef.trim() || null;
+  }
+  if (values.employeeCode.trim() !== original.employeeCode.trim()) {
+    payload.employeeCode = values.employeeCode.trim() || null;
   }
   return payload;
 }

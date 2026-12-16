@@ -18,7 +18,7 @@ export class ErrorResponseDto {
   correlationId!: string;
 }
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 502;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 423 | 429 | 502;
 
 export function ApiErrorResponses(errors: Partial<Record<ErrorStatus, string>>): MethodDecorator & ClassDecorator {
   return applyDecorators(

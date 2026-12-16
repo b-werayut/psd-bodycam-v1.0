@@ -13,6 +13,7 @@ let ctx: HttpContext;
 let operator: string;
 let viewer: string;
 let leader: string;
+let admin: string;
 let recordings: RecordingProvider;
 let live: LiveStreamProvider;
 let originalSettings: { key: string; value: string | null }[];
@@ -40,17 +41,19 @@ beforeAll(async () => {
     { username: `${PREFIX}operator`, role: 'OPERATOR' },
     { username: `${PREFIX}viewer`, role: 'VIEWER' },
     { username: `${PREFIX}leader`, role: 'TEAM_LEADER' },
+    { username: `${PREFIX}admin`, role: 'ADMIN' },
   ], await hashPassword(PASSWORD));
   operator = await bearerFor(ctx.http, `${PREFIX}operator`, PASSWORD);
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
   leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   recordings = ctx.app.get(RecordingProvider);
   live = ctx.app.get(LiveStreamProvider);
 });
 
 beforeEach(async () => {
   await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" = ${CODE})`;
-  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1, "IsDeleted" = false where "DeviceCode" = ${CODE}`;
+  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1, "IsDeleted" = false, "VendorMissingSince" = null where "DeviceCode" = ${CODE}`;
   await setting('streaming.enabled', 'true');
   await setting('streaming.max-concurrent-per-user', '3');
   vi.spyOn(recordings, 'requestPlayback').mockResolvedValue({ vendorUrl: 'http://media.test/x.m3u8', vendorSessionId: 'V$1$0$0' });
@@ -92,6 +95,26 @@ describe('POST /api/streams/playback', () => {
     const media = await ctx.http.get(res.body.playbackUrl);
     expect(media.status).toBe(200);
     expect(media.text).toContain('#EXT-X-ENDLIST');
+  });
+
+  it('answers DEVICE_NOT_FOUND for a missing camera without org:manage', async () => {
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const hidden = await play();
+    expect(hidden.status).toBe(404);
+    expect(hidden.body.code).toBe('DEVICE_NOT_FOUND');
+    expect((await play({}, admin)).status).toBe(200);
+  });
+
+  it('ends an open playback session when its camera goes missing', async () => {
+    const mine = (await play()).body;
+    const admins = (await play({}, admin)).body;
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const cut = await ctx.http.get(mine.playbackUrl);
+    expect(cut.status).toBe(404);
+    expect(cut.body.code).toBe('STREAM_NOT_FOUND');
+    const [row] = await ctx.sql`select "Status", "EndReason" from "StreamingSessions" where "SessionToken" = ${mine.sessionToken}`;
+    expect(row).toEqual({ Status: 3, EndReason: 4 });
+    expect((await ctx.http.get(admins.playbackUrl)).status).toBe(200);
   });
 
   it('live rows report sessionType 1', async () => {

@@ -1,0 +1,71 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import { NOTIFICATION_PUSH, notificationPushJobId, type NotificationPushJob } from '../../common/queue/queue.constants';
+import { NOTIFICATION_PUSH_QUEUE } from '../../common/queue/queue.module';
+import type { DrizzleTx } from '../../db/db.types';
+import { Notifications } from '../../db/schema';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { userRoom } from '../realtime/realtime-rooms';
+import {
+  NOTIFICATION_NEW,
+  NOTIFICATION_TYPE,
+  PUSH_STATUS,
+  type NotificationNewEvent,
+  type SecurityEvent,
+} from './notification-types';
+
+export type SecurityNotice = { id: bigint; userId: bigint; event: SecurityEvent };
+
+const WHAT_HAPPENED: Record<SecurityEvent, string> = {
+  'device-bound': 'มีการผูกเครื่องใหม่กับบัญชีของคุณ',
+  'pin-changed': 'มีการเปลี่ยน PIN',
+  'pin-reset': 'มีการตั้ง PIN ใหม่',
+  'password-reset': 'มีการตั้งรหัสผ่านใหม่',
+};
+
+export function securityNoticeMessage(event: SecurityEvent): { title: string; body: string } {
+  return { title: 'ความปลอดภัยของบัญชี', body: `${WHAT_HAPPENED[event]} ถ้าไม่ใช่คุณ กดยกเลิกเครื่องนั้นทันที` };
+}
+
+@Injectable()
+export class SecurityNotifier {
+  private readonly logger = new Logger(SecurityNotifier.name);
+
+  constructor(
+    @Optional() @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null,
+    @Optional() private readonly realtime: RealtimeGateway | null,
+  ) {}
+
+  async record(tx: DrizzleTx, userId: bigint, event: SecurityEvent, actingDeviceId: bigint | null): Promise<SecurityNotice> {
+    const message = securityNoticeMessage(event);
+    const [row] = await tx
+      .insert(Notifications)
+      .values({
+        UserId: userId,
+        NotificationType: NOTIFICATION_TYPE.SECURITY_NOTICE,
+        Title: message.title,
+        Body: message.body,
+        Data: actingDeviceId === null ? { event } : { event, deviceId: String(actingDeviceId) },
+        PushStatus: PUSH_STATUS.PENDING,
+      })
+      .returning({ id: Notifications.Id });
+    return { id: row.id, userId, event };
+  }
+
+  async publish(notices: SecurityNotice[]): Promise<void> {
+    for (const notice of notices) {
+      const notificationId = String(notice.id);
+      try {
+        await this.pushQueue?.add(NOTIFICATION_PUSH, { notificationId }, { jobId: notificationPushJobId(notice.id) });
+      } catch (err) {
+        this.logger.warn(`Failed to queue push for notification ${notificationId}, the sweep will send it: ${(err as Error).message}`);
+      }
+      try {
+        const payload: NotificationNewEvent = { notificationId, type: 'security-notice', event: notice.event };
+        this.realtime?.bus?.to(userRoom(notice.userId)).emit(NOTIFICATION_NEW, payload);
+      } catch (err) {
+        this.logger.warn(`Failed to push ${NOTIFICATION_NEW} for notification ${notificationId}: ${(err as Error).message}`);
+      }
+    }
+  }
+}

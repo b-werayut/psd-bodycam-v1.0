@@ -11,6 +11,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, Roles, StreamingSessions, TalkSessions, Users } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
+import { hiddenFrom, visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
 import {
   TALK_PROVIDER,
   TalkProviderError,
@@ -110,10 +111,11 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     if (!(await this.settings.getBool('streaming.enabled'))) {
       throw new AppException(403, 'STREAMING_DISABLED', 'ระบบปิดการดูภาพสดไว้');
     }
-    if (!(await this.canTalk(user.id))) {
+    const viewer = await this.talkViewer(user.id);
+    if (!viewer) {
       throw new AppException(403, 'FORBIDDEN', TALK_MESSAGE.DENIED);
     }
-    const live = await this.findOwnActiveLive(user.id, streamSessionToken);
+    const live = await this.findOwnActiveLive(user.id, streamSessionToken, viewer);
     if (!live.streamingEnabled || live.deviceStatus === DEVICE_RETIRED) {
       throw new AppException(403, 'DEVICE_STREAM_DISABLED', 'กล้องนี้ไม่อนุญาตให้ดูภาพสด');
     }
@@ -194,6 +196,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
         liveStatus: StreamingSessions.Status,
         deviceStatus: Devices.Status,
         deviceDeleted: Devices.IsDeleted,
+        deviceMissingSince: Devices.VendorMissingSince,
         streamingEnabled: Devices.StreamingEnabled,
       })
       .from(TalkSessions)
@@ -216,9 +219,11 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       state.deviceStatus !== DEVICE_RETIRED &&
       !state.deviceDeleted &&
       state.streamingEnabled;
+    const grants = stateAllowed ? await this.permissions.roleGrants(state.roleId, state.roleCode as RoleCode) : [];
     const permitted =
       stateAllowed &&
-      (await this.permissions.roleGrants(state.roleId, state.roleCode as RoleCode)).includes(TALK_PERMISSION);
+      grants.includes(TALK_PERMISSION) &&
+      !hiddenFrom({ roleCode: state.roleCode, permissions: grants }, { vendorMissingSince: state.deviceMissingSince });
 
     if (!permitted) {
       await this.endWithAudit(
@@ -306,18 +311,18 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return closed;
   }
 
-  private async canTalk(userId: bigint): Promise<boolean> {
+  private async talkViewer(userId: bigint): Promise<DeviceViewer | null> {
     const [user] = await this.db
       .select({ roleId: Users.RoleId, roleCode: Roles.Code })
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
       .where(and(eq(Users.Id, userId), eq(Users.Status, USER_STATUS.ACTIVE), eq(Users.IsDeleted, false)));
-    if (!user || user.roleCode === 'TEAM_LEADER') return false;
+    if (!user || user.roleCode === 'TEAM_LEADER') return null;
     const grants = await this.permissions.roleGrants(user.roleId, user.roleCode as RoleCode);
-    return grants.includes(TALK_PERMISSION);
+    return grants.includes(TALK_PERMISSION) ? { roleCode: user.roleCode, permissions: grants } : null;
   }
 
-  private async findOwnActiveLive(userId: bigint, token: string): Promise<LiveTarget> {
+  private async findOwnActiveLive(userId: bigint, token: string, viewer: DeviceViewer): Promise<LiveTarget> {
     const [live] = await this.db
       .select({
         liveId: StreamingSessions.Id,
@@ -336,6 +341,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
           eq(StreamingSessions.SessionType, LIVE_SESSION_TYPE),
           eq(StreamingSessions.Status, LIVE_ACTIVE),
           eq(Devices.IsDeleted, false),
+          visibleDeviceCondition(viewer),
         ),
       )
       .limit(1);

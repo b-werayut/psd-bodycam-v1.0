@@ -6,6 +6,7 @@ import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, Permissions, RolePermissions, Roles, Users, WorkOrders } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
 import { resolveDeviceRefs } from '../devices/device-refs';
+import { isMissingDevice, notMissingDevice } from '../devices/device-visibility';
 import { camerasInScope, WORK_ORDER_OPEN, WORK_ORDER_PLANNED, type ScopeJob, type ScopeOwner } from './scope-cameras';
 import { activeLeaderTeam, activeLeaderTeams, type TeamRef } from './team-scope.query';
 
@@ -50,7 +51,7 @@ export class TeamScopeService {
         status: Devices.Status,
       })
       .from(Devices)
-      .where(and(inArray(Devices.Id, ids), eq(Devices.IsDeleted, false)))
+      .where(and(inArray(Devices.Id, ids), eq(Devices.IsDeleted, false), notMissingDevice()))
       .orderBy(asc(Devices.DeviceCode));
   }
 
@@ -110,7 +111,7 @@ export class TeamScopeService {
       leaderUserId: r.leaderUserId,
       deviceIds: (r.refs ?? []).flatMap((ref) => {
         const device = resolved.get(ref);
-        return device ? [device.id] : [];
+        return device && !isMissingDevice(device) ? [device.id] : [];
       }),
     }));
   }

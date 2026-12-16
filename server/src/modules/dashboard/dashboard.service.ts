@@ -4,6 +4,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, TrackingSessions, WorkOrders } from '../../db/schema';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
+import { notMissingDevice } from '../devices/device-visibility';
 import { CLASSIFICATION, MATCH_STATE } from '../sessions/session-enums';
 import { bangkokDayStart, lastBangkokDays, usageByDay } from './usage-by-day';
 
@@ -85,10 +86,12 @@ export class DashboardService {
           classification: TrackingSessions.Classification,
         })
         .from(TrackingSessions)
+        .innerJoin(Devices, eq(Devices.Id, TrackingSessions.DeviceId))
         .where(
           and(
             or(isNull(TrackingSessions.EndedAt), gt(TrackingSessions.EndedAt, firstDayStart)),
             lt(TrackingSessions.StartedAt, now),
+            notMissingDevice(),
           ),
         )
         .orderBy(asc(TrackingSessions.StartedAt), asc(TrackingSessions.Id)),
@@ -168,7 +171,7 @@ export class DashboardService {
         status: Devices.Status,
       })
       .from(Devices)
-      .where(eq(Devices.IsDeleted, false));
+      .where(and(eq(Devices.IsDeleted, false), notMissingDevice()));
     const states = await this.statesOf(devices);
     return { devices, states };
   }

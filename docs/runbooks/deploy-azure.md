@@ -13,8 +13,8 @@
 - commit สุดท้ายของระบบเดิมติด tag `pre-psd-bodycam` ไว้ในทั้งสอง repo บน Azure (ใช้ rollback)
 - pipeline เป็น `trigger: none` ⇒ กดรันเองใน Azure DevOps: backend ใช้ template `nodejs-full-nwl`, frontend ใช้ `web-full-nwl` ทั้งคู่ build stage `runner` แล้ว push image ไป Harbor และอัปเดต `gitops-dev-nwl` / `gitops-uat-nwl`
 - pipeline รัน `npm run coverage`
-  - backend = `scripts/ci-coverage.ts`: เปิด postgres + redis เป็น container ชั่วคราว (agent ต้องมี Docker) → `db:prepare:test` → unit + integration → รวม coverage เป็น `coverage/lcov.info`, junit อยู่ที่ `test-results/`
-  - frontend = `vitest run --coverage` + junit
+  - backend = `scripts/ci-coverage.ts`: เปิด postgres + redis เป็น container ชั่วคราว (agent ต้องมี Docker) → `db:prepare:test` → unit + integration → รวม coverage เป็น `coverage/lcov.info`, junit อยู่ที่ `test-results/`; coverage รวมต่ำกว่า 100% (statements / branches / functions / lines) ⇒ ล้ม พร้อมรายชื่อไฟล์ที่ไม่ถึง
+  - frontend = `vitest run --coverage` + junit; threshold 100% ทั้ง 4 ตัวใน `vite.config.ts`
 
 ## 2. เตรียมก่อน deploy ครั้งแรก (ทำครั้งเดียว)
 

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DrizzleDB } from '../../db/db.types';
+import type { AuthCodePushService } from './auth-code-push.service';
 import type { NotificationPushService } from './notification-push.service';
 import { PUSH_SWEEP_INTERVAL_MS, PushSweepJob } from './push-sweep.job';
 
@@ -10,8 +11,13 @@ function setup() {
   const limit = vi.fn<() => Promise<{ id: bigint }[]>>().mockResolvedValue([{ id: 10n }, { id: 11n }]);
   const db = { select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit }) }) }) }) };
   const deliver = vi.fn<NotificationPushService['deliver']>().mockResolvedValue('sent');
-  const job = new PushSweepJob(db as unknown as DrizzleDB, { deliver } as unknown as NotificationPushService);
-  return { job, limit, deliver };
+  const codes = { deliver: vi.fn<AuthCodePushService['deliver']>().mockResolvedValue('sent') };
+  const job = new PushSweepJob(
+    db as unknown as DrizzleDB,
+    { deliver } as unknown as NotificationPushService,
+    codes as unknown as AuthCodePushService,
+  );
+  return { job, limit, deliver, codes };
 }
 
 describe('PushSweepJob scheduling', () => {
@@ -33,6 +39,19 @@ describe('PushSweepJob scheduling', () => {
 
     expect(warning).toHaveBeenCalledWith('Push for notification 10 failed: provider unavailable');
     expect(deliver).toHaveBeenLastCalledWith(11n, new Date(at.getTime() + PUSH_SWEEP_INTERVAL_MS));
+    await job.onApplicationShutdown();
+  });
+
+  it('logs an auth code delivery failure and sends the next pending code', async () => {
+    const warning = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { job, codes } = setup();
+    codes.deliver.mockRejectedValueOnce(new Error('provider unavailable'));
+
+    job.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(PUSH_SWEEP_INTERVAL_MS);
+
+    expect(warning).toHaveBeenCalledWith('Push for auth code request 10 failed: provider unavailable');
+    expect(codes.deliver.mock.calls.map(([id]) => id)).toEqual([10n, 11n]);
     await job.onApplicationShutdown();
   });
 

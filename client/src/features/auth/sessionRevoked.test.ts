@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { shouldSignOutWeb } from './sessionRevoked';
+import { revokedNoticeKey, shouldSignOutWeb } from './sessionRevoked';
+
+describe('revokedNoticeKey', () => {
+  it('picks the password-changed notice from the code', () => {
+    expect(revokedNoticeKey({ scope: 'account', reason: 'x', code: 'password-changed' })).toBe('auth.passwordChanged');
+  });
+
+  it('keeps the revoked notice for other reasons', () => {
+    expect(revokedNoticeKey({ scope: 'account', reason: 'x' })).toBe('auth.sessionRevoked');
+    expect(revokedNoticeKey(null)).toBe('auth.sessionRevoked');
+  });
+});
 
 describe('shouldSignOutWeb', () => {
   it('scope account -> ออกจากระบบ', () => {

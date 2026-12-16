@@ -24,6 +24,9 @@ export class AuthUserDto {
 
   @ApiProperty({ type: [String], example: ['work-orders:read', 'booking:read', 'devices:read', 'streaming:view-live', 'notifications:read'] })
   permissions!: string[];
+
+  @ApiProperty({ example: true, description: 'false = บัญชีที่ยังไม่เคยตั้งรหัสผ่าน (เช่น เข้าด้วย Microsoft)' })
+  hasPassword!: boolean;
 }
 
 export class AuthDeviceDto {
@@ -74,6 +77,12 @@ export class UserDeviceDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'null = ยังไม่ผูกเครื่อง (เข้าด้วย PIN ไม่ได้)' })
+  boundAt!: string | null;
+
+  @ApiProperty({ example: false, description: 'ใส่ PIN ผิดครบ 5 ครั้ง · ปลดโดยผูกเครื่องใหม่' })
+  pinLocked!: boolean;
 }
 
 export class UserDeviceListDto {

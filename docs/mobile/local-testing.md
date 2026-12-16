@@ -1,6 +1,6 @@
 # ทดสอบแอปกับ backend บนเครื่อง dev
 
-ตัวอย่าง JSON ใน [mobile-api.md](mobile-api.md) ได้มาจากขั้นตอนนี้บนเครื่อง dev เมื่อวันที่ 2026-12-02 ทำซ้ำได้ทุกเมื่อ
+ตัวอย่าง JSON ใน [mobile-api.md](mobile-api.md) ได้มาจากขั้นตอนนี้บนเครื่อง dev เมื่อวันที่ 2026-12-02 ตัวอย่างใน [device-binding-pin.md](device-binding-pin.md) ได้มาเมื่อวันที่ 2026-12-15 ทำซ้ำได้ทุกเมื่อ
 
 ## 1. เปิด backend
 
@@ -16,6 +16,7 @@ npm run start:worker:dev
 
 - worker ต้องมี role `integration` ซึ่งเป็นตัวประมวลผลใบงานจำลองและส่ง push ถ้าไม่ตั้ง `WORKER_ROLES` worker จะรันทุก role อยู่แล้ว
 - ตรวจว่า api ขึ้นแล้วโดยเปิด `http://localhost:3000/api/health` ต้องได้ `{ "status": "ok" }`
+- เปิด api ให้ขึ้นก่อนแล้วค่อยเปิด worker ถ้าเปิดพร้อมกัน ทั้งสองตัวลบโฟลเดอร์ `dist` พร้อมกันแล้วล้มด้วย `EPERM: operation not permitted, rmdir`
 - ไม่ต้องเปิดหน้าเว็บ (`client`) ตอนทดสอบแอป
 
 ## 2. ให้แอปต่อถึงเครื่อง dev
@@ -31,7 +32,10 @@ npm run start:worker:dev
 
 ## 3. บัญชีทดสอบ
 
-`npm run db:seed` สร้างบัญชี `teamleader1` เป็นหัวหน้าทีม รหัสพนักงาน `BK-EMP-0002` รหัสผ่านคือค่า `SEED_DEMO_PASSWORD` ใน `server/.env` ถ้าไม่ได้ตั้งค่านี้ ให้ใช้ค่าเริ่มต้นใน runbook local-dev ข้อ 7
+`npm run db:seed` สร้างบัญชี `teamleader1` เป็นหัวหน้าทีม รหัสอ้างอิง Booking `BK-EMP-0002` รหัสพนักงาน `EMP-0002` เบอร์โทร `0812345678` รหัสผ่านคือค่า `SEED_DEMO_PASSWORD` ใน `server/.env` ถ้าไม่ได้ตั้งค่านี้ ให้ใช้ค่าเริ่มต้นใน runbook local-dev ข้อ 7
+
+- seed ตั้งรหัสผ่านให้ `teamleader1` ตรง ๆ บัญชีจึงเปิดใช้งานแล้ว ใช้ทดสอบ login แล้วผูกเครื่องได้เลย (บัญชีหัวหน้าทีมที่สร้างจากเว็บไม่มีรหัสผ่าน ต้องขอเปิดใช้งาน)
+- ทดสอบการเปิดใช้งานครั้งแรก: ให้ `companyadmin1` กด "รีเซ็ตการเข้าใช้" ของ `teamleader1` ที่หน้า ผู้ใช้ระบบ (หรือ `POST /users/{id}/reset-access`) บัญชีจะกลับเป็น "รอเปิดใช้งาน" แล้วทำตามข้อ 8 · `npm run db:seed` อีกครั้งคืนรหัสผ่านเดิม
 
 - ใส่รหัสผิด 3 ครั้ง บัญชีจะถูกล็อก 15 นาที ถ้าต้องการปลดเร็ว ให้รัน `npm run db:seed` อีกครั้ง คำสั่งนี้รีเซ็ตบัญชีทดสอบทั้งหมด
 - บัญชีอื่นใน seed เช่น `operator1` และ `viewer1` login จากแอปแล้วจะได้ 403 `MOBILE_ROLE_NOT_ALLOWED` ใช้ทดสอบหน้าจอของกรณีนี้ได้
@@ -75,11 +79,12 @@ npm run booking:simulate -- cancel --job <jobId>
 2. รัน `npm run booking:simulate -- new`
 3. ตรวจผล:
    - `GET /notifications` มีรายการใหม่ "ใบงานใหม่ของทีม" ในกล่องข้อความ และแอปที่เปิดอยู่ได้ `notification:new`
-   - ถ้า `PUSH_PROVIDER_DRIVER=mock` ซึ่งเป็นค่าเริ่มต้นของ dev push จะไม่ไปถึงเครื่องจริง แต่ log ของ worker จะขึ้น `Mock push to 1 token(s): ใบงานใหม่ของทีม`
+   - ถ้า `PUSH_PROVIDER_DRIVER=mock` ซึ่งเป็นค่าเริ่มต้นของ dev push จะไม่ไปถึงเครื่องจริง แต่ log ของ worker จะขึ้น `Mock push to 1 token(s): team-job-created`
+   - รหัสยืนยัน 4 หลัก (เปิดใช้งาน / กู้รหัสผ่าน) กับ mock ขึ้นใน log ของ worker เช่น `Mock auth code 2828 for request 1 (password-reset)` เฉพาะเมื่อ `NODE_ENV` ไม่ใช่ `production`
    - ถ้า `PUSH_PROVIDER_DRIVER=fcm` push จะไปถึงเครื่องจริง ตั้งค่าต่อไปนี้ใน `server/.env` แล้ว restart worker:
      - `FCM_SERVICE_ACCOUNT_FILE=<path ของ service_account.json ของ Firebase project เดียวกับ google-services.json / GoogleService-Info.plist ของแอป>`
      - ไฟล์ service account เป็นความลับ ห้าม commit และห้ามส่งทางแชต
-4. ถ้าไม่ได้ push ให้ตรวจว่าแอปลงทะเบียน token หลัง login แล้วหรือยัง ตรวจ `pushEnabled` ของเครื่องจาก `GET /auth/devices` และตรวจว่าเครื่องนั้น logout ไปแล้วหรือไม่ เพราะ logout จะลบ token ของเครื่อง
+4. ถ้าไม่ได้ push ให้ตรวจว่าแอปลงทะเบียน token หลังผูกเครื่องแล้วหรือยัง (หรือส่ง `pushToken` ตอนผูก) ตรวจ `pushEnabled` และ `boundAt` ของเครื่องจาก `GET /auth/devices` เครื่องที่ไม่ได้ผูกแล้ว logout จะถูกลบ token
 
 ## 6. ภาพสด
 
@@ -90,25 +95,115 @@ npm run booking:simulate -- cancel --job <jobId>
 ## 7. Swagger
 
 - เปิด `http://localhost:3000/api/docs` แอปใช้แท็ก `auth`, `mobile`, `streams` และ `notifications`
-- เปิด `POST /api/auth/login` กด Try it out แล้วใส่ `username`, `password` และ `device` โดย `installationId` เป็น UUID อะไรก็ได้และ `platform` เป็น 1 กด Execute แล้ว copy `accessToken`
+- login จากแอปได้ `bindingTicket` และการผูกเครื่องต้องใช้ public key + ลายเซ็น ซึ่งพิมพ์ใน Swagger ไม่สะดวก ให้ได้ token ด้วยสคริปต์ในข้อ 8 แล้ว copy `accessToken` จากผลลัพธ์
 - กด Authorize ด้านบน ใส่ `accessToken` โดยไม่ต้องพิมพ์คำว่า Bearer แล้วลอง endpoint อื่นได้
 - ตอนลอง refresh และ logout ให้ใส่ refresh token ในช่อง header `x-refresh-token`
 - schema JSON ทั้งหมดอยู่ที่ `http://localhost:3000/api/docs-json` ใช้ generate client ได้
 
-## 8. ลองด้วย PowerShell
+## 8. ลองด้วยสคริปต์ Node
 
-```powershell
-$base = 'http://localhost:3000/api'
-$device = @{ installationId = [guid]::NewGuid().ToString(); platform = 1; deviceName = 'PowerShell' }
-$login = Invoke-RestMethod "$base/auth/login" -Method Post -ContentType 'application/json' -Body (@{ username = 'teamleader1'; password = $env:SEED_DEMO_PASSWORD; device = $device } | ConvertTo-Json)
-$auth = @{ Authorization = "Bearer $($login.accessToken)" }
-Invoke-RestMethod "$base/mobile/me" -Headers $auth | ConvertTo-Json -Depth 6
-Invoke-RestMethod "$base/mobile/jobs" -Headers $auth | ConvertTo-Json -Depth 6
-Invoke-RestMethod "$base/notifications" -Headers $auth | ConvertTo-Json -Depth 6
-Invoke-RestMethod "$base/auth/logout" -Method Post -Headers @{ 'x-refresh-token' = $login.refreshToken }
+สคริปต์นี้ทำแบบเดียวกับแอป: สร้าง key P-256 สองคู่ ผูกเครื่อง เปิดด้วย PIN กู้รหัสผ่าน กู้ PIN และเปิดใช้งานบัญชีครั้งแรก เก็บสถานะไว้ในไฟล์ข้าง ๆ สคริปต์ เซฟเป็น `%TEMP%\bwc-flow.mjs` (นอก repo) แล้วรันทีละขั้นด้วย `node $env:TEMP\bwc-flow.mjs <ขั้น>`:
+
+```js
+import { generateKeyPairSync, randomUUID, sign, createPrivateKey } from 'node:crypto';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const BASE = 'http://localhost:3000/api';
+const PASSWORD = process.env.SEED_DEMO_PASSWORD ?? 'Demo@12345';
+const STATE = new URL('./bwc-flow-state.json', import.meta.url);
+const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {};
+const save = () => writeFileSync(STATE, JSON.stringify(state, null, 2));
+
+async function call(method, path, body, token) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  const json = text ? JSON.parse(text) : null;
+  console.log(method, path, res.status, JSON.stringify(json, null, 2));
+  return json;
+}
+
+function keyPair() {
+  const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  return {
+    publicKey: pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+    privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  };
+}
+const signWith = (pem, text) => sign('sha256', Buffer.from(text), createPrivateKey(pem)).toString('base64');
+const newDevice = () => Object.assign(state, { installationId: randomUUID(), key: keyPair(), recovery: keyPair() });
+const device = () => ({ installationId: state.installationId, platform: 1, deviceName: 'Pixel 8' });
+const challenge = async () => (await call('POST', '/auth/pin/challenge', { deviceId: state.deviceId })).challenge;
+const bind = async (bindingTicket, extra = {}) => {
+  const bound = await call('POST', '/auth/device-binding', {
+    bindingTicket, publicKey: state.key.publicKey, recoveryPublicKey: state.recovery.publicKey,
+    pin: '258147', pushToken: `dev-push-${state.installationId}`, ...extra,
+  });
+  state.deviceId = bound.device?.id;
+  save();
+};
+
+const steps = {
+  async bind() {
+    newDevice();
+    const login = await call('POST', '/auth/login', { username: 'teamleader1', password: PASSWORD, device: device() });
+    await bind(login.bindingTicket);
+  },
+  async pin(pin = '258147') {
+    const text = await challenge();
+    await call('POST', '/auth/pin/login', { deviceId: state.deviceId, challenge: text, signature: signWith(state.key.privateKey, text), pin });
+  },
+  async 'reset-request'() {
+    const res = await call('POST', '/auth/password-reset/request', {
+      employeeCode: 'EMP-0002', phone: '0812345678', pin: '258147', installationId: state.installationId,
+    });
+    state.requestId = res.requestId;
+    save();
+  },
+  async 'reset-verify'(code) {
+    await call('POST', '/auth/password-reset/verify', {
+      requestId: state.requestId, installationId: state.installationId, code, newPassword: 'Field-Reset-2026',
+    });
+  },
+  async 'pin-reset'(newPin = '369258') {
+    const text = await challenge();
+    await call('POST', '/auth/pin/reset', {
+      deviceId: state.deviceId, employeeCode: 'EMP-0002', phone: '0812345678',
+      challenge: text, signature: signWith(state.recovery.privateKey, text), newPin,
+    });
+  },
+  async activate() {
+    newDevice();
+    const res = await call('POST', '/auth/activation/request', {
+      employeeCode: 'EMP-0002', phone: '0812345678', ...device(), pushToken: `dev-push-${state.installationId}`,
+    });
+    state.requestId = res.requestId;
+    save();
+  },
+  async status() {
+    await call('GET', `/auth/activation/${state.requestId}?installationId=${state.installationId}`);
+  },
+  async 'activate-verify'(code) {
+    const res = await call('POST', '/auth/activation/verify', { requestId: state.requestId, installationId: state.installationId, code });
+    await bind(res.bindingTicket, { newPassword: 'Field-First-2026' });
+  },
+};
+
+const [step, arg] = process.argv.slice(2);
+await steps[step](arg);
 ```
 
-ก่อนรัน ให้ตั้ง `$env:SEED_DEMO_PASSWORD` ใน terminal ด้วยค่าเดียวกับใน `server/.env`
+ลำดับที่ใช้บ่อย:
+1. `bind` แล้ว `pin` (ใส่ PIN ผิดด้วย `pin 111222` จะได้ 401 `PIN_INVALID` ครบ 5 ครั้งได้ 423 `DEVICE_PIN_LOCKED`)
+2. กู้รหัสผ่าน: `reset-request` แล้วดูรหัสใน log ของ worker (`Mock auth code …`) แล้ว `reset-verify <รหัส>` · `npm run db:seed` คืนรหัสผ่านเดิม
+3. กู้ PIN: `pin-reset` แล้ว `pin 369258`
+4. เปิดใช้งานครั้งแรก: รีเซ็ตการเข้าใช้ตามข้อ 3 → `activate` → `status` (ได้ `pending-approval`) → `companyadmin1` กดอนุมัติที่หน้า ผู้ใช้ระบบ → `status` (ได้ `code-sent`) → `activate-verify <รหัสจาก log>`
+
+- ขั้นที่ผูกเครื่อง / ขอรหัส / กู้ PIN ถูกจำกัด 10 ครั้งต่อชั่วโมงต่อ IP ถ้าได้ 429 ระหว่างทดสอบ ให้ตั้ง `AUTH_SELF_SERVICE_RATE_LIMIT_PER_HOUR` ให้สูงขึ้นใน `server/.env` แล้ว restart api
+- บัญชีผูกได้ 2 เครื่อง รัน `bind` ครั้งที่ 3 จะได้ 409 `DEVICE_LIMIT_REACHED` ยกเลิกเครื่องที่ `DELETE /auth/devices/{id}` หรือรีเซ็ตการเข้าใช้
 
 ## 9. ปัญหาที่เจอบ่อย
 
@@ -117,6 +212,10 @@ Invoke-RestMethod "$base/auth/logout" -Method Post -Headers @{ 'x-refresh-token'
 | login ได้ 400 `property device should not exist` | api ยังเป็น build เก่าก่อนมีแอปมือถือ ให้หยุด api แล้วเปิด `npm run start:api:dev` ใหม่ |
 | api ไม่ start เพราะ migration ค้าง | รัน `npm run db:migrate` |
 | `/mobile/me` ได้ `team: null` | ยังไม่มีใบงานของทีมที่ check-in แล้ว ให้รัน `booking:simulate -- demo` หรือ `checkin --job` |
-| `/mobile/jobs` ว่าง | บัญชีไม่มีรหัสพนักงาน หรือรหัสไม่ตรงกับ `--leader` ให้ผู้ดูแลแก้ที่หน้า ผู้ใช้ระบบ (`teamleader1` คือ `BK-EMP-0002`) |
+| `/mobile/jobs` ว่าง | บัญชีไม่มีรหัสอ้างอิง Booking หรือรหัสไม่ตรงกับ `--leader` ให้ผู้ดูแลแก้ที่หน้า ผู้ใช้ระบบ (`teamleader1` คือ `BK-EMP-0002`) |
+| login ได้ `bindingTicket` ไม่ได้ token | ถูกต้อง แอปต้องผูกเครื่องต่อ (device-binding-pin.md หัวข้อ 3) |
+| ขอเปิดใช้งาน / กู้รหัสผ่านได้ 400 `SELF_SERVICE_INVALID` | รหัสพนักงานหรือเบอร์ไม่ตรงกับหน้า ผู้ใช้ระบบ หรือบัญชีเปิดใช้งานแล้ว (ขอเปิดใช้งานได้เฉพาะบัญชีที่ "รอเปิดใช้งาน") |
+| ได้ 423 `SELF_SERVICE_LOCKED` | ใส่ข้อมูลยืนยันตัวตนผิดครบ 5 ครั้ง ผู้ดูแลกด "ปลดล็อกการกู้บัญชีเอง" ที่หน้า ผู้ใช้ระบบ หรือรัน `npm run db:seed` |
+| ไม่เห็นรหัส 4 หลักใน log | worker ไม่ได้เปิด, ไม่มี role `integration`, `PUSH_PROVIDER_DRIVER` ไม่ใช่ `mock` หรือ `NODE_ENV=production` |
 | ใบงานใหม่ไม่มาที่แอป | worker ไม่ได้เปิด หรือไม่มี role `integration` |
 | 403 `FORBIDDEN` | แอปเรียก endpoint ของเว็บ ดูรายการที่เรียกได้ใน mobile-api.md ข้อ 10 |

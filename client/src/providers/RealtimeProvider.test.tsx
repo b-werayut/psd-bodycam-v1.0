@@ -357,6 +357,25 @@ describe('RealtimeProvider', () => {
     expect(resetRefreshState).toHaveBeenCalledTimes(1);
   });
 
+  it('session:revoked with code password-changed -> clears with the password-changed notice', async () => {
+    const fake = makeFakeSocket();
+    vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);
+
+    render(
+      <RealtimeProvider>
+        <Subscriber onEvent={vi.fn()} />
+      </RealtimeProvider>,
+    );
+    await waitFor(() => expect(fake.listenerCount('session:revoked')).toBe(1));
+
+    act(() => fake.emit('session:revoked', { scope: 'account', reason: 'x', code: 'password-changed' }));
+
+    expect(useAuthStore.getState().accessToken).toBeNull();
+    expect(useAuthStore.getState().notice).toEqual({ key: 'auth.passwordChanged' });
+    expect(resetQueryCache).toHaveBeenCalledTimes(1);
+    expect(resetRefreshState).toHaveBeenCalledTimes(1);
+  });
+
   it('**scope device -> เว็บต้องไม่หลุด** (ถอนมือถือที่หาย เว็บที่กำลังใช้อยู่ต้องอยู่ต่อ)', async () => {
     const fake = makeFakeSocket();
     vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);

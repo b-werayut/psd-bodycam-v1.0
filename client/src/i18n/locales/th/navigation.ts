@@ -20,6 +20,7 @@ export const navigation = {
   'header.notificationsUnread': 'การแจ้งเตือน {count} รายการที่ยังไม่อ่าน',
   'header.userMenu': 'เมนูผู้ใช้ {username}',
   'header.userFallback': 'ผู้ใช้งาน',
+  'header.changePassword': 'เปลี่ยนรหัสผ่าน',
   'header.logout': 'ออกจากระบบ',
   'header.logoutFailedTitle': 'แจ้งออกจากระบบไปยังเซิร์ฟเวอร์ไม่สำเร็จ',
   'navigation.label': 'เมนูหลัก',

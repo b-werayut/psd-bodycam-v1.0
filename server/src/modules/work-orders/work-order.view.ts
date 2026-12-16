@@ -126,7 +126,7 @@ export function bookingSummaryOf(r: WorkOrderRecord): BookingSummary {
   };
 }
 
-export function bookingFullOf(r: WorkOrderRecord): BookingFull {
+export function bookingFullOf(r: WorkOrderRecord, deviceRefs: string[]): BookingFull {
   return {
     id: String(r.jobId),
     sourceSystem: r.sourceSystem,
@@ -141,7 +141,7 @@ export function bookingFullOf(r: WorkOrderRecord): BookingFull {
     scheduledDate: r.scheduledDate,
     checkInAt: iso(r.checkInAt),
     checkOutAt: iso(r.checkOutAt),
-    deviceRefs: r.deviceRefs ?? [],
+    deviceRefs,
     site: { name: r.siteName, address: r.siteAddress, lat: r.siteLat, lng: r.siteLng },
     lastSyncedAt: r.lastSyncedAt.toISOString(),
     detail: true,
@@ -174,7 +174,7 @@ export function toWorkOrderDetail(r: WorkOrderRecord, cameras: WorkOrderCamera[]
   const row = toWorkOrderRow(r, cameras);
   return {
     ...row,
-    booking: (fullBooking ? bookingFullOf(r) : row.booking) as BookingFull | BookingSummary,
+    booking: (fullBooking ? bookingFullOf(r, cameras.map((c) => c.deviceRef)) : row.booking) as BookingFull | BookingSummary,
     closeReason: r.closeReason,
     reviewReasons: r.reviewReasons ?? [],
     note: r.note,

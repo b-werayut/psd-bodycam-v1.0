@@ -97,6 +97,8 @@ const createdRow = (payload: { username: string; firstName: string; lastName: st
     lastLoginAt: null,
     azureLinked: true,
     bookingEmployeeRef: null,
+    employeeCode: null,
+    mobileAccess: null,
     availableActions: ['edit'],
   },
 });
@@ -298,7 +300,7 @@ describe('EntraUsersPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('creates one account from a row with the Entra values and a required password', async () => {
+  it('creates one account from a row with the Entra values and no password', async () => {
     const user = userEvent.setup();
     vi.mocked(api.post).mockImplementation((_url, payload) =>
       Promise.resolve(createdRow(payload as never)),
@@ -325,17 +327,13 @@ describe('EntraUsersPage', () => {
       expect(dialog.querySelector(`label[for="${id}"]`)).not.toHaveTextContent(t('common.optional'));
     }
     expect(dialog.querySelector('label[for="user-phone"]')).toHaveTextContent(t('common.optional'));
-    expect(dialog.querySelector('label[for="user-password"]')).not.toHaveTextContent(t('common.optional'));
+    expect(dialog.querySelector('#user-password')).toBeNull();
 
     await waitFor(() =>
       expect(within(dialog).getByRole('option', { name: 'ผู้ดูข้อมูล' })).toBeInTheDocument(),
     );
     await user.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'VIEWER');
-    await user.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
-    expect(api.post).not.toHaveBeenCalled();
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent(t('users.form.errorPasswordRequired'));
-
-    await user.type(within(dialog).getByLabelText(t('users.form.password')), 'Entra-Pass-12345');
+    expect(within(dialog).queryByText(t('users.form.setupCodeCreateHint'))).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
@@ -344,7 +342,6 @@ describe('EntraUsersPage', () => {
       firstName: 'ชื่อ', lastName: 'somchai',
       email: 'somchai@psd.co.th',
       roleCode: 'VIEWER',
-      password: 'Entra-Pass-12345',
       azureObjectId: 'oid-somchai',
     });
   });

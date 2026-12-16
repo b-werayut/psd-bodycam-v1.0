@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { PUSH_PROVIDER, type PushMessage, type PushProvider, type PushResult } from '../../common/push/push-provider.interface';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { Notifications, PushTokens, RefreshTokens, UserDevices } from '../../db/schema';
-import { NOTIFICATION_TYPE_NAME, parseNotificationData, PUSH_STATUS } from './notification-types';
+import { NOTIFICATION_TYPE, NOTIFICATION_TYPE_NAME, parseNotificationData, PUSH_STATUS } from './notification-types';
 
 export const PUSH_MAX_AGE_MS = 24 * 3_600_000;
 export const PUSH_MAX_ATTEMPTS = 5;
@@ -42,7 +42,7 @@ export class NotificationPushService {
         return 'failed';
       }
 
-      const targets = await this.targets(tx, row.userId, now);
+      const targets = await this.targets(tx, row, now);
       if (targets.length === 0) {
         await this.finish(tx, row.id, PUSH_STATUS.SKIPPED);
         return 'skipped';
@@ -71,28 +71,35 @@ export class NotificationPushService {
     return row;
   }
 
-  private targets(tx: DrizzleExecutor, userId: bigint, now: Date): Promise<Target[]> {
-    const liveSession = tx
-      .select({ one: sql`1` })
-      .from(RefreshTokens)
-      .where(
-        and(eq(RefreshTokens.UserDeviceId, UserDevices.Id), isNull(RefreshTokens.RevokedAt), gt(RefreshTokens.ExpiresAt, now)),
-      );
+  private targets(tx: DrizzleExecutor, row: ClaimedNotification, now: Date): Promise<Target[]> {
     return tx
       .select({ id: PushTokens.Id, token: PushTokens.Token })
       .from(PushTokens)
       .innerJoin(UserDevices, eq(UserDevices.Id, PushTokens.UserDeviceId))
       .where(
         and(
-          eq(PushTokens.UserId, userId),
+          eq(PushTokens.UserId, row.userId),
           eq(PushTokens.IsRevoked, false),
-          eq(UserDevices.UserId, userId),
+          eq(UserDevices.UserId, row.userId),
           eq(UserDevices.IsRevoked, false),
-          eq(UserDevices.PushEnabled, true),
-          exists(liveSession),
+          this.deviceRule(tx, row, now),
         ),
       )
       .orderBy(asc(PushTokens.Id));
+  }
+
+  private deviceRule(tx: DrizzleExecutor, row: ClaimedNotification, now: Date): SQL | undefined {
+    if (row.type === NOTIFICATION_TYPE.SECURITY_NOTICE) {
+      const { deviceId } = parseNotificationData(row.data);
+      return and(isNotNull(UserDevices.BoundAt), deviceId ? ne(UserDevices.Id, BigInt(deviceId)) : undefined);
+    }
+    const liveSession = tx
+      .select({ one: sql`1` })
+      .from(RefreshTokens)
+      .where(
+        and(eq(RefreshTokens.UserDeviceId, UserDevices.Id), isNull(RefreshTokens.RevokedAt), gt(RefreshTokens.ExpiresAt, now)),
+      );
+    return and(eq(UserDevices.PushEnabled, true), or(isNotNull(UserDevices.BoundAt), exists(liveSession)));
   }
 
   private async send(targets: Target[], message: PushMessage): Promise<PushResult> {
@@ -154,7 +161,21 @@ export class NotificationPushService {
 }
 
 function messageOf(row: ClaimedNotification): PushMessage {
-  const { workOrderId = '' } = parseNotificationData(row.data);
+  const data = parseNotificationData(row.data);
+  if (row.type === NOTIFICATION_TYPE.SECURITY_NOTICE) {
+    return {
+      title: row.title,
+      body: row.body,
+      data: {
+        type: NOTIFICATION_TYPE_NAME[row.type],
+        notificationId: String(row.id),
+        event: data.event ?? '',
+        deviceId: data.deviceId ?? '',
+        link: 'bodycam://security',
+      },
+    };
+  }
+  const { workOrderId = '' } = data;
   return {
     title: row.title,
     body: row.body,

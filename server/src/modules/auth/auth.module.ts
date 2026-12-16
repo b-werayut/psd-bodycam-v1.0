@@ -6,17 +6,35 @@ import { AUTH_SETTINGS, type AuthSettings } from './auth-settings';
 import { AZURE_AD_CONFIG, assertSomeLoginMethod, readAzureAdConfig, type AzureAdConfig } from './azure/azure-ad.config';
 import { EntraTokenVerifier } from './azure/entra-token.verifier';
 import { AuthController } from './auth.controller';
+import { NotificationsWriterModule } from '../notifications/notifications-writer.module';
+import { DeviceBindingController } from './device-binding/device-binding.controller';
+import { DeviceBindingService } from './device-binding/device-binding.service';
+import { PinAuthService } from './device-binding/pin-auth.service';
+import { AuthCodeRequestsService } from './device-binding/auth-code-requests.service';
+import { PasswordResetService } from './device-binding/password-reset.service';
+import { ActivationService } from './device-binding/activation.service';
+import { ActivationRequestPublisher } from './device-binding/activation-request.publisher';
+import { SelfServiceController } from './device-binding/self-service.controller';
+import { SelfServiceIdentityService } from './device-binding/self-service-identity.service';
 import { AUTH_AUDIT, AuthService, type AuthAudit } from './auth.service';
 import { TokensService } from './tokens.service';
 import { UserDevicesController } from './user-devices.controller';
 import { UserDevicesService } from './user-devices.service';
 
 @Module({
-  controllers: [AuthController, UserDevicesController],
+  imports: [NotificationsWriterModule],
+  controllers: [AuthController, UserDevicesController, DeviceBindingController, SelfServiceController],
   providers: [
     AuthService,
     TokensService,
     UserDevicesService,
+    SelfServiceIdentityService,
+    DeviceBindingService,
+    PinAuthService,
+    AuthCodeRequestsService,
+    PasswordResetService,
+    ActivationService,
+    ActivationRequestPublisher,
     PermissionCheckService,
     {
       provide: AZURE_AD_CONFIG,
@@ -59,6 +77,6 @@ import { UserDevicesService } from './user-devices.service';
           }),
     },
   ],
-  exports: [TokensService, PermissionCheckService, UserDevicesService],
+  exports: [TokensService, PermissionCheckService, UserDevicesService, AuthCodeRequestsService],
 })
 export class AuthModule {}

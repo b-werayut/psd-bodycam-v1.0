@@ -19,7 +19,7 @@ describe('StreamingService maintenance', () => {
     const session = { Id: 7n, UserId: 8n, DeviceId: 9n, SessionType: 1, SessionToken: token, LastAccessAt: at };
     const queryRows = (table: unknown) => {
       if (table === StreamingSessions) return [session];
-      if (table === Devices) return [{ enabled: true, deleted: false, status: 1 }];
+      if (table === Devices) return [{ enabled: true, deleted: false, status: 1, missingSince: null }];
       if (table === Users) return [{ roleId: 5n, roleCode: 'TEAM_LEADER' }];
       throw new Error('unexpected query');
     };

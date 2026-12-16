@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -24,6 +24,7 @@ let ctx: HttpContext;
 let db: DrizzleDB;
 let viewer: string;
 let operator: string;
+let admin: string;
 
 const processor = () => bookingProcessor(db);
 
@@ -71,6 +72,7 @@ beforeAll(async () => {
       { username: `${USER_PREFIX}operator`, role: 'OPERATOR' },
       { username: `${USER_PREFIX}leader`, role: 'VIEWER' },
       { username: `${USER_PREFIX}nobody`, role: 'TEAM_LEADER' },
+      { username: `${USER_PREFIX}admin`, role: 'ADMIN' },
     ],
     hash,
   );
@@ -79,6 +81,7 @@ beforeAll(async () => {
     where "Id" = ${users.get(`${USER_PREFIX}leader`)!}`;
   viewer = await bearerFor(ctx.http, `${USER_PREFIX}viewer`, PASSWORD);
   operator = await bearerFor(ctx.http, `${USER_PREFIX}operator`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${USER_PREFIX}admin`, PASSWORD);
 });
 
 beforeEach(cleanup);
@@ -410,6 +413,63 @@ describe('GET /api/work-orders/:id/cameras', () => {
       { deviceRef: 'SIM-0001', deviceCode: 'SIM-0001', platformState: 'online' },
       { deviceRef: 'NOT-ASSIGNED', deviceId: null, platformState: 'unknown' },
     ]);
+  });
+});
+
+describe('cameras missing from DSS', () => {
+  const refsOf = (cameras: { deviceRef: string }[]) => cameras.map((c) => c.deviceRef).sort();
+  let hiddenId: string;
+
+  beforeEach(async () => {
+    const [row] = await ctx.sql`
+      insert into "Devices" ("DeviceCode", "VendorDeviceId", "Kind", "VendorMissingSince")
+      values ('T9W-HIDDEN', 'T9W-HIDDEN', 1, now()) returning "Id"`;
+    hiddenId = String(row.Id);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    await ctx.sql`delete from "Devices" where "DeviceCode" = 'T9W-HIDDEN'`;
+  });
+
+  it('drops a missing camera from work-order cameras for users without org:manage', async () => {
+    const id = await ingest({ jobId: 'T9W-BOTH', deviceRefs: ['SIM-0001', 'T9W-HIDDEN'] });
+    for (const auth of [viewer, operator]) {
+      const list = await get('').query({ q: 'T9W-BOTH' }).set('Authorization', auth);
+      expect(refsOf(list.body.data[0].cameras)).toEqual(['SIM-0001']);
+      const detail = await get(`/${id}`, auth);
+      expect(refsOf(detail.body.cameras)).toEqual(['SIM-0001']);
+      expect(detail.body.booking).toMatchObject({ detail: true, deviceRefs: ['SIM-0001'] });
+      expect(refsOf((await get(`/${id}/cameras`, auth)).body.data)).toEqual(['SIM-0001']);
+    }
+    const asAdmin = await get(`/${id}`, admin);
+    expect(refsOf(asAdmin.body.cameras)).toEqual(['SIM-0001', 'T9W-HIDDEN']);
+    expect(asAdmin.body.booking.deviceRefs).toEqual(['SIM-0001', 'T9W-HIDDEN']);
+    expect(refsOf((await get(`/${id}/cameras`, admin)).body.data)).toEqual(['SIM-0001', 'T9W-HIDDEN']);
+  });
+
+  it('finds no work orders by a missing camera without org:manage', async () => {
+    const id = await ingest({ jobId: 'T9W-BYCAM', deviceRefs: ['T9W-HIDDEN'] });
+    expect((await get('').query({ deviceId: hiddenId }).set('Authorization', operator)).body.total).toBe(0);
+    const asAdmin = await get('').query({ deviceId: hiddenId }).set('Authorization', admin);
+    expect(asAdmin.body.data.map((r: { id: string }) => r.id)).toEqual([id]);
+  });
+
+  it('counts only visible cameras in the camera-status filter', async () => {
+    const display = vi.spyOn(ctx.app.get(DeviceStatusDisplayService), 'statuses').mockImplementation(async (devices) =>
+      new Map(devices.map((device) => [String(device.id), {
+        platformState: device.vendorDeviceId === 'T9W-HIDDEN' ? 'online' : 'offline',
+        platformStatusFetchedAt: null,
+      }])),
+    );
+    try {
+      const id = await ingest({ jobId: 'T9W-ONLYHIDDEN', deviceRefs: ['T9W-HIDDEN', 'SIM-0001'] });
+      const query = { q: 'T9W-ONLYHIDDEN', cameraStatus: 'online' };
+      expect((await get('').query(query).set('Authorization', operator)).body.total).toBe(0);
+      expect((await get('').query(query).set('Authorization', admin)).body.data.map((r: { id: string }) => r.id)).toEqual([id]);
+    } finally {
+      display.mockRestore();
+    }
   });
 });
 

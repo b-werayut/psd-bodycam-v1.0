@@ -95,7 +95,7 @@ describe('EntraBulkCreateDialog', () => {
     created.resolve({ data: {
       id: '25', username: 'somchai', firstName: 'somchai', lastName: '', email: 'somchai@psd.co.th',
       phone: null, roleId: '3', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่ปฏิบัติการ',
-      status: 1, lastLoginAt: null, azureLinked: true, bookingEmployeeRef: null, availableActions: ['edit'],
+      status: 1, lastLoginAt: null, azureLinked: true, bookingEmployeeRef: null, employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: ['edit'],
     } });
     const summary = await within(dialog).findByText(
       t('users.entraSync.bulk.doneSummary', { created: 1, failed: 0 }),

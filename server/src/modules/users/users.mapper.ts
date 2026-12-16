@@ -1,5 +1,18 @@
 import type { AuthUser } from '../../common/auth/auth-user';
+import { mobileAccessState, type MobileAccessState } from '../auth/device-binding/mobile-access-state';
 import { availableUserActions, type UserAction } from './admin-protection';
+import { passwordSetupState, type PasswordSetupState } from './setup-code/setup-code';
+
+export type MobileAccessView = {
+  state: MobileAccessState;
+  boundDeviceCount: number;
+  lastBoundAt: string | null;
+  lastSelfResetAt: string | null;
+  selfServiceLocked: boolean;
+  pendingActivationRequestId: string | null;
+};
+
+export type PasswordSetupView = { state: PasswordSetupState; expiresAt: string | null };
 
 export type UserRowView = {
   id: string;
@@ -15,8 +28,13 @@ export type UserRowView = {
   lastLoginAt: string | null;
   azureLinked: boolean;
   bookingEmployeeRef: string | null;
+  employeeCode: string | null;
+  mobileAccess: MobileAccessView | null;
+  passwordSetup: PasswordSetupView;
   availableActions: UserAction[];
 };
+
+export type CreatedUserView = UserRowView & { setupCode: string | null; setupCodeExpiresAt: string | null };
 
 export type UserJoinedRow = {
   Id: bigint;
@@ -32,9 +50,39 @@ export type UserJoinedRow = {
   LastLoginAt: Date | null;
   AzureObjectId: string | null;
   BookingEmployeeRef: string | null;
+  EmployeeCode: string | null;
+  SetupCodeExpiresAt: Date | null;
+  HasPassword: boolean;
+  BoundDeviceCount: number;
+  LastBoundAt: Date | null;
+  LastSelfResetAt: Date | null;
+  SelfServiceLockedAt: Date | null;
+  PendingActivationRequestId: bigint | null;
 };
 
-export function toUserRow(row: UserJoinedRow, actor: AuthUser): UserRowView {
+function mobileAccessOf(row: UserJoinedRow): MobileAccessView | null {
+  if (row.RoleCode !== 'TEAM_LEADER') return null;
+  return {
+    state: mobileAccessState({
+      hasPassword: row.HasPassword,
+      hasAzure: row.AzureObjectId !== null,
+      boundDeviceCount: row.BoundDeviceCount,
+    }),
+    boundDeviceCount: row.BoundDeviceCount,
+    lastBoundAt: row.LastBoundAt?.toISOString() ?? null,
+    lastSelfResetAt: row.LastSelfResetAt?.toISOString() ?? null,
+    selfServiceLocked: row.SelfServiceLockedAt !== null,
+    pendingActivationRequestId: row.PendingActivationRequestId?.toString() ?? null,
+  };
+}
+
+function passwordSetupOf(row: UserJoinedRow, now: Date): PasswordSetupView {
+  const state = passwordSetupState({ hasPassword: row.HasPassword, codeExpiresAt: row.SetupCodeExpiresAt, now });
+  const expiresAt = row.SetupCodeExpiresAt?.toISOString() ?? null;
+  return { state, expiresAt: state === 'pending' || state === 'expired' ? expiresAt : null };
+}
+
+export function toUserRow(row: UserJoinedRow, actor: AuthUser, now = new Date()): UserRowView {
   return {
     id: row.Id.toString(),
     username: row.Username,
@@ -49,6 +97,14 @@ export function toUserRow(row: UserJoinedRow, actor: AuthUser): UserRowView {
     lastLoginAt: row.LastLoginAt?.toISOString() ?? null,
     azureLinked: row.AzureObjectId !== null,
     bookingEmployeeRef: row.BookingEmployeeRef,
-    availableActions: availableUserActions(actor, { id: row.Id, status: row.Status }),
+    employeeCode: row.EmployeeCode,
+    mobileAccess: mobileAccessOf(row),
+    passwordSetup: passwordSetupOf(row, now),
+    availableActions: availableUserActions(actor, {
+      id: row.Id,
+      status: row.Status,
+      roleCode: row.RoleCode,
+      selfServiceLocked: row.SelfServiceLockedAt !== null,
+    }),
   };
 }

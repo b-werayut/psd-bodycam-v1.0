@@ -4,6 +4,7 @@ export type PushMessage = {
   title: string;
   body: string;
   data: Record<string, string>;
+  devCode?: string;
 };
 
 export type PushResult = {

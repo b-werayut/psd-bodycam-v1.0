@@ -126,7 +126,7 @@ describe('what ADMIN may do', () => {
     const created = await http
       .post('/api/users')
       .set('Authorization', company)
-      .send({ username: `${PREFIX}newop`, firstName: 'New', lastName: 'Op', roleCode: 'OPERATOR', password: 'NewOp-Password-1' });
+      .send({ username: `${PREFIX}newop`, firstName: 'New', lastName: 'Op', roleCode: 'OPERATOR' });
     expect(created.status).toBe(201);
     const off = await http.patch(`/api/users/${created.body.id}/access`).set('Authorization', company).send({ enabled: false });
     expect(off.status).toBe(200);

@@ -5,13 +5,29 @@ import { normalizeUsername } from '../common/auth/username';
 
 type Env = Record<string, string | undefined>;
 
-export type SeedUser = { username: string; firstName: string; lastName: string; role: RoleCode; bookingEmployeeRef?: string };
+export type SeedUser = {
+  username: string;
+  firstName: string;
+  lastName: string;
+  role: RoleCode;
+  bookingEmployeeRef?: string;
+  employeeCode?: string;
+  phone?: string;
+};
 export const SEED_USERS: readonly SeedUser[] = [
   { username: 'admin', firstName: 'ผู้ดูแลระบบ', lastName: '', role: 'SUPER_ADMIN' },
   { username: 'companyadmin1', firstName: 'ผู้ดูแลบริษัท', lastName: 'ทดสอบ', role: 'ADMIN' },
   { username: 'operator1', firstName: 'สมชาย', lastName: 'ใจดี', role: 'OPERATOR' },
   { username: 'viewer1', firstName: 'ผู้ดูข้อมูล', lastName: 'ทดสอบ', role: 'VIEWER' },
-  { username: 'teamleader1', firstName: 'สมหญิง', lastName: 'รักงาน', role: 'TEAM_LEADER', bookingEmployeeRef: 'BK-EMP-0002' },
+  {
+    username: 'teamleader1',
+    firstName: 'สมหญิง',
+    lastName: 'รักงาน',
+    role: 'TEAM_LEADER',
+    bookingEmployeeRef: 'BK-EMP-0002',
+    employeeCode: 'EMP-0002',
+    phone: '0812345678',
+  },
 ];
 
 export type SeedDepot = { code: string; name: string; lat: number; lng: number; radiusM: number };
@@ -66,13 +82,16 @@ export async function runDevSeed(
         await tx`
           update "Users" set "FirstName" = ${u.firstName}, "LastName" = ${u.lastName},
             "BookingEmployeeRef" = ${u.bookingEmployeeRef ?? null},
+            "EmployeeCode" = ${u.employeeCode ?? null}, "Phone" = ${u.phone ?? null},
             "RoleId" = ${roleId.get(u.role)}, "PasswordHash" = ${u.passwordHash},
-            "Status" = 1, "FailedLoginCount" = 0, "LockedUntil" = null, "UpdatedAt" = now()
+            "Status" = 1, "FailedLoginCount" = 0, "LockedUntil" = null,
+            "SelfServiceFailedCount" = 0, "SelfServiceLockedAt" = null, "UpdatedAt" = now()
           where "Id" = ${existing.Id}`;
       } else {
         await tx`
-          insert into "Users" ("Username", "FirstName", "LastName", "BookingEmployeeRef", "RoleId", "PasswordHash", "Status")
-          values (${u.username}, ${u.firstName}, ${u.lastName}, ${u.bookingEmployeeRef ?? null}, ${roleId.get(u.role)}, ${u.passwordHash}, 1)`;
+          insert into "Users" ("Username", "FirstName", "LastName", "BookingEmployeeRef", "EmployeeCode", "Phone", "RoleId", "PasswordHash", "Status")
+          values (${u.username}, ${u.firstName}, ${u.lastName}, ${u.bookingEmployeeRef ?? null}, ${u.employeeCode ?? null},
+            ${u.phone ?? null}, ${roleId.get(u.role)}, ${u.passwordHash}, 1)`;
       }
     }
 

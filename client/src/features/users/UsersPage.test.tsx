@@ -41,6 +41,8 @@ const row = (over: Partial<UserRow>): UserRow => ({
   lastLoginAt: null,
   azureLinked: false,
   bookingEmployeeRef: null,
+  employeeCode: null,
+  mobileAccess: null, passwordSetup: null,
   availableActions: ['edit', 'suspend', 'delete'],
   ...over,
 });
@@ -294,7 +296,6 @@ describe('UsersPage', () => {
       expect(within(dialog).getByRole('option', { name: 'เจ้าหน้าที่' })).toBeInTheDocument(),
     );
     await userEvent.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'OPERATOR');
-    await userEvent.type(within(dialog).getByLabelText(t('users.form.password')), 'Field1-Pass-12345');
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
     await waitFor(() =>
@@ -302,7 +303,6 @@ describe('UsersPage', () => {
         username: 'field1',
         firstName: 'ซ้ำ', lastName: '',
         roleCode: 'OPERATOR',
-        password: 'Field1-Pass-12345',
       }),
     );
     const error = await waitFor(() => {
@@ -527,5 +527,162 @@ describe('UsersPage row details and actions', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: t('common.retry') }));
     expect(await screen.findByText('field1')).toBeInTheDocument();
+  });
+});
+
+describe('UsersPage mobile access', () => {
+  const leader = row({
+    id: '21',
+    username: 'lead1',
+    roleCode: 'TEAM_LEADER',
+    roleName: 'หัวหน้าทีม',
+    bookingEmployeeRef: 'BK-1',
+    employeeCode: 'EMP-0002',
+    mobileAccess: {
+      state: 'pending',
+      boundDeviceCount: 0,
+      lastBoundAt: null,
+      lastSelfResetAt: null,
+      selfServiceLocked: true,
+      pendingActivationRequestId: '15',
+    },
+    availableActions: ['edit', 'suspend', 'delete', 'reset-access', 'unlock-self-service'],
+  });
+
+  it('shows reset access only for TEAM_LEADER rows', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([leader, row({})]);
+    vi.mocked(api.post).mockResolvedValue({ data: leader });
+    renderWithProviders(<UsersPage />);
+
+    const tr = (await screen.findByText('lead1')).closest('tr')!;
+    expect(within(tr).getByText(t('users.mobile.pending'))).toBeInTheDocument();
+    expect(within(tr).getByText(t('users.mobile.activationRequested'))).toBeInTheDocument();
+    expect(within(tr).getByText(t('users.mobile.selfServiceLocked'))).toBeInTheDocument();
+    expect(within(tr).getByText('EMP-0002')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }));
+    await screen.findByRole('menuitem', { name: t('users.suspendUser', { name: 'field1' }) });
+    expect(screen.queryByRole('menuitem', { name: t('users.resetAccess', { name: 'field1' }) })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: t('users.unlockSelfService', { name: 'field1' }) })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    const dialog = await openMenuItem('users.resetAccess', 'lead1');
+    expect(within(dialog).getByText(t('users.resetAccessConfirmBody', { name: 'lead1' }))).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: t('users.resetAccessConfirmLabel') }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/21/reset-access'));
+    expect(await screen.findByText(t('users.resetAccessToast'))).toBeInTheDocument();
+  });
+
+  it('unlocks self-service from the row menu', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([leader]);
+    vi.mocked(api.post).mockResolvedValue({ data: leader });
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('lead1');
+    await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'lead1' }) }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: t('users.unlockSelfService', { name: 'lead1' }) }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/21/unlock-self-service'));
+    expect(await screen.findByText(t('users.unlockSelfServiceToast'))).toBeInTheDocument();
+  });
+
+  it('reports a failed reset access', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([leader]);
+    vi.mocked(api.post).mockRejectedValue(
+      apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
+    );
+    renderWithProviders(<UsersPage />);
+
+    const dialog = await openMenuItem('users.resetAccess', 'lead1');
+    await userEvent.click(within(dialog).getByRole('button', { name: t('users.resetAccessConfirmLabel') }));
+    expect((await screen.findAllByText(t('users.resetAccessFailed'))).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ไม่พบผู้ใช้').length).toBeGreaterThan(0);
+  });
+
+  it('reports a failed self-service unlock', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([leader]);
+    vi.mocked(api.post).mockRejectedValue(
+      apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
+    );
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('lead1');
+    await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'lead1' }) }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: t('users.unlockSelfService', { name: 'lead1' }) }));
+    expect((await screen.findAllByText(t('users.unlockSelfServiceFailed'))).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ไม่พบผู้ใช้').length).toBeGreaterThan(0);
+  });
+});
+
+describe('password setup codes', () => {
+  const pending = row({
+    id: '31',
+    username: 'op9',
+    passwordSetup: { state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' },
+    availableActions: ['edit', 'suspend', 'delete', 'issue-setup-code'],
+  });
+  const expired = row({
+    id: '32',
+    username: 'op10',
+    passwordSetup: { state: 'expired', expiresAt: '2026-12-10T03:00:00.000Z' },
+    availableActions: ['edit', 'issue-setup-code'],
+  });
+
+  it('shows the pending and expired badges', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([pending, expired, row({ passwordSetup: { state: 'set', expiresAt: null } })]);
+    renderWithProviders(<UsersPage />);
+
+    const pendingRow = (await screen.findByText('op9')).closest('tr')!;
+    expect(within(pendingRow).getByText(t('users.setup.pending'))).toBeInTheDocument();
+    const expiredRow = screen.getByText('op10').closest('tr')!;
+    expect(within(expiredRow).getByText(t('users.setup.expired'))).toBeInTheDocument();
+    const setRow = screen.getByText('field1').closest('tr')!;
+    expect(within(setRow).queryByText(t('users.setup.pending'))).toBeNull();
+    expect(within(setRow).queryByText(t('users.setup.expired'))).toBeNull();
+  });
+
+  it('issues a code after confirming and shows it once', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([pending, row({})]);
+    vi.mocked(api.post).mockResolvedValue({ data: { setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
+    renderWithProviders(<UsersPage />);
+
+    await screen.findByText('field1');
+    await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }));
+    await screen.findByRole('menuitem', { name: t('users.suspendUser', { name: 'field1' }) });
+    expect(screen.queryByRole('menuitem', { name: t('users.setup.issue', { name: 'field1' }) })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    const confirm = await openMenuItem('users.setup.issue', 'op9');
+    expect(within(confirm).getByText(t('users.setup.issueConfirmBody', { name: 'op9' }))).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole('button', { name: t('users.setup.issueConfirmLabel') }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/31/setup-code'));
+    const codeDialog = await screen.findByRole('dialog', { name: t('users.setup.dialogTitle') });
+    expect(codeDialog).toHaveTextContent('WXYZ-2345');
+    await userEvent.click(within(codeDialog).getByRole('button', { name: t('users.setup.done') }));
+    await waitFor(() => expect(screen.queryByText('WXYZ-2345')).toBeNull());
+  });
+
+  it('reports a failed issue', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([pending]);
+    vi.mocked(api.post).mockRejectedValue(
+      apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
+    );
+    renderWithProviders(<UsersPage />);
+
+    const confirm = await openMenuItem('users.setup.issue', 'op9');
+    await userEvent.click(within(confirm).getByRole('button', { name: t('users.setup.issueConfirmLabel') }));
+    expect((await screen.findAllByText(t('users.setup.issueFailed'))).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('dialog', { name: t('users.setup.dialogTitle') })).toBeNull();
   });
 });

@@ -17,8 +17,8 @@ export class WorkOrdersController {
   @Get()
   @RequirePermission('work-orders:read')
   @ApiOkResponse({ schema: webResponseSchemas.workOrderList })
-  list(@Query() query: QueryWorkOrdersDto) {
-    return this.workOrders.list(query);
+  list(@Query() query: QueryWorkOrdersDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.list(user, query);
   }
 
   @Get(':id')
@@ -27,7 +27,7 @@ export class WorkOrdersController {
   @ApiOkResponse({ schema: webResponseSchemas.workOrderDetail })
   detail(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     const fullBooking = user.roleCode === 'SUPER_ADMIN' || user.permissions.includes('booking:read');
-    return this.workOrders.detail(id, fullBooking);
+    return this.workOrders.detail(user, id, fullBooking);
   }
 
   @Get(':id/events')
@@ -40,7 +40,7 @@ export class WorkOrdersController {
   @Get(':id/cameras')
   @RequirePermission('work-orders:read')
   @ApiOkResponse({ schema: webResponseSchemas.workOrderCameras })
-  async cameras(@Param('id') id: string) {
-    return { data: await this.workOrders.cameras(id) };
+  async cameras(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: await this.workOrders.cameras(user, id) };
   }
 }

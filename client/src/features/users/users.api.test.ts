@@ -37,6 +37,37 @@ describe('usersApi response contracts', () => {
   });
 });
 
+describe('password setup contracts', () => {
+  const user = {
+    id: '7', username: 'op9', firstName: 'x', lastName: '', email: null, phone: null,
+    roleId: '2', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่', status: 1, lastLoginAt: null,
+    azureLinked: false, bookingEmployeeRef: null, availableActions: ['edit', 'issue-setup-code'],
+  };
+
+  it('reads passwordSetup and defaults it to null', async () => {
+    const page = (rows: object[]) => ({ data: { data: rows, page: 1, pageSize: 50, total: rows.length } });
+    vi.mocked(api.get).mockResolvedValueOnce(page([{ ...user, passwordSetup: { state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' } }, user]));
+    const { data } = await usersApi.list({ page: 1, pageSize: 50 });
+    expect(data.map((row) => row.passwordSetup)).toEqual([{ state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' }, null]);
+  });
+
+  it('create returns the one-time setup code', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { ...user, setupCode: 'ABCD-EFGH', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
+    const created = await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR' });
+    expect([created.setupCode, created.setupCodeExpiresAt]).toEqual(['ABCD-EFGH', '2026-12-19T03:00:00.000Z']);
+    vi.mocked(api.post).mockResolvedValueOnce({ data: user });
+    expect((await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR' })).setupCode).toBeNull();
+  });
+
+  it('issueSetupCode posts to the user and parses the code', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
+    await expect(usersApi.issueSetupCode('1')).resolves.toEqual({ setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' });
+    expect(api.post).toHaveBeenLastCalledWith('/users/1/setup-code');
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { setupCode: null } });
+    await expect(usersApi.issueSetupCode('1')).rejects.toThrow();
+  });
+});
+
 describe('rolesApi response contracts', () => {
   it('rejects an invalid role in the catalog', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { data: [{ id: '1', code: 'ADMIN', name: 'Admin', isSystem: 1 }], total: 1 } });

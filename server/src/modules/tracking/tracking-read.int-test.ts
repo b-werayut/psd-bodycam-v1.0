@@ -25,6 +25,7 @@ const MAP_LIMIT_MS = 35 * 24 * 3_600_000;
 
 let ctx: HttpContext;
 let viewer: string;
+let admin: string;
 let noPerm: string;
 let sim1: string;
 let t0: number;
@@ -39,11 +40,13 @@ beforeAll(async () => {
     ctx.sql,
     [
       { username: `${PREFIX}viewer`, role: 'VIEWER' },
+      { username: `${PREFIX}admin`, role: 'ADMIN' },
       { username: `${PREFIX}noperm`, role: 'T9_NOPERM' },
     ],
     await hashPassword(PASSWORD),
   );
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   noPerm = await bearerFor(ctx.http, `${PREFIX}noperm`, PASSWORD);
 
   await ctx.app.get(DeviceSyncService).syncOnce();
@@ -156,7 +159,7 @@ describe('GET /api/tracking/devices/:id/history', () => {
 
   it('caps the points read and says so (truncated)', async () => {
     const service = ctx.app.get(TrackingReadService);
-    const capped = await service.deviceHistory(BigInt(sim1), new Date(t0), new Date(t0 + 3_600_000), 3);
+    const capped = await service.deviceHistory({ roleCode: 'SUPER_ADMIN', permissions: [] }, BigInt(sim1), new Date(t0), new Date(t0 + 3_600_000), 3);
     expect(capped.truncated).toBe(true);
     expect(capped.pointCount).toBe(3);
   });
@@ -184,5 +187,30 @@ describe('GET /api/tracking/devices/:id/last-fix', () => {
     expect((await lastFix(sim1, iso(t0 + 3_600_000), iso(t0))).body.code).toBe('INVALID_RANGE');
     expect((await lastFix('999999999', iso(t0), iso(t0 + 3_600_000))).status).toBe(404);
     expect((await lastFix(sim1, iso(t0), iso(t0 + 3_600_000), noPerm)).status).toBe(403);
+  });
+});
+
+describe('cameras missing from DSS', () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const range = () => ({ from: iso(t0 - 60_000), to: iso(t0 + 3_600_000) });
+
+  it('treats a missing camera as unknown for users without org:manage', async () => {
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${BigInt(sim1)}`;
+    try {
+      for (const [auth, visible] of [[viewer, false], [admin, true]] as const) {
+        const positions = await ctx.http.get('/api/tracking/positions').set('Authorization', auth);
+        expect(positions.status).toBe(200);
+        expect(positions.body.data.some((p: { deviceId: string }) => p.deviceId === sim1)).toBe(visible);
+
+        const history = await ctx.http.get(`/api/tracking/devices/${sim1}/history`).query(range()).set('Authorization', auth);
+        const lastFix = await ctx.http.get(`/api/tracking/devices/${sim1}/last-fix`).query(range()).set('Authorization', auth);
+        for (const r of [history, lastFix]) {
+          if (visible) expect(r.status).toBe(200);
+          else expect(r.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+        }
+      }
+    } finally {
+      await ctx.sql`update "Devices" set "VendorMissingSince" = null where "Id" = ${BigInt(sim1)}`;
+    }
   });
 });

@@ -23,6 +23,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAssignableRoles } from '../useAssignableRoles';
 import {
   emptyUserForm,
+  passwordApplies,
+  TEAM_LEADER_ROLE,
   toCreatePayload,
   toUpdatePayload,
   userFormFrom,
@@ -32,9 +34,11 @@ import {
   PHONE_MAX,
   PASSWORD_MAX,
   EMPLOYEE_REF_MAX,
+  EMPLOYEE_CODE_MAX,
   type UserFormValues,
 } from '../userForm';
 import { usersApi, type UserRow } from '../users.api';
+import { SetupCodeDialog } from './SetupCodeDialog';
 
 const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
   ['username', 'user-username'],
@@ -43,6 +47,7 @@ const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
   ['lastName', 'user-lastname'],
   ['email', 'user-email'],
   ['phone', 'user-phone'],
+  ['employeeCode', 'user-employee-code'],
   ['employeeRef', 'user-employee-ref'],
   ['password', 'user-password'],
 ];
@@ -71,6 +76,7 @@ export function UserFormDialog({
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usernameTaken, setUsernameTaken] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
 
   const roles = useAssignableRoles();
 
@@ -80,15 +86,21 @@ export function UserFormDialog({
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: value }));
   const showEmployeeRef = values.roleCode === 'TEAM_LEADER' || Boolean(original.employeeRef);
+  const showPassword = passwordApplies(values);
   const errorOf = (key: keyof UserFormValues) =>
     touched && errors[key] ? t(errors[key]) : undefined;
 
   const submit = useMutation({
-    mutationFn: () =>
-      user
-        ? usersApi.update(user.id, toUpdatePayload(values, original))
-        : usersApi.create(toCreatePayload(values)),
-    onSuccess: (savedUser) => {
+    mutationFn: async () => {
+      if (user) return { savedUser: await usersApi.update(user.id, toUpdatePayload(values, original)), setup: null };
+      const created = await usersApi.create(toCreatePayload(values));
+      const setup =
+        created.setupCode && created.setupCodeExpiresAt
+          ? { code: created.setupCode, expiresAt: created.setupCodeExpiresAt, username: created.username }
+          : null;
+      return { savedUser: created, setup };
+    },
+    onSuccess: ({ savedUser, setup }) => {
       const current = useAuthStore.getState().user;
       if (current && current.id === savedUser.id) {
         useAuthStore.setState({ user: { ...current, username: savedUser.username } });
@@ -98,6 +110,10 @@ export function UserFormDialog({
         t(user ? 'users.form.savedToast' : 'users.form.createdToast'),
         t('users.toastBody', { name: values.username.trim().toLowerCase() }),
       );
+      if (setup) {
+        setIssued(setup);
+        return;
+      }
       onClose();
     },
     onError: (mutationError) => {
@@ -123,6 +139,17 @@ export function UserFormDialog({
     setUsernameTaken(null);
     submit.mutate();
   };
+
+  const passwordNote =
+    values.roleCode === TEAM_LEADER_ROLE
+      ? t('users.form.teamLeaderPasswordHint')
+      : values.roleCode && !ssoOnly
+        ? t(user ? 'users.form.setupCodeEditHint' : 'users.form.setupCodeCreateHint')
+        : null;
+
+  if (issued) {
+    return <SetupCodeDialog code={issued.code} expiresAt={issued.expiresAt} username={issued.username} onClose={onClose} />;
+  }
 
   return (
     <Dialog
@@ -253,6 +280,23 @@ export function UserFormDialog({
               className="min-h-11"
             />
           </FormField>
+          <FormField
+            id="user-employee-code"
+            label={t('users.form.employeeCode')}
+            optionalText={t('common.optional')}
+            hint={t('users.form.employeeCodeHint')}
+            error={errorOf('employeeCode')}
+          >
+            <Input
+              id="user-employee-code"
+              placeholder={t('users.form.employeeCodePlaceholder')}
+              value={values.employeeCode}
+              onChange={(e) => set('employeeCode', e.target.value)}
+              maxLength={EMPLOYEE_CODE_MAX + 10}
+              autoComplete="off"
+              className="min-h-11 nwl-mono"
+            />
+          </FormField>
           {showEmployeeRef ? (
             <FormField
               id="user-employee-ref"
@@ -272,30 +316,34 @@ export function UserFormDialog({
               />
             </FormField>
           ) : null}
-          <FormField
-            id="user-password"
-            label={t('users.form.password')}
-            optionalText={mode === 'edit' ? t('common.optional') : undefined}
-            hint={
-              <span className="flex items-baseline justify-between gap-3">
-                <span>{t('users.form.passwordHint')}</span>
-                <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
-              </span>
-            }
-            error={errorOf('password')}
-            className="sm:col-span-2"
-          >
-            <PasswordInput
+          {showPassword ? (
+            <FormField
               id="user-password"
-              showLabel={t('auth.showPassword')}
-              hideLabel={t('auth.hidePassword')}
-              value={values.password}
-              onChange={(e) => set('password', e.target.value)}
-              maxLength={PASSWORD_MAX}
-              autoComplete="new-password"
-              className="min-h-11"
-            />
-          </FormField>
+              label={t('users.form.password')}
+              optionalText={mode === 'edit' ? t('common.optional') : undefined}
+              hint={
+                <span className="flex items-baseline justify-between gap-3">
+                  <span>{t('users.form.passwordHint')}</span>
+                  <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
+                </span>
+              }
+              error={errorOf('password')}
+              className="sm:col-span-2"
+            >
+              <PasswordInput
+                id="user-password"
+                showLabel={t('auth.showPassword')}
+                hideLabel={t('auth.hidePassword')}
+                value={values.password}
+                onChange={(e) => set('password', e.target.value)}
+                maxLength={PASSWORD_MAX}
+                autoComplete="new-password"
+                className="min-h-11"
+              />
+            </FormField>
+          ) : passwordNote ? (
+            <p className="text-caption text-muted-foreground sm:col-span-2">{passwordNote}</p>
+          ) : null}
         </div>
 
         {touched && hasErrors ? (

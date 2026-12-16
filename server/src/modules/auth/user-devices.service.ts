@@ -20,11 +20,13 @@ export type UserDeviceView = {
   isRevoked: boolean;
   lastSeenAt: string | null;
   createdAt: string;
+  boundAt: string | null;
+  pinLocked: boolean;
 };
 
 export type RevokedDevice = { id: string; revoked: true; revokedSessions: number; revokedPushTokens: number };
 
-const notFound = () => new AppException(404, 'USER_DEVICE_NOT_FOUND', 'ไม่พบเครื่องนี้');
+export const userDeviceNotFound = () => new AppException(404, 'USER_DEVICE_NOT_FOUND', 'ไม่พบเครื่องนี้');
 
 const deviceColumns = {
   id: UserDevices.Id,
@@ -35,6 +37,8 @@ const deviceColumns = {
   isRevoked: UserDevices.IsRevoked,
   lastSeenAt: UserDevices.LastSeenAt,
   createdAt: UserDevices.CreatedAt,
+  boundAt: UserDevices.BoundAt,
+  pinLockedAt: UserDevices.PinLockedAt,
 };
 
 type DeviceRecord = {
@@ -46,6 +50,8 @@ type DeviceRecord = {
   isRevoked: boolean;
   lastSeenAt: Date | null;
   createdAt: Date;
+  boundAt: Date | null;
+  pinLockedAt: Date | null;
 };
 
 const toView = (row: DeviceRecord): UserDeviceView => ({
@@ -57,10 +63,14 @@ const toView = (row: DeviceRecord): UserDeviceView => ({
   isRevoked: row.isRevoked,
   lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
+  boundAt: row.boundAt?.toISOString() ?? null,
+  pinLocked: row.pinLockedAt !== null,
 });
 
+export const UNBOUND = { PublicKey: null, RecoveryPublicKey: null, BoundAt: null, LastNonce: null } as const;
+
 const parseId = (id: string): bigint => {
-  if (!/^\d{1,18}$/.test(id)) throw notFound();
+  if (!/^\d{1,18}$/.test(id)) throw userDeviceNotFound();
   return BigInt(id);
 };
 
@@ -124,33 +134,36 @@ export class UserDevicesService {
     const [row] = Object.keys(set).length
       ? await this.db.update(UserDevices).set(set).where(where).returning(deviceColumns)
       : await this.db.select(deviceColumns).from(UserDevices).where(where);
-    if (!row) throw notFound();
+    if (!row) throw userDeviceNotFound();
     return toView(row);
   }
 
   async revoke(userId: bigint, id: string): Promise<RevokedDevice> {
     const deviceId = parseId(id);
-    const result = await this.db.transaction(async (tx) => {
-      const [device] = await tx
-        .update(UserDevices)
-        .set({ IsRevoked: true })
-        .where(and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId)))
-        .returning({ id: UserDevices.Id });
-      if (!device) throw notFound();
-      const sessions = await tx
-        .update(RefreshTokens)
-        .set({ RevokedAt: new Date() })
-        .where(and(eq(RefreshTokens.UserDeviceId, deviceId), isNull(RefreshTokens.RevokedAt)))
-        .returning({ id: RefreshTokens.Id });
-      return {
-        id: device.id.toString(),
-        revoked: true as const,
-        revokedSessions: sessions.length,
-        revokedPushTokens: await this.revokePushTokensOfDevice(tx, deviceId),
-      };
-    });
+    const result = await this.db.transaction((tx) => this.revokeInTx(tx, userId, deviceId));
+    if (!result) throw userDeviceNotFound();
     this.disconnect(deviceId, REVOKE_REASON.DEVICE);
     return result;
+  }
+
+  async revokeInTx(executor: DrizzleExecutor, userId: bigint, deviceId: bigint): Promise<RevokedDevice | null> {
+    const [device] = await executor
+      .update(UserDevices)
+      .set({ IsRevoked: true, ...UNBOUND })
+      .where(and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId)))
+      .returning({ id: UserDevices.Id });
+    if (!device) return null;
+    const sessions = await executor
+      .update(RefreshTokens)
+      .set({ RevokedAt: new Date() })
+      .where(and(eq(RefreshTokens.UserDeviceId, deviceId), isNull(RefreshTokens.RevokedAt)))
+      .returning({ id: RefreshTokens.Id });
+    return {
+      id: device.id.toString(),
+      revoked: true,
+      revokedSessions: sessions.length,
+      revokedPushTokens: await this.revokePushTokensOfDevice(executor, deviceId),
+    };
   }
 
   disconnect(userDeviceId: bigint, reason: string): void {

@@ -156,6 +156,23 @@ describe('LoginPage', () => {
     expect(await screen.findByText(th['header.logoutFailedTitle'])).toBeInTheDocument();
   });
 
+  it('the password-changed notice is neutral, not the destructive alert', async () => {
+    useAuthStore.setState({ notice: { key: 'auth.passwordChanged' } });
+    renderLogin();
+    await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
+    const notice = document.querySelector('[data-slot="signed-out-notice"]');
+    expect(notice).toHaveTextContent(th['auth.passwordChanged']);
+    expect(notice?.className).not.toContain('text-destructive');
+  });
+
+  it('other signed-out notices stay destructive', async () => {
+    useAuthStore.setState({ notice: { key: 'auth.sessionRevoked' } });
+    renderLogin();
+    await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
+    const notice = document.querySelector('[data-slot="signed-out-notice"]');
+    expect(notice?.className).toContain('text-destructive');
+  });
+
   it('a notice still waiting (e.g. logoutServerFailed) shows as the persistent Alert', async () => {
     useAuthStore.setState({ notice: { key: 'auth.logoutServerFailed' } });
     renderLogin();

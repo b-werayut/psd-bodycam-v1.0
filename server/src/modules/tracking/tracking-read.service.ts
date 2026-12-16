@@ -7,6 +7,7 @@ import type { DrizzleDB } from '../../db/db.types';
 import { GpsLocations } from '../../db/schema.partitioned';
 import { Devices, DeviceState } from '../../db/schema';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
+import { visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
 import { buildRoute, toRouteJson } from './route-builder';
 import { loadFixActiveSeconds, loadRouteRules } from './route-rules';
 
@@ -36,7 +37,7 @@ export class TrackingReadService {
     private readonly display: DeviceStatusDisplayService,
   ) {}
 
-  async positions(): Promise<{ data: PositionView[]; total: number; fixActiveSeconds: number }> {
+  async positions(viewer: DeviceViewer): Promise<{ data: PositionView[]; total: number; fixActiveSeconds: number }> {
     const rows = await this.db
       .select({
         id: Devices.Id,
@@ -52,7 +53,7 @@ export class TrackingReadService {
       })
       .from(Devices)
       .leftJoin(DeviceState, eq(DeviceState.DeviceId, Devices.Id))
-      .where(and(eq(Devices.IsDeleted, false), ne(Devices.Status, DEVICE_RETIRED)))
+      .where(and(eq(Devices.IsDeleted, false), ne(Devices.Status, DEVICE_RETIRED), visibleDeviceCondition(viewer)))
       .orderBy(asc(Devices.DeviceCode), asc(Devices.Id));
     const statuses = await this.display.statuses(rows);
 
@@ -75,18 +76,18 @@ export class TrackingReadService {
     return { data, total: data.length, fixActiveSeconds: await loadFixActiveSeconds(this.settings) };
   }
 
-  private async requireDevice(deviceId: bigint) {
+  private async requireDevice(viewer: DeviceViewer, deviceId: bigint) {
     const [device] = await this.db
       .select({ id: Devices.Id, code: Devices.DeviceCode, name: Devices.Name })
       .from(Devices)
-      .where(and(eq(Devices.Id, deviceId), eq(Devices.IsDeleted, false)))
+      .where(and(eq(Devices.Id, deviceId), eq(Devices.IsDeleted, false), visibleDeviceCondition(viewer)))
       .limit(1);
     if (!device) throw new AppException(404, 'NOT_FOUND', `ไม่พบกล้อง id ${deviceId}`);
     return device;
   }
 
-  async lastFix(deviceId: bigint, from: Date, to: Date): Promise<{ lastFixAt: string | null }> {
-    await this.requireDevice(deviceId);
+  async lastFix(viewer: DeviceViewer, deviceId: bigint, from: Date, to: Date): Promise<{ lastFixAt: string | null }> {
+    await this.requireDevice(viewer, deviceId);
     const [row] = await this.db
       .select({ at: GpsLocations.RecordedAt })
       .from(GpsLocations)
@@ -101,8 +102,8 @@ export class TrackingReadService {
     return { lastFixAt: row?.at.toISOString() ?? null };
   }
 
-  async deviceHistory(deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
-    const device = await this.requireDevice(deviceId);
+  async deviceHistory(viewer: DeviceViewer, deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
+    const device = await this.requireDevice(viewer, deviceId);
 
     const rows = await this.db
       .select({

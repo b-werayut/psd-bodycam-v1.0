@@ -12,6 +12,7 @@ import { TEAM_SCOPED_KEY } from './team-scoped.decorator';
 const TEAM_SCOPED_ROUTES = [
   'AuthController.changePassword',
   'AuthController.me',
+  'DeviceBindingController.changePin',
   'MobileController.job',
   'MobileController.jobs',
   'MobileController.me',

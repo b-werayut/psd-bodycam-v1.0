@@ -100,6 +100,27 @@ describe('GET /api/devices', () => {
     expect(Date.parse(r.body.data[0].vendorSeenAt)).not.toBeNaN();
   });
 
+  it('hides cameras missing from DSS from users without org:manage', async () => {
+    const hidden = ids[1];
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${hidden}`;
+    try {
+      const asOperator = await ctx.http.get('/api/devices?pageSize=100').set('Authorization', operator);
+      const asViewer = await list();
+      const asAdmin = await ctx.http.get('/api/devices?pageSize=100').set('Authorization', admin);
+
+      for (const r of [asOperator, asViewer]) {
+        expect(r.status).toBe(200);
+        expect(r.body.total).toBe(99);
+        expect(r.body.data.map((d: { id: string }) => d.id)).not.toContain(String(hidden));
+      }
+      expect(asAdmin.body.total).toBe(100);
+      const row = asAdmin.body.data.find((d: { id: string }) => d.id === String(hidden));
+      expect(typeof row.vendorMissingSince).toBe('string');
+    } finally {
+      await ctx.sql`update "Devices" set "VendorMissingSince" = null where "Id" = ${hidden}`;
+    }
+  });
+
   it('two requests within the cache window call DSS once (DL45)', async () => {
     const spy = vi.spyOn(dss, 'listDevices');
     await list();

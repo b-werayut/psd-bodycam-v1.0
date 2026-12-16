@@ -1,16 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { NotificationData, NotificationTypeName } from '../notification-types';
+import { SECURITY_EVENTS, type NotificationData, type NotificationTypeName, type SecurityEvent } from '../notification-types';
 
 export class NotificationDataDto implements NotificationData {
   @ApiPropertyOptional({ example: '1042', description: 'เปิดหน้า /mobile/jobs/{workOrderId}' })
   workOrderId?: string;
+
+  @ApiPropertyOptional({ enum: [...SECURITY_EVENTS], description: 'มีเฉพาะ type security-notice' })
+  event?: SecurityEvent;
+
+  @ApiPropertyOptional({ example: '12', description: 'เครื่องที่ทำรายการ (security-notice) ไม่มีเมื่อทำผ่านรหัสยืนยัน' })
+  deviceId?: string;
 }
 
 export class NotificationDto {
   @ApiProperty({ example: '501' })
   id!: string;
 
-  @ApiProperty({ enum: ['team-job-created'] })
+  @ApiProperty({ enum: ['team-job-created', 'security-notice'] })
   type!: NotificationTypeName;
 
   @ApiProperty({ example: 'ใบงานใหม่ของทีม' })

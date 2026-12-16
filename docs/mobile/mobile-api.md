@@ -2,6 +2,8 @@
 
 เอกสารนี้อธิบาย API ที่แอปมือถือของหัวหน้าทีม (role `TEAM_LEADER`) เรียกใช้ ตัวอย่าง JSON ทุกตัวได้จากการเรียกจริงบนเครื่อง dev หรือจาก integration test โดยตัด token ให้สั้นลงอย่างเดียว schema ของทุกฟิลด์ดูได้ใน Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications`
 
+> การผูกเครื่อง, PIN และการกู้บัญชีเองอยู่ในเอกสารแยก API อยู่ใน [device-binding-pin.md](device-binding-pin.md) และลำดับการใช้งานอยู่ใน [device-binding-flows.md](device-binding-flows.md) แอปเวอร์ชันก่อนวันที่ 2026-12-15 ใช้กับ server นี้ไม่ได้ เพราะ login ที่ส่ง `device` ได้ `bindingTicket` แทน token รายการที่เปลี่ยนทั้งหมดอยู่ต้น device-binding-pin.md
+
 ## 1. พื้นฐาน
 
 | เรื่อง | ค่า |
@@ -22,7 +24,7 @@
 - `message` เป็นภาษาไทย แสดงให้ผู้ใช้เห็นได้ทันที
 - เวลาแจ้งปัญหาให้ทีม backend ให้แนบ `correlationId` มาด้วย ทีม backend ใช้ค่านี้ค้น log ได้ทันที
 - `400 VALIDATION_FAILED` หมายถึง body หรือ query ผิดรูปแบบ `details.messages` เป็นรายการข้อความภาษาอังกฤษไว้ใช้ debug ไม่ต้องแสดงให้ผู้ใช้เห็น
-- `429 TOO_MANY_REQUESTS` หมายถึงส่งคำขอถี่เกินไป ให้รอตาม `details.retryAfterSeconds` หรือ header `Retry-After` ขีดจำกัดคือ login 60 ครั้งต่อนาทีต่อ IP และ refresh 120 ครั้งต่อนาทีต่อ IP
+- `429 TOO_MANY_REQUESTS` หมายถึงส่งคำขอถี่เกินไป ให้รอตาม `details.retryAfterSeconds` หรือ header `Retry-After` ขีดจำกัดต่อ IP คือ login 60 ครั้งต่อนาที และ refresh 120 ครั้งต่อนาที ขีดจำกัดของผูกเครื่อง, PIN และกู้บัญชีเองอยู่ใน device-binding-pin.md หัวข้อ 12 ค่าทั้งหมดตั้งที่ server ได้
 
 ```json
 {
@@ -83,28 +85,19 @@
 - แอปต้องส่ง `device` ทุกครั้ง ถ้าไม่มี `device` server จะถือว่าเป็นการ login จากเว็บ ซึ่งตอบเป็น cookie และไม่ส่ง `refreshToken` มา
 - `platform` มีค่า 1 คือ Android และ 2 คือ iOS ส่วน `deviceName` ไม่บังคับ ยาวได้ไม่เกิน 100 ตัวอักษร ถ้าไม่ส่ง server จะใช้ชื่อเดิม
 
-ตอบ 200:
+ตอบ 200 ยังไม่ได้ token:
 
 ```json
 {
-  "accessToken": "eyJhbGciOi…",
-  "refreshToken": "9f2c4b…",
-  "user": {
-    "id": "7",
-    "username": "teamleader1",
-    "firstName": "สมหญิง",
-    "lastName": "รักงาน",
-    "email": null,
-    "roleCode": "TEAM_LEADER",
-    "roleName": "หัวหน้าทีม",
-    "permissions": ["tracking:view", "work-orders:read", "booking:read", "devices:read", "streaming:view-live", "notifications:read"]
-  },
-  "device": {
-    "id": "1",
-    "installationId": "5d1fa68b-4965-4746-9bb4-f46812797dba"
-  }
+  "bindingTicket": "FnU7iMdXXPBhkZTGvEEJ…",
+  "expiresIn": 600,
+  "boundDevices": [],
+  "pinSet": false
 }
 ```
+
+- แอปต้องผูกเครื่องก่อนจึงได้ token ความหมายของแต่ละฟิลด์อยู่ใน device-binding-pin.md หัวข้อ 2 และการผูกเครื่องอยู่ในหัวข้อ 3
+- บัญชีที่ยังไม่เปิดใช้งานไม่มีรหัสผ่าน จึง login ไม่ผ่าน ให้ไปหน้าเปิดใช้งานตาม device-binding-pin.md หัวข้อ 9
 
 | HTTP | code | แอปทำอะไร |
 |---|---|---|
@@ -128,7 +121,7 @@
 }
 ```
 
-- server ตอบ 200 ด้วยรูปแบบเดียวกับ `/auth/login` ทุกฟิลด์
+- server ตอบ 200 ด้วยรูปแบบเดียวกับ `/auth/login` ทุกฟิลด์ (ได้ `bindingTicket` แล้วผูกเครื่องต่อ) บัญชีที่มี Microsoft ไม่ต้องขอเปิดใช้งาน
 - ผู้ดูแลต้องสร้างบัญชีในระบบไว้ก่อนจากหน้า "ผู้ใช้จาก Entra" ถ้าไม่มีบัญชี server ตอบ 401 `SSO_ACCOUNT_NOT_FOUND` ถ้าบัญชีถูกระงับ server ตอบ 401 `ACCOUNT_DISABLED`
 - บัญชีที่ถูกล็อกเพราะใส่รหัสผ่านผิดยัง login ด้วย Microsoft ได้
 - ถ้า id token ไม่ผ่านการตรวจ เช่น หมดอายุ ผิด tenant หรือผิด audience server ตอบ 401 `SSO_TOKEN_INVALID` ถ้าระบบปิด SSO server ตอบ 403 `SSO_DISABLED`
@@ -139,13 +132,14 @@
 - iOS: ใส่ bundle ID
 - redirect URI ที่ MSAL ใช้คือ `msauth://<package>/<hash>` สำหรับ Android และ `msauth.<bundle id>://auth` สำหรับ iOS ค่าต้องตรงกับที่ลงทะเบียนไว้
 
-### 2.5 หลัง login สำเร็จ
+### 2.5 ผูกเครื่อง, PIN และกู้บัญชีเอง
 
-1. เก็บ `refreshToken` ใน Android Keystore หรือ iOS Keychain และเก็บ `accessToken` ไว้ในหน่วยความจำ
-2. ให้ผู้ใช้ตั้ง PIN หรือ biometric (หัวข้อ 3.4)
-3. ลงทะเบียน push token (หัวข้อ 8.1)
-4. เรียก `GET /mobile/me` แล้วเปิดหน้ารายการใบงาน
-5. ต่อ realtime (หัวข้อ 7)
+เนื้อหาส่วนนี้อยู่ใน [device-binding-pin.md](device-binding-pin.md):
+- ผูกเครื่อง `POST /auth/device-binding` หัวข้อ 3
+- สร้าง key และลายเซ็น หัวข้อ 4
+- เปิดใช้งานบัญชีครั้งแรก หัวข้อ 9
+
+ลำดับการใช้งานของแต่ละกรณีอยู่ใน [device-binding-flows.md](device-binding-flows.md)
 
 ## 3. Token
 
@@ -201,17 +195,20 @@
 }
 ```
 
-### 3.4 PIN
+### 3.4 PIN และกู้บัญชี
 
-PIN ทำงานในแอปทั้งหมด server ไม่เก็บ PIN และไม่มี endpoint สำหรับ PIN
-- หลัง login ครั้งแรกให้ผู้ใช้ตั้ง PIN 6 หลักหรือ biometric แอปเก็บและตรวจ PIN เองใน Keystore หรือ Keychain และใช้ PIN ปลดล็อก refresh token
-- ถ้าผู้ใช้ลืม PIN หรือใส่ผิดเกินจำนวนที่แอปกำหนด ให้ล้าง token แล้วกลับหน้า login ผู้ดูแลรีเซ็ต PIN ให้ไม่ได้
-- ถ้าปลด PIN แล้ว refresh ได้ 401 ให้ไปหน้า login ทันที ไม่วนกลับหน้า PIN
+เรื่องเหล่านี้อยู่ใน [device-binding-pin.md](device-binding-pin.md):
+- เปิดแอปด้วย PIN หัวข้อ 5
+- เปลี่ยน PIN หัวข้อ 6
+- กู้ PIN หัวข้อ 7
+- ยกเลิกเครื่องที่ไม่ใช่ของคุณ หัวข้อ 8
+- ลืมรหัสผ่าน หัวข้อ 10
 
 ### 3.5 ออกจากระบบ
 
 `POST /auth/logout` ส่ง header `x-refresh-token` แล้ว server ตอบ 204 โดยไม่มี body
-- server ยกเลิก refresh token ตัวนั้น ยกเลิก push token ทุกตัวของเครื่องนี้ และตัด socket ของเครื่องนี้ แอปจะได้ `session:revoked` scope `device` ก่อน socket หลุด
+- server ยกเลิก refresh token ตัวนั้นและตัด socket ของเครื่องนี้ แอปจะได้ `session:revoked` scope `device` ก่อน socket หลุด
+- เครื่องที่ผูกแล้วยังผูกอยู่และเก็บ push token ไว้ (ยังได้รับรหัสยืนยันและแจ้งเตือนความปลอดภัย) เปิดแอปครั้งต่อไปใช้ PIN ได้เลย ถ้าต้องการถอดเครื่องออกจากบัญชีจริงให้ใช้ `DELETE /auth/devices/{id}`
 - แอปล้าง token ในเครื่องทุกครั้ง แม้เรียก logout ไม่สำเร็จ เช่น ตอนไม่มีเน็ต
 - access token ที่ออกไปแล้วยังเรียก REST ได้จนหมดอายุ ซึ่งไม่เกิน 15 นาที แอปต้องทิ้ง access token เองเมื่อ logout
 
@@ -230,11 +227,13 @@ PIN ทำงานในแอปทั้งหมด server ไม่เก�
 
 `POST /auth/change-password` ส่ง `Authorization` และ header `x-refresh-token` พร้อม body `{ "oldPassword": "…", "newPassword": "…" }` แล้ว server ตอบ 204
 - เครื่องอื่นของบัญชีนี้จะหลุดทั้งหมด เครื่องนี้ใช้งานต่อได้ แอปต้องส่ง `x-refresh-token` เพื่อให้ server รู้ว่าเครื่องไหนคือเครื่องปัจจุบัน
-- error ที่อาจได้คือ 400 `INVALID_CURRENT_PASSWORD` และ 400 `PASSWORD_NOT_SET` บัญชีที่ login ด้วย Microsoft ไม่มีรหัสผ่าน แอปจึงซ่อนเมนูนี้ได้เมื่อผู้ใช้ login ผ่าน SSO
+- error ที่อาจได้คือ 400 `INVALID_CURRENT_PASSWORD`, 400 `PASSWORD_NOT_SET` และ 423 `ACCOUNT_LOCKED_TEMPORARY` (นาทีที่ต้องรออยู่ใน `details.retryAfterMinutes`) บัญชีที่ login ด้วย Microsoft ไม่มีรหัสผ่าน แอปจึงซ่อนเมนูนี้ได้เมื่อ `user.hasPassword` เป็น `false`
+- รหัสเดิมผิดนับรวมกับการล็อกของ login (ผิด 3 ครั้งล็อก 15 นาที) ระหว่างล็อกจะไม่ตรวจรหัสและตอบ 423 ทันที
+- เปลี่ยนสำเร็จล้างรหัสตั้งค่าของเว็บที่ค้างอยู่ด้วย ไม่กระทบแอปหรือการผูกเครื่อง
 
 ### 3.7 ข้อมูลผู้ใช้ปัจจุบัน
 
-`GET /auth/me` ตอบ object `user` แบบเดียวกับตอน login
+`GET /auth/me` ตอบ object `user` แบบเดียวกับตอน login object `user` ทุกจุดมี `hasPassword` (boolean) บอกว่าบัญชีมีรหัสผ่านหรือไม่
 
 ## 4. ทะเบียนเครื่อง (`/auth/devices`)
 
@@ -252,12 +251,16 @@ PIN ทำงานในแอปทั้งหมด server ไม่เก�
       "deviceName": "Pixel 8",
       "pushEnabled": true,
       "isRevoked": false,
+      "boundAt": "2026-12-15T15:07:49.960Z",
+      "pinLocked": false,
       "lastSeenAt": "2026-12-02T14:05:26.867Z",
       "createdAt": "2026-12-02T14:05:26.848Z"
     }
   ]
 }
 ```
+
+- `boundAt` เป็น `null` เมื่อเครื่องยังไม่ผูก (login ค้างไว้ไม่ได้ผูก หรือถูกยกเลิก) · `pinLocked` เป็น `true` เมื่อใส่ PIN ผิดครบ 5 ครั้ง
 
 `PATCH /auth/devices/{id}` ส่ง body `{ "deviceName"?: string ≤ 100, "pushEnabled"?: boolean }` แล้ว server ตอบแถวที่แก้แล้ว
 
@@ -269,12 +272,14 @@ PIN ทำงานในแอปทั้งหมด server ไม่เก�
   "deviceName": "Pixel 8 (งาน)",
   "pushEnabled": true,
   "isRevoked": false,
+  "boundAt": "2026-12-15T15:07:49.960Z",
+  "pinLocked": false,
   "lastSeenAt": "2026-12-02T14:05:26.867Z",
   "createdAt": "2026-12-02T14:05:26.848Z"
 }
 ```
 
-- ถ้าตั้ง `pushEnabled: false` เครื่องนี้จะไม่ได้รับ push แต่กล่องข้อความยังได้รายการตามปกติ
+- ถ้าตั้ง `pushEnabled: false` เครื่องนี้จะไม่ได้รับ push ใบงาน แต่กล่องข้อความยังได้รายการตามปกติ รหัสยืนยันและแจ้งเตือนความปลอดภัยยังส่งมาที่เครื่องที่ผูกไว้เสมอ
 
 `DELETE /auth/devices/{id}` ใช้เพิกถอนเครื่อง เช่น ผู้ใช้ทำเครื่องหายแล้วสั่งจากเครื่องใหม่
 
@@ -566,16 +571,18 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 |---|---|---|
 | `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` ค่า `change` เป็น `created`, `statusChanged` หรือ `updated` | โหลดรายการใหม่ และโหลดรายละเอียดใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 | `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขของกล่องข้อความจาก `/notifications/unread-count` |
-| `session:revoked` | `{ scope: "account", reason }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login |
+| `session:revoked` | `{ scope: "account", reason, code? }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login |
 | `gps:batch` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix }] }` | อัปเดตตำแหน่งกล้องบนแผนที่ โดยจับคู่ `deviceId` กับ `cameras[].deviceId` |
 | `mobile:camera-status-changed` | ไม่มี payload | ดึง `/mobile/me` ใหม่ และดึง `/mobile/jobs/{id}` ใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 
 - `scope: "account"` หมายถึงทั้งบัญชีถูกตัด เช่น ผู้ดูแลระงับบัญชี ลบบัญชี หรือตั้งรหัสผ่านใหม่
+- `code` เป็นค่าเสริม ปัจจุบันมีค่าเดียวคือ `"password-changed"` ส่งเมื่อเว็บเปลี่ยนรหัสผ่านของบัญชี แอปไม่ต้องใช้ก็ได้
 - `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว เกิดจากการเพิกถอนเครื่องหรือการ logout ของเครื่องนั้น ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
 - `gps:batch` ของแอปมีเฉพาะจุดของกล้องที่อยู่ใน `cameras` ของ `/mobile/me` ตอนนั้น server ส่งเข้า room `user:{id}` ในรอบที่ดึงพิกัดได้จุดใหม่ (ปกติทุก 15 วินาที) รอบที่ไม่มีจุดใหม่ของกล้องเราจะไม่มี event
 - ได้รับ `gps:batch` เฉพาะบัญชีที่มีสิทธิ์ `tracking:view` ค่าเริ่มต้นของหัวหน้าทีมมีสิทธิ์นี้ ถ้าผู้ดูแลถอนสิทธิ์ event จะหยุดในรอบถัดไปโดยไม่ต้องต่อ socket ใหม่
 - `speedKph` และ `heading` เป็น `null` ได้ เพราะระบบกล้องตอนนี้ไม่ส่งค่า
 - `mobile:camera-status-changed` ส่งเข้า room `user:{id}` เมื่อกล้องใน `cameras` ของเราอย่างน้อยหนึ่งตัวเปลี่ยนสถานะ (`platformState` เปลี่ยน หรือระบบกล้องเริ่มตอบไม่ได้ / กลับมาตอบได้) ส่งครั้งเดียวต่อรอบไม่ว่าจะเปลี่ยนกี่ตัว ต้องมีสิทธิ์ `devices:read` หลัง server เริ่มทำงานใหม่ แอปอาจได้ event นี้หนึ่งครั้งแม้สถานะไม่เปลี่ยน
+- กล้องที่ระบบกล้องไม่มีในรายการแล้ว (ถูกถอดออกจากระบบกล้อง) หายจาก `cameras` ของ `/mobile/me` และ `/mobile/jobs*`, จาก `booking.deviceRefs` ของ `/mobile/jobs/{id}`, จาก `sessions` และจาก `gps:batch` ทันที โดย**ไม่มี** event `mobile:camera-status-changed` บอก แอปจะเห็นว่ากล้องหายไปเมื่อดึงข้อมูลครั้งถัดไป และ `POST /streams/live` ของกล้องนั้นตอบ 404 `DEVICE_NOT_FOUND` (ภาพสดที่เปิดอยู่ถูกตัด) · รหัสอ้างอิงที่ไม่ตรงกับกล้องใดยังอยู่ใน `booking.deviceRefs` ตามเดิม
 - กล้องที่ไม่มีสัญญาณ GPS เช่น อยู่ในอาคาร จะไม่มีจุดส่งมา และตอนนี้ยังไม่มี endpoint ตำแหน่งล่าสุดสำหรับแอป แผนที่ในแอปจึงว่างจนกว่าจะได้จุดแรก
 - event อื่นของเว็บ เช่น `alert:*` และ `session:opened` ไม่ส่งมาที่แอป
 
@@ -611,13 +618,14 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 }
 ```
 
-`DELETE /notifications/push-tokens/{id}` ใช้ `id` ที่ได้จาก `POST` หรือ `GET` ด้านบน ไม่ต้องใส่ตัว token ใน URL server ตอบ 204 ถ้าไม่ใช่ของตัวเองหรือไม่พบ server ตอบ 404 `PUSH_TOKEN_NOT_FOUND` ตอน logout server ลบ token ของเครื่องให้เอง แอปไม่ต้องเรียก endpoint นี้
+`DELETE /notifications/push-tokens/{id}` ใช้ `id` ที่ได้จาก `POST` หรือ `GET` ด้านบน ไม่ต้องใส่ตัว token ใน URL server ตอบ 204 ถ้าไม่ใช่ของตัวเองหรือไม่พบ server ตอบ 404 `PUSH_TOKEN_NOT_FOUND` ตอน logout จากเครื่องที่ยังไม่ผูก server ลบ token ของเครื่องให้เอง เครื่องที่ผูกแล้วเก็บ token ไว้ แอปไม่ต้องเรียก endpoint นี้ทั้งสองกรณี
 
 ### 8.2 เมื่อไรจะได้ push
 
 - ทีมมีใบงานใหม่ที่สร้างครั้งแรกในสถานะรอเริ่มงานหรือกำลังดำเนินการ ผู้รับคือหัวหน้าทีมที่ active และหัวหน้าที่ใบงานระบุ
-- server ส่งเฉพาะเครื่องที่ `pushEnabled = true` ไม่ถูกเพิกถอน และยังมี refresh token ที่ใช้ได้ เครื่องที่ logout ไปแล้ว token หมดอายุครบ 30 วัน หรือถูกตัดเพราะเปลี่ยนรหัสผ่านจากเครื่องอื่น จะไม่ได้ push
+- push ใบงานส่งเฉพาะเครื่องที่ `pushEnabled = true` ไม่ถูกเพิกถอน และผูกอยู่หรือยังมี refresh token ที่ใช้ได้ เครื่องที่ไม่ได้ผูกแล้ว logout, token หมดอายุครบ 30 วัน หรือถูกตัดเพราะเปลี่ยนรหัสผ่านจากเครื่องอื่น จะไม่ได้ push เครื่องที่ผูกไว้ยังได้แม้ logout
 - ถ้าส่งไม่สำเร็จ server ลองใหม่สูงสุด 5 ครั้ง ถ้าค้างเกิน 24 ชั่วโมง server เลิกส่ง แต่รายการยังอยู่ในกล่องข้อความ
+- รหัสยืนยันและแจ้งเตือนความปลอดภัยมีกติกาของตัวเอง และไม่ขึ้นกับ `pushEnabled` ดู device-binding-pin.md หัวข้อ 11
 - server ยกเลิก token ที่ FCM แจ้งว่าใช้ไม่ได้แล้วเอง
 
 ### 8.3 Payload
@@ -639,6 +647,8 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 - ค่าใน `data` เป็น string ทั้งหมด
 - เมื่อผู้ใช้กด notification ให้เปิด `GET /mobile/jobs/{data.workOrderId}` (deep link `bodycam://jobs/{workOrderId}`) แล้วเรียก `PATCH /notifications/{notificationId}/read`
 - ถ้าใบงานมีเวลาเริ่ม `body` จะต่อท้ายด้วย " · เริ่ม dd/MM/yyyy HH:mm" เป็นเวลาไทย
+
+payload ของรหัสยืนยันและแจ้งเตือนความปลอดภัยอยู่ใน device-binding-pin.md หัวข้อ 11
 
 ## 9. กล่องข้อความ (`/notifications`)
 
@@ -680,7 +690,7 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 | `PATCH /notifications/{id}/read` | `{ "id": "2", "readAt": "2026-12-02T14:05:41.982Z" }` เรียกซ้ำได้และจะได้ `readAt` ของครั้งแรก ถ้าไม่ใช่ของตัวเอง server ตอบ 404 `NOTIFICATION_NOT_FOUND` |
 | `POST /notifications/read-all` | `{ "updated": 1 }` คือจำนวนรายการที่เพิ่งเปลี่ยนเป็นอ่านแล้ว |
 
-- ตอนนี้ `type` มีค่าเดียวคือ `team-job-created` แอปควรข้าม type ที่ไม่รู้จัก แสดง `title` และ `body` ได้ แต่ไม่ต้องทำ deep link
+- `type` มี 2 ค่า: `team-job-created` (`data.workOrderId`) และ `security-notice` (`data.event` และ `data.deviceId` ถ้ามี ดู device-binding-pin.md หัวข้อ 11) แอปควรข้าม type ที่ไม่รู้จัก แสดง `title` และ `body` ได้ แต่ไม่ต้องทำ deep link
 - ใบงานที่ `data.workOrderId` ชี้ไปอาจถูกลบแล้ว เพราะระบบเก็บใบงานไว้ 3 เดือนหลังปิด ถ้าเปิดแล้วได้ 404 ให้แสดง "ไม่พบใบงาน"
 
 ## 10. Endpoint ที่แอปเรียกได้
@@ -690,6 +700,8 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 | กลุ่ม | endpoint |
 |---|---|
 | auth | `GET /auth/config`, `POST /auth/login`, `POST /auth/azure`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
+| ผูกเครื่อง + PIN | `POST /auth/device-binding`, `POST /auth/pin/challenge`, `POST /auth/pin/login`, `POST /auth/pin/change`, `POST /auth/pin/reset`, `POST /auth/device-binding/revoke` |
+| กู้บัญชีเอง | `POST /auth/password-reset/request`, `POST /auth/password-reset/verify`, `POST /auth/activation/request`, `GET /auth/activation/{requestId}`, `POST /auth/activation/verify`, `POST /auth/activation/{requestId}/resend` |
 | เครื่อง | `GET /auth/devices`, `PATCH /auth/devices/{id}`, `DELETE /auth/devices/{id}` |
 | งาน | `GET /mobile/me`, `GET /mobile/jobs`, `GET /mobile/jobs/{id}` |
 | ภาพสด | `POST /streams/live`, `POST /streams/{sessionToken}/stop`, `GET /streams/sessions` และ media ของ `playbackUrl` |
@@ -710,10 +722,13 @@ endpoint อื่นของเว็บทุกตัว เช่น แด
 
 ## 11. ตาราง error code ที่แอปต้องรู้จัก
 
+error ของผูกเครื่อง, PIN และกู้บัญชีเองอยู่ใน device-binding-pin.md หัวข้อ 13
+
 | HTTP | code | ที่ไหน |
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | ทุก endpoint ที่รับ body หรือ query |
 | 400 | `INVALID_CURRENT_PASSWORD`, `PASSWORD_NOT_SET` | `/auth/change-password` |
+| 423 | `ACCOUNT_LOCKED_TEMPORARY` | `/auth/change-password` (รหัสเดิมผิดครบ 3 ครั้ง หรือบัญชีถูกล็อกอยู่) |
 | 401 | `UNAUTHORIZED` | ทุก endpoint ที่ต้อง login |
 | 401 | `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED_TEMPORARY`, `ACCOUNT_DISABLED` | `/auth/login` และ `ACCOUNT_DISABLED` เกิดที่ `/auth/azure` ได้ด้วย |
 | 401 | `SSO_TOKEN_INVALID`, `SSO_ACCOUNT_NOT_FOUND` | `/auth/azure` |
@@ -729,6 +744,6 @@ endpoint อื่นของเว็บทุกตัว เช่น แด
 | 404 | `USER_DEVICE_NOT_FOUND` | `/auth/devices/{id}`, `POST /notifications/push-tokens` |
 | 404 | `NOTIFICATION_NOT_FOUND` | `PATCH /notifications/{id}/read` |
 | 404 | `PUSH_TOKEN_NOT_FOUND` | `DELETE /notifications/push-tokens/{id}` |
-| 429 | `TOO_MANY_REQUESTS` | `/auth/login`, `/auth/azure`, `/auth/refresh` |
+| 429 | `TOO_MANY_REQUESTS` | `/auth/login`, `/auth/azure`, `/auth/refresh` และ endpoint ใน device-binding-pin.md |
 | 429 | `STREAM_QUOTA_EXCEEDED` | `/streams/live` |
 | 502 | `STREAM_START_FAILED` | `/streams/live` |

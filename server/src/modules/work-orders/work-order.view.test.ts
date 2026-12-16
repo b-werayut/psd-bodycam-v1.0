@@ -75,8 +75,8 @@ describe('camerasOf', () => {
 
   it('a resolved camera takes its status; one without a cached status or not resolved at all shows unknown', () => {
     const resolved = new Map<string, ResolvedDevice>([
-      ['SIM-0001', { id: 7n, deviceCode: 'SIM-0001', name: 'กล้อง 1', vendorDeviceId: '1000027' }],
-      ['sim-0002', { id: 8n, deviceCode: 'SIM-0002', name: null, vendorDeviceId: '1000028' }],
+      ['SIM-0001', { id: 7n, deviceCode: 'SIM-0001', name: 'กล้อง 1', vendorDeviceId: '1000027', vendorMissingSince: null }],
+      ['sim-0002', { id: 8n, deviceCode: 'SIM-0002', name: null, vendorDeviceId: '1000028', vendorMissingSince: null }],
     ]);
     const statuses = new Map<string, DisplayStatus>([
       ['7', { platformState: 'online', platformStatusFetchedAt: '2026-11-03T01:00:00.000Z' }],
@@ -115,8 +115,8 @@ describe('camerasOf', () => {
 });
 
 describe('bookingFullOf', () => {
-  it('shows every booking field with ISO times, and a job stored without deviceRefs as an empty list', () => {
-    expect(bookingFullOf(record())).toEqual({
+  it('shows every booking field with ISO times and the device refs it is given', () => {
+    expect(bookingFullOf(record(), ['SIM-0001'])).toEqual({
       id: '41',
       sourceSystem: 'BOOKING',
       externalJobId: 'BK-41',
@@ -135,7 +135,7 @@ describe('bookingFullOf', () => {
       lastSyncedAt: '2026-11-03T01:00:05.000Z',
       detail: true,
     });
-    expect(bookingFullOf(record({ deviceRefs: null })).deviceRefs).toEqual([]);
+    expect(bookingFullOf(record({ deviceRefs: ['SIM-0001', 'SIM-0002'] }), ['SIM-0001']).deviceRefs).toEqual(['SIM-0001']);
   });
 });
 

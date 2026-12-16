@@ -19,6 +19,7 @@ let ctx: HttpContext;
 let owner: string;
 let other: string;
 let leader: string;
+let admin: string;
 let provider: LiveStreamProvider;
 let originalSettings: { key: string; value: string | null }[];
 const start = (auth = owner) => ctx.http.post('/api/streams/live').set('Authorization', auth).send({ deviceCode: CODE });
@@ -43,10 +44,12 @@ beforeAll(async () => {
     { username: `${PREFIX}owner`, role: 'OPERATOR' },
     { username: `${PREFIX}other`, role: 'OPERATOR' },
     { username: `${PREFIX}leader`, role: 'TEAM_LEADER' },
+    { username: `${PREFIX}admin`, role: 'ADMIN' },
   ], await hashPassword(PASSWORD));
   owner = await bearerFor(ctx.http, `${PREFIX}owner`, PASSWORD);
   other = await bearerFor(ctx.http, `${PREFIX}other`, PASSWORD);
   leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
+  admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   provider = ctx.app.get(LiveStreamProvider);
   await ctx.sql`update "Users" set "BookingEmployeeRef" = ${LEADER_REF} where "Username" = ${`${PREFIX}leader`}`;
   await cleanupBooking(ctx.sql, BOOKING);
@@ -57,7 +60,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, BOOKING);
   await ctx.sql`delete from "StreamingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" in (${CODE}, ${OTHER_CODE}))`;
-  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1 where "DeviceCode" = ${CODE}`;
+  await ctx.sql`update "Devices" set "StreamingEnabled" = true, "Status" = 1, "VendorMissingSince" = null where "DeviceCode" = ${CODE}`;
   await setting('streaming.enabled', 'true');
   await setting('streaming.max-concurrent-per-user', '3');
   vi.spyOn(provider, 'requestLive').mockResolvedValue({ vendorUrl: 'https://media.test/live/index.m3u8', vendorSessionId: 'vendor-test-live$1$0$0' });
@@ -186,6 +189,24 @@ describe('live wall HTTP sessions', () => {
     expect(partial.status).toBe(206);
     expect(partial.headers['content-range']).toBe('bytes 0-2/10 (bytes=0-2)');
     expect(partial.body).toEqual(Buffer.from([0, 1, 2]));
+  });
+  it('refuses live of a missing camera without org:manage', async () => {
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const hidden = await start();
+    expect(hidden.status).toBe(404);
+    expect(hidden.body.code).toBe('DEVICE_NOT_FOUND');
+    expect((await start(admin)).status).toBe(200);
+  });
+  it('ends an open live session when its camera goes missing', async () => {
+    const mine = (await start()).body;
+    const admins = (await start(admin)).body;
+    await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "DeviceCode" = ${CODE}`;
+    const cut = await ctx.http.get(mine.playbackUrl);
+    expect(cut.status).toBe(404);
+    expect(cut.body.code).toBe('STREAM_NOT_FOUND');
+    const [row] = await ctx.sql`select "Status", "EndReason" from "StreamingSessions" where "SessionToken" = ${mine.sessionToken}`;
+    expect(row).toEqual({ Status: 3, EndReason: 4 });
+    expect((await ctx.http.get(admins.playbackUrl)).status).toBe(200);
   });
   it('checks current device and account policy on every media request', async () => {
     const session = (await start()).body;

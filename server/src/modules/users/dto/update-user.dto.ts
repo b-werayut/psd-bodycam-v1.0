@@ -60,4 +60,10 @@ export class UpdateUserDto {
   @IsString()
   @MaxLength(64)
   bookingEmployeeRef?: string | null;
+
+  @Transform(emptyToNull)
+  @ValidateIf((o: UpdateUserDto) => o.employeeCode !== null && o.employeeCode !== undefined)
+  @IsString()
+  @Length(1, 32, { message: 'รหัสพนักงานยาวได้ไม่เกิน 32 ตัวอักษร' })
+  employeeCode?: string | null;
 }

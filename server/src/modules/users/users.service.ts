@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { hashPassword } from '../../common/auth/password';
 import { normalizeUsername } from '../../common/auth/username';
@@ -8,11 +8,15 @@ import { likePattern } from '../../common/http/page-query.dto';
 import { paged, type Paged } from '../../common/http/paged';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { PushTokens, Roles, Users } from '../../db/schema';
+import { AuthCodeRequests, PushTokens, Roles, UserDevices, Users } from '../../db/schema';
+import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS } from '../auth/device-binding/auth-code';
+import { UNBOUND } from '../auth/user-devices.service';
 import { USER_STATUS } from '../auth/lockout';
 import { reassignLeaderRef } from '../booking-integration/projection/leader-ref-reassign';
 import { TokensService } from '../auth/tokens.service';
 import { assertAssignableRole, canSeeUser } from './admin-protection';
+import { setupCodeApplies } from './setup-code/setup-code';
+import { NO_SETUP_CODE, SetupCodeService, type IssuedSetupCode } from './setup-code/setup-code.service';
 import type { CreateUserDto } from './dto/create-user.dto';
 import type { QueryUsersDto } from './dto/query-users.dto';
 import type { UpdateUserDto } from './dto/update-user.dto';
@@ -22,7 +26,7 @@ import {
   type SessionRevocationNotifier,
 } from './session-revocation.notifier';
 import { planUserAccessChange, userAccessBlockerOf } from './user-access-rules';
-import { toUserRow, type UserJoinedRow, type UserRowView } from './users.mapper';
+import { toUserRow, type CreatedUserView, type UserJoinedRow, type UserRowView } from './users.mapper';
 
 const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
 
@@ -31,7 +35,24 @@ const UNIQUE_CODES: Record<string, [string, string]> = {
   UQ_Users_Email: ['EMAIL_TAKEN', 'อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว'],
   UQ_Users_AzureObjectId: ['AZURE_ACCOUNT_TAKEN', 'บัญชี Microsoft นี้ผูกกับผู้ใช้อื่นแล้ว'],
   UQ_Users_BookingEmployeeRef: ['EMPLOYEE_REF_TAKEN', 'รหัสพนักงานนี้ผูกกับบัญชีอื่นแล้ว'],
+  UQ_Users_EmployeeCode: ['EMPLOYEE_CODE_TAKEN', 'รหัสพนักงานนี้ถูกใช้แล้ว'],
 };
+
+const TEAM_LEADER = 'TEAM_LEADER';
+
+const SELF_SERVICE_MESSAGE = {
+  web: 'ผู้ใช้ต้องตั้งรหัสผ่านเอง ใช้ปุ่มออกรหัสตั้งค่า',
+  mobile: 'ผู้ใช้ต้องตั้งรหัสผ่านเองในแอป ใช้ปุ่มรีเซ็ตการเข้าใช้',
+} as const;
+const passwordSelfService = (roleCode: string) =>
+  new AppException(400, 'PASSWORD_SELF_SERVICE', SELF_SERVICE_MESSAGE[roleCode === TEAM_LEADER ? 'mobile' : 'web']);
+const setupCodeNotApplicable = () =>
+  new AppException(400, 'SETUP_CODE_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีผู้ใช้เว็บ');
+const adminSetsPassword = (roleCode: string) => roleCode === TEAM_LEADER || setupCodeApplies(roleCode);
+const mobileAccessNotApplicable = () =>
+  new AppException(400, 'MOBILE_ACCESS_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีหัวหน้าทีม');
+
+const boundDevices = sql`${UserDevices} where ${UserDevices.UserId} = ${Users.Id} and ${UserDevices.BoundAt} is not null and not ${UserDevices.IsRevoked}`;
 
 const columns = {
   Id: Users.Id,
@@ -47,6 +68,18 @@ const columns = {
   LastLoginAt: Users.LastLoginAt,
   AzureObjectId: Users.AzureObjectId,
   BookingEmployeeRef: Users.BookingEmployeeRef,
+  EmployeeCode: Users.EmployeeCode,
+  SetupCodeExpiresAt: Users.SetupCodeExpiresAt,
+  HasPassword: sql<boolean>`${Users.PasswordHash} is not null`,
+  BoundDeviceCount: sql<number>`(select count(*)::int from ${boundDevices})`,
+  LastBoundAt: sql<Date | null>`(select max(${UserDevices.BoundAt}) from ${boundDevices})`.mapWith(UserDevices.BoundAt),
+  LastSelfResetAt: Users.LastSelfResetAt,
+  SelfServiceLockedAt: Users.SelfServiceLockedAt,
+  PendingActivationRequestId: sql<bigint | null>`(select max(${AuthCodeRequests.Id}) from ${AuthCodeRequests}
+    where ${AuthCodeRequests.UserId} = ${Users.Id} and ${AuthCodeRequests.Purpose} = ${AUTH_CODE_PURPOSE.ACTIVATION}
+    and ${AuthCodeRequests.Status} = ${AUTH_CODE_STATUS.PENDING_APPROVAL} and ${AuthCodeRequests.RequestExpiresAt} > now())`.mapWith(
+    AuthCodeRequests.Id,
+  ),
 };
 
 @Injectable()
@@ -54,6 +87,7 @@ export class UsersService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly tokens: TokensService,
+    private readonly setupCodes: SetupCodeService,
     @Inject(SESSION_REVOCATION_NOTIFIER) private readonly notifier: SessionRevocationNotifier,
   ) {}
 
@@ -82,15 +116,24 @@ export class UsersService {
     return toUserRow(await this.visible(actor, id), actor);
   }
 
-  async create(actor: AuthUser, dto: CreateUserDto): Promise<UserRowView> {
+  async create(actor: AuthUser, dto: CreateUserDto): Promise<CreatedUserView> {
     assertAssignableRole(actor.roleCode, dto.roleCode);
+    if (dto.password && adminSetsPassword(dto.roleCode)) throw passwordSelfService(dto.roleCode);
     const roleId = await this.roleIdOf(dto.roleCode);
     const username = normalizeUsername(dto.username);
     const employeeRef = dto.bookingEmployeeRef ?? null;
-    await this.assertAvailable({ username, email: dto.email, azureObjectId: dto.azureObjectId, bookingEmployeeRef: employeeRef });
+    const employeeCode = dto.employeeCode ?? null;
+    await this.assertAvailable({
+      username,
+      email: dto.email,
+      azureObjectId: dto.azureObjectId,
+      bookingEmployeeRef: employeeRef,
+      employeeCode,
+    });
 
     const passwordHash = dto.password ? await hashPassword(dto.password) : null;
-    const row = await this.db.transaction(async (tx) => {
+    const issueCode = setupCodeApplies(dto.roleCode) && !dto.azureObjectId;
+    const { row, issued } = await this.db.transaction(async (tx) => {
       const [inserted] = await tx
         .insert(Users)
         .values({
@@ -103,6 +146,7 @@ export class UsersService {
           PasswordHash: passwordHash,
           AzureObjectId: dto.azureObjectId ?? null,
           BookingEmployeeRef: employeeRef,
+          EmployeeCode: employeeCode,
           Status: USER_STATUS.ACTIVE,
           CreatedBy: actor.id,
           UpdatedBy: actor.id,
@@ -110,13 +154,20 @@ export class UsersService {
         .returning({ Id: Users.Id })
         .catch(rethrowUnique);
       if (employeeRef !== null) await reassignLeaderRef(tx, inserted.Id, employeeRef);
-      return inserted;
+      const code: IssuedSetupCode | null = issueCode ? await this.setupCodes.issue(tx, inserted.Id) : null;
+      return { row: inserted, issued: code };
     });
-    return this.findOne(actor, row.Id);
+    return {
+      ...(await this.findOne(actor, row.Id)),
+      setupCode: issued?.setupCode ?? null,
+      setupCodeExpiresAt: issued?.setupCodeExpiresAt ?? null,
+    };
   }
 
   async update(actor: AuthUser, id: bigint, dto: UpdateUserDto): Promise<UserRowView> {
     const target = await this.visible(actor, id);
+    const nextRole = dto.roleCode ?? target.RoleCode;
+    if (dto.password && adminSetsPassword(nextRole)) throw passwordSelfService(nextRole);
     const username = dto.username === undefined ? undefined : normalizeUsername(dto.username);
     if (username !== undefined && username !== normalizeUsername(target.Username) &&
       (target.AzureObjectId || dto.azureObjectId)) {
@@ -141,6 +192,7 @@ export class UsersService {
     if (dto.roleCode !== undefined) {
       assertAssignableRole(actor.roleCode, dto.roleCode);
       changes.RoleId = await this.roleIdOf(dto.roleCode);
+      if (!setupCodeApplies(dto.roleCode)) Object.assign(changes, NO_SETUP_CODE);
     }
     if (username !== undefined) changes.Username = username;
     if (dto.firstName !== undefined) changes.FirstName = dto.firstName;
@@ -150,12 +202,14 @@ export class UsersService {
     if (dto.azureObjectId !== undefined) changes.AzureObjectId = dto.azureObjectId;
     const refChanged = dto.bookingEmployeeRef !== undefined && dto.bookingEmployeeRef !== target.BookingEmployeeRef;
     if (refChanged) changes.BookingEmployeeRef = dto.bookingEmployeeRef;
+    if (dto.employeeCode !== undefined) changes.EmployeeCode = dto.employeeCode;
     await this.assertAvailable(
       {
         username,
         email: dto.email,
         azureObjectId: dto.azureObjectId,
         bookingEmployeeRef: refChanged ? dto.bookingEmployeeRef : undefined,
+        employeeCode: dto.employeeCode,
       },
       id,
     );
@@ -167,6 +221,12 @@ export class UsersService {
     });
     if (dto.password) await this.cutAllSessions(id, REVOKE_REASON.PASSWORD_RESET);
     return this.findOne(actor, id);
+  }
+
+  async issueSetupCode(actor: AuthUser, id: bigint): Promise<IssuedSetupCode> {
+    const target = await this.visible(actor, id);
+    if (!setupCodeApplies(target.RoleCode)) throw setupCodeNotApplicable();
+    return this.setupCodes.issue(this.db, id);
   }
 
   async setAccess(actor: AuthUser, id: bigint, enabled: boolean) {
@@ -192,6 +252,46 @@ export class UsersService {
     return { userId: id.toString(), username: target.Username, enabled, changed: plan.changed, ...cut };
   }
 
+  async resetMobileAccess(actor: AuthUser, id: bigint): Promise<UserRowView> {
+    await this.teamLeader(actor, id);
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(Users)
+        .set({
+          PasswordHash: null,
+          PinHash: null,
+          PinSetAt: null,
+          SelfServiceFailedCount: 0,
+          SelfServiceLockedAt: null,
+          FailedLoginCount: 0,
+          LockedUntil: null,
+          UpdatedAt: new Date(),
+          UpdatedBy: actor.id,
+        })
+        .where(eq(Users.Id, id));
+      await tx
+        .update(AuthCodeRequests)
+        .set({ Status: AUTH_CODE_STATUS.SUPERSEDED, CodeSealed: null })
+        .where(
+          and(
+            eq(AuthCodeRequests.UserId, id),
+            inArray(AuthCodeRequests.Status, [AUTH_CODE_STATUS.PENDING_APPROVAL, AUTH_CODE_STATUS.CODE_SENT, AUTH_CODE_STATUS.EXPIRED]),
+          ),
+        );
+    });
+    await this.cutAllSessions(id, REVOKE_REASON.ACCESS_RESET);
+    return this.findOne(actor, id);
+  }
+
+  async unlockSelfService(actor: AuthUser, id: bigint): Promise<UserRowView> {
+    await this.teamLeader(actor, id);
+    await this.db
+      .update(Users)
+      .set({ SelfServiceFailedCount: 0, SelfServiceLockedAt: null, UpdatedAt: new Date(), UpdatedBy: actor.id })
+      .where(eq(Users.Id, id));
+    return this.findOne(actor, id);
+  }
+
   async remove(actor: AuthUser, id: bigint): Promise<void> {
     await this.visible(actor, id);
     if (id === actor.id) throw new AppException(400, 'CANNOT_DELETE_SELF', 'ลบบัญชีของตัวเองไม่ได้');
@@ -209,6 +309,7 @@ export class UsersService {
   async cutAllSessions(userId: bigint, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
     const result = await this.db.transaction(async (tx) => {
       const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
+      await tx.update(UserDevices).set(UNBOUND).where(eq(UserDevices.UserId, userId));
       const pushed = await tx
         .update(PushTokens)
         .set({ IsRevoked: true })
@@ -248,6 +349,12 @@ export class UsersService {
     return row;
   }
 
+  private async teamLeader(actor: AuthUser, id: bigint): Promise<UserJoinedRow> {
+    const target = await this.visible(actor, id);
+    if (target.RoleCode !== TEAM_LEADER) throw mobileAccessNotApplicable();
+    return target;
+  }
+
   private async roleIdOf(code: string): Promise<bigint> {
     const [role] = await this.db.select({ Id: Roles.Id }).from(Roles).where(eq(Roles.Code, code)).limit(1);
     if (!role) throw new AppException(400, 'UNKNOWN_ROLE', `ไม่พบบทบาท '${code}'`);
@@ -255,7 +362,13 @@ export class UsersService {
   }
 
   private async assertAvailable(
-    values: { username?: string; email?: string | null; azureObjectId?: string | null; bookingEmployeeRef?: string | null },
+    values: {
+      username?: string;
+      email?: string | null;
+      azureObjectId?: string | null;
+      bookingEmployeeRef?: string | null;
+      employeeCode?: string | null;
+    },
     exceptId?: bigint,
   ): Promise<void> {
     const checks: [keyof typeof UNIQUE_CODES, SQL | undefined][] = [
@@ -266,6 +379,7 @@ export class UsersService {
         'UQ_Users_BookingEmployeeRef',
         values.bookingEmployeeRef ? eq(Users.BookingEmployeeRef, values.bookingEmployeeRef) : undefined,
       ],
+      ['UQ_Users_EmployeeCode', values.employeeCode ? sql`lower(${Users.EmployeeCode}) = lower(${values.employeeCode})` : undefined],
     ];
     for (const [constraint, condition] of checks) {
       if (!condition) continue;

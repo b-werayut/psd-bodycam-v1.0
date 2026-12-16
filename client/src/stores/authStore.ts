@@ -4,7 +4,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 
 export type { AuthUser, RoleCode } from '@/features/auth/auth.contract';
 
-export type AuthNotice = { key: TranslationKey; params?: Record<string, string> };
+export type AuthNotice = { key: TranslationKey; params?: Record<string, string>; username?: string };
 
 type AuthState = {
   accessToken: string | null;
