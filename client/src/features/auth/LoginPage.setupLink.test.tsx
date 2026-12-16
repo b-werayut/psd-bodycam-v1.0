@@ -1,17 +1,20 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { AxiosError } from 'axios';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { translate } from '@/i18n/translate';
 import { useAuthStore } from '@/stores/authStore';
 import { ThemeProvider } from '@/theme/ThemeProvider';
+import { Toaster } from '@/components/ui/sonner';
 import { authApi } from './auth.api';
 import { LoginPage } from './LoginPage';
 import { completeAzureSignIn } from './msalClient';
 
 vi.mock('./auth.api', () => ({
-  authApi: { config: vi.fn(), login: vi.fn(), loginWithAzure: vi.fn() },
+  authApi: { config: vi.fn(), login: vi.fn(), loginWithAzure: vi.fn(), setupPassword: vi.fn() },
 }));
 vi.mock('./msalClient', () => ({
   startAzureSignIn: vi.fn(),
@@ -25,14 +28,21 @@ class ResizeObserverStub {
   disconnect() {}
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname}{location.search}{location.hash}|{location.key}</output>;
+}
+
 function renderLogin(state?: unknown) {
   window.localStorage.setItem('bodycam.language', 'th');
   return render(
     <LanguageProvider>
       <ThemeProvider>
-        <MemoryRouter initialEntries={[{ pathname: '/login', state }]}>
+        <MemoryRouter initialEntries={[{ pathname: '/login', search: '?source=internal', hash: '#credentials', state }]}>
           <LoginPage />
+          <LocationProbe />
         </MemoryRouter>
+        <Toaster />
       </ThemeProvider>
     </LanguageProvider>,
   );
@@ -40,7 +50,7 @@ function renderLogin(state?: unknown) {
 
 const SETUP_LINK = translate('th', 'auth.setupLink');
 
-describe('LoginPage setup password link', () => {
+describe('LoginPage inline password setup', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
@@ -52,10 +62,76 @@ describe('LoginPage setup password link', () => {
     vi.resetAllMocks();
   });
 
-  it('links to /setup-password while password sign-in is on', async () => {
+  it('switches both ways within the same card and URL, retaining the username and clearing the password', async () => {
+    const events = userEvent.setup();
     vi.mocked(authApi.config).mockResolvedValue({ sso: { enabled: false }, passwordLogin: { enabled: true } });
+    const { container } = renderLogin();
+    const switchButton = await screen.findByRole('button', { name: SETUP_LINK });
+    const scene = container.querySelector('.auth-form-scene');
+    const backdrop = container.querySelector('[data-slot="auth-security-backdrop"]');
+    const location = screen.getByTestId('location').textContent;
+    await events.type(screen.getByLabelText(translate('th', 'auth.username')), 'operator1');
+    await events.type(screen.getByLabelText(translate('th', 'auth.password')), 'old-password');
+    await events.click(switchButton);
+
+    expect(await screen.findByRole('heading', { name: translate('th', 'auth.setup.title') })).toBeInTheDocument();
+    expect(screen.getByLabelText(translate('th', 'auth.username'))).toHaveValue('operator1');
+    expect(screen.getByLabelText(translate('th', 'auth.username'))).toHaveFocus();
+    expect(screen.getByTestId('location')).toHaveTextContent(location!);
+    expect(container.querySelector('[data-slot="auth-security-backdrop"]')).toBe(backdrop);
+    expect(container.querySelector('.auth-form-scene')).toBe(scene);
+    expect(screen.getByRole('region', { name: translate('th', 'auth.setup.title') })).toBeInTheDocument();
+
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.code')), 'temporary-code');
+    await events.click(screen.getByRole('button', { name: translate('th', 'auth.setup.back') }));
+    expect(await screen.findByRole('heading', { name: 'Body Worn Camera' })).toBeInTheDocument();
+    expect(screen.getByLabelText(translate('th', 'auth.username'))).toHaveValue('operator1');
+    expect(screen.getByLabelText(translate('th', 'auth.password'))).toHaveValue('');
+    expect(screen.getByTestId('location')).toHaveTextContent(location!);
+
+    await events.click(screen.getByRole('button', { name: SETUP_LINK }));
+    expect(await screen.findByLabelText(translate('th', 'auth.setup.code'))).toHaveValue('');
+    expect(authApi.config).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets the password and returns to login with the username and password focus without navigating', async () => {
+    const events = userEvent.setup();
+    vi.mocked(authApi.config).mockResolvedValue({ sso: { enabled: false }, passwordLogin: { enabled: true } });
+    vi.mocked(authApi.setupPassword).mockResolvedValue(undefined);
+    renderLogin({ from: '/tracking' });
+    await events.click(await screen.findByRole('button', { name: SETUP_LINK }));
+    await events.type(await screen.findByLabelText(translate('th', 'auth.username')), 'op9');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.code')), 'abcd-efgh');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.newPassword')), 'New-Password-1');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.confirmPassword')), 'New-Password-1');
+    await events.click(screen.getByRole('button', { name: translate('th', 'auth.setup.submit') }));
+
+    expect(authApi.setupPassword).toHaveBeenCalledWith({ username: 'op9', setupCode: 'abcd-efgh', newPassword: 'New-Password-1' });
+    expect(await screen.findByRole('heading', { name: 'Body Worn Camera' })).toBeInTheDocument();
+    expect(screen.getByLabelText(translate('th', 'auth.username'))).toHaveValue('op9');
+    expect(screen.getByLabelText(translate('th', 'auth.password'))).toHaveValue('');
+    expect(screen.getByLabelText(translate('th', 'auth.password'))).toHaveFocus();
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?source=internal#credentials|default');
+    expect(await screen.findByText(translate('th', 'auth.setup.done'))).toBeInTheDocument();
+    expect(authApi.config).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an invalid code error in the setup form without navigating', async () => {
+    const events = userEvent.setup();
+    const error = new AxiosError('Request failed');
+    error.response = { status: 400, data: { code: 'SETUP_CODE_INVALID', message: 'รหัสตั้งค่าไม่ถูกต้อง' } } as never;
+    vi.mocked(authApi.config).mockResolvedValue({ sso: { enabled: false }, passwordLogin: { enabled: true } });
+    vi.mocked(authApi.setupPassword).mockRejectedValue(error);
     renderLogin();
-    expect(await screen.findByRole('link', { name: SETUP_LINK })).toHaveAttribute('href', '/setup-password');
+    await events.click(await screen.findByRole('button', { name: SETUP_LINK }));
+    await events.type(await screen.findByLabelText(translate('th', 'auth.username')), 'op9');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.code')), 'invalid-code');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.newPassword')), 'New-Password-1');
+    await events.type(screen.getByLabelText(translate('th', 'auth.setup.confirmPassword')), 'New-Password-1');
+    await events.click(screen.getByRole('button', { name: translate('th', 'auth.setup.submit') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('รหัสตั้งค่าไม่ถูกต้อง');
+    expect(screen.getByRole('heading', { name: translate('th', 'auth.setup.title') })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?source=internal#credentials|default');
   });
 
   it('hides the link when password sign-in is off', async () => {
@@ -70,7 +146,7 @@ describe('LoginPage setup password link', () => {
     });
     renderLogin();
     await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
-    expect(screen.queryByRole('link', { name: SETUP_LINK })).toBeNull();
+    expect(screen.queryByRole('button', { name: SETUP_LINK })).toBeNull();
   });
 
   it('prefills the username passed in the location state', async () => {

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Eye, Route, Search, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import {
   AsyncState,
@@ -32,6 +32,7 @@ import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { useAppNavigate } from '@/lib/useAppNavigate';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
 import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
 import { workOrdersApi, workOrderCameraStatusSchema, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
@@ -58,7 +59,7 @@ export function WorkOrdersPage() {
   const { t, language } = useLanguage();
   const canWatchLive = usePermission('streaming:view-live');
   const canViewRouteHistory = usePermission('tracking:history');
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const [routingId, setRoutingId] = useState<string | null>(null);
   const openRouteHistory = async (row: WorkOrderRow) => {
     const link = routeHistoryOf(row);

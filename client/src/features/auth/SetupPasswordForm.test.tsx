@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Toaster } from '@/components/ui/sonner';
@@ -9,15 +9,17 @@ import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { translate } from '@/i18n/translate';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { authApi } from './auth.api';
-import { SetupPasswordPage } from './SetupPasswordPage';
+import { SetupPasswordForm } from './SetupPasswordForm';
 
 vi.mock('./auth.api', () => ({ authApi: { setupPassword: vi.fn() } }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate('th', key);
 
-function LoginProbe() {
-  const location = useLocation();
-  return <p data-testid="login">{JSON.stringify(location.state)}</p>;
+function FormHarness() {
+  const [loginUsername, setLoginUsername] = useState<string | null>(null);
+  return loginUsername !== null
+    ? <p data-testid="login">{loginUsername}</p>
+    : <SetupPasswordForm onSuccess={setLoginUsername} onBack={setLoginUsername} />;
 }
 
 function renderPage() {
@@ -25,12 +27,7 @@ function renderPage() {
   return render(
     <LanguageProvider>
       <ThemeProvider>
-        <MemoryRouter initialEntries={['/setup-password']}>
-          <Routes>
-            <Route path="/setup-password" element={<SetupPasswordPage />} />
-            <Route path="/login" element={<LoginProbe />} />
-          </Routes>
-        </MemoryRouter>
+        <FormHarness />
         <Toaster />
       </ThemeProvider>
     </LanguageProvider>,
@@ -51,7 +48,7 @@ async function fill(events: ReturnType<typeof userEvent.setup>, confirm = 'New-P
   await events.click(screen.getByRole('button', { name: t('auth.setup.submit') }));
 }
 
-describe('SetupPasswordPage', () => {
+describe('SetupPasswordForm', () => {
   beforeEach(() => {
     vi.mocked(authApi.setupPassword).mockReset();
   });
@@ -76,7 +73,7 @@ describe('SetupPasswordPage', () => {
     expect(authApi.setupPassword).not.toHaveBeenCalled();
   });
 
-  it('sends the code as typed and goes to the login page with the username', async () => {
+  it('sends the code as typed and returns the username on success', async () => {
     const events = userEvent.setup();
     vi.mocked(authApi.setupPassword).mockResolvedValue(undefined);
     renderPage();
@@ -88,7 +85,7 @@ describe('SetupPasswordPage', () => {
         newPassword: 'New-Password-1',
       }),
     );
-    expect(await screen.findByTestId('login')).toHaveTextContent('{"username":"op9"}');
+    expect(await screen.findByTestId('login')).toHaveTextContent('op9');
     expect(await screen.findByText(t('auth.setup.done'))).toBeInTheDocument();
   });
 
@@ -111,8 +108,11 @@ describe('SetupPasswordPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t('auth.setup.tooMany'));
   });
 
-  it('links back to the login page', () => {
+  it('returns the draft username when going back to login', async () => {
+    const events = userEvent.setup();
     renderPage();
-    expect(screen.getByRole('link', { name: t('auth.setup.back') })).toHaveAttribute('href', '/login');
+    await events.type(screen.getByLabelText(t('auth.username')), 'operator1');
+    await events.click(screen.getByRole('button', { name: t('auth.setup.back') }));
+    expect(await screen.findByTestId('login')).toHaveTextContent('operator1');
   });
 });

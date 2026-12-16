@@ -138,7 +138,7 @@ async function verifyMotion() {
           const transition = original(...args);
           transition.ready.then(() => {
             window.motionAnimations = document.getAnimations().filter(animation => /page-content|view-transition/.test(animation.animationName || ''));
-            sample.animations = window.motionAnimations.map(animation => ({ name: animation.animationName, duration: animation.effect.getTiming().duration }));
+            sample.animations = window.motionAnimations.map(animation => ({ name: animation.animationName, duration: animation.effect.getTiming().duration, delay: animation.effect.getTiming().delay }));
             if (window.pauseMotion) window.motionAnimations.forEach(animation => { animation.pause(); animation.currentTime = 0; });
             sample.ready = true;
           }).catch(() => {});
@@ -155,10 +155,24 @@ async function verifyMotion() {
       await page.waitForURL('**/work-orders');
       await page.waitForFunction(() => window.motionSamples.some(sample => sample.ready));
       const samples = await page.evaluate(() => window.motionSamples);
-      if (mode === 'normal') assert.ok(samples.some(sample => sample.animations.some(animation => animation.name === 'page-content-enter')), 'Native content transition runs');
+      if (mode === 'normal') {
+        const incoming = samples.flatMap(sample => sample.animations).find(animation => animation.name === 'page-content-enter');
+        const outgoing = samples.flatMap(sample => sample.animations).find(animation => animation.name === 'page-content-leave');
+        assert.ok(incoming && outgoing, 'Native content transition runs');
+        assert.ok(incoming.delay >= outgoing.delay + outgoing.duration, 'Incoming page waits for the outgoing page');
+      }
       if (mode === 'reduced') assert.ok(samples.every(sample => sample.animations.length === 0), 'Reduced motion removes route animation');
       for (let frame = 0; frame < 7; frame++) {
-        if (mode === 'normal') await page.evaluate(time => window.motionAnimations.forEach(animation => { animation.currentTime = time; }), [0, 30, 60, 90, 120, 150, 180][frame]);
+        if (mode === 'normal') {
+          const time = [0, 90, 180, 270, 390, 510, 600][frame];
+          await page.evaluate(time => window.motionAnimations.forEach(animation => { animation.currentTime = time; }), time);
+          const visibility = await page.evaluate(() => ({
+            old: Number(getComputedStyle(document.documentElement, '::view-transition-old(page-content)').opacity),
+            next: Number(getComputedStyle(document.documentElement, '::view-transition-new(page-content)').opacity),
+          }));
+          if (time < 180) assert.equal(visibility.next, 0, 'Incoming page stays hidden during exit');
+          else assert.equal(visibility.old, 0, 'Outgoing page is gone before entry');
+        }
         await page.screenshot({ path: path.join(directory, 'frame-' + String(frame).padStart(2, '0') + '.png'), clip: { x: 232, y: 56, width: 1208, height: 904 } });
       }
       if (mode === 'normal') await page.evaluate(() => window.motionAnimations.forEach(animation => animation.finish()));

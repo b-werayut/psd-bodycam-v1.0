@@ -27,7 +27,6 @@ describe('appRoutes lazy loaders', () => {
     const lazyRoutes = flatten(appRoutes).filter((route) => typeof route.lazy === 'function');
     expect(lazyRoutes.map((route) => route.path ?? 'index')).toEqual([
       '/login',
-      '/setup-password',
       '/',
       'index',
       'live-wall',

@@ -17,9 +17,21 @@ describe('useAppNavigate', () => {
   it('forwards the target and options to the router', () => {
     const { result } = renderHook(() => useAppNavigate());
 
-    result.current('/login', { replace: true });
+    result.current('/users', { replace: true });
 
-    expect(navigate).toHaveBeenCalledWith('/login', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/users', { viewTransition: true, replace: true });
+  });
+
+  it('keeps navigation back to login outside the authenticated page transition', () => {
+    const { result } = renderHook(() => useAppNavigate());
+    result.current('/login', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/login', { viewTransition: false, replace: true });
+  });
+
+  it('allows callers to explicitly disable a view transition', () => {
+    const { result } = renderHook(() => useAppNavigate());
+    result.current('/users', { viewTransition: false });
+    expect(navigate).toHaveBeenCalledWith('/users', { viewTransition: false });
   });
 
   it('swallows a rejected navigation', async () => {

@@ -111,10 +111,10 @@ describe('router', () => {
     expect(screen.queryByRole('banner')).toBeNull();
   });
 
-  it('opens the setup password page without signing in', async () => {
+  it('returns 404 for the removed standalone setup password page', async () => {
+    signIn(['dashboard:view']);
     renderAt('/setup-password');
-    expect(await screen.findByRole('heading', { level: 1, name: t('auth.setup.title') })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+    expect(await screen.findByText(t('common.notFound.title'))).toBeInTheDocument();
   });
 
   it('redirects unauthenticated users to the login page', async () => {
