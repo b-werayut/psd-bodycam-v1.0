@@ -163,6 +163,88 @@ The detailed contracts below describe the resulting implementation. CSS tokens a
 
 The login follows the approved original Prism Glass reference: use the existing background without an extra blue/teal light layer. Preserve the frosted translucent card with 44% white in light mode, 58% navy in dark mode, a 32px backdrop blur, soft edge highlights and depth shadows. Inputs use the original pale blue borders in light mode and subtle white borders in dark mode. Retain clear field labels, visible keyboard focus and inline validation feedback. Keep the centered footer, existing layout, copy, navigation sizing and authentication behavior.
 
+The latest approved composition and motion are recorded in the [Login and password setup baseline](#approved-login-and-password-setup-baseline--17-december-2026) below.
+
+## Approved Login and password setup baseline — 17 December 2026
+
+This records the user's approved Login and inline password setup cards, including the final single-column setup layout and centered **02 — Soft Tonal** request button. Use this section and its screenshots as the baseline for future auth UI changes unless the user requests a new design. Earlier Slide + Fade, full flip, two-card flip and two-column password proposals are superseded. This auth-specific baseline does not change the operational workspace design above.
+
+### Theme and material
+
+Keep the original [Prism Glass background](src/assets/auth/prism-glass-background.webp), PSD logo assets and Noto Sans Thai Variable. The background covers the viewport, stays centered and has no additional blue/teal glow. Both cards share a responsive scene with a **430px maximum width**, **16px corner radius**, a **1px glass edge**, subtle inner highlights and depth shadows. Keep the language/theme dock at the top right.
+
+| Property | Light theme | Dark theme |
+| --- | --- | --- |
+| Page canvas | `#dfeafa` | `#111d32` |
+| Background image filter | `saturate(0.92)` | `saturate(0.64) brightness(0.26)` |
+| Glass card fill | `rgb(255 255 255 / 0.44)` | `rgb(20 33 55 / 0.58)` |
+| Glass edge | `rgb(255 255 255 / 0.78)` | `rgb(183 224 255 / 0.22)` |
+| Card backdrop filter | `blur(32px) saturate(1.3)` | `blur(32px) saturate(1.18)` |
+| Primary action / hover / active | `#16466a` / `#103a5a` / `#0d304d` | `#215b82` / `#1b5075` / `#164566` |
+| Muted auth copy | `oklch(0.43 0.03 255)` | `oklch(0.78 0.025 255)` |
+| Soft Tonal request fill / text | `#e5eff7` / `#173d59` | `#20394f` / `#d9eafa` |
+| Soft Tonal request hover / active | `#d7e7f3` / `#cbdfee` | `#29475f` / `#31536e` |
+
+Card titles use **20px/28px**, semibold, with `-0.01em` letter spacing. Login supporting copy uses **16px/24px**; setup supporting copy uses **14px/20px**. Captions use **12px/18px**. Keep the existing semantic field typography, clear labels, pale blue field edges in light mode, subtle white edges in dark mode and visible keyboard focus.
+
+### Layout contract
+
+- **Login:** retain the centered PSD `ThemeLogo`, `Body Worn Camera` title, supporting text, configured authentication methods, full-width primary action, inline setup switch and centered audit footer. SSO/password availability comes from auth configuration; the reference images show both enabled.
+- **Setup header:** use the small **20px `KeyRound` outline icon**, stroke `1.5`, beside the centered `ตั้งรหัสผ่าน` title, followed by the centered supporting sentence. The setup card has no PSD logo. Preserve the airy **32px top padding** and **16px gap below the header**.
+- **Setup body:** horizontal padding **24px**, growing to **32px from 640px**; bottom padding **12px**. Keep username, setup code, new password and password confirmation in **four full-width rows at every breakpoint**. Field groups have **12px vertical gaps**. Do not put the two password fields side by side.
+- **Password hint:** place `อย่างน้อย 10 ตัวอักษร` on the new-password label row, right aligned, with wrapping when needed. Keep its accessible description connected to the field.
+- **Controls:** credential fields remain **46px high**, with **8px corners**. Primary auth buttons remain **48px high**. Each eye toggle retains a **44px target** and the password input reserves **48px right padding (`pr-12`)**, including when callers supply horizontal padding. Long visible or masked passwords must never run beneath the eye icon.
+- **Request code section:** fine top divider, **16px top margin**, **12px top padding** and **8px internal gap**. Center its helper copy. The Soft Tonal button is full width, at least **44px high**, with **12px corners**, **12px horizontal / 10px vertical padding**, and **14px medium** text. Center the complete `ShieldKeyhole + label + ArrowRight` group, with **10px gaps** and **16px icons**, stroke `1.5`. Icons are decorative; the label may wrap.
+- **Setup footer:** centered `ArrowLeft + กลับไปหน้าเข้าสู่ระบบ`, separated by a fine border. Use **6px vertical footer padding** and retain the **44px minimum back-button target**.
+- **Short viewports:** at viewport heights **780px or less**, setup uses **8px page padding vertically** and **0px stage padding vertically**. Preserve the existing responsive Login spacing independently.
+
+At the captured default Thai state, the setup card is **646px high** and fits without document or internal vertical scrolling at **1280×720** and **390×844**. These are reference measurements, not a fixed card height. Allow content to grow for translations, validation, server feedback, zoom and the on-screen keyboard; keep all controls reachable. Do not hide vertical overflow to conceal layout problems or shrink touch targets to match a screenshot.
+
+### Motion contract
+
+The initial page arrival and the switch between cards are separate animations. Preserve both.
+
+| Interaction | Approved motion | Timing |
+| --- | --- | --- |
+| First Login arrival | Gentle side reveal: opacity `0 → 1`, `translateX(24px) → 0`, `rotateY(-4deg) → 0`, perspective `1600px`. No arrival from below. | **900ms**, `cubic-bezier(0.22, 0.8, 0.32, 1)` |
+| Incoming form | Depth + Blur: `y: 6 → 0`, `z: -100 → 0`, `rotateY: ±7deg → 0`, `scale: 0.965 → 1`, `blur: 8px → 0`. Setup direction is `+1`, Login is `-1`. | **120ms delay + 880ms**, easing `[0.22, 0.8, 0.32, 1]`; opacity `0 → 1` over **650ms** with the same delay and `EASE.fade` |
+| Outgoing form | `y: 0 → 3`, `z: 0 → -70`, `rotateY: direction × -6deg`, `scale: 1 → 0.97`, `opacity: 1 → 0`, `blur: 0 → 6px`. | **500ms**, `EASE.fade = [0.4, 0, 0.6, 1]` |
+| Card height after a switch | Smoothly follow measured incoming content height. Set the initial height immediately so the card does not rise from a zero-height wrapper. | **1000ms** after switching; **0ms** on initial mount |
+| Transient cast shadow | Opacity `[0, 0.12, 0]`, scale X `[1, 0.94, 1]`, Y `[0, 5, 0]`, keyframe positions `[0, 0.4, 1]`. | **1000ms**, `EASE.inOut = [0.65, 0, 0.35, 1]` |
+
+The complete switch settles in **1 second**, with a soft deceleration. Keep `AnimatePresence initial={false} mode="sync"` and the scene's `perspective: 1600px`, origin `50% 45%` and `preserve-3d`. The overlap is intentional for this depth transition; retain the fading/blurred exit rather than abruptly replacing the visible card. The initial `.auth-form-scene` reveal runs on mount and does not replay on each form switch. Legacy upward entrance keyframes must not be applied to the active `AuthFormCard`.
+
+Three.js supplies only the subtle directional reflection on the card during the switch. Keep its lazy loading, graceful fallback when WebGL/loading is unavailable, cancellation of late work, animation cleanup and context release. The form must remain usable without the reflection.
+
+Honor `prefers-reduced-motion`: remove the decorative entrance, depth/blur movement, reflection, shadow animation and height delay; switch directly and focus the destination immediately. Normally the departing panel becomes `aria-hidden`, loses focus and stops receiving pointer input; the arriving panel stays `aria-busy` and non-interactive until its animation completes, then receives focus.
+
+### Navigation and behavior to preserve
+
+Both views live on **`/login`**. Switching forms must preserve the current URL, including query and hash; do not restore a separate `/setup-password` page. Retain username continuity and sensitive-field resets, focus on setup username after opening, focus on Login username after going back, and focus on Login password after successful setup. Keep authentication, request-code loading/success/error states, validation, permission rules and Thai/English translations intact.
+
+### Approved screenshot references
+
+Captured **17 December 2026** from the current client source in an isolated local preview with SSO and password login enabled. No credentials were entered and no forms were submitted; `somchai.s` and `XXXX-XXXX` are placeholders. Focus rings shown after a form switch are intentional. These are settled UI references; animation timing is specified above rather than inferred from a still image.
+
+| Reference state | Login | Password setup |
+| --- | --- | --- |
+| Light, desktop: Login **1280×900**, setup **1280×720** | ![Approved light desktop Login](../docs/design/auth/2026-12-17/login-desktop-light.jpg) | ![Approved light desktop password setup](../docs/design/auth/2026-12-17/setup-desktop-light.jpg) |
+| Dark, desktop: Login **1280×900**, setup **1280×720** | ![Approved dark desktop Login](../docs/design/auth/2026-12-17/login-desktop-dark.jpg) | ![Approved dark desktop password setup](../docs/design/auth/2026-12-17/setup-desktop-dark.jpg) |
+| Light, mobile viewport: **390×844** | ![Approved light mobile Login](../docs/design/auth/2026-12-17/login-mobile-light.jpg) | ![Approved light mobile password setup](../docs/design/auth/2026-12-17/setup-mobile-light.jpg) |
+| Dark, mobile viewport: **390×844** | ![Approved dark mobile Login](../docs/design/auth/2026-12-17/login-mobile-dark.jpg) | ![Approved dark mobile password setup](../docs/design/auth/2026-12-17/setup-mobile-dark.jpg) |
+
+Original JPEG files and [capture metadata / viewport measurements](../docs/design/auth/2026-12-17/references.json) are versioned in `docs/design/auth/2026-12-17/`. Mobile references use desktop-browser viewport emulation; they do not certify a physical device or an open software keyboard.
+
+### Checks for future auth UI changes
+
+1. Compare both cards with the light/dark references at the documented desktop and mobile dimensions. Preserve the setup header spacing, single-column passwords, centered Soft Tonal group and room for the eye toggle.
+2. Reload `/login` and confirm the **900ms side fade** without upward travel or initial height growth. Switch in both directions and confirm the **1-second Depth + Blur** settles smoothly; inspect intermediate frames for clipping, scrollbars, abrupt replacement and inaccessible outgoing controls.
+3. Confirm the URL is unchanged, focus moves after the transition, username continuity remains correct and reduced motion switches directly. Check keyboard navigation and both translations.
+4. Check long passwords in masked/visible states and additional content from validation/request/server feedback. Keep vertical scrolling available when genuinely needed; at the default reference sizes, document width must not exceed viewport width and the normal setup state must fit without vertical overflow.
+5. For runtime changes, run the relevant tests, frontend build/lint and the full coverage gate; retain the project's **100% thresholds**. Updating only this documentation or its reference images does not change coverage instrumentation. Refresh dated references when a new design is approved rather than silently treating an older proposal as current.
+
+Implementation references: [page layout](src/features/auth/LoginPageLayout.tsx), [Login state and form](src/features/auth/LoginPage.tsx), [setup form](src/features/auth/SetupPasswordForm.tsx), [card transitions](src/features/auth/AuthFormCard.tsx), [reflection lifecycle](src/features/auth/AuthTransitionReflection.tsx), [Three.js reflection](src/features/auth/renderAuthReflection.ts), [password input](src/components/ui/password-input.tsx) and [auth styles](src/styles/tailwind.css).
+
 ## Compact operational layout — 8 December 2026
 
 Operational pages use 36px inputs, selects, buttons, and tabs with a fine pointer.

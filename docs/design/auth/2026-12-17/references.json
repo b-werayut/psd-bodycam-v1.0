@@ -1,0 +1,192 @@
+{
+  "capturedOn": "2026-12-17",
+  "timezone": "Asia/Bangkok",
+  "purpose": "Approved Login and inline password setup design reference",
+  "captureSource": "Local isolated preview using the current client source; /api requests intercepted with preview-only auth configuration.",
+  "configuration": {
+    "ssoEnabled": true,
+    "passwordLoginEnabled": true,
+    "language": "th",
+    "fields": "empty; visible somchai.s and XXXX-XXXX are placeholders",
+    "credentialsEntered": false,
+    "formsSubmitted": false
+  },
+  "note": "Static settled screenshots document appearance. Motion values and the verification procedure are recorded in client/DESIGN.md.",
+  "screenshots": [
+    {
+      "file": "login-desktop-light.jpg",
+      "cardHeight": 719,
+      "document": {
+        "height": 900,
+        "width": 1280
+      },
+      "main": {
+        "clientHeight": 900,
+        "scrollHeight": 900
+      },
+      "route": "/login",
+      "theme": "light",
+      "view": "login",
+      "viewport": {
+        "height": 900,
+        "width": 1280
+      }
+    },
+    {
+      "file": "setup-desktop-light.jpg",
+      "cardHeight": 646,
+      "document": {
+        "height": 720,
+        "width": 1280
+      },
+      "main": {
+        "clientHeight": 720,
+        "scrollHeight": 720
+      },
+      "route": "/login",
+      "theme": "light",
+      "view": "setup",
+      "viewport": {
+        "height": 720,
+        "width": 1280
+      }
+    },
+    {
+      "file": "setup-mobile-light.jpg",
+      "cardHeight": 646,
+      "document": {
+        "height": 844,
+        "width": 390
+      },
+      "main": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "route": "/login",
+      "theme": "light",
+      "view": "setup",
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    },
+    {
+      "file": "login-mobile-light.jpg",
+      "cardHeight": 711,
+      "document": {
+        "height": 844,
+        "width": 390
+      },
+      "main": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "route": "/login",
+      "theme": "light",
+      "view": "login",
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    },
+    {
+      "file": "login-mobile-dark.jpg",
+      "cardHeight": 711,
+      "document": {
+        "height": 844,
+        "width": 390
+      },
+      "main": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "route": "/login",
+      "theme": "dark",
+      "view": "login",
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    },
+    {
+      "file": "setup-desktop-dark.jpg",
+      "cardHeight": 646,
+      "document": {
+        "height": 720,
+        "width": 1280
+      },
+      "main": {
+        "clientHeight": 720,
+        "scrollHeight": 720
+      },
+      "route": "/login",
+      "theme": "dark",
+      "view": "setup",
+      "viewport": {
+        "height": 720,
+        "width": 1280
+      }
+    },
+    {
+      "file": "setup-mobile-dark.jpg",
+      "cardHeight": 646,
+      "document": {
+        "height": 844,
+        "width": 390
+      },
+      "main": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "route": "/login",
+      "theme": "dark",
+      "view": "setup",
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    },
+    {
+      "file": "login-desktop-dark.jpg",
+      "cardHeight": 719,
+      "document": {
+        "height": 900,
+        "width": 1280
+      },
+      "main": {
+        "clientHeight": 900,
+        "scrollHeight": 900
+      },
+      "route": "/login",
+      "theme": "dark",
+      "view": "login",
+      "viewport": {
+        "height": 900,
+        "width": 1280
+      }
+    }
+  ],
+  "sourceCommit": "44c5fc80134073b75f6ddeeb6cf436ffcc50ca2e",
+  "runtimeSources": [
+    {
+      "path": "client/src/styles/tailwind.css",
+      "sha256": "79820d375e911b265f671eef22f2c8f22e5e7b9c01d898108bab2fd9aadd9849"
+    },
+    {
+      "path": "client/src/features/auth/AuthFormCard.tsx",
+      "sha256": "b1463933e066e120edd69248e388ba6e4776b564b21864c95e894b4a11bd45b5"
+    },
+    {
+      "path": "client/src/features/auth/SetupPasswordForm.tsx",
+      "sha256": "f2d72aa94c4e9358fba0153b98c34ea33140d3347f497878ef5d0a77e4dc9b20"
+    },
+    {
+      "path": "client/src/features/auth/AuthTransitionReflection.tsx",
+      "sha256": "14fcabee3ba5039b8486bcbc5673653554c4aef2342b0de131138624da6f2ca3"
+    },
+    {
+      "path": "client/src/features/auth/renderAuthReflection.ts",
+      "sha256": "d14e16a441cb877b0a5d6bc4ea8cc9b5ac9ff8c39a57601369807760cc6b6e9d"
+    }
+  ]
+}
