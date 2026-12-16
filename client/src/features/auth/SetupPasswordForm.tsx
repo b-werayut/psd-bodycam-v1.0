@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Loader2, ShieldKeyhole } from 'lucide-react';
 
-import { ThemeLogo } from '@/components/ThemeLogo';
 import { actionToast } from '@/components/ui/action-toast';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -114,20 +113,20 @@ export function SetupPasswordForm({
 
   return (
     <>
-      <div className="auth-login-card-body px-6 sm:px-8">
-        <header className="auth-login-card-header text-center">
-          <span className="auth-login-brand mx-auto mb-4 flex h-16 w-40 items-center justify-center p-3 [@media(max-height:780px)]:mb-2 [@media(max-height:780px)]:h-14">
-            <ThemeLogo alt="PSD" width={932} height={235} className="h-auto w-full object-contain" />
-          </span>
-          <h1 id={titleId} className="auth-login-title text-balance font-semibold">
-            {t('auth.setup.title')}
-          </h1>
-          <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
+      <div className="auth-login-card-body auth-setup-card-body px-6 sm:px-8">
+        <header className="auth-login-card-header auth-setup-card-header text-center">
+          <div className="flex items-center justify-center gap-2.5">
+            <KeyRound className="size-5 shrink-0 text-primary" strokeWidth={1.5} aria-hidden="true" />
+            <h1 id={titleId} className="auth-login-title text-balance font-semibold">
+              {t('auth.setup.title')}
+            </h1>
+          </div>
+          <p className="mx-auto mt-1 text-balance text-sm font-medium text-muted-foreground">
             {t('auth.setup.description')}
           </p>
         </header>
 
-        <form onSubmit={(event) => void onSubmit(event)} className="auth-login-password-form flex flex-col" noValidate>
+        <form onSubmit={(event) => void onSubmit(event)} className="auth-login-password-form flex flex-col gap-3" noValidate>
           {serverError ? (
             <Alert id="setup-error" variant="destructive" feedbackScope="form">
               <AlertCircle className="size-4" aria-hidden="true" />
@@ -135,7 +134,7 @@ export function SetupPasswordForm({
             </Alert>
           ) : null}
 
-          <FieldGroup>
+          <FieldGroup className="gap-3">
             <Field data-invalid={Boolean(errorOf('username')) || undefined}>
               <FieldLabel htmlFor="setup-username">{t('auth.username')}</FieldLabel>
               <Input
@@ -178,7 +177,10 @@ export function SetupPasswordForm({
             </Field>
 
             <Field data-invalid={Boolean(errorOf('newPassword')) || undefined}>
-              <FieldLabel htmlFor="setup-newPassword">{t('auth.setup.newPassword')}</FieldLabel>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <FieldLabel htmlFor="setup-newPassword">{t('auth.setup.newPassword')}</FieldLabel>
+                <FieldDescription id="setup-newPassword-hint">{t('auth.setup.newPasswordHint')}</FieldDescription>
+              </div>
               <PasswordInput
                 id="setup-newPassword"
                 name="newPassword"
@@ -193,7 +195,6 @@ export function SetupPasswordForm({
                 aria-describedby={describedBy('newPassword', 'setup-newPassword-hint')}
                 className={FIELD_CLASS}
               />
-              <FieldDescription id="setup-newPassword-hint">{t('auth.setup.newPasswordHint')}</FieldDescription>
               <FieldError id="setup-newPassword-error">{errorOf('newPassword')}</FieldError>
             </Field>
 
@@ -229,7 +230,7 @@ export function SetupPasswordForm({
           </Button>
         </form>
 
-        <section aria-labelledby="setup-request-title" className="mt-5 flex flex-col gap-2 border-t pt-4 text-center">
+        <section aria-labelledby="setup-request-title" className="mt-4 flex flex-col gap-2 border-t pt-3 text-center">
           <h2 id="setup-request-title" className="text-caption font-medium text-muted-foreground">
             {t('auth.setup.requestTitle')}
           </h2>
@@ -241,8 +242,9 @@ export function SetupPasswordForm({
           ) : (
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11 w-full"
+              variant="ghost"
+              size="lg"
+              className="auth-setup-request-action min-h-11 w-full gap-2.5 whitespace-normal rounded-xl px-3 py-2.5 text-sm font-medium"
               disabled={submitting || requestState === 'sending'}
               aria-describedby={requestError ? 'setup-request-error' : undefined}
               onClick={() => void requestCode()}
@@ -250,10 +252,14 @@ export function SetupPasswordForm({
               {requestState === 'sending' ? (
                 <>
                   <Loader2 data-icon="inline-start" className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  {t('auth.setup.requesting')}
+                  <span className="min-w-0 text-center leading-5">{t('auth.setup.requesting')}</span>
                 </>
               ) : (
-                t('auth.setup.request')
+                <>
+                  <ShieldKeyhole className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                  <span className="min-w-0 text-center leading-5">{t('auth.setup.request')}</span>
+                  <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                </>
               )}
             </Button>
           )}
@@ -265,7 +271,7 @@ export function SetupPasswordForm({
         </section>
       </div>
 
-      <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">
+      <footer className="auth-login-card-footer auth-setup-card-footer border-t px-6 text-center sm:px-8">
         <button
           type="button"
           onClick={() => onBack(values.username)}

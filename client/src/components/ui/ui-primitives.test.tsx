@@ -129,4 +129,9 @@ describe('ui primitives', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ซ่อน' }));
     expect(input).toHaveAttribute('type', 'password');
   });
+
+  it('reserves space for the visibility button when horizontal padding is customized', () => {
+    render(<PasswordInput id="long-pw" aria-label="รหัสผ่านยาว" showLabel="แสดง" hideLabel="ซ่อน" className="px-3.5" defaultValue={'x'.repeat(200)} />);
+    expect(screen.getByLabelText('รหัสผ่านยาว')).toHaveClass('px-3.5', 'pr-12');
+  });
 });
