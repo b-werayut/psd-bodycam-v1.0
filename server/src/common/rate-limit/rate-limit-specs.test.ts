@@ -3,7 +3,7 @@ import { rateLimitKey, rateLimitSpec, type RateLimitName } from './rate-limit-sp
 
 describe('rate limit specs (P0: auth only)', () => {
   it('defaults: login 60, sso 60, refresh 120, booking-inbound 600 per minute, keyed by IP', () => {
-    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download' | 'gps-export' | 'gps-download' | 'auth-self-service' | 'auth-pin' | 'auth-binding' | 'auth-setup'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
+    const expected: Record<Exclude<RateLimitName, 'evidence-export' | 'evidence-download' | 'gps-export' | 'gps-download' | 'auth-self-service' | 'auth-pin' | 'auth-binding' | 'auth-setup' | 'auth-setup-request'>, number> = { 'auth-login': 60, 'auth-sso': 60, 'auth-refresh': 120, 'booking-inbound': 600 };
     expect(rateLimitSpec('evidence-export', {})).toEqual({ limit: 30, windowSeconds: 3600, keyBy: 'user' });
     expect(rateLimitSpec('evidence-download', {})).toEqual({ limit: 60, windowSeconds: 60 });
     expect(rateLimitSpec('gps-export', {})).toEqual({ limit: 10, windowSeconds: 3600, keyBy: 'user' });
@@ -24,6 +24,8 @@ describe('rate limit specs (P0: auth only)', () => {
     expect(rateLimitSpec('auth-binding', {})).toEqual({ limit: 60, windowSeconds: 60 });
     expect(rateLimitSpec('auth-setup', {})).toEqual({ limit: 10, windowSeconds: 3600 });
     expect(rateLimitSpec('auth-setup', { AUTH_SETUP_RATE_LIMIT_PER_HOUR: '3' }).limit).toBe(3);
+    expect(rateLimitSpec('auth-setup-request', {})).toEqual({ limit: 5, windowSeconds: 3600 });
+    expect(rateLimitSpec('auth-setup-request', { AUTH_SETUP_REQUEST_RATE_LIMIT_PER_HOUR: '2' }).limit).toBe(2);
     expect(rateLimitSpec('auth-binding', { AUTH_BINDING_RATE_LIMIT_PER_MIN: '12' }).limit).toBe(12);
   });
 

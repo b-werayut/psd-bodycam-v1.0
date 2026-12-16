@@ -25,7 +25,12 @@ import {
 
 export type IssuedSetupCode = { setupCode: string; setupCodeExpiresAt: string };
 
-export const NO_SETUP_CODE = { SetupCodeHash: null, SetupCodeExpiresAt: null, SetupCodeAttempts: 0 } as const;
+export const NO_SETUP_CODE = {
+  SetupCodeHash: null,
+  SetupCodeExpiresAt: null,
+  SetupCodeAttempts: 0,
+  SetupCodeRequestedAt: null,
+} as const;
 
 type FailureReason = 'unknown-user' | 'not-applicable' | 'no-code' | 'expired' | 'wrong-code' | 'wrong-code-cleared';
 
@@ -70,7 +75,12 @@ export class SetupCodeService {
     const expiresAt = new Date(Date.now() + SETUP_CODE_TTL_MS);
     await executor
       .update(Users)
-      .set({ SetupCodeHash: await hashPassword(raw), SetupCodeExpiresAt: expiresAt, SetupCodeAttempts: 0 })
+      .set({
+        SetupCodeHash: await hashPassword(raw),
+        SetupCodeExpiresAt: expiresAt,
+        SetupCodeAttempts: 0,
+        SetupCodeRequestedAt: null,
+      })
       .where(eq(Users.Id, userId));
     return { setupCode: formatSetupCode(raw), setupCodeExpiresAt: expiresAt.toISOString() };
   }

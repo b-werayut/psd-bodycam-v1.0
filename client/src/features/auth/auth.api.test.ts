@@ -89,4 +89,11 @@ describe('authApi', () => {
     await expect(authApi.setupPassword({ username: 'op9', setupCode: 'ABCD-EFGH', newPassword: 'New-Password-1' })).resolves.toBeUndefined();
     expect(api.post).toHaveBeenCalledWith('/auth/setup-password', { username: 'op9', setupCode: 'ABCD-EFGH', newPassword: 'New-Password-1' });
   });
+
+  it('posts the setup code request', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: '' });
+
+    await expect(authApi.requestSetupCode('op9')).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledWith('/auth/setup-code-request', { username: 'op9' });
+  });
 });

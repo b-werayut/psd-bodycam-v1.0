@@ -65,7 +65,7 @@ describe('setup code issued by admins', () => {
     expect(created.body.setupCode).toMatch(CODE);
     const expires = new Date(created.body.setupCodeExpiresAt).getTime();
     expect(Math.abs(expires - (Date.now() + 72 * HOUR_MS))).toBeLessThan(60_000);
-    expect(created.body.passwordSetup).toEqual({ state: 'pending', expiresAt: created.body.setupCodeExpiresAt });
+    expect(created.body.passwordSetup).toEqual({ state: 'pending', expiresAt: created.body.setupCodeExpiresAt, requestedAt: null });
 
     const one = await http.get(`/api/users/${created.body.id}`).set('Authorization', company);
     expect(one.body).not.toHaveProperty('setupCode');
@@ -83,7 +83,7 @@ describe('setup code issued by admins', () => {
     const created = await create({ username: `${PREFIX}sso`, firstName: 'x', lastName: '', roleCode: 'VIEWER', azureObjectId: 't17a-oid-1' });
     expect(created.status).toBe(201);
     expect([created.body.setupCode, created.body.setupCodeExpiresAt]).toEqual([null, null]);
-    expect(created.body.passwordSetup).toEqual({ state: 'none', expiresAt: null });
+    expect(created.body.passwordSetup).toEqual({ state: 'none', expiresAt: null, requestedAt: null });
   });
 
   it('an SSO account can still get a code and log in with a password as a fallback', async () => {
@@ -137,7 +137,7 @@ describe('setup code issued by admins', () => {
     const id = ids.get(`${PREFIX}op`)!;
     const before = await http.get(`/api/users/${id}`).set('Authorization', company);
     expect(before.body.availableActions).toContain('issue-setup-code');
-    expect(before.body.passwordSetup).toEqual({ state: 'set', expiresAt: null });
+    expect(before.body.passwordSetup).toEqual({ state: 'set', expiresAt: null, requestedAt: null });
 
     const r = await issue(id, company);
     expect(r.status).toBe(200);
@@ -190,7 +190,7 @@ describe('setup code issued by admins', () => {
     const created = await create({ username: `${PREFIX}late`, firstName: 'x', lastName: '', roleCode: 'VIEWER' });
     await sql`update "Users" set "SetupCodeExpiresAt" = now() - interval '1 minute' where "Id" = ${created.body.id}`;
     const r = await http.get(`/api/users/${created.body.id}`).set('Authorization', root);
-    expect(r.body.passwordSetup).toEqual({ state: 'expired', expiresAt: expect.any(String) });
+    expect(r.body.passwordSetup).toEqual({ state: 'expired', expiresAt: expect.any(String), requestedAt: null });
   });
 
   it('audit rows hold no setup code', async () => {

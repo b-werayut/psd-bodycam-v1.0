@@ -624,19 +624,19 @@ describe('password setup codes', () => {
   const pending = row({
     id: '31',
     username: 'op9',
-    passwordSetup: { state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' },
+    passwordSetup: { state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z', requestedAt: null },
     availableActions: ['edit', 'suspend', 'delete', 'issue-setup-code'],
   });
   const expired = row({
     id: '32',
     username: 'op10',
-    passwordSetup: { state: 'expired', expiresAt: '2026-12-10T03:00:00.000Z' },
+    passwordSetup: { state: 'expired', expiresAt: '2026-12-10T03:00:00.000Z', requestedAt: null },
     availableActions: ['edit', 'issue-setup-code'],
   });
 
   it('shows the pending and expired badges', async () => {
     signIn(['users:read', 'users:manage']);
-    mockUsers([pending, expired, row({ passwordSetup: { state: 'set', expiresAt: null } })]);
+    mockUsers([pending, expired, row({ passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } })]);
     renderWithProviders(<UsersPage />);
 
     const pendingRow = (await screen.findByText('op9')).closest('tr')!;
@@ -684,5 +684,38 @@ describe('password setup codes', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: t('users.setup.issueConfirmLabel') }));
     expect((await screen.findAllByText(t('users.setup.issueFailed'))).length).toBeGreaterThan(0);
     expect(screen.queryByRole('dialog', { name: t('users.setup.dialogTitle') })).toBeNull();
+  });
+
+  it('marks a requested account and issues its code from the requests panel', async () => {
+    signIn(['users:read', 'users:manage']);
+    const requested = row({
+      id: '31',
+      username: 'op9',
+      passwordSetup: { state: 'set', expiresAt: null, requestedAt: '2026-12-17T03:00:00.000Z' },
+      availableActions: ['edit', 'issue-setup-code'],
+    });
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/users') return Promise.resolve({ data: { data: [requested], page: 1, pageSize: 50, total: 1 } });
+      if (url === '/roles') return Promise.resolve({ data: { data: ROLES, total: 2, reservedPermissions: RESERVED } });
+      if (url === '/users/setup-code-requests')
+        return Promise.resolve({
+          data: [{ userId: '31', username: 'op9', displayName: 'Op Nine', roleName: 'เจ้าหน้าที่', requestedAt: '2026-12-17T03:00:00.000Z' }],
+        });
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
+    renderWithProviders(<UsersPage />);
+
+    const userRow = (await screen.findByRole('cell', { name: 'op9' })).closest('tr')!;
+    expect(within(userRow).getByText(t('users.setupRequest.badge'))).toBeInTheDocument();
+
+    const panel = await screen.findByRole('region', { name: t('users.setupRequest.title', { count: 1 }) });
+    await userEvent.click(within(panel).getByRole('button', { name: t('users.setup.issue', { name: 'op9' }) }));
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText(t('users.setup.issueConfirmBody', { name: 'op9' }))).toBeInTheDocument();
+    await userEvent.click(within(confirm).getByRole('button', { name: t('users.setup.issueConfirmLabel') }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/31/setup-code'));
+    expect(await screen.findByRole('dialog', { name: t('users.setup.dialogTitle') })).toHaveTextContent('WXYZ-2345');
   });
 });

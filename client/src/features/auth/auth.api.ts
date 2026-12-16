@@ -16,6 +16,9 @@ export const authApi = {
   setupPassword: async (body: SetupPasswordBody): Promise<void> => {
     await api.post<unknown>('/auth/setup-password', body);
   },
+  requestSetupCode: async (username: string): Promise<void> => {
+    await api.post<unknown>('/auth/setup-code-request', { username });
+  },
   changePassword: async (body: ChangePasswordBody): Promise<void> => {
     await api.post<unknown>('/auth/change-password', body);
   },

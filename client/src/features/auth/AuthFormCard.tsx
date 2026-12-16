@@ -122,7 +122,7 @@ export function AuthFormCard({
       className="auth-form-scene relative min-w-0 w-full max-w-[430px]"
       initial={false}
       animate={{ height: height || 'auto' }}
-      transition={{ duration: reducedMotion ? 0 : TRANSITION_DURATION, ease: ENTER_EASE }}
+      transition={{ duration: hasSwitched && !reducedMotion ? TRANSITION_DURATION : 0, ease: ENTER_EASE }}
     >
       <m.div
         key={`shadow-${view}`}

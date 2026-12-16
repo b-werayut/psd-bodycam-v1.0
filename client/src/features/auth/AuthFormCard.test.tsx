@@ -96,6 +96,19 @@ describe('AuthFormCard motion lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
+  it('sets the initial card height immediately and animates height only after switching forms', () => {
+    const sceneProps = () => [...motion.props.entries()].find(([key]) => key.includes('auth-form-scene'))![1];
+    const { rerender } = render(card('login', false));
+    expect(sceneProps().transition).toMatchObject({ duration: 0 });
+
+    rerender(card('setup'));
+    expect(sceneProps().transition).toMatchObject({ duration: 1 });
+
+    motion.reduced = true;
+    rerender(card('login'));
+    expect(sceneProps().transition).toMatchObject({ duration: 0 });
+  });
+
   it('tolerates a detached panel ref', () => {
     motion.attachRef = false;
     render(card('login'));

@@ -340,6 +340,7 @@ erDiagram
 | SetupCodeHash | varchar(255) | | argon2 ของรหัสตั้งค่ารหัสผ่าน 8 ตัว (ตัวอักษร A–Z ไม่มี I / O + ตัวเลข 2–9) · ไม่เก็บรหัสจริง · ออกตอนสร้างบัญชีเว็บที่ไม่มี `AzureObjectId` หรือ `POST /users/:id/setup-code` · ล้างเมื่อตั้งรหัสสำเร็จ, ผิดครบ 5 ครั้ง หรือเปลี่ยน role ออกนอกขอบเขต · `CK_Users_SetupCode`: `SetupCodeHash` กับ `SetupCodeExpiresAt` null พร้อมกัน · DL117 |
 | SetupCodeExpiresAt | timestamptz | | หมดอายุ 72 ชม. หลังออก · DL117 |
 | SetupCodeAttempts | smallint | NN | default 0 · รหัสผิดของรหัสที่ออกล่าสุด · ครบ 5 ⇒ ล้างรหัส · ออกใหม่แล้วเริ่มนับ 0 · DL117 |
+| SetupCodeRequestedAt | timestamptz | | เวลาที่ผู้ใช้เว็บกด ขอรหัสตั้งค่าจากผู้ดูแลระบบ ล่าสุด (`POST /auth/setup-code-request`) · แสดงเป็นคำขอ 7 วัน · ขอซ้ำภายใน 1 ชม. ไม่เขียนทับและไม่แจ้งซ้ำ · ล้างเมื่อออกรหัสตั้งค่า, ตั้งรหัสสำเร็จ, เปลี่ยน role ออกนอกขอบเขต หรือ admin กด ไม่ดำเนินการ · DL124 |
 | FirstName | varchar(200) | NN | ชื่อ · DL78 |
 | LastName | varchar(200) | NN | นามสกุล · ค่าว่างได้เมื่อไม่มีนามสกุล · DL78 |
 | AzureObjectId | varchar(64) | | `UQ_Users_AzureObjectId` partial · null = ยังไม่เคย link (ไม่ใช่ "ห้ามเข้า") |
@@ -723,6 +724,7 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 3. **Migration index บน FK (มีแล้ว)**: `0017_fk_indexes` (drizzle-kit generate — 6 index บน FK ที่ retention ใช้ตอนลบ / null-out ดู §4.5)
 3. **Migration ของ P5 (มีแล้ว)**: `0018_p5_mobile` (`Notifications` + `CK_Notif_PushStatus` + 4 index · `IX_WO_LeaderUser` · data: grant `TEAM_LEADER` = `work-orders:read`, `booking:read`, `devices:read`, `streaming:view-live`, `notifications:read` แบบ `ON CONFLICT DO NOTHING` — DL105) · `0020_team_leader_gps` (data อย่างเดียว: grant `TEAM_LEADER` = `tracking:view` แบบ `ON CONFLICT DO NOTHING` — DL107)
 3. **Migration ผูกเครื่อง + PIN (มีแล้ว)**: `0021_mobile_pin_binding` (drizzle-kit generate — `AuthCodeRequests` + 3 CHECK + 5 index + FK `UserId` / `DecidedBy` · คอลัมน์ใหม่ของ `Users` (`EmployeeCode` + `UQ_Users_EmployeeCode`, `PinHash`, `PinSetAt`, `SelfServiceFailedCount`, `SelfServiceLockedAt`, `LastSelfResetAt`) และ `UserDevices` (`PublicKey`, `RecoveryPublicKey`, `BoundAt`, `PinFailedCount`, `PinLockedAt`, `LastNonce` + `CK_UserDevices_Keys`) · ไม่มี data — DL116)
+3. **Migration คำขอรหัสตั้งค่า (มีแล้ว)**: `0023_setup_code_request` (drizzle-kit generate — คอลัมน์ `Users.SetupCodeRequestedAt` · ไม่มี data — DL124)
 3. **Migration รหัสตั้งค่ารหัสผ่านของผู้ใช้เว็บ (มีแล้ว)**: `0022_web_setup_code` (drizzle-kit generate — คอลัมน์ `Users.SetupCodeHash`, `SetupCodeExpiresAt`, `SetupCodeAttempts` + `CK_Users_SetupCode` · ไม่มี data — DL117)
 3. **Migration ของ GPS export (มีแล้ว)**: `0019_gps_exports` (`GpsExports` + 2 index + 3 CHECK + FK `RequestedBy` · data: permission `tracking:export` + grant `SUPER_ADMIN` / `ADMIN` / `OPERATOR` แบบ `ON CONFLICT DO NOTHING` — DL106)
 3. **Migration ของ P4 (มีแล้ว)**: `0015_p4_evidence_exports` (`EvidenceExports` + index + setting `streaming.download-max-minutes` — DL88) ต่อจาก `0013_p4_live_streaming` / `0014_p4_talk`

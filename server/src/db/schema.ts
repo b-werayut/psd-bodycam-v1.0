@@ -61,6 +61,7 @@ export const Users = pgTable(
     SetupCodeHash: varchar('SetupCodeHash', { length: 255 }),
     SetupCodeExpiresAt: tstz('SetupCodeExpiresAt'),
     SetupCodeAttempts: smallint('SetupCodeAttempts').notNull().default(0),
+    SetupCodeRequestedAt: tstz('SetupCodeRequestedAt'),
     FirstName: varchar('FirstName', { length: 200 }).notNull(),
     LastName: varchar('LastName', { length: 200 }).notNull(),
     AzureObjectId: varchar('AzureObjectId', { length: 64 }),

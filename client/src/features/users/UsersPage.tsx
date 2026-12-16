@@ -39,6 +39,8 @@ import { ActivationRequestsPanel } from './components/ActivationRequestsPanel';
 import { MobileAccessBadges } from './components/MobileAccessBadges';
 import { RolePermissionsPanel } from './components/RolePermissionsPanel';
 import { SetupCodeDialog } from './components/SetupCodeDialog';
+import { SetupCodeRequestsPanel, type SetupCodeTarget } from './components/SetupCodeRequestsPanel';
+import { SETUP_CODE_REQUESTS_KEY } from './setupCodeRequestQueries';
 import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserRow } from './users.api';
@@ -135,10 +137,11 @@ export function UsersPage() {
   });
 
   const issueSetupCode = useMutation({
-    mutationFn: (user: UserRow) => usersApi.issueSetupCode(user.id),
+    mutationFn: (user: SetupCodeTarget) => usersApi.issueSetupCode(user.id),
     onSuccess: (result, user) => {
       setError(null);
       void qc.invalidateQueries({ queryKey: ['users'] });
+      void qc.invalidateQueries({ queryKey: SETUP_CODE_REQUESTS_KEY });
       setIssued({ code: result.setupCode, expiresAt: result.setupCodeExpiresAt, username: user.username });
     },
     onError: (issueError) => {
@@ -189,6 +192,17 @@ export function UsersPage() {
   const usersList = (
     <div className="flex flex-col gap-4">
       <ActivationRequestsPanel />
+      <SetupCodeRequestsPanel
+        issuing={issueSetupCode.isPending}
+        onIssue={(target) =>
+          ask({
+            title: t('users.setup.issueConfirmTitle'),
+            description: t('users.setup.issueConfirmBody', { name: target.username }),
+            confirmLabel: t('users.setup.issueConfirmLabel'),
+            onConfirm: () => issueSetupCode.mutate(target),
+          })
+        }
+      />
       <DataToolbar label={t('users.toolbar')}>
         <div className="relative w-full min-w-0 sm:max-w-sm">
           <Search
@@ -293,6 +307,9 @@ export function UsersPage() {
                           <StatusBadge tone="warning">{t('users.employeeRefMissing')}</StatusBadge>
                         ) : null}
                         <MobileAccessBadges view={user.mobileAccess} />
+                        {user.passwordSetup?.requestedAt ? (
+                          <StatusBadge tone="info">{t('users.setupRequest.badge')}</StatusBadge>
+                        ) : null}
                         {setupBadge ? (
                           <StatusBadge tone={setupBadge.tone}>{t(setupBadge.key)}</StatusBadge>
                         ) : null}

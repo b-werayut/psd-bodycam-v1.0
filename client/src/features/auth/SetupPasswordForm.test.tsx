@@ -11,7 +11,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider';
 import { authApi } from './auth.api';
 import { SetupPasswordForm } from './SetupPasswordForm';
 
-vi.mock('./auth.api', () => ({ authApi: { setupPassword: vi.fn() } }));
+vi.mock('./auth.api', () => ({ authApi: { setupPassword: vi.fn(), requestSetupCode: vi.fn() } }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate('th', key);
 
@@ -51,6 +51,7 @@ async function fill(events: ReturnType<typeof userEvent.setup>, confirm = 'New-P
 describe('SetupPasswordForm', () => {
   beforeEach(() => {
     vi.mocked(authApi.setupPassword).mockReset();
+    vi.mocked(authApi.requestSetupCode).mockReset();
   });
 
   it('shows a mismatch and sends nothing when the two passwords differ', async () => {
@@ -114,5 +115,48 @@ describe('SetupPasswordForm', () => {
     await events.type(screen.getByLabelText(t('auth.username')), 'operator1');
     await events.click(screen.getByRole('button', { name: t('auth.setup.back') }));
     expect(await screen.findByTestId('login')).toHaveTextContent('operator1');
+  });
+
+  describe('asking an administrator for a setup code', () => {
+    const requestButton = () => screen.getByRole('button', { name: t('auth.setup.request') });
+
+    it('asks for the username first and sends nothing', async () => {
+      const events = userEvent.setup();
+      renderPage();
+      await events.click(requestButton());
+      expect(screen.getByRole('alert')).toHaveTextContent(t('auth.setup.requestUsernameFirst'));
+      expect(screen.getByLabelText(t('auth.username'))).toHaveFocus();
+      expect(authApi.requestSetupCode).not.toHaveBeenCalled();
+    });
+
+    it('sends the trimmed username and confirms neutrally, until the username changes', async () => {
+      const events = userEvent.setup();
+      let finish: () => void = () => undefined;
+      vi.mocked(authApi.requestSetupCode).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      renderPage();
+      await events.type(screen.getByLabelText(t('auth.username')), ' op9 ');
+      await events.click(requestButton());
+      expect(screen.getByRole('button', { name: t('auth.setup.requesting') })).toBeDisabled();
+      finish();
+      expect(await screen.findByRole('status')).toHaveTextContent(t('auth.setup.requestSent'));
+      expect(authApi.requestSetupCode).toHaveBeenCalledWith('op9');
+
+      await events.type(screen.getByLabelText(t('auth.username')), 'x');
+      expect(requestButton()).toBeEnabled();
+    });
+
+    it('asks to wait after too many requests and shows other errors as sent by the server', async () => {
+      const events = userEvent.setup();
+      vi.mocked(authApi.requestSetupCode).mockRejectedValueOnce(rejection(429, { code: 'TOO_MANY_REQUESTS', message: 'Too many' }));
+      vi.mocked(authApi.requestSetupCode).mockRejectedValueOnce(rejection(400, { code: 'VALIDATION_FAILED', message: 'ข้อมูลไม่ถูกต้อง' }));
+      renderPage();
+      await events.type(screen.getByLabelText(t('auth.username')), 'op9');
+      await events.click(requestButton());
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('auth.setup.requestTooMany'));
+      await events.click(requestButton());
+      expect(await screen.findByText('ข้อมูลไม่ถูกต้อง')).toBeInTheDocument();
+      await events.type(screen.getByLabelText(t('auth.username')), 'x');
+      expect(screen.queryByText('ข้อมูลไม่ถูกต้อง')).toBeNull();
+    });
   });
 });

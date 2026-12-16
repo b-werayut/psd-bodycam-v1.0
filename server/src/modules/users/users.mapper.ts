@@ -1,7 +1,7 @@
 import type { AuthUser } from '../../common/auth/auth-user';
 import { mobileAccessState, type MobileAccessState } from '../auth/device-binding/mobile-access-state';
 import { availableUserActions, type UserAction } from './admin-protection';
-import { passwordSetupState, type PasswordSetupState } from './setup-code/setup-code';
+import { passwordSetupState, visibleRequestedAt, type PasswordSetupState } from './setup-code/setup-code';
 
 export type MobileAccessView = {
   state: MobileAccessState;
@@ -12,7 +12,7 @@ export type MobileAccessView = {
   pendingActivationRequestId: string | null;
 };
 
-export type PasswordSetupView = { state: PasswordSetupState; expiresAt: string | null };
+export type PasswordSetupView = { state: PasswordSetupState; expiresAt: string | null; requestedAt: string | null };
 
 export type UserRowView = {
   id: string;
@@ -52,6 +52,7 @@ export type UserJoinedRow = {
   BookingEmployeeRef: string | null;
   EmployeeCode: string | null;
   SetupCodeExpiresAt: Date | null;
+  SetupCodeRequestedAt: Date | null;
   HasPassword: boolean;
   BoundDeviceCount: number;
   LastBoundAt: Date | null;
@@ -79,7 +80,11 @@ function mobileAccessOf(row: UserJoinedRow): MobileAccessView | null {
 function passwordSetupOf(row: UserJoinedRow, now: Date): PasswordSetupView {
   const state = passwordSetupState({ hasPassword: row.HasPassword, codeExpiresAt: row.SetupCodeExpiresAt, now });
   const expiresAt = row.SetupCodeExpiresAt?.toISOString() ?? null;
-  return { state, expiresAt: state === 'pending' || state === 'expired' ? expiresAt : null };
+  return {
+    state,
+    expiresAt: state === 'pending' || state === 'expired' ? expiresAt : null,
+    requestedAt: visibleRequestedAt(row.SetupCodeRequestedAt, now)?.toISOString() ?? null,
+  };
 }
 
 export function toUserRow(row: UserJoinedRow, actor: AuthUser, now = new Date()): UserRowView {

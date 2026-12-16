@@ -6,6 +6,7 @@ export type RateLimitName =
   | 'auth-pin'
   | 'auth-binding'
   | 'auth-setup'
+  | 'auth-setup-request'
   | 'booking-inbound'
   | 'evidence-export'
   | 'evidence-download'
@@ -25,6 +26,7 @@ const SPECS: Record<RateLimitName, (env: NodeJS.ProcessEnv) => RateLimitSpec> = 
   'auth-pin': (env) => ({ limit: positiveInt(env.AUTH_PIN_RATE_LIMIT_PER_MIN, 30), windowSeconds: MINUTE }),
   'auth-binding': (env) => ({ limit: positiveInt(env.AUTH_BINDING_RATE_LIMIT_PER_MIN, 60), windowSeconds: MINUTE }),
   'auth-setup': (env) => ({ limit: positiveInt(env.AUTH_SETUP_RATE_LIMIT_PER_HOUR, 10), windowSeconds: HOUR }),
+  'auth-setup-request': (env) => ({ limit: positiveInt(env.AUTH_SETUP_REQUEST_RATE_LIMIT_PER_HOUR, 5), windowSeconds: HOUR }),
   'booking-inbound': (env) => ({ limit: positiveInt(env.BOOKING_INBOUND_RATE_LIMIT_PER_MIN, 600), windowSeconds: MINUTE }),
   'evidence-export': (env) => ({ limit: positiveInt(env.EVIDENCE_EXPORT_RATE_LIMIT_PER_HOUR, 30), windowSeconds: HOUR, keyBy: 'user' }),
   'evidence-download': (env) => ({ limit: positiveInt(env.EVIDENCE_DOWNLOAD_RATE_LIMIT_PER_MIN, 60), windowSeconds: MINUTE }),

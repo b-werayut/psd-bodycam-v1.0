@@ -162,6 +162,13 @@
       "when": 1797357467973,
       "tag": "0022_web_setup_code",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797442050342,
+      "tag": "0023_setup_code_request",
+      "breakpoints": true
     }
   ]
 }

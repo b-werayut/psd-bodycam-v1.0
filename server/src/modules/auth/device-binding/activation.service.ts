@@ -62,7 +62,7 @@ export class ActivationService {
         requestTtlMs: ACTIVATION_REQUEST_TTL_MS,
       }),
     );
-    await this.publisher.publish();
+    await this.publisher.publish(id, 'request');
     this.audit({ action: 'REQUEST_ACTIVATION', userId: user.id, username: user.username, role: 'TEAM_LEADER', result: 1 });
     return { requestId: String(id) };
   }
@@ -151,6 +151,7 @@ export class ActivationService {
       });
     });
     await this.codes.enqueueAfterCommit(id);
+    await this.publisher.publish(id, 'resend');
     return { requestId: String(id) };
   }
 }

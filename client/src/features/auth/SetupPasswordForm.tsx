@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 
 import { ThemeLogo } from '@/components/ThemeLogo';
 import { actionToast } from '@/components/ui/action-toast';
@@ -20,6 +20,7 @@ const FIELD_CLASS =
 
 type FormValues = { username: string; setupCode: string; newPassword: string; confirmPassword: string };
 type FieldKey = keyof FormValues;
+type RequestState = 'idle' | 'sending' | 'sent';
 
 function validate(values: FormValues): Partial<Record<FieldKey, TranslationKey>> {
   const errors: Partial<Record<FieldKey, TranslationKey>> = {};
@@ -51,12 +52,37 @@ export function SetupPasswordForm({
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [requestState, setRequestState] = useState<RequestState>('idle');
+  const [requestError, setRequestError] = useState<string | null>(null);
 
   const errors = validate(values);
   const errorOf = (key: FieldKey) => (touched && errors[key] ? t(errors[key]) : null);
   const set = (key: FieldKey, value: string) => {
     setValues((prev) => ({ ...prev, [key]: value }));
     setServerError(null);
+    if (key === 'username') {
+      setRequestError(null);
+      setRequestState((prev) => (prev === 'sent' ? 'idle' : prev));
+    }
+  };
+
+  const requestCode = async () => {
+    const username = values.username.trim();
+    if (!username) {
+      setRequestError(t('auth.setup.requestUsernameFirst'));
+      document.getElementById('setup-username')?.focus();
+      return;
+    }
+    setRequestState('sending');
+    setRequestError(null);
+    try {
+      await authApi.requestSetupCode(username);
+      setRequestState('sent');
+    } catch (cause) {
+      const info = apiErrorOf(cause, t);
+      setRequestError(info.status === 429 ? t('auth.setup.requestTooMany') : info.message);
+      setRequestState('idle');
+    }
   };
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -202,6 +228,41 @@ export function SetupPasswordForm({
             )}
           </Button>
         </form>
+
+        <section aria-labelledby="setup-request-title" className="mt-5 flex flex-col gap-2 border-t pt-4 text-center">
+          <h2 id="setup-request-title" className="text-caption font-medium text-muted-foreground">
+            {t('auth.setup.requestTitle')}
+          </h2>
+          {requestState === 'sent' ? (
+            <Alert role="status" feedbackScope="form" className="text-left">
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              <AlertDescription className="text-body">{t('auth.setup.requestSent')}</AlertDescription>
+            </Alert>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 w-full"
+              disabled={submitting || requestState === 'sending'}
+              aria-describedby={requestError ? 'setup-request-error' : undefined}
+              onClick={() => void requestCode()}
+            >
+              {requestState === 'sending' ? (
+                <>
+                  <Loader2 data-icon="inline-start" className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  {t('auth.setup.requesting')}
+                </>
+              ) : (
+                t('auth.setup.request')
+              )}
+            </Button>
+          )}
+          {requestError ? (
+            <p id="setup-request-error" role="alert" className="text-caption text-destructive">
+              {requestError}
+            </p>
+          ) : null}
+        </section>
       </div>
 
       <footer className="auth-login-card-footer border-t px-6 text-center sm:px-8">

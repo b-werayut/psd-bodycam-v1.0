@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, type SQL, sql } from 'drizzle-orm';
 import { AppException } from '../../common/errors/app-exception';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../db/db.types';
@@ -21,10 +21,22 @@ export type ActivationRequestView = {
   createdAt: string;
 };
 
+export type ActivationRequestLists = { data: ActivationRequestView[]; awaitingCode: ActivationRequestView[] };
+
 const requestNotFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบคำขอ');
 
 const isActivation = eq(AuthCodeRequests.Purpose, AUTH_CODE_PURPOSE.ACTIVATION);
 const ofTeamLeader = and(eq(Roles.Code, 'TEAM_LEADER'), eq(Users.IsDeleted, false));
+const awaitingApproval = and(
+  eq(AuthCodeRequests.Status, AUTH_CODE_STATUS.PENDING_APPROVAL),
+  gt(AuthCodeRequests.RequestExpiresAt, sql`now()`),
+);
+const issuedByResend = gt(AuthCodeRequests.CreatedAt, AuthCodeRequests.DecidedAt);
+const resentCodeAwaitingUse = and(
+  eq(AuthCodeRequests.Status, AUTH_CODE_STATUS.CODE_SENT),
+  gt(AuthCodeRequests.CodeExpiresAt, sql`now()`),
+  issuedByResend,
+);
 
 @Injectable()
 export class ActivationRequestsService {
@@ -33,7 +45,12 @@ export class ActivationRequestsService {
     private readonly codes: AuthCodeRequestsService,
   ) {}
 
-  async list(): Promise<{ data: ActivationRequestView[] }> {
+  async list(): Promise<ActivationRequestLists> {
+    const [data, awaitingCode] = await Promise.all([this.views(awaitingApproval), this.views(resentCodeAwaitingUse)]);
+    return { data, awaitingCode };
+  }
+
+  private async views(state: SQL | undefined): Promise<ActivationRequestView[]> {
     const rows = await this.db
       .select({
         id: AuthCodeRequests.Id,
@@ -49,27 +66,18 @@ export class ActivationRequestsService {
       .from(AuthCodeRequests)
       .innerJoin(Users, eq(Users.Id, AuthCodeRequests.UserId))
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
-      .where(
-        and(
-          isActivation,
-          ofTeamLeader,
-          eq(AuthCodeRequests.Status, AUTH_CODE_STATUS.PENDING_APPROVAL),
-          gt(AuthCodeRequests.RequestExpiresAt, sql`now()`),
-        ),
-      )
+      .where(and(isActivation, ofTeamLeader, state))
       .orderBy(desc(AuthCodeRequests.CreatedAt), desc(AuthCodeRequests.Id));
-    return {
-      data: rows.map((r) => ({
-        id: String(r.id),
-        userId: String(r.userId),
-        displayName: [r.firstName, r.lastName].filter(Boolean).join(' '),
-        employeeCode: r.employeeCode,
-        phoneMasked: maskPhone(r.phone),
-        deviceName: r.deviceName,
-        platform: r.platform,
-        createdAt: r.createdAt.toISOString(),
-      })),
-    };
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.userId),
+      displayName: [r.firstName, r.lastName].filter(Boolean).join(' '),
+      employeeCode: r.employeeCode,
+      phoneMasked: maskPhone(r.phone),
+      deviceName: r.deviceName,
+      platform: r.platform,
+      createdAt: r.createdAt.toISOString(),
+    }));
   }
 
   async approve(actorId: bigint, requestId: bigint): Promise<bigint> {

@@ -1,13 +1,22 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB } from '../../../db/db.types';
-import { Permissions, RolePermissions, Roles, Users } from '../../../db/schema';
+import { AuthCodeRequests, Users } from '../../../db/schema';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
-import { USER_STATUS } from '../lockout';
+import { userManagerIds } from '../user-managers';
 
 export const USERS_ACTIVATION_REQUESTED = 'users:activation-requested';
+
+export type ActivationRequestKind = 'request' | 'resend';
+
+export type ActivationRequestedEvent = {
+  kind: ActivationRequestKind;
+  displayName: string;
+  employeeCode: string | null;
+  deviceName: string | null;
+};
 
 @Injectable()
 export class ActivationRequestPublisher {
@@ -18,29 +27,35 @@ export class ActivationRequestPublisher {
     @Optional() private readonly realtime: RealtimeGateway | null,
   ) {}
 
-  async publish(): Promise<void> {
+  async publish(requestId: bigint, kind: ActivationRequestKind): Promise<void> {
     const bus = this.realtime?.bus;
     if (!bus) return;
     try {
-      const managers = this.db
-        .select({ roleId: RolePermissions.RoleId })
-        .from(RolePermissions)
-        .innerJoin(Permissions, eq(Permissions.Id, RolePermissions.PermissionId))
-        .where(eq(Permissions.Code, 'users:manage'));
-      const rows = await this.db
-        .select({ id: Users.Id })
-        .from(Users)
-        .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
-        .where(
-          and(
-            eq(Users.Status, USER_STATUS.ACTIVE),
-            eq(Users.IsDeleted, false),
-            or(eq(Roles.Code, 'SUPER_ADMIN'), inArray(Users.RoleId, managers)),
-          ),
-        );
-      for (const { id } of rows) bus.to(userRoom(id)).emit(USERS_ACTIVATION_REQUESTED);
+      const event = await this.eventOf(requestId, kind);
+      if (!event) return;
+      for (const id of await userManagerIds(this.db)) bus.to(userRoom(id)).emit(USERS_ACTIVATION_REQUESTED, event);
     } catch (err) {
       this.logger.warn(`Failed to push ${USERS_ACTIVATION_REQUESTED}: ${(err as Error).message}`);
     }
+  }
+
+  private async eventOf(requestId: bigint, kind: ActivationRequestKind): Promise<ActivationRequestedEvent | undefined> {
+    const [row] = await this.db
+      .select({
+        firstName: Users.FirstName,
+        lastName: Users.LastName,
+        employeeCode: Users.EmployeeCode,
+        deviceName: AuthCodeRequests.DeviceName,
+      })
+      .from(AuthCodeRequests)
+      .innerJoin(Users, eq(Users.Id, AuthCodeRequests.UserId))
+      .where(eq(AuthCodeRequests.Id, requestId));
+    if (!row) return undefined;
+    return {
+      kind,
+      displayName: [row.firstName, row.lastName].filter(Boolean).join(' '),
+      employeeCode: row.employeeCode,
+      deviceName: row.deviceName,
+    };
   }
 }

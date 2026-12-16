@@ -1,5 +1,5 @@
 import supertest from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bearerFor,
   bootHttpContext,
@@ -204,10 +204,13 @@ describe('first activation from the app', () => {
     const { device, requestId } = await requested();
     await approve(requestId);
     const oldCode = await sentCode(requestId);
+    const publish = vi.spyOn(ctx.app.get(ActivationRequestPublisher), 'publish');
 
     const resent = await http.post(`/api/auth/activation/${requestId}/resend`).send({ installationId: device.installationId });
     expect(resent.status).toBe(200);
     const newId = resent.body.requestId as string;
+    expect(publish).toHaveBeenCalledWith(BigInt(newId), 'resend');
+    publish.mockRestore();
     expect(newId).not.toBe(requestId);
     const [row] = await ctx.sql`select "DecidedBy", "PushToken", "Status" from "AuthCodeRequests" where "Id" = ${newId}`;
     expect(row).toEqual({ DecidedBy: adminId, PushToken: `t8a-fcm-${device.installationId}`, Status: 2 });
@@ -215,6 +218,42 @@ describe('first activation from the app', () => {
     const stale = await verifyCode(requestId, device.installationId, oldCode);
     expect([stale.status, stale.body.code]).toEqual([400, 'CODE_INVALID']);
     expect((await verifyCode(newId, device.installationId, await sentCode(newId))).status).toBe(200);
+  });
+
+  it('lists a resent code until it is used or runs out, never the code issued by approval', async () => {
+    const awaiting = async () =>
+      ((await http.get('/api/users/activation-requests').set('Authorization', admin)).body.awaitingCode as { id: string }[]).map(
+        (r) => r.id,
+      );
+    const { device, requestId } = await requested();
+    await approve(requestId);
+    expect(await awaiting()).toEqual([]);
+
+    const first = (await http.post(`/api/auth/activation/${requestId}/resend`).send({ installationId: device.installationId })).body
+      .requestId as string;
+    const list = await http.get('/api/users/activation-requests').set('Authorization', admin);
+    expect(list.body.data).toEqual([]);
+    expect(list.body.awaitingCode).toEqual([
+      {
+        id: first,
+        userId: String(leaderId),
+        displayName: 'สมชาย ใจดี',
+        employeeCode: EMPLOYEE_CODE,
+        phoneMasked: '081xxxx678',
+        deviceName: 'Pixel 8',
+        platform: 1,
+        createdAt: expect.any(String),
+      },
+    ]);
+
+    await ctx.sql`update "AuthCodeRequests" set "CodeExpiresAt" = now() - interval '1 second' where "Id" = ${first}`;
+    expect(await awaiting()).toEqual([]);
+
+    const second = (await http.post(`/api/auth/activation/${first}/resend`).send({ installationId: device.installationId })).body
+      .requestId as string;
+    expect(await awaiting()).toEqual([second]);
+    expect((await verifyCode(second, device.installationId, await sentCode(second))).status).toBe(200);
+    expect(await awaiting()).toEqual([]);
   });
 
   it('a sent code that ran out reports expired', async () => {
@@ -314,15 +353,32 @@ describe('first activation from the app', () => {
     expect(await statusOf(second.requestId, second.device.installationId)).toBe('pending-approval');
   });
 
-  it('admins receive users:activation-requested', async () => {
+  it('admins receive users:activation-requested with the requester', async () => {
+    const { requestId } = await requested();
     const recorded = recordingGateway();
     const publisher = new ActivationRequestPublisher(ctx.app.get<DrizzleDB>(DRIZZLE), recorded.gateway as unknown as RealtimeGateway);
 
-    await publisher.publish();
+    await publisher.publish(BigInt(requestId), 'request');
 
-    const rooms = recorded.emits.filter(([, event]) => event === 'users:activation-requested').map(([room]) => room);
+    const sent = recorded.emits.filter(([, event]) => event === 'users:activation-requested');
+    const rooms = sent.map(([room]) => room);
     expect(rooms).toContain(`user:${adminId}`);
     expect(rooms).not.toContain(`user:${operatorId}`);
     expect(rooms).not.toContain(`user:${leaderId}`);
+    expect(sent.find(([room]) => room === `user:${adminId}`)?.[2]).toEqual({
+      kind: 'request',
+      displayName: 'สมชาย ใจดี',
+      employeeCode: EMPLOYEE_CODE,
+      deviceName: 'Pixel 8',
+    });
+  });
+
+  it('a missing request pushes nothing', async () => {
+    const recorded = recordingGateway();
+    const publisher = new ActivationRequestPublisher(ctx.app.get<DrizzleDB>(DRIZZLE), recorded.gateway as unknown as RealtimeGateway);
+
+    await publisher.publish(0n, 'resend');
+
+    expect(recorded.emits).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { DataPanel } from '@/components/command-center';
 import { actionToast } from '@/components/ui/action-toast';
@@ -8,9 +8,8 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { ACTIVATION_REQUESTS_KEY, useActivationRequests } from '../activationQueries';
 import { usersApi, type ActivationRequest } from '../users.api';
-
-export const ACTIVATION_REQUESTS_KEY = ['activation-requests'] as const;
 
 type Decision = 'approve' | 'reject';
 
@@ -24,7 +23,7 @@ function ActivationRequestsList() {
   const qc = useQueryClient();
   const { ask, dialog } = useConfirm();
 
-  const query = useQuery({ queryKey: ACTIVATION_REQUESTS_KEY, queryFn: usersApi.activationRequests });
+  const query = useActivationRequests();
 
   const decide = useMutation({
     mutationFn: ({ request, decision }: { request: ActivationRequest; decision: Decision }) =>
@@ -44,7 +43,7 @@ function ActivationRequestsList() {
     },
   });
 
-  const requests = query.data ?? [];
+  const requests = query.data?.data ?? [];
   if (requests.length === 0) return dialog;
 
   return (

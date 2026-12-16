@@ -29,7 +29,17 @@ const eventSchemas = {
   'tracking:camera-status-changed': invalidation,
   'session:opened': invalidation,
   'session:closed': invalidation,
-  'users:activation-requested': invalidation,
+  'users:setup-code-requested': z.object({
+    userId: z.string().catch(''),
+    username: z.string().catch(''),
+    displayName: z.string().catch(''),
+  }),
+  'users:activation-requested': z.object({
+    kind: z.enum(['request', 'resend']).catch('request'),
+    displayName: z.string().catch(''),
+    employeeCode: z.string().nullable().catch(null),
+    deviceName: z.string().nullable().catch(null),
+  }),
 };
 
 export type RealtimeEvent = keyof typeof eventSchemas;
@@ -73,6 +83,7 @@ export function createRealtimeSubscribe(source: EventSource): RealtimeSubscribe 
     'tracking:camera-status-changed': channel('tracking:camera-status-changed'),
     'session:opened': channel('session:opened'),
     'session:closed': channel('session:closed'),
+    'users:setup-code-requested': channel('users:setup-code-requested'),
     'users:activation-requested': channel('users:activation-requested'),
   };
   return (event, listener) => channels[event](listener);

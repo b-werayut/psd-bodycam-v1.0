@@ -48,7 +48,7 @@ describe('password setup contracts', () => {
     const page = (rows: object[]) => ({ data: { data: rows, page: 1, pageSize: 50, total: rows.length } });
     vi.mocked(api.get).mockResolvedValueOnce(page([{ ...user, passwordSetup: { state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' } }, user]));
     const { data } = await usersApi.list({ page: 1, pageSize: 50 });
-    expect(data.map((row) => row.passwordSetup)).toEqual([{ state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z' }, null]);
+    expect(data.map((row) => row.passwordSetup)).toEqual([{ state: 'pending', expiresAt: '2026-12-19T03:00:00.000Z', requestedAt: null }, null]);
   });
 
   it('create returns the one-time setup code', async () => {
@@ -80,5 +80,16 @@ describe('rolesApi response contracts', () => {
     vi.mocked(api.get).mockResolvedValue({ data: { data: [role], total: 1 } });
 
     await expect(rolesApi.list()).resolves.toEqual({ roles: [role], reservedPermissions: [] });
+  });
+
+  it('lists and dismisses setup code requests', async () => {
+    const request = { userId: '7', username: 'op9', displayName: 'Op Nine', roleName: 'ผู้ปฏิบัติงาน', requestedAt: '2026-12-17T03:00:00.000Z' };
+    vi.mocked(api.get).mockResolvedValueOnce({ data: [request] });
+    await expect(usersApi.setupCodeRequests()).resolves.toEqual([request]);
+    expect(api.get).toHaveBeenCalledWith('/users/setup-code-requests');
+
+    vi.mocked(api.post).mockResolvedValueOnce({ data: '' });
+    await expect(usersApi.dismissSetupCodeRequest('7')).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledWith('/users/setup-code-requests/7/dismiss');
   });
 });

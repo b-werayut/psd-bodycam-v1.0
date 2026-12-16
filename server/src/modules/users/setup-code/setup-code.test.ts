@@ -6,7 +6,12 @@ import {
   passwordSetupState,
   SETUP_CODE_MAX_ATTEMPTS,
   SETUP_CODE_TTL_MS,
+  SETUP_CODE_REQUEST_REPEAT_MS,
+  SETUP_CODE_REQUEST_VISIBLE_MS,
   setupCodeApplies,
+  setupCodeRequestSkip,
+  setupCodeRoles,
+  visibleRequestedAt,
 } from './setup-code';
 
 describe('setup code', () => {
@@ -54,4 +59,28 @@ describe('setup code', () => {
     [{ hasPassword: false, codeExpiresAt: null }, 'none'],
     [{ hasPassword: false, codeExpiresAt: now }, 'expired'],
   ] as const)('state of %j is %s', (input, state) => expect(passwordSetupState({ ...input, now })).toBe(state));
+});
+
+describe('setup code request', () => {
+  const now = new Date('2026-12-17T10:00:00Z');
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const web = { roleCode: 'OPERATOR', active: true, requestedAt: null };
+
+  it('lists the web roles a request applies to', () => expect(setupCodeRoles()).toEqual(['ADMIN', 'OPERATOR', 'VIEWER']));
+
+  it.each([
+    [undefined, 'unknown-user'],
+    [{ ...web, roleCode: 'SUPER_ADMIN' }, 'not-applicable'],
+    [{ ...web, roleCode: 'TEAM_LEADER' }, 'not-applicable'],
+    [{ ...web, active: false }, 'inactive'],
+    [{ ...web, requestedAt: ago(SETUP_CODE_REQUEST_REPEAT_MS - 1) }, 'already-requested'],
+    [{ ...web, requestedAt: ago(SETUP_CODE_REQUEST_REPEAT_MS) }, null],
+    [web, null],
+  ] as const)('skip of %j is %s', (user, skip) => expect(setupCodeRequestSkip(user, now)).toBe(skip));
+
+  it('shows a request for 7 days', () => {
+    expect(visibleRequestedAt(null, now)).toBeNull();
+    expect(visibleRequestedAt(ago(SETUP_CODE_REQUEST_VISIBLE_MS - 1), now)).toEqual(ago(SETUP_CODE_REQUEST_VISIBLE_MS - 1));
+    expect(visibleRequestedAt(ago(SETUP_CODE_REQUEST_VISIBLE_MS), now)).toBeNull();
+  });
 });

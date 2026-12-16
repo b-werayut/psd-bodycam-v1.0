@@ -31,3 +31,27 @@ export function passwordSetupState(input: { hasPassword: boolean; codeExpiresAt:
   if (input.hasPassword) return 'set';
   return input.codeExpiresAt ? 'expired' : 'none';
 }
+
+export const SETUP_CODE_REQUEST_REPEAT_MS = 3_600_000;
+export const SETUP_CODE_REQUEST_VISIBLE_MS = 7 * 24 * 3_600_000;
+
+export type SetupCodeRequestSkip = 'unknown-user' | 'not-applicable' | 'inactive' | 'already-requested';
+
+export type SetupCodeRequester = { roleCode: string; active: boolean; requestedAt: Date | null };
+
+export function setupCodeRoles(): RoleCode[] {
+  return (Object.keys(ROLE_SCOPE) as RoleCode[]).filter(setupCodeApplies);
+}
+
+export function visibleRequestedAt(requestedAt: Date | null, now: Date): Date | null {
+  if (!requestedAt || now.getTime() - requestedAt.getTime() >= SETUP_CODE_REQUEST_VISIBLE_MS) return null;
+  return requestedAt;
+}
+
+export function setupCodeRequestSkip(user: SetupCodeRequester | undefined, now: Date): SetupCodeRequestSkip | null {
+  if (!user) return 'unknown-user';
+  if (!setupCodeApplies(user.roleCode)) return 'not-applicable';
+  if (!user.active) return 'inactive';
+  if (user.requestedAt && now.getTime() - user.requestedAt.getTime() < SETUP_CODE_REQUEST_REPEAT_MS) return 'already-requested';
+  return null;
+}

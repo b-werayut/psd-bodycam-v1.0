@@ -9,6 +9,7 @@ const actionSchema = z.enum(['edit', 'suspend', 'restore', 'delete', 'reset-acce
 const passwordSetupSchema = z.object({
   state: z.enum(['set', 'pending', 'expired', 'none']),
   expiresAt: z.string().nullable(),
+  requestedAt: z.string().nullable().default(null),
 });
 const mobileAccessSchema = z.object({
   state: z.enum(['pending', 'active', 'unbound']),
@@ -60,7 +61,18 @@ const activationRequestSchema = z.object({
   platform: z.number().int().nullable(),
   createdAt: z.string(),
 });
-const activationRequestListSchema = z.object({ data: z.array(activationRequestSchema) });
+const activationRequestListSchema = z.object({
+  data: z.array(activationRequestSchema),
+  awaitingCode: z.array(activationRequestSchema).default([]),
+});
+
+const setupCodeRequestSchema = z.object({
+  userId: z.string(),
+  username: z.string(),
+  displayName: z.string(),
+  roleName: z.string(),
+  requestedAt: z.string(),
+});
 
 export type UserAction = z.infer<typeof actionSchema>;
 export type MobileAccessView = z.infer<typeof mobileAccessSchema>;
@@ -68,6 +80,8 @@ export type PasswordSetupView = z.infer<typeof passwordSetupSchema>;
 export type CreatedUser = z.infer<typeof createdUserSchema>;
 export type IssuedSetupCode = z.infer<typeof issuedSetupCodeSchema>;
 export type ActivationRequest = z.infer<typeof activationRequestSchema>;
+export type SetupCodeRequest = z.infer<typeof setupCodeRequestSchema>;
+export type ActivationRequestLists = z.infer<typeof activationRequestListSchema>;
 export type UserRow = z.infer<typeof userSchema>;
 export type RoleRow = z.infer<typeof roleSchema>;
 export type RolesResponse = Awaited<ReturnType<typeof rolesApi.list>>;
@@ -194,14 +208,17 @@ export const usersApi = {
   unlockSelfService: (id: string) =>
     api.post<unknown>(`/users/${id}/unlock-self-service`).then(({ data }) => userSchema.parse(data)),
   activationRequests: () =>
-    api
-      .get<unknown>('/users/activation-requests')
-      .then(({ data }) => activationRequestListSchema.parse(data).data),
+    api.get<unknown>('/users/activation-requests').then(({ data }) => activationRequestListSchema.parse(data)),
   approveActivation: async (id: string): Promise<void> => {
     await api.post<unknown>(`/users/activation-requests/${id}/approve`);
   },
   rejectActivation: async (id: string): Promise<void> => {
     await api.post<unknown>(`/users/activation-requests/${id}/reject`);
+  },
+  setupCodeRequests: () =>
+    api.get<unknown>('/users/setup-code-requests').then(({ data }) => z.array(setupCodeRequestSchema).parse(data)),
+  dismissSetupCodeRequest: async (userId: string): Promise<void> => {
+    await api.post<unknown>(`/users/setup-code-requests/${userId}/dismiss`);
   },
   entraDirectory: () =>
     api.get<unknown>('/users/entra-directory').then(({ data }) => syncResultSchema.parse(data)),

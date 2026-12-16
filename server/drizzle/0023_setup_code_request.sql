@@ -1,0 +1,1 @@
+ALTER TABLE "Users" ADD COLUMN "SetupCodeRequestedAt" timestamp with time zone;

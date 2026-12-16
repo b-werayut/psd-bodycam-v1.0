@@ -11,13 +11,24 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { SetupCodeService } from './setup-code/setup-code.service';
 import { SetupPasswordController } from './setup-code/setup-password.controller';
+import { SetupCodeRequestPublisher } from './setup-code/setup-code-request.publisher';
+import { SetupCodeRequestService } from './setup-code/setup-code-request.service';
+import { SetupCodeRequestsController } from './setup-code/setup-code-requests.controller';
 
 @Module({
   imports: [AuthModule],
-  controllers: [ActivationRequestsController, UsersController, RolesController, SetupPasswordController],
+  controllers: [
+    ActivationRequestsController,
+    SetupCodeRequestsController,
+    UsersController,
+    RolesController,
+    SetupPasswordController,
+  ],
   providers: [
     UsersService,
     SetupCodeService,
+    SetupCodeRequestService,
+    SetupCodeRequestPublisher,
     ActivationRequestsService,
     RolesService,
     EntraUserSyncService,

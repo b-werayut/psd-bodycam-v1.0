@@ -3,12 +3,26 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { alertsApi } from '@/features/alerts/alerts.api';
+import { usersApi } from '@/features/users/users.api';
 import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { AlertBell } from './AlertBell';
 
 vi.mock('@/features/alerts/alerts.api', () => ({
   alertsApi: { list: vi.fn(), counts: vi.fn(), acknowledge: vi.fn(), resolve: vi.fn() },
 }));
+
+vi.mock('@/features/users/users.api', () => ({ usersApi: { activationRequests: vi.fn() } }));
+
+const request = (id: string) => ({
+  id,
+  userId: '9',
+  displayName: 'สมชาย ใจดี',
+  employeeCode: 'EMP-0002',
+  phoneMasked: '081xxxx678',
+  deviceName: 'Pixel 8',
+  platform: 1,
+  createdAt: '2026-12-17T03:00:00.000Z',
+});
 
 function renderBell() {
   return renderWithProviders(
@@ -42,6 +56,25 @@ describe('AlertBell', () => {
 
     const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
     expect(bell).toHaveTextContent('3');
+  });
+
+  it('adds activation requests awaiting approval or code entry for user managers', async () => {
+    signIn(['alerts:view', 'users:manage']);
+    vi.mocked(usersApi.activationRequests).mockResolvedValue({
+      data: [request('1'), request('2')],
+      awaitingCode: [request('3')],
+    });
+    renderBell();
+
+    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 6 รายการใหม่' });
+    expect(bell).toHaveTextContent('6');
+  });
+
+  it('does not load activation requests without users:manage', async () => {
+    renderBell();
+
+    await screen.findByRole('link', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
+    expect(usersApi.activationRequests).not.toHaveBeenCalled();
   });
 
   it('caps the badge at 99+', async () => {

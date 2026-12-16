@@ -70,6 +70,7 @@ const columns = {
   BookingEmployeeRef: Users.BookingEmployeeRef,
   EmployeeCode: Users.EmployeeCode,
   SetupCodeExpiresAt: Users.SetupCodeExpiresAt,
+  SetupCodeRequestedAt: Users.SetupCodeRequestedAt,
   HasPassword: sql<boolean>`${Users.PasswordHash} is not null`,
   BoundDeviceCount: sql<number>`(select count(*)::int from ${boundDevices})`,
   LastBoundAt: sql<Date | null>`(select max(${UserDevices.BoundAt}) from ${boundDevices})`.mapWith(UserDevices.BoundAt),

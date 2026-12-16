@@ -8,7 +8,7 @@ describe('ActivationRequestPublisher', () => {
 
   it('does not query anything without a realtime gateway', async () => {
     const select = vi.fn();
-    await new ActivationRequestPublisher({ select } as unknown as DrizzleDB, null).publish();
+    await new ActivationRequestPublisher({ select } as unknown as DrizzleDB, null).publish(1n, 'request');
     expect(select).not.toHaveBeenCalled();
   });
 
@@ -20,7 +20,7 @@ describe('ActivationRequestPublisher', () => {
       },
     };
     const gateway = { bus: { to: vi.fn() } };
-    await new ActivationRequestPublisher(db as unknown as DrizzleDB, gateway as never).publish();
+    await new ActivationRequestPublisher(db as unknown as DrizzleDB, gateway as never).publish(1n, 'request');
     expect(warn).toHaveBeenCalledWith('Failed to push users:activation-requested: database unavailable');
     expect(gateway.bus.to).not.toHaveBeenCalled();
   });

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { useAlertCounts } from '@/features/alerts/alertQueries';
+import { useActivationRequests } from '@/features/users/activationQueries';
 import { useLanguage } from '@/i18n/useLanguage';
 import { usePermission } from '@/lib/usePermission';
 
@@ -17,7 +18,9 @@ export function AlertBell() {
 function AlertBellButton() {
   const { t } = useLanguage();
   const counts = useAlertCounts();
-  const count = counts.data?.new ?? 0;
+  const activation = useActivationRequests();
+  const count =
+    (counts.data?.new ?? 0) + (activation.data?.data.length ?? 0) + (activation.data?.awaitingCode.length ?? 0);
   const label = count > 0 ? t('alerts.bellWithCount', { count }) : t('alerts.bell');
 
   return (
