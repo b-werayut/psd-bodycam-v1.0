@@ -43,6 +43,16 @@ describe('SecurityNotifier.publish', () => {
     await expect(new SecurityNotifier(null, null).publish([notice])).resolves.toBeUndefined();
   });
 
+  it('does not invalidate user statuses when there are no committed security notices', async () => {
+    const recorded = recordingGateway();
+    const add = vi.fn();
+
+    await new SecurityNotifier({ add } as never, recorded.gateway as never).publish([]);
+
+    expect(recorded.emits).toEqual([]);
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it('logs a failed queue or realtime push and carries on', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const add = vi.fn().mockRejectedValue(new Error('redis down'));

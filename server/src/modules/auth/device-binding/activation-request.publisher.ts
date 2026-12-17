@@ -29,12 +29,12 @@ export class ActivationRequestPublisher {
   ) {}
 
   async publish(requestId: bigint, kind: ActivationRequestKind): Promise<void> {
-    emitUsersChanged(this.realtime);
     const bus = this.realtime?.bus;
     if (!bus) return;
     try {
       const event = await this.eventOf(requestId, kind);
       if (!event) return;
+      emitUsersChanged(this.realtime);
       for (const id of await userManagerIds(this.db)) bus.to(userRoom(id)).emit(USERS_ACTIVATION_REQUESTED, event);
     } catch (err) {
       this.logger.warn(`Failed to push ${USERS_ACTIVATION_REQUESTED}: ${(err as Error).message}`);

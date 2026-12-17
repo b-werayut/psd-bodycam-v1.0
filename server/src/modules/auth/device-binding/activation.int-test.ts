@@ -371,6 +371,9 @@ describe('first activation from the app', () => {
       employeeCode: EMPLOYEE_CODE,
       deviceName: 'Pixel 8',
     });
+    expect(recorded.emits.filter(([, event]) => event === 'users:changed')).toEqual([
+      ['users', 'users:changed', {}],
+    ]);
   });
 
   it('a missing request pushes nothing', async () => {
