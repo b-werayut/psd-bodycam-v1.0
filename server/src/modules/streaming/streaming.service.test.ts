@@ -16,7 +16,7 @@ describe('StreamingService maintenance', () => {
     vi.stubEnv('STREAM_URL_SECRET', 'stream-lifecycle-test-only');
     const token = 'a'.repeat(43);
     const at = new Date();
-    const session = { Id: 7n, UserId: 8n, DeviceId: 9n, SessionType: 1, SessionToken: token, LastAccessAt: at };
+    const session = { Id: 7n, UserId: 8n, UserDeviceId: null, DeviceId: 9n, SessionType: 1, SessionToken: token, LastAccessAt: at };
     const queryRows = (table: unknown) => {
       if (table === StreamingSessions) return [session];
       if (table === Devices) return [{ enabled: true, deleted: false, status: 1, missingSince: null }];

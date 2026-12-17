@@ -5,7 +5,16 @@ import { pagedSchema } from '@/lib/paged';
 
 export const USER_STATUS = { ACTIVE: 1, INACTIVE: 2, LOCKED: 3 } as const;
 
-const actionSchema = z.enum(['edit', 'suspend', 'restore', 'delete', 'reset-access', 'unlock-self-service', 'issue-setup-code']);
+const actionSchema = z.enum([
+  'edit',
+  'suspend',
+  'restore',
+  'delete',
+  'reset-access',
+  'manage-devices',
+  'unlock-self-service',
+  'issue-setup-code',
+]);
 const passwordSetupSchema = z.object({
   state: z.enum(['set', 'pending', 'expired', 'none']),
   expiresAt: z.string().nullable(),

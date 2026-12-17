@@ -595,6 +595,7 @@ export const StreamingSessions = pgTable('StreamingSessions', {
   DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
   Channel: smallint('Channel').notNull().default(1),
   UserId: ref('UserId', () => Users.Id).notNull(),
+  UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
   SessionToken: varchar('SessionToken', { length: 64 }).notNull().unique('UQ_Stream_Token'),
   Protocol: smallint('Protocol'),
   SessionType: smallint('SessionType').notNull().default(1),
@@ -614,6 +615,7 @@ export const StreamingSessions = pgTable('StreamingSessions', {
   index('IX_Stream_User_Status').on(t.UserId, t.Status),
   index('IX_Stream_Device_Started').on(t.DeviceId, t.StartedAt),
   index('IX_Stream_Status').on(t.Status),
+  index('IX_Stream_UserDevice').on(t.UserDeviceId).where(sql`${t.UserDeviceId} is not null`),
 ]);
 
 export const TalkSessions = pgTable(

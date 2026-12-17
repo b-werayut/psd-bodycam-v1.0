@@ -118,9 +118,13 @@ function useCameraStatusHints(): void {
     };
     const offTracking = subscribe('tracking:camera-status-changed', refresh);
     const offWorkOrders = subscribe('workorder:camera-status-changed', refresh);
+    const offGps = subscribe('gps:batch', ({ points }) => {
+      if (points.length > 0) refresh();
+    });
     return () => {
       offTracking();
       offWorkOrders();
+      offGps();
       clearTimeout(timer);
     };
   }, [subscribe, queryClient]);

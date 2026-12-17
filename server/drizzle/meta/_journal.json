@@ -169,6 +169,13 @@
       "when": 1797442050342,
       "tag": "0023_setup_code_request",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797491620601,
+      "tag": "0024_stream_user_device",
+      "breakpoints": true
     }
   ]
 }

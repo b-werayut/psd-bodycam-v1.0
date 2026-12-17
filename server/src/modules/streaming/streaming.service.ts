@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { randomBytes } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
+import { deviceSessionActive } from '../../common/auth/device-session';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
@@ -70,6 +71,10 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     if (!access?.grants.includes('streaming:view-live')) return false;
     if (hiddenFrom(viewerOf(access), { vendorMissingSince })) return false;
     return !teamScoped(access) || this.teamLiveStillAllowed(row);
+  }
+
+  private async phoneStillBound(row: SessionRow): Promise<boolean> {
+    return row.UserDeviceId === null || deviceSessionActive(this.db, row.UserId, row.UserDeviceId);
   }
 
   private async teamLiveStillAllowed(row: SessionRow): Promise<boolean> {
@@ -152,7 +157,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
       const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(Sessions).where(and(eq(Sessions.UserId, user.id), inArray(Sessions.Status, OPEN)));
       if (count.n >= limit) throw new AppException(429, 'STREAM_QUOTA_EXCEEDED', `เปิดดูพร้อมกันได้ไม่เกิน ${limit} จอ`, { limit });
       const [row] = await tx.insert(Sessions).values({
-        DeviceId: deviceId, UserId: user.id, Channel: channel, SessionToken: randomBytes(32).toString('base64url'), Protocol: 1,
+        DeviceId: deviceId, UserId: user.id, UserDeviceId: user.userDeviceId ?? null, Channel: channel, SessionToken: randomBytes(32).toString('base64url'), Protocol: 1,
         SessionType: extra.sessionType ?? 1, PlaybackStartAt: extra.playbackStartAt, PlaybackEndAt: extra.playbackEndAt,
       }).returning();
       return row;
@@ -248,7 +253,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     const seconds = await this.settings.getInt('streaming.url-ttl-seconds');
     if (Date.now() - (row.LastAccessAt ?? row.StartedAt ?? row.RequestedAt).getTime() > seconds * 1000) { await this.end(row, 2); throw gone(); }
     const [device] = await this.db.select({ enabled: Devices.StreamingEnabled, status: Devices.Status, deleted: Devices.IsDeleted, missingSince: Devices.VendorMissingSince }).from(Devices).where(eq(Devices.Id, row.DeviceId));
-    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row, device.missingSince)) {
+    if (!device || device.deleted || !device.enabled || (row.SessionType === 1 && device.status === 4) || !await this.settings.getBool('streaming.enabled') || !await this.currentAccess(row, device.missingSince) || !await this.phoneStillBound(row)) {
       await this.end(row, 4); throw gone();
     }
     let url: string;

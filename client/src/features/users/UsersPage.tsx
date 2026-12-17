@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, KeySquare, LockOpen, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, KeySquare, LockOpen, Pencil, Plus, Search, Smartphone, Trash2, UserCheck, UserX } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import {
   AsyncState,
@@ -40,7 +41,10 @@ import { MobileAccessBadges } from './components/MobileAccessBadges';
 import { RolePermissionsPanel } from './components/RolePermissionsPanel';
 import { SetupCodeDialog } from './components/SetupCodeDialog';
 import { SetupCodeRequestsPanel, type SetupCodeTarget } from './components/SetupCodeRequestsPanel';
-import { SETUP_CODE_REQUESTS_KEY } from './setupCodeRequestQueries';
+import { UserDevicesDialog } from './components/UserDevicesDialog';
+import { useActivationRequests } from './activationQueries';
+import { SETUP_CODE_REQUESTS_KEY, useSetupCodeRequests } from './setupCodeRequestQueries';
+import { usersTabOf, USERS_TAB_PARAM, type UsersTab } from './usersTab';
 import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserRow } from './users.api';
@@ -63,6 +67,21 @@ export function UsersPage() {
   const canManage = usePermission('users:manage');
   const canReadRoles = usePermission('users:read');
   const canManageRoles = usePermission('roles:manage');
+  const [params, setParams] = useSearchParams();
+  const tabAccess = { canManage, canReadRoles };
+  const tab = usersTabOf(params.get(USERS_TAB_PARAM), tabAccess);
+  const setTab = (next: UsersTab) =>
+    setParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next === 'users') updated.delete(USERS_TAB_PARAM);
+        else updated.set(USERS_TAB_PARAM, next);
+        return updated;
+      },
+      { replace: true },
+    );
+  const activationRequests = useActivationRequests();
+  const setupCodeRequests = useSetupCodeRequests();
   const qc = useQueryClient();
   const { ask, dialog: confirmDialog } = useConfirm();
 
@@ -70,6 +89,7 @@ export function UsersPage() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
+  const [devicesOf, setDevicesOf] = useState<UserRow | null>(null);
   const [error, setError] = useState<{ titleKey: TranslationKey; message: string } | null>(null);
   const [issued, setIssued] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
 
@@ -189,20 +209,32 @@ export function UsersPage() {
     </Button>
   );
 
+  const requestCount = (activationRequests.data?.data.length ?? 0) + (setupCodeRequests.data?.length ?? 0);
+
+  const requestsList =
+    requestCount > 0 ? (
+      <div className="flex flex-col gap-4">
+        <ActivationRequestsPanel />
+        <SetupCodeRequestsPanel
+          issuing={issueSetupCode.isPending}
+          onIssue={(target) =>
+            ask({
+              title: t('users.setup.issueConfirmTitle'),
+              description: t('users.setup.issueConfirmBody', { name: target.username }),
+              confirmLabel: t('users.setup.issueConfirmLabel'),
+              onConfirm: () => issueSetupCode.mutate(target),
+            })
+          }
+        />
+      </div>
+    ) : (
+      <p className="rounded-lg border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
+        {t('users.requests.empty')}
+      </p>
+    );
+
   const usersList = (
     <div className="flex flex-col gap-4">
-      <ActivationRequestsPanel />
-      <SetupCodeRequestsPanel
-        issuing={issueSetupCode.isPending}
-        onIssue={(target) =>
-          ask({
-            title: t('users.setup.issueConfirmTitle'),
-            description: t('users.setup.issueConfirmBody', { name: target.username }),
-            confirmLabel: t('users.setup.issueConfirmLabel'),
-            onConfirm: () => issueSetupCode.mutate(target),
-          })
-        }
-      />
       <DataToolbar label={t('users.toolbar')}>
         <div className="relative w-full min-w-0 sm:max-w-sm">
           <Search
@@ -284,10 +316,16 @@ export function UsersPage() {
                     : null;
                 const statusKey = STATUS_KEY[user.status];
                 const canResetAccess = actions.has('reset-access');
+                const canManageDevices = actions.has('manage-devices');
                 const canUnlockSelfService = actions.has('unlock-self-service');
                 const canIssueSetupCode = actions.has('issue-setup-code');
                 const hasMenu =
-                  Boolean(accessAction) || actions.has('delete') || canResetAccess || canUnlockSelfService || canIssueSetupCode;
+                  Boolean(accessAction) ||
+                  actions.has('delete') ||
+                  canResetAccess ||
+                  canManageDevices ||
+                  canUnlockSelfService ||
+                  canIssueSetupCode;
                 const setupBadge = passwordSetupBadge(user.passwordSetup);
                 return (
                   <TableRow key={user.id}>
@@ -412,6 +450,14 @@ export function UsersPage() {
                                   }
                                 />
                               ) : null}
+                              {canManageDevices ? (
+                                <RowActionItem
+                                  icon={<Smartphone aria-hidden="true" />}
+                                  label={t('users.devices.menu', { name: user.username })}
+                                  tone="neutral"
+                                  onSelect={() => setDevicesOf(user)}
+                                />
+                              ) : null}
                               {canResetAccess ? (
                                 <RowActionItem
                                   icon={<KeyRound aria-hidden="true" />}
@@ -476,11 +522,21 @@ export function UsersPage() {
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('users.title')} />
 
-      <Tabs defaultValue="users">
+      <Tabs value={tab} onValueChange={(value) => setTab(usersTabOf(value, tabAccess))}>
         <TabsList variant="underline" aria-label={t('users.tabs.label')}>
           <TabsTrigger variant="underline" value="users">
             {t('users.tab.users')}
           </TabsTrigger>
+          {canManage ? (
+            <TabsTrigger variant="underline" value="requests" className="gap-2">
+              <span>{t('users.tab.requests')}</span>
+              {requestCount > 0 ? (
+                <span className="min-w-5 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-destructive-foreground">
+                  {requestCount}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          ) : null}
           {canReadRoles ? (
             <TabsTrigger variant="underline" value="roles">
               {t('users.tab.roles')}
@@ -488,9 +544,9 @@ export function UsersPage() {
           ) : null}
         </TabsList>
         <TabsContent value="users">{usersList}</TabsContent>
+        {canManage ? <TabsContent value="requests">{requestsList}</TabsContent> : null}
         {canReadRoles ? (
           <TabsContent value="roles">
-            {}
             <RolePermissionsPanel readOnly={!canManageRoles} />
           </TabsContent>
         ) : null}
@@ -502,6 +558,8 @@ export function UsersPage() {
           onClose={() => setEditing(null)}
         />
       ) : null}
+
+      {devicesOf ? <UserDevicesDialog user={devicesOf} onClose={() => setDevicesOf(null)} /> : null}
 
       {issued ? (
         <SetupCodeDialog

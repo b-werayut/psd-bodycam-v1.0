@@ -10,7 +10,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { AuthCodeRequests, PushTokens, Roles, UserDevices, Users } from '../../db/schema';
 import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS } from '../auth/device-binding/auth-code';
-import { UNBOUND } from '../auth/user-devices.service';
+import { UNBOUND, UserDevicesService, type RevokedDevice, type UserDeviceView } from '../auth/user-devices.service';
 import { USER_STATUS } from '../auth/lockout';
 import { reassignLeaderRef } from '../booking-integration/projection/leader-ref-reassign';
 import { TokensService } from '../auth/tokens.service';
@@ -90,6 +90,7 @@ export class UsersService {
     private readonly tokens: TokensService,
     private readonly setupCodes: SetupCodeService,
     @Inject(SESSION_REVOCATION_NOTIFIER) private readonly notifier: SessionRevocationNotifier,
+    private readonly devices: UserDevicesService,
   ) {}
 
   async list(actor: AuthUser, q: QueryUsersDto): Promise<Paged<UserRowView>> {
@@ -281,6 +282,16 @@ export class UsersService {
     });
     await this.cutAllSessions(id, REVOKE_REASON.ACCESS_RESET);
     return this.findOne(actor, id);
+  }
+
+  async listDevices(actor: AuthUser, id: bigint): Promise<{ data: UserDeviceView[] }> {
+    await this.teamLeader(actor, id);
+    return this.devices.listBound(id);
+  }
+
+  async revokeDevice(actor: AuthUser, id: bigint, deviceId: bigint): Promise<RevokedDevice> {
+    await this.teamLeader(actor, id);
+    return this.devices.revokeBound(id, deviceId, REVOKE_REASON.DEVICE_BY_ADMIN);
   }
 
   async unlockSelfService(actor: AuthUser, id: bigint): Promise<UserRowView> {

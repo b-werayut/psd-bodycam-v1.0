@@ -40,3 +40,14 @@ it('records an anonymous failure without an entity and still propagates the hand
   }));
   expect(JSON.stringify(write.mock.calls)).not.toContain('fixture-value');
 });
+
+it('takes the resource id of a failed request from the path parameter the route names', async () => {
+  const handler = () => undefined;
+  Audit('REVOKE_FIXTURE', 'UserDevices', 'deviceId')(handler);
+  const request = { method: 'DELETE', url: '/users/21/devices/7', params: { id: '21', deviceId: '7' }, body: {} };
+  const { interceptor, context, write } = fixture(request, handler);
+  const failure = new Error('not found');
+
+  await expect(lastValueFrom(interceptor.intercept(context, { handle: () => throwError(() => failure) }))).rejects.toBe(failure);
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ action: 'REVOKE_FIXTURE', resourceType: 'UserDevices', resourceId: 7n, result: 2 }));
+});

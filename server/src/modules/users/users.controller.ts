@@ -1,9 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Audit } from '../../common/audit/audit.decorator';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
+import { ApiErrorResponses } from '../../common/http/error-response.dto';
 import { ParseBigIntPipe } from '../../common/pipes/parse-bigint.pipe';
+import { RevokedDeviceDto, UserDeviceListDto } from '../auth/dto/auth-response.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { SetUserAccessDto } from './dto/set-user-access.dto';
@@ -73,6 +76,27 @@ export class UsersController {
   @HttpCode(200)
   resetAccess(@CurrentUser() actor: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
     return this.users.resetMobileAccess(actor, id);
+  }
+
+  @Get(':id/devices')
+  @RequirePermission('users:manage')
+  @ApiOkResponse({ type: UserDeviceListDto })
+  @ApiErrorResponses({ 400: 'MOBILE_ACCESS_NOT_APPLICABLE · VALIDATION_FAILED', 404: 'NOT_FOUND' })
+  listDevices(@CurrentUser() actor: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
+    return this.users.listDevices(actor, id);
+  }
+
+  @Delete(':id/devices/:deviceId')
+  @RequirePermission('users:manage')
+  @Audit('REVOKE_USER_DEVICE', 'UserDevices', 'deviceId')
+  @ApiOkResponse({ type: RevokedDeviceDto })
+  @ApiErrorResponses({ 400: 'MOBILE_ACCESS_NOT_APPLICABLE · VALIDATION_FAILED', 404: 'NOT_FOUND · USER_DEVICE_NOT_FOUND' })
+  revokeDevice(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseBigIntPipe) id: bigint,
+    @Param('deviceId', ParseBigIntPipe) deviceId: bigint,
+  ) {
+    return this.users.revokeDevice(actor, id, deviceId);
   }
 
   @Post(':id/setup-code')

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { AppException } from '../../common/errors/app-exception';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
@@ -69,6 +69,8 @@ const toView = (row: DeviceRecord): UserDeviceView => ({
 
 export const UNBOUND = { PublicKey: null, RecoveryPublicKey: null, BoundAt: null, LastNonce: null } as const;
 
+const boundDevice = and(eq(UserDevices.IsRevoked, false), isNotNull(UserDevices.BoundAt));
+
 const parseId = (id: string): bigint => {
   if (!/^\d{1,18}$/.test(id)) throw userDeviceNotFound();
   return BigInt(id);
@@ -122,6 +124,29 @@ export class UserDevicesService {
       .where(eq(UserDevices.UserId, userId))
       .orderBy(asc(UserDevices.Id));
     return { data: rows.map(toView) };
+  }
+
+  async listBound(userId: bigint): Promise<{ data: UserDeviceView[] }> {
+    const rows = await this.db
+      .select(deviceColumns)
+      .from(UserDevices)
+      .where(and(eq(UserDevices.UserId, userId), boundDevice))
+      .orderBy(desc(UserDevices.BoundAt), desc(UserDevices.Id));
+    return { data: rows.map(toView) };
+  }
+
+  async revokeBound(userId: bigint, deviceId: bigint, reason: string): Promise<RevokedDevice> {
+    const result = await this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ id: UserDevices.Id })
+        .from(UserDevices)
+        .where(and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId), boundDevice))
+        .for('update');
+      return locked ? this.revokeInTx(tx, userId, deviceId) : null;
+    });
+    if (!result) throw userDeviceNotFound();
+    this.disconnect(deviceId, reason);
+    return result;
   }
 
   async update(userId: bigint, id: string, dto: UpdateUserDeviceDto): Promise<UserDeviceView> {

@@ -1,11 +1,8 @@
 import L from 'leaflet';
-import 'leaflet.markercluster';
-import 'leaflet.markercluster/dist/MarkerCluster.css';
-import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 
-export type ClusterMarker = {
+export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
@@ -16,10 +13,10 @@ export type ClusterMarker = {
 
 const clickHandlers = new WeakMap<L.Marker, () => void>();
 
-export function syncClusterMarkers(
-  group: L.MarkerClusterGroup,
+export function syncMarkers(
+  group: L.FeatureGroup,
   current: ReadonlyMap<string, L.Marker>,
-  next: readonly ClusterMarker[],
+  next: readonly MapMarker[],
 ): Map<string, L.Marker> {
   const out = new Map<string, L.Marker>();
   const added: L.Marker[] = [];
@@ -41,16 +38,14 @@ export function syncClusterMarkers(
     added.push(marker);
   }
   const removed = [...current].filter(([id]) => !out.has(id)).map(([, marker]) => marker);
-  if (removed.length) group.removeLayers(removed);
-  if (added.length) group.addLayers(added);
+  for (const marker of removed) group.removeLayer(marker);
+  for (const marker of added) group.addLayer(marker);
   return out;
 }
 
-export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarker[] }) {
+export function MarkerLayer({ markers }: { markers: readonly MapMarker[] }) {
   const map = useMap();
-  const [group] = useState(() =>
-    L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50, animate: false }),
-  );
+  const [group] = useState(() => L.featureGroup());
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
 
   useEffect(() => {
@@ -63,7 +58,7 @@ export function MarkerClusterLayer({ markers }: { markers: readonly ClusterMarke
   }, [map, group]);
 
   useEffect(() => {
-    markersRef.current = syncClusterMarkers(group, markersRef.current, markers);
+    markersRef.current = syncMarkers(group, markersRef.current, markers);
   }, [map, group, markers]);
 
   return null;

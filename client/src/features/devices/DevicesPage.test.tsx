@@ -15,14 +15,14 @@ vi.mock('./devices.api', async (importOriginal) => ({
 }));
 
 const realtime = vi.hoisted(() => {
-  const handlers = new Map<string, Set<() => void>>();
-  const subscribe = (event: string, handler: () => void) => {
+  const handlers = new Map<string, Set<(payload?: unknown) => void>>();
+  const subscribe = (event: string, handler: (payload?: unknown) => void) => {
     const set = handlers.get(event) ?? new Set();
     set.add(handler);
     handlers.set(event, set);
     return () => set.delete(handler);
   };
-  const emit = (event: string) => handlers.get(event)?.forEach((handler) => handler());
+  const emit = (event: string, payload?: unknown) => handlers.get(event)?.forEach((handler) => handler(payload));
   return { handlers, subscribe, emit };
 });
 
@@ -446,6 +446,27 @@ describe('DevicesPage', () => {
     await waitFor(() => expect(devicesApi.all).toHaveBeenCalledTimes(2), { timeout: 2000 });
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(devicesApi.all).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the first GPS fix after a live GPS batch without a camera-status change', async () => {
+    signIn(['devices:read', 'tracking:view']);
+    renderPage();
+    await screen.findByText('BC-001');
+    expect(within(tableRows()[0]!).getByText('ยังไม่มีพิกัด')).toBeInTheDocument();
+
+    const recordedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    vi.mocked(devicesApi.all).mockResolvedValue([
+      { ...rows[0]!, lastFixAt: recordedAt }, ...rows.slice(1),
+    ]);
+    realtime.emit('gps:batch', {
+      points: [{ deviceId: '1', lat: 13.71921, lng: 100.52105, speedKph: null, heading: null, recordedAt, isValidFix: true }],
+    });
+
+    await waitFor(() => {
+      expect(within(tableRows()[0]!).getByText('5 นาทีที่แล้ว')).toBeInTheDocument();
+    }, { timeout: 2000 });
+    expect(within(tableRows()[0]!).queryByText('ยังไม่มีพิกัด')).not.toBeInTheDocument();
+    expect(within(tableRows()[1]!).getByText('ยังไม่มีพิกัด')).toBeInTheDocument();
   });
 
   it('leaves focus alone when the watched camera left the list before the dialog closed', async () => {

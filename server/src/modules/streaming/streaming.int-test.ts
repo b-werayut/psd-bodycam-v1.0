@@ -5,6 +5,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
 
@@ -360,5 +361,63 @@ describe('team leader live', () => {
       .get(`/api/streams/recordings?deviceId=${device.Id}&from=2097-05-10T00:00:00Z&to=2097-05-10T02:00:00Z`)
       .set('Authorization', leader);
     expect(recordings.status).toBe(403);
+  });
+
+  describe('live views opened from a phone', () => {
+    const leaderName = `${PREFIX}leader`;
+    let leaderId: bigint;
+    const phone = async (deviceName: string) => {
+      const r = await mobileSignIn(ctx.http, leaderName, PASSWORD, testDevice({ deviceName }));
+      if (r.status !== 200) throw new Error(`mobile login failed: ${r.status} ${JSON.stringify(r.body)}`);
+      return { bearer: `Bearer ${r.body.accessToken as string}`, deviceId: r.body.device.id as string };
+    };
+    const startWith = async (auth: string) => {
+      const r = await ctx.http.post('/api/streams/live').set('Authorization', auth).send({ deviceCode: CODE });
+      expect(r.status).toBe(200);
+      return r.body as { sessionToken: string; playbackUrl: string };
+    };
+    const rowOf = async (sessionToken: string) =>
+      (await ctx.sql`select "Status", "EndReason", "UserDeviceId" from "StreamingSessions" where "SessionToken" = ${sessionToken}`)[0];
+
+    beforeEach(async () => {
+      leaderId = (await ctx.sql`select "Id" from "Users" where "Username" = ${leaderName}`)[0].Id as bigint;
+      await ctx.sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)}, "PinHash" = null, "PinSetAt" = null where "Id" = ${leaderId}`;
+      await ctx.sql`delete from "RefreshTokens" where "UserId" = ${leaderId} and "UserDeviceId" is not null`;
+      await ctx.sql`delete from "StreamingSessions" where "UserId" = ${leaderId}`;
+      await ctx.sql`delete from "UserDevices" where "UserId" = ${leaderId}`;
+      await openTeamJob('TSTR-J6', [CODE]);
+    });
+
+    it('records the phone a live view was opened from, and nothing for a web live view', async () => {
+      const a = await phone('Phone A');
+      const fromPhone = await startWith(a.bearer);
+      const fromWeb = await startWith(leader);
+      expect(String((await rowOf(fromPhone.sessionToken)).UserDeviceId)).toBe(a.deviceId);
+      expect((await rowOf(fromWeb.sessionToken)).UserDeviceId).toBeNull();
+    });
+
+    it('revoking one phone ends its live view at the next media request and leaves the other phone playing', async () => {
+      const a = await phone('Phone A');
+      const b = await phone('Phone B');
+      const viewA = await startWith(a.bearer);
+      const viewB = await startWith(b.bearer);
+      expect((await ctx.http.get(viewA.playbackUrl)).status).toBe(200);
+
+      expect((await ctx.http.delete(`/api/auth/devices/${a.deviceId}`).set('Authorization', b.bearer)).status).toBe(200);
+      const r = await ctx.http.get(viewA.playbackUrl);
+      expect([r.status, r.body.code]).toEqual([404, 'STREAM_NOT_FOUND']);
+      expect(await rowOf(viewA.sessionToken)).toMatchObject({ Status: 3, EndReason: 4 });
+      expect((await ctx.http.get(viewB.playbackUrl)).status).toBe(200);
+    });
+
+    it('reset-access ends the live views of every phone of the account but not its web live view', async () => {
+      const a = await phone('Phone A');
+      const viewA = await startWith(a.bearer);
+      const web = await startWith(leader);
+
+      expect((await ctx.http.post(`/api/users/${leaderId}/reset-access`).set('Authorization', admin)).status).toBe(200);
+      expect((await ctx.http.get(viewA.playbackUrl)).status).toBe(404);
+      expect((await ctx.http.get(web.playbackUrl)).status).toBe(200);
+    });
   });
 });

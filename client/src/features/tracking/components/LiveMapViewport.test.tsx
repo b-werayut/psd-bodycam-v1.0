@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
+import type { MapMarker } from '@/components/map/MarkerLayer';
 import { LiveMapViewport } from './LiveMapViewport';
 
 const map = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ const map = vi.hoisted(() => ({
 }));
 vi.mock('react-leaflet', () => ({ useMap: () => map }));
 
-const markers: ClusterMarker[] = [{
+const markers: MapMarker[] = [{
   id: '1', lat: 13.8462, lng: 99.92336, title: 'Bodytest', icon: L.divIcon({}),
 }];
 

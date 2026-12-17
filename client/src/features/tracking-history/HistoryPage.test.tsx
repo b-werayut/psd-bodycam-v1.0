@@ -161,6 +161,25 @@ describe('HistoryPage', () => {
     expect(screen.getByTestId('location').textContent).toBe(q(today));
   });
 
+  it('keeps the camera search visible after clicking the map without selecting a camera', async () => {
+    const user = userEvent.setup();
+    renderAt();
+    const camera = screen.getByRole('combobox', { name: 'กล้อง' });
+    await waitFor(() => expect(camera).toBeEnabled());
+    await user.type(camera, 'ไม่พบกล้องนี้');
+    await user.click(screen.getByTestId('map'));
+    expect(camera).toHaveValue('ไม่พบกล้องนี้');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('');
+    expect(historyApi.history).not.toHaveBeenCalled();
+    await user.click(camera);
+    expect(camera).toHaveValue('ไม่พบกล้องนี้');
+    expect(screen.getByRole('listbox')).toHaveTextContent('ไม่พบกล้องที่ตรงกับคำค้นหา');
+    await user.clear(camera);
+    await user.click(screen.getByRole('option', { name: /SIM-0001/ }));
+    expect(camera).toHaveValue('SIM-0001 · กล้องจำลอง 1');
+  });
+
   it('opened as a tab of แผนที่ติดตาม (?view=history), choosing the camera and range keeps that view', async () => {
     const user = userEvent.setup();
     renderAt('?view=history');

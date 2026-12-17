@@ -184,7 +184,8 @@
 | endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุหรือไม่ได้ส่งมา ให้ refresh หนึ่งครั้งแล้ว retry คำขอเดิม ถ้า refresh ไม่ผ่านให้ไปหน้า login |
 | `/auth/refresh` | `REFRESH_RACE` | มี refresh อื่นกำลังทำอยู่ ให้รอผลนั้น ไม่ต้องไปหน้า login |
 | `/auth/refresh` | `REFRESH_INVALID` | token หมดอายุ, logout ไปแล้ว, ถูกยกเลิก หรือถูกใช้ซ้ำ ให้ล้าง token แล้วไปหน้า login |
-| `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน หรือบัญชีไม่ได้เป็นหัวหน้าทีมแล้ว ให้ล้าง token แสดง `message` แล้วไปหน้า login |
+| `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน ไม่ได้ผูกแล้ว บัญชีถูกระงับ / ลบ หรือบัญชีไม่ได้เป็นหัวหน้าทีมแล้ว ให้ล้าง token แสดง `message` แล้วไปหน้า login |
+| endpoint ใดก็ได้ที่ใช้ token ของเครื่อง | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน (ผู้ดูแลยกเลิก, ยกเลิกจากเครื่องอื่น, ผูกเครื่องใหม่แทน) ไม่ได้ผูกแล้ว (ผู้ดูแลรีเซ็ตการเข้าใช้) หรือบัญชีถูกระงับ / ลบ server ตอบทันทีแม้ access token ยังไม่หมดอายุ ให้ล้าง token แสดง `message` แล้วไปหน้า login ไม่ต้อง refresh (แอปที่ refresh เมื่อได้ 401 ก็จะได้ `DEVICE_REVOKED` จาก refresh แล้วไปหน้า login เหมือนกัน) |
 
 ```json
 {
@@ -287,7 +288,8 @@
 { "id": "1", "revoked": true, "revokedSessions": 1, "revokedPushTokens": 1 }
 ```
 
-- เครื่องที่ถูกเพิกถอนจะหลุด socket ทันทีพร้อม `session:revoked` scope `device` การ refresh ครั้งถัดไปได้ 401 `DEVICE_REVOKED` และเครื่องนั้นจะไม่ได้รับ push อีก
+- เครื่องที่ถูกเพิกถอนจะหลุด socket ทันทีพร้อม `session:revoked` scope `device` ทุกคำขอถัดไปที่ใช้ token เดิม (รวม refresh) ได้ 401 `DEVICE_REVOKED` ต่อ socket ใหม่ไม่ได้ ภาพสดที่เปิดอยู่หยุดที่ segment ถัดไป (404 `STREAM_NOT_FOUND`) และเครื่องนั้นจะไม่ได้รับ push อีก
+- ผู้ดูแลยกเลิกเครื่องได้จากหน้าผู้ใช้ระบบ ผลเหมือนกัน แต่ `reason` ของ `session:revoked` คือ "ผู้ดูแลยกเลิกเครื่องนี้แล้ว"
 - ถ้า `{id}` ไม่ใช่เครื่องของตัวเอง server ตอบ 404 `USER_DEVICE_NOT_FOUND`
 
 ## 5. งานของหัวหน้าทีม (`/mobile/*`)
@@ -564,6 +566,7 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 - ใช้ client Socket.IO v4 ต่อที่ host เดียวกับเว็บ namespace `/realtime` และ path `/socket.io` ซึ่งเป็นค่าเริ่มต้น
 - ส่ง access token ใน `auth` เช่น `io('https://<host ของเว็บ>/realtime', { auth: { token: accessToken }, transports: ['websocket'] })`
 - ถ้า token ผิดหรือหมดอายุ แอปจะได้ `connect_error` ข้อความ `unauthorized` ให้ refresh ก่อนแล้วต่อใหม่ด้วย token ใหม่ ต้องอัปเดต `auth.token` ก่อน reconnect ทุกครั้ง
+- เครื่องที่ถูกเพิกถอน ไม่ได้ผูกแล้ว หรือบัญชีถูกระงับ ก็ได้ `connect_error` `unauthorized` เหมือนกัน แอปจะ refresh แล้วได้ 401 `DEVICE_REVOKED` ให้ล้าง token แล้วไปหน้า login ห้าม reconnect ซ้ำ
 - socket ที่ต่ออยู่แล้วไม่หลุดเมื่อ access token หมดอายุ แต่จะหลุดเมื่อ logout เพิกถอนเครื่อง หรือระงับบัญชี
 - server พาเข้า room ให้อัตโนมัติ ได้แก่ `org`, `user:{id}`, `team:{teamId}` (เมื่อเป็นหัวหน้าทีมที่ active) และ `device:{id เครื่อง}` ถ้า Booking ย้ายหัวหน้าทีม server ย้าย room ให้เอง ส่วนกรณีอื่น เช่น ผู้ดูแลแก้รหัสพนักงาน room ใหม่จะมีผลเมื่อแอปต่อ socket ใหม่
 
@@ -733,6 +736,7 @@ error ของผูกเครื่อง, PIN และกู้บัญ�
 | 401 | `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED_TEMPORARY`, `ACCOUNT_DISABLED` | `/auth/login` และ `ACCOUNT_DISABLED` เกิดที่ `/auth/azure` ได้ด้วย |
 | 401 | `SSO_TOKEN_INVALID`, `SSO_ACCOUNT_NOT_FOUND` | `/auth/azure` |
 | 401 | `REFRESH_INVALID`, `REFRESH_RACE`, `DEVICE_REVOKED` | `/auth/refresh` |
+| 401 | `DEVICE_REVOKED` | ทุก endpoint ที่ใช้ token ของเครื่อง เมื่อเครื่องถูกเพิกถอน ไม่ได้ผูกแล้ว หรือบัญชีถูกระงับ / ลบ |
 | 403 | `MOBILE_ROLE_NOT_ALLOWED` | `/auth/login`, `/auth/azure` |
 | 403 | `PASSWORD_LOGIN_DISABLED` | `/auth/login` |
 | 403 | `SSO_DISABLED` | `/auth/azure` |

@@ -1,15 +1,22 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { DRIZZLE } from '../../db/db.constants';
+import type { DrizzleDB } from '../../db/db.types';
+import { deviceRevoked } from '../../modules/auth/tokens.service';
 import { AppException } from '../errors/app-exception';
 import { getContext } from '../context/request-context';
 import { verifyAccessToken } from './access-token';
 import type { AuthUser } from './auth-user';
+import { deviceSessionActive } from './device-session';
 import { IS_PUBLIC_KEY } from './public.decorator';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
@@ -27,6 +34,9 @@ export class JwtAuthGuard implements CanActivate {
     const payload = await verifyAccessToken(header.slice(7).trim());
     if (!payload) {
       throw new AppException(401, 'UNAUTHORIZED', 'การเข้าสู่ระบบหมดอายุหรือไม่ถูกต้อง ให้เข้าสู่ระบบใหม่');
+    }
+    if (payload.did && !(await deviceSessionActive(this.db, BigInt(payload.sub), BigInt(payload.did)))) {
+      throw deviceRevoked();
     }
 
     const user: AuthUser = {

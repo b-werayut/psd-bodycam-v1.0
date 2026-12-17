@@ -100,4 +100,16 @@ describe('availableUserActions', () => {
   it('SUPER_ADMIN bypasses the permission list', () => {
     expect(availableUserActions(admin, { id: 9n, status: 1 })).toEqual(['edit', 'suspend', 'delete']);
   });
+
+  it('offers manage-devices next to reset-access on TEAM_LEADER rows only', () => {
+    expect(availableUserActions(companyAdmin, { id: 9n, status: 1, roleCode: 'TEAM_LEADER' })).toEqual([
+      'edit',
+      'suspend',
+      'delete',
+      'reset-access',
+      'manage-devices',
+    ]);
+    expect(availableUserActions(companyAdmin, { id: 9n, status: 1, roleCode: 'OPERATOR' })).not.toContain('manage-devices');
+    expect(availableUserActions(viewer, { id: 9n, status: 1, roleCode: 'TEAM_LEADER' })).toEqual([]);
+  });
 });

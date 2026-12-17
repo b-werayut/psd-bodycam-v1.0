@@ -33,6 +33,7 @@ export type UserAction =
   | 'restore'
   | 'delete'
   | 'reset-access'
+  | 'manage-devices'
   | 'unlock-self-service'
   | 'issue-setup-code';
 
@@ -48,7 +49,7 @@ export function availableUserActions(
   if (!self) actions.push('delete');
   if (target.roleCode !== undefined && setupCodeApplies(target.roleCode)) actions.push('issue-setup-code');
   if (target.roleCode === 'TEAM_LEADER') {
-    actions.push('reset-access');
+    actions.push('reset-access', 'manage-devices');
     if (target.selfServiceLocked) actions.push('unlock-self-service');
   }
   return actions;

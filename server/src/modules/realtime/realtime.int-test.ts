@@ -14,6 +14,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, createTestUsers, dropTestUsers, type TestSql } from '../../test/int-helpers';
+import { mobileSignIn, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from './realtime.gateway';
 
 const PASSWORD = 'Test@12345';
@@ -132,6 +133,16 @@ describe('handshake auth', () => {
     } finally {
       await sql`update "Users" set "Status" = 1 where "Username" = ${`${PREFIX}viewer`}`;
     }
+  });
+
+  it('a device token connects while its device is bound and is refused once the device is revoked', async () => {
+    const signedIn = await mobileSignIn(http, `${PREFIX}lead_b`, PASSWORD, testDevice());
+    expect(signedIn.status).toBe(200);
+    const token = signedIn.body.accessToken as string;
+    expect(await outcome(connect(token))).toBe('connected');
+
+    await sql`update "UserDevices" set "IsRevoked" = true where "Id" = ${signedIn.body.device.id}`;
+    expect(await outcome(connect(token))).toBe('unauthorized');
   });
 });
 

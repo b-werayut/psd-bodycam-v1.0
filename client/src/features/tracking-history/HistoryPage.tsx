@@ -4,6 +4,7 @@ import { FileSpreadsheet, ListFilter, RotateCcw, TriangleAlert } from 'lucide-re
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import excelFileIcon from '@/assets/icons/excel-file.svg';
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MapCanvas } from '@/components/map/MapCanvas';
@@ -290,9 +291,9 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
             </Field>
           </FieldGroup>
           {canExport ? (
-            <Button type="button" variant="outline" className="w-full min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1"
+            <Button type="button" variant="secondary" className="w-full min-h-11 gap-2.5 border-0 text-foreground shadow-none hover:bg-muted/80 active:bg-muted/65 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1"
               disabled={!typedExportRange} onClick={() => setExportOpen(true)}>
-              <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.history.exportThisRange')}
+              <img src={excelFileIcon} alt="" aria-hidden="true" width={20} height={20} className="size-5 shrink-0" />{t('tracking.history.exportThisRange')}
             </Button>
           ) : null}
           <div className="grid grid-cols-2 gap-2">

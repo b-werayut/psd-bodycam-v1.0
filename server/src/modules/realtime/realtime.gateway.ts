@@ -6,6 +6,7 @@ import { verifyAccessToken } from '../../common/auth/access-token';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import type { JwtPayload } from '../../common/auth/auth-user';
+import { deviceSessionActive } from '../../common/auth/device-session';
 import { corsOrigins } from '../../common/config/cors';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { REALTIME_NAMESPACE, type BroadcastBus, type BroadcastTarget } from '../../common/realtime-bus/realtime-bus.types';
@@ -135,6 +136,7 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
       .where(and(eq(Users.Id, BigInt(payload.sub)), eq(Users.IsDeleted, false), eq(Users.Status, USER_STATUS.ACTIVE)))
       .limit(1);
     if (!user) throw new Error('account not active');
+    if (payload.did && !(await deviceSessionActive(this.db, user.Id, BigInt(payload.did)))) throw new Error('device revoked');
     socket.data.user = payload;
     const permissions = await new PermissionCheckService(this.db).roleGrants(user.RoleId, user.RoleCode as RoleCode);
     const team = ROLE_SCOPE[user.RoleCode as RoleCode] === 'team' ? await activeLeaderTeam(this.db, user.Id) : null;

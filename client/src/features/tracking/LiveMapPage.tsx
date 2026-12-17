@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { cameraMarkerIcon } from '@/components/map/cameraMarkerIcon';
 import { MapCanvas } from '@/components/map/MapCanvas';
-import { MarkerClusterLayer, type ClusterMarker } from '@/components/map/MarkerClusterLayer';
+import { MarkerLayer, type MapMarker } from '@/components/map/MarkerLayer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -61,7 +61,7 @@ export function LiveMapPage() {
     );
   }, [devices, search, state]);
 
-  const markers = useMemo<ClusterMarker[]>(
+  const markers = useMemo<MapMarker[]>(
     () =>
       filtered.flatMap((d) =>
         d.lat === null || d.lng === null
@@ -111,7 +111,7 @@ export function LiveMapPage() {
         {isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
         <div className="absolute inset-0 z-0" aria-label={t('tracking.list.mapTitle')}>
           <MapCanvas zoomControlPosition="topright" className="tracking-live-map">
-            <MarkerClusterLayer markers={markers} />
+            <MarkerLayer markers={markers} />
             <LiveMapViewport markers={markers} selectedId={selectedId} focusRequest={focusRequest}
               topPadding={80} />
             {selectedDevice && hasSelectedPosition ? <CameraPopup key={selectedDevice.id} device={selectedDevice}

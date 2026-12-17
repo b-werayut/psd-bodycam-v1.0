@@ -15,7 +15,7 @@ export class SetupCodeRequestPublisher {
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    @Optional() private readonly realtime: RealtimeGateway | null,
+    @Optional() @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway | null,
   ) {}
 
   async publish(event: SetupCodeRequestedEvent): Promise<void> {

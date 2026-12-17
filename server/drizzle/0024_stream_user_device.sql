@@ -1,0 +1,3 @@
+ALTER TABLE "StreamingSessions" ADD COLUMN "UserDeviceId" bigint;--> statement-breakpoint
+ALTER TABLE "StreamingSessions" ADD CONSTRAINT "StreamingSessions_UserDeviceId_UserDevices_Id_fk" FOREIGN KEY ("UserDeviceId") REFERENCES "public"."UserDevices"("Id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "IX_Stream_UserDevice" ON "StreamingSessions" USING btree ("UserDeviceId") WHERE "StreamingSessions"."UserDeviceId" is not null;

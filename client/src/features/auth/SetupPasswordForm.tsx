@@ -235,7 +235,7 @@ export function SetupPasswordForm({
             {t('auth.setup.requestTitle')}
           </h2>
           {requestState === 'sent' ? (
-            <Alert role="status" feedbackScope="form" className="text-left">
+            <Alert role="status" feedbackScope="form" className="border-success/30 bg-success/10 text-left [&>svg]:text-success">
               <CheckCircle2 className="size-4" aria-hidden="true" />
               <AlertDescription className="text-body">{t('auth.setup.requestSent')}</AlertDescription>
             </Alert>

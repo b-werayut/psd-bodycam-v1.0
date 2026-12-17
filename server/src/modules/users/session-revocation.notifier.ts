@@ -16,5 +16,6 @@ export const REVOKE_REASON = {
   ACCESS_RESET: 'ผู้ดูแลรีเซ็ตการเข้าใช้ของบัญชีนี้',
   DELETED: 'บัญชีนี้ถูกลบ',
   DEVICE: 'เครื่องนี้ถูกเพิกถอนแล้ว',
+  DEVICE_BY_ADMIN: 'ผู้ดูแลยกเลิกเครื่องนี้แล้ว',
   LOGOUT: 'ออกจากระบบแล้ว',
 } as const;

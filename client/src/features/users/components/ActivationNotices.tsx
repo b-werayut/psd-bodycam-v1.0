@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { USERS_REQUESTS_PATH } from '../usersTab';
 import { useActivationRequests } from '../activationQueries';
 import type { ActivationRequest } from '../users.api';
 
@@ -29,7 +30,7 @@ function ActivationNoticeList() {
           contentClassName="p-0"
           actions={
             <Button asChild variant="outline" className="min-h-11">
-              <Link viewTransition to="/users">
+              <Link viewTransition to={USERS_REQUESTS_PATH}>
                 {t('users.activation.goApprove')}
               </Link>
             </Button>

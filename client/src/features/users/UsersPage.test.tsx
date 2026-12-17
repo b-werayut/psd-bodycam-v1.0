@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '@/lib/apiClient';
@@ -8,6 +9,14 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { UsersPage } from './UsersPage';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { UserRow } from './users.api';
+
+function renderUsersPage(path = '/users') {
+  return renderWithProviders(
+    <MemoryRouter initialEntries={[path]}>
+      <UsersPage />
+    </MemoryRouter>,
+  );
+}
 
 vi.mock('@/lib/apiClient', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -18,7 +27,7 @@ const t = (key: TranslationKey, params?: Record<string, string | number>) =>
 
 it.each(['cancel', 'escape'] as const)('returns keyboard focus to Add after closing the user dialog with %s', async (method) => {
   signIn(['users:read', 'users:manage']);
-  renderWithProviders(<UsersPage />);
+  renderUsersPage();
   const trigger = await screen.findByRole('button', { name: t('users.newButton') });
   await userEvent.click(trigger);
   await screen.findByRole('dialog');
@@ -92,7 +101,7 @@ describe('UsersPage', () => {
   it('renders envelope rows and paginates', async () => {
     signIn(['users:read']);
     mockGets(120);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     expect(await screen.findByText('field1')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
@@ -131,7 +140,7 @@ describe('UsersPage', () => {
         ? Promise.resolve({ data: { data: leaders, page: 1, pageSize: 50, total: 3 } })
         : Promise.reject(new Error(`unmocked GET ${url}`)),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const missing = (await screen.findByText('lead_missing')).closest('tr')!;
     expect(within(missing).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
@@ -153,7 +162,7 @@ describe('UsersPage', () => {
           })
         : Promise.reject(new Error(`unmocked GET ${url}`)),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     expect(await screen.findByText('5/11/69 00:30')).toBeInTheDocument();
   });
 
@@ -164,7 +173,7 @@ describe('UsersPage', () => {
         ? Promise.resolve({ data: { data: [], page: 1, pageSize: 50, total: 0 } })
         : Promise.reject(new Error(`unmocked GET ${url}`)),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByRole('status', { name: t('users.empty') });
     expect(screen.getAllByRole('button', { name: t('users.newButton') })).toHaveLength(1);
@@ -176,7 +185,7 @@ describe('UsersPage', () => {
 
   it('shows no management tools to a read-only viewer', async () => {
     signIn(['dashboard:view'], { roleCode: 'VIEWER' });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     expect(screen.queryByRole('button', { name: t('users.editUser', { name: 'field1' }) })).toBeNull();
@@ -190,7 +199,7 @@ describe('UsersPage', () => {
   it('suspends a user after confirmation and shows a success toast', async () => {
     signIn(['users:read', 'users:manage']);
     vi.mocked(api.patch).mockResolvedValue({ data: {} });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     await userEvent.click(
@@ -213,7 +222,7 @@ describe('UsersPage', () => {
 
   it('shows only the row actions the server allows', async () => {
     signIn(['users:read', 'users:manage'], { id: '1' });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('admin1');
     expect(
@@ -251,7 +260,7 @@ describe('UsersPage', () => {
           })
         : Promise.reject(new Error(`unmocked GET ${url}`)),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     await screen.findByText('field1');
     await userEvent.click(
       screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }),
@@ -266,7 +275,7 @@ describe('UsersPage', () => {
 
   it('shows the roles tab read-only for users:read without roles:manage', async () => {
     signIn(['users:read', 'users:manage'], { roleCode: 'ADMIN' });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     await userEvent.click(await screen.findByRole('tab', { name: t('users.tab.roles') }));
     expect(await screen.findByText(t('users.permissions.readOnlyHint'))).toBeInTheDocument();
     const boxes = await screen.findAllByRole('checkbox');
@@ -284,7 +293,7 @@ describe('UsersPage', () => {
         correlationId: 'c1',
       }),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     await userEvent.click(screen.getByRole('button', { name: t('users.newButton') }));
@@ -323,7 +332,7 @@ describe('UsersPage', () => {
           )
         : Promise.reject(new Error(`unmocked GET ${url}`)),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(t('common.loadFailed'))).toBeInTheDocument();
@@ -333,7 +342,7 @@ describe('UsersPage', () => {
 
   it('titles the page like its menu item', async () => {
     signIn(['users:read']);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     expect(
       await screen.findByRole('heading', { level: 1, name: t('navigation.users') }),
     ).toHaveTextContent('ผู้ใช้ระบบ');
@@ -341,7 +350,7 @@ describe('UsersPage', () => {
 
   it('the user form asks only for account fields and a role', async () => {
     signIn(['users:read', 'users:manage']);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     await screen.findByText('field1');
     await userEvent.click(screen.getByRole('button', { name: t('users.newButton') }));
     const dialog = await screen.findByRole('dialog');
@@ -352,7 +361,7 @@ describe('UsersPage', () => {
 
   it('shows the roles tab to roles:manage', async () => {
     signIn(['users:read', 'roles:manage']);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
     expect(await screen.findByRole('tab', { name: t('users.tab.roles') })).toBeInTheDocument();
   });
 });
@@ -380,7 +389,7 @@ describe('UsersPage row details and actions', () => {
   it('renders fallbacks for missing email, unknown status and a linked Microsoft account', async () => {
     signIn(['users:read']);
     mockUsers([row({ email: null, status: 9, azureLinked: true, availableActions: undefined })]);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const tr = (await screen.findByText('field1')).closest('tr')!;
     expect(within(tr).getAllByText('—')).toHaveLength(2);
@@ -397,7 +406,7 @@ describe('UsersPage row details and actions', () => {
       row({ availableActions: ['delete'] }),
       row({ id: '8', username: 'field2', availableActions: ['suspend'] }),
     ]);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     expect(screen.queryByRole('button', { name: t('users.editUser', { name: 'field1' }) })).toBeNull();
@@ -423,7 +432,7 @@ describe('UsersPage row details and actions', () => {
     signIn(['users:read', 'users:manage']);
     mockUsers([row({ status: 2, availableActions: ['restore'] })]);
     vi.mocked(api.patch).mockResolvedValue({ data: {} });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const dialog = await openMenuItem('users.restoreUser');
     expect(within(dialog).getByText(t('users.restoreConfirmTitle'))).toBeInTheDocument();
@@ -443,7 +452,7 @@ describe('UsersPage row details and actions', () => {
     vi.mocked(api.patch).mockRejectedValue(
       apiError(409, { statusCode: 409, code: 'CONFLICT', message: 'ระงับไม่ได้', correlationId: 'c4' }),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const dialog = await openMenuItem('users.suspendUser');
     await userEvent.click(
@@ -462,7 +471,7 @@ describe('UsersPage row details and actions', () => {
         apiError(409, { statusCode: 409, code: 'CONFLICT', message: 'ลบไม่ได้', correlationId: 'c5' }),
       )
       .mockResolvedValueOnce({ data: {} });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     let dialog = await openMenuItem('users.deleteUser');
     expect(within(dialog).getByText(t('users.deleteConfirm', { name: 'field1' }))).toBeInTheDocument();
@@ -481,7 +490,7 @@ describe('UsersPage row details and actions', () => {
 
   it('opens the edit dialog with the row values', async () => {
     signIn(['users:read', 'users:manage']);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     await userEvent.click(
@@ -499,7 +508,7 @@ describe('UsersPage row details and actions', () => {
         ? Promise.resolve({ data: { data: [], page: 1, pageSize: 50, total: 0 } })
         : Promise.resolve({ data: { data: ROWS, page: params.page, pageSize: 50, total: 120 } });
     });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     await userEvent.click(
@@ -523,7 +532,7 @@ describe('UsersPage row details and actions', () => {
     vi.mocked(api.get)
       .mockRejectedValueOnce(apiError(500, { statusCode: 500, code: 'X', message: 'พัง', correlationId: 'c6' }))
       .mockResolvedValue({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await userEvent.click(await screen.findByRole('button', { name: t('common.retry') }));
     expect(await screen.findByText('field1')).toBeInTheDocument();
@@ -553,7 +562,7 @@ describe('UsersPage mobile access', () => {
     signIn(['users:read', 'users:manage']);
     mockUsers([leader, row({})]);
     vi.mocked(api.post).mockResolvedValue({ data: leader });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const tr = (await screen.findByText('lead1')).closest('tr')!;
     expect(within(tr).getByText(t('users.mobile.pending'))).toBeInTheDocument();
@@ -576,11 +585,51 @@ describe('UsersPage mobile access', () => {
     expect(await screen.findByText(t('users.resetAccessToast'))).toBeInTheDocument();
   });
 
+  it('shows whether each team leader uses the app', async () => {
+    signIn(['users:read']);
+    const access = leader.mobileAccess!;
+    mockUsers([
+      { ...leader, id: '31', username: 'lead-active', mobileAccess: { ...access, state: 'active', boundDeviceCount: 2, selfServiceLocked: false, pendingActivationRequestId: null } },
+      { ...leader, id: '32', username: 'lead-unbound', mobileAccess: { ...access, state: 'unbound', selfServiceLocked: false, pendingActivationRequestId: null } },
+    ]);
+    renderUsersPage();
+
+    const activeRow = (await screen.findByText('lead-active')).closest('tr')!;
+    expect(within(activeRow).getByText(t('users.mobile.active', { count: 2 }))).toBeInTheDocument();
+    expect(within(activeRow).queryByText(t('users.mobile.unbound'))).toBeNull();
+    const unboundRow = screen.getByText('lead-unbound').closest('tr')!;
+    expect(within(unboundRow).getByText(t('users.mobile.unbound'))).toBeInTheDocument();
+    expect(within(unboundRow).queryByText(t('users.mobile.pending'))).toBeNull();
+  });
+
+  it('opens the linked phones dialog only from rows that offer manage-devices', async () => {
+    signIn(['users:read', 'users:manage']);
+    const manager = { ...leader, availableActions: [...leader.availableActions, 'manage-devices' as const] };
+    mockUsers([manager, row({})]);
+    const listUsers = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === '/users/21/devices' ? Promise.resolve({ data: { data: [] } }) : listUsers(url),
+    );
+    renderUsersPage();
+
+    await screen.findByText('field1');
+    await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }));
+    await screen.findByRole('menuitem', { name: t('users.suspendUser', { name: 'field1' }) });
+    expect(screen.queryByRole('menuitem', { name: t('users.devices.menu', { name: 'field1' }) })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    const dialog = await openMenuItem('users.devices.menu', 'lead1');
+    expect(dialog).toHaveAccessibleName(t('users.devices.title', { name: 'lead1' }));
+    expect(await within(dialog).findByText(t('users.devices.empty'))).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: t('common.close') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('unlocks self-service from the row menu', async () => {
     signIn(['users:read', 'users:manage']);
     mockUsers([leader]);
     vi.mocked(api.post).mockResolvedValue({ data: leader });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('lead1');
     await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'lead1' }) }));
@@ -596,7 +645,7 @@ describe('UsersPage mobile access', () => {
     vi.mocked(api.post).mockRejectedValue(
       apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const dialog = await openMenuItem('users.resetAccess', 'lead1');
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.resetAccessConfirmLabel') }));
@@ -610,7 +659,7 @@ describe('UsersPage mobile access', () => {
     vi.mocked(api.post).mockRejectedValue(
       apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('lead1');
     await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'lead1' }) }));
@@ -637,7 +686,7 @@ describe('password setup codes', () => {
   it('shows the pending and expired badges', async () => {
     signIn(['users:read', 'users:manage']);
     mockUsers([pending, expired, row({ passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } })]);
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const pendingRow = (await screen.findByText('op9')).closest('tr')!;
     expect(within(pendingRow).getByText(t('users.setup.pending'))).toBeInTheDocument();
@@ -652,7 +701,7 @@ describe('password setup codes', () => {
     signIn(['users:read', 'users:manage']);
     mockUsers([pending, row({})]);
     vi.mocked(api.post).mockResolvedValue({ data: { setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     await screen.findByText('field1');
     await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }));
@@ -678,7 +727,7 @@ describe('password setup codes', () => {
     vi.mocked(api.post).mockRejectedValue(
       apiError(404, { statusCode: 404, code: 'NOT_FOUND', message: 'ไม่พบผู้ใช้', correlationId: 'c1' }),
     );
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const confirm = await openMenuItem('users.setup.issue', 'op9');
     await userEvent.click(within(confirm).getByRole('button', { name: t('users.setup.issueConfirmLabel') }));
@@ -704,11 +753,12 @@ describe('password setup codes', () => {
       return Promise.reject(new Error(`unmocked GET ${url}`));
     });
     vi.mocked(api.post).mockResolvedValue({ data: { setupCode: 'WXYZ-2345', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
-    renderWithProviders(<UsersPage />);
+    renderUsersPage();
 
     const userRow = (await screen.findByRole('cell', { name: 'op9' })).closest('tr')!;
     expect(within(userRow).getByText(t('users.setupRequest.badge'))).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole('tab', { name: `${t('users.tab.requests')} 1` }));
     const panel = await screen.findByRole('region', { name: t('users.setupRequest.title', { count: 1 }) });
     await userEvent.click(within(panel).getByRole('button', { name: t('users.setup.issue', { name: 'op9' }) }));
     const confirm = await screen.findByRole('dialog');
@@ -717,5 +767,70 @@ describe('password setup codes', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users/31/setup-code'));
     expect(await screen.findByRole('dialog', { name: t('users.setup.dialogTitle') })).toHaveTextContent('WXYZ-2345');
+  });
+});
+
+describe('requests tab', () => {
+  it('is hidden without users:manage and ignores ?tab=requests', async () => {
+    signIn(['users:read']);
+    renderUsersPage('/users?tab=requests');
+
+    await screen.findByText('field1');
+    expect(screen.queryByRole('tab', { name: new RegExp(t('users.tab.requests')) })).toBeNull();
+    expect(screen.getByRole('tab', { name: t('users.tab.users') })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens from ?tab=requests and shows an empty state without requests', async () => {
+    signIn(['users:read', 'users:manage']);
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/users') return Promise.resolve({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
+      if (url === '/roles') return Promise.resolve({ data: { data: ROLES, total: 2, reservedPermissions: RESERVED } });
+      if (url === '/users/activation-requests') return Promise.resolve({ data: { data: [], awaitingCode: [] } });
+      if (url === '/users/setup-code-requests') return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+    renderUsersPage('/users?tab=requests');
+
+    expect(await screen.findByRole('tab', { name: t('users.tab.requests') })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText(t('users.requests.empty'))).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: t('users.tab.users') }));
+    expect(await screen.findByText('field1')).toBeInTheDocument();
+  });
+
+  it('counts activation and setup code requests on the tab', async () => {
+    signIn(['users:read', 'users:manage']);
+    const activation = {
+      id: '15',
+      userId: '7',
+      displayName: 'สมชาย ใจดี',
+      employeeCode: 'EMP-0002',
+      phoneMasked: '081xxxx678',
+      deviceName: 'Pixel 8',
+      platform: 1,
+      createdAt: '2026-12-15T13:00:00.000Z',
+    };
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/users') return Promise.resolve({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
+      if (url === '/roles') return Promise.resolve({ data: { data: ROLES, total: 2, reservedPermissions: RESERVED } });
+      if (url === '/users/activation-requests') return Promise.resolve({ data: { data: [activation], awaitingCode: [] } });
+      if (url === '/users/setup-code-requests')
+        return Promise.resolve({
+          data: [{ userId: '31', username: 'op9', displayName: 'Op Nine', roleName: 'เจ้าหน้าที่', requestedAt: '2026-12-17T03:00:00.000Z' }],
+        });
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+    renderUsersPage();
+
+    await userEvent.click(await screen.findByRole('tab', { name: `${t('users.tab.requests')} 2` }));
+    expect(await screen.findByText('สมชาย ใจดี')).toBeInTheDocument();
+    expect(screen.getByText('Op Nine')).toBeInTheDocument();
+  });
+
+  it('opens the roles tab from ?tab=roles', async () => {
+    signIn(['users:read']);
+    renderUsersPage('/users?tab=roles');
+
+    expect(await screen.findByRole('tab', { name: t('users.tab.roles') })).toHaveAttribute('aria-selected', 'true');
   });
 });

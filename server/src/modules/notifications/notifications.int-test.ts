@@ -270,11 +270,17 @@ describe('push tokens', () => {
     expect([foreign.status, foreign.body.code]).toEqual([404, 'USER_DEVICE_NOT_FOUND']);
 
     await ctx.sql`update "UserDevices" set "IsRevoked" = true where "Id" = ${a.deviceId}`;
+    const sibling = await mobileLogin(leadA);
     const revoked = await ctx.http
+      .post('/api/notifications/push-tokens')
+      .set('Authorization', sibling.bearer)
+      .send({ token: pushToken(), platform: 1, installationId: a.installationId });
+    expect([revoked.status, revoked.body.code]).toEqual([404, 'USER_DEVICE_NOT_FOUND']);
+    const fromRevoked = await ctx.http
       .post('/api/notifications/push-tokens')
       .set('Authorization', a.bearer)
       .send({ token: pushToken(), platform: 1, installationId: a.installationId });
-    expect([revoked.status, revoked.body.code]).toEqual([404, 'USER_DEVICE_NOT_FOUND']);
+    expect([fromRevoked.status, fromRevoked.body.code]).toEqual([401, 'DEVICE_REVOKED']);
   });
 
   it('register returns the token row and validates the body', async () => {

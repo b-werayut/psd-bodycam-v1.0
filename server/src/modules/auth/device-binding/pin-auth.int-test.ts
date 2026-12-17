@@ -6,6 +6,7 @@ import { bootHttpContext, createTestUsers, dropTestUsers, eventually, type HttpC
 import { deviceKeyPair, mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../../test/mobile-session';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { AuthService } from '../auth.service';
+import { PinAuthService } from './pin-auth.service';
 import { SelfServiceIdentityService } from './self-service-identity.service';
 import { streamUrlKey } from '../../streaming/url-seal';
 import { sealPinChallenge } from './pin-challenge';
@@ -251,7 +252,12 @@ describe('pin change', () => {
       .post('/api/auth/pin/change')
       .set('Authorization', `Bearer ${b.accessToken}`)
       .send({ currentPin: TEST_PIN, newPin: NEW_PIN });
-    expect([unbound.status, unbound.body.code]).toEqual([403, 'FORBIDDEN']);
+    expect([unbound.status, unbound.body.code]).toEqual([401, 'DEVICE_REVOKED']);
+
+    const leaderId = (await ctx.sql`select "Id" from "Users" where "Username" = ${leader}`)[0].Id as bigint;
+    await expect(
+      ctx.app.get(PinAuthService).change(leaderId, BigInt(b.deviceId), { currentPin: TEST_PIN, newPin: NEW_PIN }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('a weak new pin answers PIN_TOO_WEAK', async () => {

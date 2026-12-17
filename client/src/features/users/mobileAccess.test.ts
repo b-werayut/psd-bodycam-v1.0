@@ -19,9 +19,15 @@ const view = (over: Partial<MobileAccessView>): MobileAccessView => ({
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 
 describe('mobileAccessBadges', () => {
-  it('shows nothing for other roles or a quiet active account', () => {
+  const active = (count: number) => ({ tone: 'success', key: 'users.mobile.active', count });
+
+  it('shows nothing for other roles', () => {
     expect(mobileAccessBadges(null, NOW)).toEqual([]);
-    expect(mobileAccessBadges(view({ lastBoundAt: ago(8 * DAY_MS) }), NOW)).toEqual([]);
+  });
+
+  it('marks an active account with its linked phone count', () => {
+    expect(mobileAccessBadges(view({ lastBoundAt: ago(8 * DAY_MS) }), NOW)).toEqual([active(1)]);
+    expect(mobileAccessBadges(view({ boundDeviceCount: 2 }), NOW)).toEqual([active(2)]);
   });
 
   it('marks a pending account and its open request', () => {
@@ -31,22 +37,26 @@ describe('mobileAccessBadges', () => {
     ]);
   });
 
-  it('shows no pending badge for an unbound account', () => {
-    expect(mobileAccessBadges(view({ state: 'unbound', boundDeviceCount: 0 }), NOW)).toEqual([]);
+  it('marks an unbound account without the pending badge', () => {
+    expect(mobileAccessBadges(view({ state: 'unbound', boundDeviceCount: 0 }), NOW)).toEqual([
+      { tone: 'neutral', key: 'users.mobile.unbound' },
+    ]);
   });
 
   it('shows recent binding and self reset within 7 days only', () => {
     const recent = ago(7 * DAY_MS - 1000);
     expect(mobileAccessBadges(view({ lastBoundAt: recent, lastSelfResetAt: recent }), NOW)).toEqual([
+      active(1),
       { tone: 'info', key: 'users.mobile.recentlyBound', at: recent },
       { tone: 'info', key: 'users.mobile.recentlySelfReset', at: recent },
     ]);
     const old = ago(7 * DAY_MS + 1000);
-    expect(mobileAccessBadges(view({ lastBoundAt: old, lastSelfResetAt: old }), NOW)).toEqual([]);
+    expect(mobileAccessBadges(view({ lastBoundAt: old, lastSelfResetAt: old }), NOW)).toEqual([active(1)]);
   });
 
   it('flags a locked self-service channel', () => {
     expect(mobileAccessBadges(view({ selfServiceLocked: true }), NOW)).toEqual([
+      active(1),
       { tone: 'destructive', key: 'users.mobile.selfServiceLocked' },
     ]);
   });

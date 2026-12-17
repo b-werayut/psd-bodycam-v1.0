@@ -33,7 +33,7 @@ export class SecurityNotifier {
 
   constructor(
     @Optional() @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null,
-    @Optional() private readonly realtime: RealtimeGateway | null,
+    @Optional() @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway | null,
   ) {}
 
   async record(tx: DrizzleTx, userId: bigint, event: SecurityEvent, actingDeviceId: bigint | null): Promise<SecurityNotice> {

@@ -64,6 +64,10 @@ export function SearchSelect({
   const visible = useMemo(() => filterSearchOptions(options, query), [options, query]);
 
   useEffect(() => {
+    setQuery('');
+  }, [value]);
+
+  useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       if (event.composedPath().some((target) => target === rootRef.current || target === listRef.current)) return;
@@ -143,7 +147,7 @@ export function SearchSelect({
         }
         disabled={disabled}
         placeholder={placeholder}
-        value={open && !disabled ? query : (selected?.label ?? '')}
+        value={!disabled && (open || query !== '') ? query : (selected?.label ?? '')}
         onChange={(event) => {
           setQuery(event.target.value);
           setOpen(true);

@@ -86,8 +86,10 @@ export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, 
                           <span className="min-w-0 truncate text-control font-semibold leading-5" title={device.name ?? device.deviceCode}>{device.name?.trim() || device.deviceCode}</span>
                           <DeviceStateBadge state={device.platformState} />
                         </span>
-                        <span className="mt-1 block truncate text-xs leading-5 tabular-nums text-muted-foreground">{device.deviceCode} · Bodycam</span>
-                        {slot !== -1 ? <span className="mt-2 inline-flex rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t('liveWall.list.onScreen', { n: slot + 1 })}</span> : null}
+                        <span className="mt-1 flex items-center justify-between gap-2 text-xs leading-5">
+                          <span className="min-w-0 truncate tabular-nums text-muted-foreground">{device.deviceCode} · Bodycam</span>
+                          {slot !== -1 ? <span className="inline-flex shrink-0 rounded-md bg-primary/10 px-2 font-semibold text-primary">{t('liveWall.list.onScreen', { n: slot + 1 })}</span> : null}
+                        </span>
                       </span>
                     </span>
                     {blocker ? <span className="block w-full border-t border-border/60 bg-muted/60 px-3 py-2 text-xs leading-5 text-muted-foreground">{t(blocker)}</span> : null}

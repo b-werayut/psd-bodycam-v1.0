@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNull, ne } from 'drizzle-orm';
+import { deviceSessionActive } from '../../common/auth/device-session';
 import { AppException } from '../../common/errors/app-exception';
 import { refreshTtlMs, resolveRefreshTtl } from '../../common/config/refresh-ttl';
 import { DRIZZLE } from '../../db/db.constants';
@@ -46,7 +47,7 @@ export class TokensService {
       if (!row) return { kind: 'invalid' as const };
 
       const now = new Date();
-      if (row.UserDeviceId !== null && (await this.deviceRevoked(tx, row.UserDeviceId))) {
+      if (row.UserDeviceId !== null && !(await deviceSessionActive(tx, row.UserId, row.UserDeviceId))) {
         if (!row.RevokedAt) await tx.update(RefreshTokens).set({ RevokedAt: now }).where(eq(RefreshTokens.Id, row.Id));
         return { kind: 'deviceRevoked' as const };
       }
@@ -108,14 +109,6 @@ export class TokensService {
       .where(and(eq(RefreshTokens.TokenHash, hashToken(raw)), isNull(RefreshTokens.RevokedAt)))
       .returning({ userId: RefreshTokens.UserId, userDeviceId: RefreshTokens.UserDeviceId });
     return row ?? null;
-  }
-
-  private async deviceRevoked(executor: DrizzleExecutor, userDeviceId: bigint): Promise<boolean> {
-    const [device] = await executor
-      .select({ isRevoked: UserDevices.IsRevoked })
-      .from(UserDevices)
-      .where(eq(UserDevices.Id, userDeviceId));
-    return !device || device.isRevoked;
   }
 
   async revokeAllForUser(userId: bigint, executor: DrizzleExecutor = this.db, keepRaw?: string): Promise<number> {

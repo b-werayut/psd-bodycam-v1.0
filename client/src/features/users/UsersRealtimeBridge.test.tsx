@@ -89,7 +89,7 @@ describe('UsersRealtimeBridge', () => {
       { label: 'ดูคำขอ', onClick: expect.any(Function) },
     );
     alert.mock.calls[0][2].onClick();
-    expect(navigate).toHaveBeenCalledWith('/users');
+    expect(navigate).toHaveBeenCalledWith('/users?tab=requests');
   });
 
   it('leaves out missing requester fields', () => {
@@ -123,7 +123,7 @@ describe('UsersRealtimeBridge', () => {
     emit({ ...requester, kind: 'resend' });
     alert.mock.calls[0][2].onClick();
 
-    expect(navigate).toHaveBeenCalledWith('/users');
+    expect(navigate).toHaveBeenCalledWith('/users?tab=requests');
   });
 
   it('treats an unknown kind as a new request', () => {
@@ -148,7 +148,7 @@ describe('UsersRealtimeBridge', () => {
       onClick: expect.any(Function),
     });
     alert.mock.calls[0][2].onClick();
-    expect(navigate).toHaveBeenCalledWith('/users');
+    expect(navigate).toHaveBeenCalledWith('/users?tab=requests');
 
     act(() => vi.advanceTimersByTime(500));
     expect(spy).toHaveBeenCalledTimes(2);

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
+import type { MapMarker } from '@/components/map/MarkerLayer';
 import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { LiveMapPage } from './LiveMapPage';
 import type { LiveDevice } from './liveMerge';
@@ -18,8 +18,8 @@ const map = vi.hoisted(() => ({
 vi.mock('@/components/map/MapCanvas', () => ({
   MapCanvas: ({ children }: { children: ReactNode }) => <div data-testid="map">{children}</div>,
 }));
-vi.mock('@/components/map/MarkerClusterLayer', () => ({
-  MarkerClusterLayer: ({ markers }: { markers: ClusterMarker[] }) => (
+vi.mock('@/components/map/MarkerLayer', () => ({
+  MarkerLayer: ({ markers }: { markers: MapMarker[] }) => (
     <ul aria-label="markers">
       {markers.map((m) => (
         <li key={m.id}>

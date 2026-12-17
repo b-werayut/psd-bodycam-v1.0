@@ -73,8 +73,10 @@ export function SetupCodeDialog({
         </div>
 
         <Alert feedbackScope="form">
-          <TriangleAlert aria-hidden="true" />
-          <AlertDescription>{t('users.setup.onceWarning')}</AlertDescription>
+          <div className="flex items-center justify-center gap-2 text-center">
+            <TriangleAlert aria-hidden="true" className="shrink-0" />
+            <AlertDescription>{t('users.setup.onceWarning')}</AlertDescription>
+          </div>
         </Alert>
 
         <DialogFooter>

@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { ActivationNotices } from '@/features/users/components/ActivationNotices';
+import { SetupCodeRequestNotices } from '@/features/users/components/SetupCodeRequestNotices';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { AlertListItem } from './AlertListItem';
@@ -150,6 +151,7 @@ export function AlertsPage() {
       <PageHeader title={t('alerts.title')} />
 
       <ActivationNotices />
+      <SetupCodeRequestNotices />
 
       <Tabs value={String(status)} onValueChange={setStatus} className="max-w-full">
         <div className="max-w-full overflow-x-auto">

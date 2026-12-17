@@ -55,7 +55,7 @@ describe('ActivationNotices', () => {
     expect(within(pending).getByText('สมชาย ใจดี')).toBeInTheDocument();
     expect(within(pending).getByText('EMP-0002')).toBeInTheDocument();
     expect(within(pending).getByText('Pixel 8')).toBeInTheDocument();
-    expect(within(pending).getByRole('link', { name: 'ไปหน้าอนุมัติ' })).toHaveAttribute('href', '/users');
+    expect(within(pending).getByRole('link', { name: 'ไปหน้าอนุมัติ' })).toHaveAttribute('href', '/users?tab=requests');
 
     const resent = screen.getByRole('region', { name: 'หัวหน้าทีมขอรหัสเปิดใช้งานใหม่ รอยืนยันรหัส (1)' });
     expect(within(resent).getByText('สมหญิง ดีใจ')).toBeInTheDocument();

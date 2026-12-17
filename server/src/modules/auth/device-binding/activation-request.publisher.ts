@@ -24,7 +24,7 @@ export class ActivationRequestPublisher {
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
-    @Optional() private readonly realtime: RealtimeGateway | null,
+    @Optional() @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway | null,
   ) {}
 
   async publish(requestId: bigint, kind: ActivationRequestKind): Promise<void> {

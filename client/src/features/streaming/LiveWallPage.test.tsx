@@ -98,30 +98,50 @@ describe('LiveWallPage', () => {
   });
 
   it('places cameras in successive slots, selects an existing camera and closes every player', async () => {
+    vi.mocked(streamingApi.mySessions).mockResolvedValue({
+      data: [{ sessionToken: 'other-page', deviceId: '1', status: 2, channel: 1, protocol: 1,
+        requestedAt: '2026-12-17T00:00:00Z', startedAt: '2026-12-17T00:00:00Z',
+        lastAccessAt: null, endedAt: null, durationSeconds: null, endReason: null,
+        errorMessage: null, sessionType: 1 }],
+      limit: 16,
+    });
     const user = userEvent.setup();
     renderWall();
+    await screen.findByRole('button', { name: /Camera 1.*CAM-1/ });
+    expect(screen.getByText('เปิดดูอยู่ 0 จาก 6 จอ')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /Camera 1.*CAM-1/ }));
     expect(await screen.findByText('Playing CAM-1')).toBeInTheDocument();
+    expect(screen.getByText('เปิดดูอยู่ 1 จาก 6 จอ')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Camera 2.*CAM-2/ }));
     expect(await screen.findByText('Playing CAM-2')).toBeInTheDocument();
+    expect(screen.getByText('เปิดดูอยู่ 2 จาก 6 จอ')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Camera 1.*CAM-1/ }));
     expect(screen.getAllByText('Playing CAM-1')).toHaveLength(1);
     const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
     expect(first).toHaveAttribute('data-selected', 'true');
     expect(screen.getByRole('button', { name: /Camera 3.*CAM-3/ })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'ปิดภาพจอ 1' }));
+    expect(screen.getByText('เปิดดูอยู่ 1 จาก 6 จอ')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'ปิดทุกจอ' }));
     await waitFor(() => expect(screen.queryByText(/Playing CAM-/)).not.toBeInTheDocument());
+    expect(screen.getByText('เปิดดูอยู่ 0 จาก 6 จอ')).toBeInTheDocument();
   });
   it('keeps assigned cameras when expanding the grid and swaps cameras on drop', async () => {
     const user = userEvent.setup();
     renderWall('?c=CAM-1&c=CAM-2&c=&c=');
     await screen.findByText('Playing CAM-1');
+    expect(screen.getByText('เปิดดูอยู่ 2 จาก 4 จอ')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'แบ่ง 9 จอ' }));
+    expect(screen.getByText('เปิดดูอยู่ 2 จาก 9 จอ')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'จอภาพสด' })).toHaveAttribute('data-columns', '3');
     const second = screen.getByRole('region', { name: 'จอ 2 · Camera 2' });
     fireEvent.drop(second, { dataTransfer: { getData: (mime: string) => mime === WALL_CAMERA_MIME ? 'CAM-1' : '', types: [WALL_CAMERA_MIME] } });
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'จอ 2 · Camera 1' })).getByText('Playing CAM-1')).toBeInTheDocument());
     expect(within(screen.getByRole('region', { name: 'จอ 1 · Camera 2' })).getByText('Playing CAM-2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'แบ่ง 4 จอ' }));
+    expect(screen.getByText('เปิดดูอยู่ 2 จาก 4 จอ')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'แบ่ง 1 จอ' }));
+    expect(screen.getByText('เปิดดูอยู่ 1 จาก 1 จอ')).toBeInTheDocument();
   });
   it('blocks a layout beyond the quota and lets the camera list be searched', async () => {
     vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 6 });
@@ -203,6 +223,7 @@ describe('LiveWallPage — edge cases', () => {
     wallPlayer.silent.add('CAM-1');
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
+    expect(screen.getByText('เปิดดูอยู่ 0 จาก 2 จอ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeDisabled();
     fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดภาพจอ 1' }));
     await waitFor(() => expect(screen.queryByText('Playing CAM-1')).not.toBeInTheDocument());
@@ -215,12 +236,13 @@ describe('LiveWallPage — edge cases', () => {
     renderWall();
     expect(await screen.findByText('โหลดรายชื่อกล้องไม่สำเร็จ')).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2));
+    expect(screen.getByText('เปิดดูอยู่ 0 จาก 6 จอ')).toBeInTheDocument();
     const calls = vi.mocked(streamingApi.devices).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(vi.mocked(streamingApi.devices).mock.calls.length).toBe(calls + 1));
   });
 
-  it('warns when the grid has more screens than the quota and shows a zero limit when none is sent', async () => {
+  it('warns when the grid has more screens than the quota and shows the grid size when no limit is sent', async () => {
     vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 4 });
     const { unmount } = renderWall();
     expect(await screen.findByText(/บัญชีของคุณเปิดดูพร้อมกันได้ 4 จอ/)).toBeInTheDocument();
@@ -228,6 +250,7 @@ describe('LiveWallPage — edge cases', () => {
     vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [] } as unknown as { data: []; limit: number });
     renderWall();
     await waitFor(() => expect(screen.queryByText('—')).not.toBeInTheDocument());
+    expect(screen.getByText('เปิดดูอยู่ 0 จาก 6 จอ')).toBeInTheDocument();
     expect(screen.queryByText(/บัญชีของคุณเปิดดูพร้อมกันได้/)).toBeNull();
   });
 });

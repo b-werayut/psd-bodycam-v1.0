@@ -2,9 +2,9 @@ import L from 'leaflet';
 import { useLayoutEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 
-import type { ClusterMarker } from '@/components/map/MarkerClusterLayer';
+import type { MapMarker } from '@/components/map/MarkerLayer';
 
-export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomPadding = 48, topPadding = 48 }: { markers: readonly ClusterMarker[]; selectedId: string | null; focusRequest?: number; bottomPadding?: number; topPadding?: number }) {
+export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomPadding = 48, topPadding = 48 }: { markers: readonly MapMarker[]; selectedId: string | null; focusRequest?: number; bottomPadding?: number; topPadding?: number }) {
   const map = useMap();
   const initialized = useRef(false);
   const previousFocusRequest = useRef(focusRequest);

@@ -125,6 +125,43 @@ describe('SearchSelect', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.getByTestId('picked')).toHaveTextContent('1');
   });
+
+  it.each(['ACC', 'ไม่มีทางเจอ'])('คงคำค้น %s เมื่อคลิกออกและกลับเข้ามาใหม่', async (query) => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const picker = screen.getByLabelText('บริษัทที่จะผูก');
+
+    await user.type(picker, query);
+    await user.click(screen.getByRole('button', { name: 'ปุ่มข้างนอก' }));
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(picker).toHaveValue(query);
+    expect(screen.getByTestId('picked')).toHaveTextContent('');
+
+    await user.click(picker);
+    expect(picker).toHaveValue(query);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(picker).toHaveValue('');
+  });
+
+  it('คงคำค้นหลังคลิกออกจนกว่าจะเลือกรายการหรือล้างค่า', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="1" />);
+    const picker = screen.getByLabelText('บริษัทที่จะผูก');
+    await user.type(picker, 'HOUSE');
+    await user.click(screen.getByRole('button', { name: 'ปุ่มข้างนอก' }));
+    expect(picker).toHaveValue('HOUSE');
+    expect(screen.getByTestId('picked')).toHaveTextContent('1');
+
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /บริษัทสร้างบ้าน/ }));
+    expect(picker).toHaveValue('บริษัทสร้างบ้าน (HOUSE)');
+    await user.type(picker, 'ACC');
+    await user.click(screen.getByRole('button', { name: 'ล้างค่า' }));
+    expect(picker).toHaveValue('');
+    expect(screen.getByTestId('picked')).toHaveTextContent('');
+  });
 });
 
 describe('SearchSelect — รายการหนีกรอบที่ overflow-hidden', () => {
@@ -189,6 +226,23 @@ describe('SearchSelect — ใช้ใน Dialog', () => {
 });
 
 describe('SearchSelect — keyboard and placement edges', () => {
+  it('drops the saved search when the selected value changes externally', async () => {
+    const user = userEvent.setup();
+    const props = {
+      id: 'external', ariaLabel: 'กล้อง', onChange: vi.fn(),
+      options: [{ value: '1', label: 'Camera 1' }, { value: '2', label: 'Camera 2' }],
+      emptyText: 'ไม่พบรายการ', clearLabel: 'ล้างค่า',
+    };
+    const { rerender } = render(<SearchSelect {...props} value="1" />);
+    const picker = screen.getByRole('combobox', { name: 'กล้อง' });
+    await user.type(picker, 'saved search');
+    await user.click(document.body);
+    expect(picker).toHaveValue('saved search');
+
+    rerender(<SearchSelect {...props} value="2" />);
+    expect(picker).toHaveValue('Camera 2');
+  });
+
   it('opens with the arrow key after Escape and ignores Escape and Enter that have nothing to act on', async () => {
     render(<Harness />);
     const combobox = screen.getByLabelText('บริษัทที่จะผูก');

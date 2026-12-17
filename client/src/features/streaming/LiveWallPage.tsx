@@ -51,6 +51,7 @@ export function LiveWallPage() {
   };
 
   const [liveByCode, setLiveByCode] = useState<Readonly<Record<string, LiveSession>>>({});
+  const openScreenCount = slots.filter((code) => code !== null && liveByCode[code]).length;
   const onLiveSessionChange = useCallback((code: string, session: LiveSession | null) => {
     setLiveByCode((previous) => {
       if (session) return previous[code] === session ? previous : { ...previous, [code]: session };
@@ -116,7 +117,7 @@ export function LiveWallPage() {
       <section ref={wallRef} aria-labelledby={titleId} className="flex min-w-0 flex-1 flex-col bg-background lg:min-h-0">
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-4 py-2">
           <h1 id={titleId} className="text-title font-semibold">{t('liveWall.title')}</h1>
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Eye aria-hidden="true" className="size-4" />{sessions.data ? t('streaming.quota', { open: sessions.data.data.length, limit: limit ?? 0 }) : '—'}</span>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Eye aria-hidden="true" className="size-4" />{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div role="group" aria-label={t('liveWall.layout.label')} className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
               {LIVE_WALL_LAYOUTS.map((count) => {

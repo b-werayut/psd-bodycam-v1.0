@@ -9,6 +9,7 @@ import { usePermission } from '@/lib/usePermission';
 import { useRealtime } from '@/providers/RealtimeProvider';
 import { ACTIVATION_REQUESTS_KEY } from './activationQueries';
 import { SETUP_CODE_REQUESTS_KEY } from './setupCodeRequestQueries';
+import { USERS_REQUESTS_PATH } from './usersTab';
 
 const DEBOUNCE_MS = 500;
 
@@ -34,7 +35,7 @@ export function UsersRealtimeBridge(): null {
   const navigate = useAppNavigate();
   const { t } = useLanguage();
   const canViewAlerts = usePermission('alerts:view');
-  const resendTarget = canViewAlerts ? '/notifications' : '/users';
+  const resendTarget = canViewAlerts ? '/notifications' : USERS_REQUESTS_PATH;
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -42,7 +43,7 @@ export function UsersRealtimeBridge(): null {
     const offSetupCode = subscribe('users:setup-code-requested', (requester) => {
       actionToast.alert(t('users.setupRequest.requestedToast'), setupRequesterSummary(requester), {
         label: t('users.activation.viewRequests'),
-        onClick: () => navigate('/users'),
+        onClick: () => navigate(USERS_REQUESTS_PATH),
       });
       clearTimeout(setupCodeTimer);
       setupCodeTimer = setTimeout(() => {
@@ -57,7 +58,7 @@ export function UsersRealtimeBridge(): null {
         requesterSummary(requester, t),
         {
           label: t(resend ? 'users.activation.viewNotices' : 'users.activation.viewRequests'),
-          onClick: () => navigate(resend ? resendTarget : '/users'),
+          onClick: () => navigate(resend ? resendTarget : USERS_REQUESTS_PATH),
         },
       );
       clearTimeout(timer);

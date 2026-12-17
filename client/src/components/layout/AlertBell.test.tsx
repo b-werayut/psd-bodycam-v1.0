@@ -11,7 +11,7 @@ vi.mock('@/features/alerts/alerts.api', () => ({
   alertsApi: { list: vi.fn(), counts: vi.fn(), acknowledge: vi.fn(), resolve: vi.fn() },
 }));
 
-vi.mock('@/features/users/users.api', () => ({ usersApi: { activationRequests: vi.fn() } }));
+vi.mock('@/features/users/users.api', () => ({ usersApi: { activationRequests: vi.fn(), setupCodeRequests: vi.fn() } }));
 
 const request = (id: string) => ({
   id,
@@ -64,17 +64,32 @@ describe('AlertBell', () => {
       data: [request('1'), request('2')],
       awaitingCode: [request('3')],
     });
+    vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([]);
     renderBell();
 
     const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 6 รายการใหม่' });
     expect(bell).toHaveTextContent('6');
   });
 
-  it('does not load activation requests without users:manage', async () => {
+  it('adds setup code requests for user managers', async () => {
+    signIn(['alerts:view', 'users:manage']);
+    vi.mocked(usersApi.activationRequests).mockResolvedValue({ data: [], awaitingCode: [] });
+    vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([
+      { userId: '7', username: 'op9', displayName: 'Op Nine', roleName: 'เจ้าหน้าที่', requestedAt: '2026-12-17T03:00:00.000Z' },
+      { userId: '8', username: 'vw1', displayName: '', roleName: 'ผู้ชม', requestedAt: '2026-12-17T02:00:00.000Z' },
+    ]);
+    renderBell();
+
+    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 5 รายการใหม่' });
+    expect(bell).toHaveTextContent('5');
+  });
+
+  it('does not load activation or setup code requests without users:manage', async () => {
     renderBell();
 
     await screen.findByRole('link', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
     expect(usersApi.activationRequests).not.toHaveBeenCalled();
+    expect(usersApi.setupCodeRequests).not.toHaveBeenCalled();
   });
 
   it('caps the badge at 99+', async () => {
