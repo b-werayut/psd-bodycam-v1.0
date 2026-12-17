@@ -8,6 +8,8 @@ import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../../db/db.types';
 import { Roles, Users } from '../../../db/schema';
 import { TokensService } from '../../auth/tokens.service';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { emitUsersChanged } from '../user-events';
 import {
   REVOKE_REASON,
   SESSION_REVOCATION_NOTIFIER,
@@ -68,6 +70,7 @@ export class SetupCodeService {
     private readonly tokens: TokensService,
     private readonly audit: AuditWriterService,
     @Inject(SESSION_REVOCATION_NOTIFIER) private readonly notifier: SessionRevocationNotifier,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async issue(executor: DrizzleExecutor, userId: bigint): Promise<IssuedSetupCode> {
@@ -89,6 +92,7 @@ export class SetupCodeService {
     const username = normalizeUsername(dto.username);
     const code = normalizeSetupCode(dto.setupCode);
     const { user, failure } = await this.db.transaction((tx) => this.consume(tx, username, code, dto.newPassword));
+    if (user && (failure === null || failure === 'wrong-code-cleared')) emitUsersChanged(this.realtime);
 
     this.audit.write({
       action: 'SETUP_PASSWORD',

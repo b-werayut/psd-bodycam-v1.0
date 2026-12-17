@@ -6,6 +6,8 @@ export const ALERTS_ROOM = 'alerts';
 
 export const WORK_ORDERS_ROOM = 'work-orders';
 
+export const USERS_ROOM = 'users';
+
 export function userRoom(userId: bigint | string): string {
   return `user:${userId}`;
 }
@@ -36,5 +38,6 @@ export function roomsForClient(identity: RoomIdentity): string[] {
   if (admin || identity.permissions.includes('tracking:view')) rooms.push(TRACKING_ROOM);
   if (admin || identity.permissions.includes('alerts:view')) rooms.push(ALERTS_ROOM);
   if (admin || identity.permissions.includes('work-orders:read')) rooms.push(WORK_ORDERS_ROOM);
+  if (admin || identity.permissions.includes('users:read') || identity.permissions.includes('users:manage')) rooms.push(USERS_ROOM);
   return rooms;
 }

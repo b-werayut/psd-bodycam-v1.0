@@ -2,10 +2,12 @@ import { Logger } from '@nestjs/common';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../common/auth/auth-user';
 import type { DrizzleDB } from '../../db/db.types';
+import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { EntraUserSyncService } from './entra-user-sync.service';
 import * as graph from './graph-users.client';
 
 const superAdmin = { id: 1n, roleCode: 'SUPER_ADMIN' } as AuthUser;
+const realtime = { bus: null } as RealtimeGateway;
 
 const graphConfig: graph.GraphConfig = {
   tenantId: '11111111-2222-3333-4444-555555555555',
@@ -34,7 +36,7 @@ afterEach(() => vi.restoreAllMocks());
 it('propagates an unexpected configuration error without fetching the directory or using the database', async () => {
   const select = vi.fn();
   const db = { select } as unknown as DrizzleDB;
-  const service = new EntraUserSyncService(db);
+  const service = new EntraUserSyncService(db, realtime);
   const error = new Error('configuration reader failed');
   const config = vi.spyOn(graph, 'readGraphConfig').mockImplementationOnce(() => { throw error; });
   const fetchUsers = vi.spyOn(graph, 'fetchEntraUsers');
@@ -55,7 +57,7 @@ it('reports a Microsoft Graph failure that is not an Error as GRAPH_UNAVAILABLE'
   const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   const select = vi.fn();
 
-  await expect(new EntraUserSyncService({ select } as unknown as DrizzleDB).sync(superAdmin, {})).rejects.toMatchObject({
+  await expect(new EntraUserSyncService({ select } as unknown as DrizzleDB, realtime).sync(superAdmin, {})).rejects.toMatchObject({
     code: 'GRAPH_UNAVAILABLE',
     message: expect.stringContaining('socket hang up'),
   });
@@ -79,7 +81,7 @@ it.each([
   vi.spyOn(graph, 'fetchEntraUsers').mockRejectedValueOnce(failure);
   const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
-  await expect(new EntraUserSyncService({ select: vi.fn() } as unknown as DrizzleDB).sync(superAdmin, {})).rejects.toMatchObject({
+  await expect(new EntraUserSyncService({ select: vi.fn() } as unknown as DrizzleDB, realtime).sync(superAdmin, {})).rejects.toMatchObject({
     code: 'GRAPH_UNAVAILABLE',
     message: response,
   });
@@ -114,5 +116,5 @@ it('stops applying and rethrows a database error that is not a unique violation'
     update: () => query(() => Promise.reject(failure)),
   } as unknown as DrizzleDB;
 
-  await expect(new EntraUserSyncService(db).sync(superAdmin, { dryRun: false })).rejects.toBe(failure);
+  await expect(new EntraUserSyncService(db, realtime).sync(superAdmin, { dryRun: false })).rejects.toBe(failure);
 });

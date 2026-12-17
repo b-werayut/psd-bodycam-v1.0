@@ -20,6 +20,7 @@ import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { emitUsersChanged } from '../users/user-events';
 
 export type SignedIn = {
   accessToken: string;
@@ -202,6 +203,7 @@ export class AuthService {
       .update(Users)
       .set({ AzureObjectId: identity.objectId, FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
       .where(eq(Users.Id, user.Id));
+    if (!byOid) emitUsersChanged(this.realtime);
     const changes = {
       ...(byOid ? {} : { linkedAzureAccount: true }),
       ...(device ? { bindingTicket: true } : {}),

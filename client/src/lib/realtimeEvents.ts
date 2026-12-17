@@ -29,6 +29,7 @@ const eventSchemas = {
   'tracking:camera-status-changed': invalidation,
   'session:opened': invalidation,
   'session:closed': invalidation,
+  'users:changed': invalidation,
   'users:setup-code-requested': z.object({
     userId: z.string().catch(''),
     username: z.string().catch(''),
@@ -83,6 +84,7 @@ export function createRealtimeSubscribe(source: EventSource): RealtimeSubscribe 
     'tracking:camera-status-changed': channel('tracking:camera-status-changed'),
     'session:opened': channel('session:opened'),
     'session:closed': channel('session:closed'),
+    'users:changed': channel('users:changed'),
     'users:setup-code-requested': channel('users:setup-code-requested'),
     'users:activation-requested': channel('users:activation-requested'),
   };

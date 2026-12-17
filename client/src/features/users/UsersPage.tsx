@@ -48,6 +48,7 @@ import { usersTabOf, USERS_TAB_PARAM, type UsersTab } from './usersTab';
 import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserRow } from './users.api';
+import { USERS_REFETCH_MS } from './userRefresh';
 
 const PAGE_SIZE = 50;
 
@@ -107,6 +108,7 @@ export function UsersPage() {
   const query = useQuery({
     queryKey: ['users', 'list', { page, q }],
     queryFn: () => usersApi.list({ page, pageSize: PAGE_SIZE, q: q || undefined }),
+    refetchInterval: tab === 'users' ? USERS_REFETCH_MS : false,
   });
 
   const setAccess = useMutation({

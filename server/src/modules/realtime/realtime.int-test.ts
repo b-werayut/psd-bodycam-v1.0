@@ -305,3 +305,49 @@ describe('P5 rooms: team leaders', () => {
     expect(leaked).toEqual([]);
   });
 });
+
+describe('user account and device status updates', () => {
+  it('sends committed account changes to user readers without exposing account data in the event', async () => {
+    await sql`
+      insert into "RolePermissions" ("RoleId", "PermissionId")
+      select r."Id", p."Id" from "Roles" r, "Permissions" p where r."Code" = 'T10_NOPERM' and p."Code" = 'users:read'`;
+    try {
+      const reader = connect(await accessTokenOf(`${PREFIX}noperm`));
+      expect(await outcome(reader)).toBe('connected');
+      const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+      const userId = ids.get(`${PREFIX}victim`)!;
+      const changed = next(reader, 'users:changed');
+      const oid = '0a100000-0000-4000-8000-000000000001';
+
+      const updated = await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: oid });
+      expect(updated.status).toBe(200);
+      expect(await changed).toEqual({});
+      const [saved] = await sql`select "AzureObjectId" from "Users" where "Id" = ${userId}`;
+      expect(saved.AzureObjectId).toBe(oid);
+
+      const unlinked = next(reader, 'users:changed');
+      expect((await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: null })).status).toBe(200);
+      expect(await unlinked).toEqual({});
+    } finally {
+      await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
+    }
+  });
+
+  it('notifies an open admin socket after mobile binding and after revoking the device', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const socket = connect(admin.slice('Bearer '.length));
+    expect(await outcome(socket)).toBe('connected');
+    const bound = next(socket, 'users:changed');
+    const signedIn = await mobileSignIn(http, `${PREFIX}lead_a`, PASSWORD, testDevice());
+    expect(signedIn.status).toBe(200);
+    expect(await bound).toEqual({});
+    const userId = ids.get(`${PREFIX}lead_a`)!;
+    const list = () => http.get(`/api/users/${userId}/devices`).set('Authorization', admin);
+    expect((await list()).body.data.some((device: { id: string }) => device.id === signedIn.body.device.id)).toBe(true);
+
+    const revoked = next(socket, 'users:changed');
+    expect((await http.delete(`/api/users/${userId}/devices/${signedIn.body.device.id}`).set('Authorization', admin)).status).toBe(200);
+    expect(await revoked).toEqual({});
+    expect((await list()).body.data.some((device: { id: string }) => device.id === signedIn.body.device.id)).toBe(false);
+  });
+});

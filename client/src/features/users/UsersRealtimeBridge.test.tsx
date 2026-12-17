@@ -48,6 +48,7 @@ function setup() {
 let alert: MockInstance<typeof actionToast.alert>;
 
 beforeEach(() => {
+  signIn(['users:manage']);
   listeners.clear();
   navigate.mockReset();
   alert = vi.spyOn(actionToast, 'alert').mockReturnValue('toast');

@@ -6,6 +6,7 @@ import type { DrizzleTx } from '../../db/db.types';
 import { Notifications } from '../../db/schema';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { userRoom } from '../realtime/realtime-rooms';
+import { emitUsersChanged } from '../users/user-events';
 import {
   NOTIFICATION_NEW,
   NOTIFICATION_TYPE,
@@ -53,6 +54,7 @@ export class SecurityNotifier {
   }
 
   async publish(notices: SecurityNotice[]): Promise<void> {
+    if (notices.length > 0) emitUsersChanged(this.realtime);
     for (const notice of notices) {
       const notificationId = String(notice.id);
       try {

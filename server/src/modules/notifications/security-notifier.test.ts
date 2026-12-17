@@ -33,7 +33,10 @@ describe('SecurityNotifier.publish', () => {
     const recorded = recordingGateway();
     await new SecurityNotifier({ add } as never, recorded.gateway as never).publish([notice]);
     expect(add).toHaveBeenCalledWith('notification-push', { notificationId: '5' }, { jobId: expect.any(String) });
-    expect(recorded.emits).toEqual([['user:7', 'notification:new', { notificationId: '5', type: 'security-notice', event: 'pin-reset' }]]);
+    expect(recorded.emits).toEqual([
+      ['users', 'users:changed', {}],
+      ['user:7', 'notification:new', { notificationId: '5', type: 'security-notice', event: 'pin-reset' }],
+    ]);
   });
 
   it('works without a queue or a realtime gateway', async () => {
@@ -52,6 +55,7 @@ describe('SecurityNotifier.publish', () => {
     };
     await new SecurityNotifier({ add } as never, gateway as never).publish([notice, { ...notice, id: 6n }]);
     expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      'Failed to push users:changed: socket down',
       'Failed to queue push for notification 5, the sweep will send it: redis down',
       'Failed to push notification:new for notification 5: socket down',
       'Failed to queue push for notification 6, the sweep will send it: redis down',

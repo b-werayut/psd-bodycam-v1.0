@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { actionToast } from '@/components/ui/action-toast';
 import type { Translate } from '@/i18n/LanguageProvider';
@@ -30,14 +30,39 @@ export function setupRequesterSummary({ displayName, username }: { displayName: 
 }
 
 export function UsersRealtimeBridge(): null {
-  const { subscribe } = useRealtime();
+  const { connected, subscribe } = useRealtime();
   const queryClient = useQueryClient();
   const navigate = useAppNavigate();
   const { t } = useLanguage();
   const canViewAlerts = usePermission('alerts:view');
+  const canManage = usePermission('users:manage');
   const resendTarget = canViewAlerts ? '/notifications' : USERS_REQUESTS_PATH;
+  const wasConnected = useRef(connected);
 
   useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['user-devices'] });
+      if (canManage) {
+        void queryClient.invalidateQueries({ queryKey: ACTIVATION_REQUESTS_KEY });
+        void queryClient.invalidateQueries({ queryKey: SETUP_CODE_REQUESTS_KEY });
+      }
+    };
+    if (connected && !wasConnected.current) refresh();
+    wasConnected.current = connected;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = subscribe('users:changed', () => {
+      clearTimeout(timer);
+      timer = setTimeout(refresh, DEBOUNCE_MS);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [connected, subscribe, queryClient, canManage]);
+
+  useEffect(() => {
+    if (!canManage) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let setupCodeTimer: ReturnType<typeof setTimeout> | undefined;
     const offSetupCode = subscribe('users:setup-code-requested', (requester) => {
@@ -73,7 +98,7 @@ export function UsersRealtimeBridge(): null {
       clearTimeout(timer);
       clearTimeout(setupCodeTimer);
     };
-  }, [subscribe, queryClient, navigate, t, resendTarget]);
+  }, [subscribe, queryClient, navigate, t, resendTarget, canManage]);
 
   return null;
 }

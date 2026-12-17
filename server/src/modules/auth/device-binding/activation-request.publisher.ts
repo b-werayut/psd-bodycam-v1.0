@@ -5,6 +5,7 @@ import type { DrizzleDB } from '../../../db/db.types';
 import { AuthCodeRequests, Users } from '../../../db/schema';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
+import { emitUsersChanged } from '../../users/user-events';
 import { userManagerIds } from '../user-managers';
 
 export const USERS_ACTIVATION_REQUESTED = 'users:activation-requested';
@@ -28,6 +29,7 @@ export class ActivationRequestPublisher {
   ) {}
 
   async publish(requestId: bigint, kind: ActivationRequestKind): Promise<void> {
+    emitUsersChanged(this.realtime);
     const bus = this.realtime?.bus;
     if (!bus) return;
     try {

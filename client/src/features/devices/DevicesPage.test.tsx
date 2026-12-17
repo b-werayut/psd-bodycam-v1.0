@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -467,6 +467,26 @@ describe('DevicesPage', () => {
     }, { timeout: 2000 });
     expect(within(tableRows()[0]!).queryByText('ยังไม่มีพิกัด')).not.toBeInTheDocument();
     expect(within(tableRows()[1]!).getByText('ยังไม่มีพิกัด')).toBeInTheDocument();
+  });
+
+  it('does not reload the camera list for an empty live GPS batch', async () => {
+    signIn(['devices:read', 'tracking:view']);
+    renderPage();
+    await screen.findByText('BC-001');
+    expect(devicesApi.all).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        realtime.emit('gps:batch', { points: [] });
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(devicesApi.all).toHaveBeenCalledTimes(1);
+      expect(tableRows()).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves focus alone when the watched camera left the list before the dialog closed', async () => {

@@ -20,6 +20,7 @@ import { formatDateTime } from '@/lib/time';
 import { deviceDisplayName, platformKey } from '../userDevices';
 import { userDevicesApi, type UserDeviceRow } from '../userDevices.api';
 import type { UserRow } from '../users.api';
+import { USERS_REFETCH_MS } from '../userRefresh';
 
 export function UserDevicesDialog({ user, onClose }: { user: UserRow; onClose: () => void }) {
   const { t } = useLanguage();
@@ -28,7 +29,11 @@ export function UserDevicesDialog({ user, onClose }: { user: UserRow; onClose: (
   const queryKey = ['user-devices', user.id];
   const title = t('users.devices.title', { name: user.username });
 
-  const query = useQuery({ queryKey, queryFn: () => userDevicesApi.listForUser(user.id) });
+  const query = useQuery({
+    queryKey,
+    queryFn: () => userDevicesApi.listForUser(user.id),
+    refetchInterval: USERS_REFETCH_MS,
+  });
 
   const revoke = useMutation({
     mutationFn: (device: UserDeviceRow) => userDevicesApi.revokeForUser(user.id, device.id),

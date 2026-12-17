@@ -7,6 +7,8 @@ import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
 import { Roles, Users } from '../../../db/schema';
 import { USER_STATUS } from '../../auth/lockout';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { emitUsersChanged } from '../user-events';
 import { SetupCodeRequestPublisher, type SetupCodeRequestedEvent } from './setup-code-request.publisher';
 import { SETUP_CODE_REQUEST_VISIBLE_MS, setupCodeRequestSkip, setupCodeRoles, type SetupCodeRequestSkip } from './setup-code';
 
@@ -48,6 +50,7 @@ export class SetupCodeRequestService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly audit: AuditWriterService,
     private readonly publisher: SetupCodeRequestPublisher,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async request(rawUsername: string): Promise<void> {
@@ -103,6 +106,7 @@ export class SetupCodeRequestService {
       .where(inArray(Users.Id, target))
       .returning({ id: Users.Id });
     if (cleared.length === 0) throw requestNotFound();
+    emitUsersChanged(this.realtime);
     return userId;
   }
 

@@ -9,6 +9,8 @@ import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS } from '../auth/device-binding/auth
 import { AuthCodeRequestsService } from '../auth/device-binding/auth-code-requests.service';
 import { ACTIVATION_CODE_TTL_MS } from '../auth/device-binding/limits';
 import { maskPhone } from '../auth/device-binding/phone';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { emitUsersChanged } from './user-events';
 
 export type ActivationRequestView = {
   id: string;
@@ -43,6 +45,7 @@ export class ActivationRequestsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly codes: AuthCodeRequestsService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async list(): Promise<ActivationRequestLists> {
@@ -90,12 +93,13 @@ export class ActivationRequestsService {
       await this.codes.issueCode(tx, requestId, ACTIVATION_CODE_TTL_MS);
       return owner;
     });
+    emitUsersChanged(this.realtime);
     await this.codes.enqueueAfterCommit(requestId);
     return userId;
   }
 
   async reject(actorId: bigint, requestId: bigint): Promise<bigint> {
-    return this.db.transaction(async (tx) => {
+    const userId = await this.db.transaction(async (tx) => {
       const owner = await this.lockPending(tx, requestId);
       await tx
         .update(AuthCodeRequests)
@@ -103,6 +107,8 @@ export class ActivationRequestsService {
         .where(eq(AuthCodeRequests.Id, requestId));
       return owner;
     });
+    emitUsersChanged(this.realtime);
+    return userId;
   }
 
   private async lockPending(tx: DrizzleTx, requestId: bigint): Promise<bigint> {

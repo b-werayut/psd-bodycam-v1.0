@@ -27,6 +27,8 @@ import {
 } from './session-revocation.notifier';
 import { planUserAccessChange, userAccessBlockerOf } from './user-access-rules';
 import { toUserRow, type CreatedUserView, type UserJoinedRow, type UserRowView } from './users.mapper';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { emitUsersChanged } from './user-events';
 
 const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
 
@@ -91,6 +93,7 @@ export class UsersService {
     private readonly setupCodes: SetupCodeService,
     @Inject(SESSION_REVOCATION_NOTIFIER) private readonly notifier: SessionRevocationNotifier,
     private readonly devices: UserDevicesService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async list(actor: AuthUser, q: QueryUsersDto): Promise<Paged<UserRowView>> {
@@ -159,6 +162,7 @@ export class UsersService {
       const code: IssuedSetupCode | null = issueCode ? await this.setupCodes.issue(tx, inserted.Id) : null;
       return { row: inserted, issued: code };
     });
+    emitUsersChanged(this.realtime);
     return {
       ...(await this.findOne(actor, row.Id)),
       setupCode: issued?.setupCode ?? null,
@@ -221,13 +225,16 @@ export class UsersService {
       if (refChanged) await reassignLeaderRef(tx, id, dto.bookingEmployeeRef ?? null);
     });
     if (dto.password) await this.cutAllSessions(id, REVOKE_REASON.PASSWORD_RESET);
+    emitUsersChanged(this.realtime);
     return this.findOne(actor, id);
   }
 
   async issueSetupCode(actor: AuthUser, id: bigint): Promise<IssuedSetupCode> {
     const target = await this.visible(actor, id);
     if (!setupCodeApplies(target.RoleCode)) throw setupCodeNotApplicable();
-    return this.setupCodes.issue(this.db, id);
+    const issued = await this.setupCodes.issue(this.db, id);
+    emitUsersChanged(this.realtime);
+    return issued;
   }
 
   async setAccess(actor: AuthUser, id: bigint, enabled: boolean) {
@@ -250,6 +257,7 @@ export class UsersService {
       ? await this.cutAllSessions(id, REVOKE_REASON.SUSPENDED)
       : { revokedSessions: 0, revokedPushTokens: 0 };
 
+    emitUsersChanged(this.realtime);
     return { userId: id.toString(), username: target.Username, enabled, changed: plan.changed, ...cut };
   }
 
@@ -300,6 +308,7 @@ export class UsersService {
       .update(Users)
       .set({ SelfServiceFailedCount: 0, SelfServiceLockedAt: null, UpdatedAt: new Date(), UpdatedBy: actor.id })
       .where(eq(Users.Id, id));
+    emitUsersChanged(this.realtime);
     return this.findOne(actor, id);
   }
 
@@ -329,6 +338,7 @@ export class UsersService {
       return { revokedSessions, revokedPushTokens: pushed.length };
     });
     this.notifier.notify(userId, { scope: 'account', reason });
+    emitUsersChanged(this.realtime);
     return result;
   }
 

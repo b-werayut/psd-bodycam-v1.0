@@ -4,6 +4,7 @@ import type { DrizzleDB } from '../../../db/db.types';
 import { userManagerIds } from '../../auth/user-managers';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
+import { emitUsersChanged } from '../user-events';
 
 export const USERS_SETUP_CODE_REQUESTED = 'users:setup-code-requested';
 
@@ -19,6 +20,7 @@ export class SetupCodeRequestPublisher {
   ) {}
 
   async publish(event: SetupCodeRequestedEvent): Promise<void> {
+    emitUsersChanged(this.realtime);
     const bus = this.realtime?.bus;
     if (!bus) return;
     try {

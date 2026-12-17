@@ -27,7 +27,7 @@ function AppLayoutContent() {
   const isFullBleedRoute = FULL_BLEED_ROUTES.has(location.pathname);
   const { t } = useLanguage();
   const canViewAlerts = usePermission('alerts:view');
-  const canManageUsers = usePermission('users:manage');
+  const canViewUsers = usePermission(['users:read', 'users:manage'], 'any');
 
   useEffect(() => {
     setMobileNavigationOpen(false);
@@ -55,7 +55,7 @@ function AppLayoutContent() {
         {t('app.skipToMain')}
       </a>
       {canViewAlerts ? <AlertRealtimeBridge /> : null}
-      {canManageUsers ? <UsersRealtimeBridge /> : null}
+      {canViewUsers ? <UsersRealtimeBridge /> : null}
       <AppSidebar />
       <Dialog open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

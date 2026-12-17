@@ -5,6 +5,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { PushTokens, RefreshTokens, UserDevices } from '../../db/schema';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { emitUsersChanged } from '../users/user-events';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 import type { MobileDeviceDto } from './dto/mobile-device.dto';
 import type { UpdateUserDeviceDto } from './dto/update-user-device.dto';
@@ -160,6 +161,7 @@ export class UserDevicesService {
       ? await this.db.update(UserDevices).set(set).where(where).returning(deviceColumns)
       : await this.db.select(deviceColumns).from(UserDevices).where(where);
     if (!row) throw userDeviceNotFound();
+    if (Object.keys(set).length > 0) emitUsersChanged(this.realtime);
     return toView(row);
   }
 
@@ -193,5 +195,6 @@ export class UserDevicesService {
 
   disconnect(userDeviceId: bigint, reason: string): void {
     this.realtime.revokeDeviceSessions(userDeviceId, { scope: 'device', userDeviceId: userDeviceId.toString(), reason });
+    emitUsersChanged(this.realtime);
   }
 }

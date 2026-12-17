@@ -5,6 +5,8 @@ import { AppException } from '../../common/errors/app-exception';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Roles, Users } from '../../db/schema';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { emitUsersChanged } from './user-events';
 import type { SyncEntraUsersDto } from './dto/sync-entra-users.dto';
 import {
   planEntraUserSync,
@@ -53,7 +55,10 @@ function graphUnavailableMessage(cause: unknown): string {
 export class EntraUserSyncService {
   private readonly logger = new Logger(EntraUserSyncService.name);
 
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly realtime: RealtimeGateway,
+  ) {}
 
   async sync(actor: AuthUser, dto: SyncEntraUsersDto): Promise<EntraSyncResult> {
     let config: GraphConfig;
@@ -135,6 +140,7 @@ export class EntraUserSyncService {
           .set({ ...update.patch, UpdatedAt: new Date(), UpdatedBy: actor.id })
           .where(and(eq(Users.Id, update.userId), eq(Users.IsDeleted, false)));
         applied += 1;
+        emitUsersChanged(this.realtime);
       } catch (error) {
         const pg = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
         if (pg?.code !== '23505') throw error;

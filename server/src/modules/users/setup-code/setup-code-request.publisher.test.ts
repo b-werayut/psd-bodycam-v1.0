@@ -21,9 +21,10 @@ describe('SetupCodeRequestPublisher', () => {
         throw new Error('database unavailable');
       },
     };
-    const gateway = { bus: { to: vi.fn() } };
+    const gateway = { bus: { to: vi.fn(() => ({ emit: vi.fn() })) } };
     await new SetupCodeRequestPublisher(db as unknown as DrizzleDB, gateway as never).publish(event);
     expect(warn).toHaveBeenCalledWith('Failed to push users:setup-code-requested: database unavailable');
-    expect(gateway.bus.to).not.toHaveBeenCalled();
+    expect(gateway.bus.to).toHaveBeenCalledOnce();
+    expect(gateway.bus.to).toHaveBeenCalledWith('users');
   });
 });
