@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { DRIZZLE } from '../../db/db.constants';
-import type { DrizzleDB } from '../../db/db.types';
+import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { Permissions, RolePermissions } from '../../db/schema';
 import {
   PERMISSION_CODES,
@@ -15,9 +15,9 @@ import {
 export class PermissionCheckService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async roleGrants(roleId: bigint, roleCode: RoleCode): Promise<PermissionCode[]> {
+  async roleGrants(roleId: bigint, roleCode: RoleCode, executor: DrizzleExecutor = this.db): Promise<PermissionCode[]> {
     if (roleCode === 'SUPER_ADMIN') return [...PERMISSION_CODES];
-    const rows = await this.db
+    const rows = await executor
       .select({ code: Permissions.Code })
       .from(RolePermissions)
       .innerJoin(Permissions, eq(Permissions.Id, RolePermissions.PermissionId))

@@ -12,7 +12,7 @@ export const NOTIFICATION_TYPE_NAME: Record<number, NotificationTypeName> = {
   [NOTIFICATION_TYPE.SECURITY_NOTICE]: 'security-notice',
 };
 
-export const SECURITY_EVENTS = ['device-bound', 'pin-changed', 'pin-reset', 'password-reset'] as const;
+export const SECURITY_EVENTS = ['device-bound', 'pin-changed', 'pin-reset', 'password-reset', 'biometric-enabled'] as const;
 
 export type SecurityEvent = (typeof SECURITY_EVENTS)[number];
 

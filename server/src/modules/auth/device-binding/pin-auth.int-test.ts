@@ -10,6 +10,7 @@ import { PinAuthService } from './pin-auth.service';
 import { SelfServiceIdentityService } from './self-service-identity.service';
 import { streamUrlKey } from '../../streaming/url-seal';
 import { sealPinChallenge } from './pin-challenge';
+import { sealBiometricChallenge } from './biometric-challenge';
 
 const PREFIX = 't6p_';
 const PASSWORD = 'Test@12345';
@@ -22,12 +23,12 @@ let ctx: HttpContext;
 let http: ReturnType<typeof supertest>;
 let leaderId: bigint;
 
-type Bound = { device: TestDevice; deviceId: string; accessToken: string };
+type Bound = { device: TestDevice; deviceId: string; accessToken: string; refreshToken: string };
 
 const bind = async (device: TestDevice = testDevice()): Promise<Bound> => {
   const r = await mobileSignIn(http, leader, PASSWORD, device);
   if (r.status !== 200) throw new Error(`bind failed: ${r.status} ${JSON.stringify(r.body)}`);
-  return { device, deviceId: r.body.device.id as string, accessToken: r.body.accessToken as string };
+  return { device, deviceId: r.body.device.id as string, accessToken: r.body.accessToken as string, refreshToken: r.body.refreshToken as string };
 };
 
 const challengeFor = async (deviceId: string): Promise<string> => {
@@ -47,13 +48,14 @@ const pinReset = async (
   opts: { phone?: string; signer?: TestDevice['key']; newPin?: string; challenge?: string } = {},
 ) => {
   const c = opts.challenge ?? (await challengeFor(b.deviceId));
+  const newPin = opts.newPin ?? NEW_PIN;
   return http.post('/api/auth/pin/reset').send({
     deviceId: b.deviceId,
     employeeCode: 'T6P-LEAD',
     phone: opts.phone ?? PHONE,
     challenge: c,
-    signature: (opts.signer ?? b.device.recovery).sign(c),
-    newPin: opts.newPin ?? NEW_PIN,
+    signature: (opts.signer ?? b.device.recovery).sign(`pin-reset:${c}:${newPin}`),
+    newPin,
   });
 };
 
@@ -142,6 +144,52 @@ describe('pin login', () => {
     expect([replay.status, replay.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
   });
 
+  it('rejects a previously accepted challenge after a subsequent login', async () => {
+    const b = await bind();
+    const a = await challengeFor(b.deviceId);
+    expect((await pinLogin(b, TEST_PIN, a)).status).toBe(200);
+    expect((await pinLogin(b)).status).toBe(200);
+    expect((await pinLogin(b, TEST_PIN, a)).body.code).toBe('PIN_CHALLENGE_INVALID');
+  });
+
+  it('accepts at most one of two outstanding PIN challenges', async () => {
+    const b = await bind();
+    const a = await challengeFor(b.deviceId);
+    const second = await challengeFor(b.deviceId);
+    const results = await Promise.all([pinLogin(b, TEST_PIN, a), pinLogin(b, TEST_PIN, second)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+  });
+
+  it('cuts existing access and refresh sessions on PIN lock and keeps them invalid after unlock', async () => {
+    const b = await bind();
+    const other = await bind();
+    const disconnect = vi.spyOn(ctx.app.get(RealtimeGateway), 'revokeDeviceSessions');
+    for (let i = 0; i < 5; i++) await pinLogin(b, '999999');
+    const old = () => http.get('/api/auth/devices').set('Authorization', `Bearer ${b.accessToken}`);
+    const refresh = () => http.post('/api/auth/refresh').set('x-refresh-token', b.refreshToken);
+    expect((await old()).body.code).toBe('DEVICE_PIN_LOCKED');
+    expect((await refresh()).body.code).toBe('DEVICE_PIN_LOCKED');
+    expect(disconnect).toHaveBeenCalledWith(BigInt(b.deviceId), expect.objectContaining({ scope: 'device', code: 'pin-locked' }));
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${other.accessToken}`)).status).toBe(200);
+    const reset = await pinReset(b);
+    expect(reset.status).toBe(200);
+    expect((await old()).body.code).toBe('DEVICE_SESSION_REVOKED');
+    expect((await refresh()).status).toBe(401);
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${reset.body.accessToken}`)).status).toBe(200);
+  });
+
+  it('rejects a rotated refresh token from before the lock without revoking other devices', async () => {
+    const b = await bind();
+    const other = await bind();
+    expect((await http.post('/api/auth/refresh').set('x-refresh-token', b.refreshToken)).status).toBe(200);
+    for (let i = 0; i < 5; i++) await pinLogin(b, '999999');
+    expect((await pinReset(b)).status).toBe(200);
+    await ctx.sql`update "RefreshTokens" set "ReplacedAt" = now() - interval '60 seconds' where "UserDeviceId" = ${b.deviceId} and "ReplacedAt" is not null`;
+    const r = await http.post('/api/auth/refresh').set('x-refresh-token', b.refreshToken);
+    expect([r.status, r.body.code]).toEqual([401, 'DEVICE_SESSION_REVOKED']);
+    expect((await http.post('/api/auth/refresh').set('x-refresh-token', other.refreshToken)).status).toBe(200);
+  });
+
   it('rejects a challenge sealed for another device', async () => {
     const a = await bind();
     const b = await bind();
@@ -206,6 +254,168 @@ describe('pin login', () => {
     const again = await bind(b.device);
     expect(again.deviceId).toBe(b.deviceId);
     expect((await pinLogin(again)).status).toBe(200);
+  });
+
+  it('rebinding keeps access and refresh tokens of the old binding invalid', async () => {
+    const b = await bind();
+    const rebound = await bind(b.device);
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${b.accessToken}`)).body.code).toBe('DEVICE_SESSION_REVOKED');
+    expect((await http.post('/api/auth/refresh').set('x-refresh-token', b.refreshToken)).status).toBe(401);
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${rebound.accessToken}`)).status).toBe(200);
+  });
+});
+
+describe('optional biometric login', () => {
+  const biometricChallenge = async (deviceId: string) => {
+    const r = await http.post('/api/auth/biometric/challenge').send({ deviceId });
+    expect(r.status).toBe(200);
+    expect(r.body.expiresIn).toBe(60);
+    return r.body.challenge as string;
+  };
+
+  const enable = async (b: Bound, key: TestDevice['key'], pin = TEST_PIN, token = b.accessToken) => {
+    const challenge = await biometricChallenge(b.deviceId);
+    return http.post('/api/auth/biometric/enable').set('Authorization', `Bearer ${token}`).send({
+      deviceId: b.deviceId, publicKey: key.publicKey, currentPin: pin, challenge, signature: key.sign(challenge),
+      deviceSignature: b.device.key.sign(`biometric-enable:${challenge}:${key.publicKey}`),
+    });
+  };
+
+  const login = async (b: Bound, key: TestDevice['key'], challenge?: string) => {
+    const c = challenge ?? await biometricChallenge(b.deviceId);
+    return http.post('/api/auth/biometric/login').send({ deviceId: b.deviceId, challenge: c, signature: key.sign(c) });
+  };
+
+  const enabled = async (b: Bound) => {
+    const r = await http.get('/api/auth/devices').set('Authorization', `Bearer ${b.accessToken}`);
+    expect(r.status).toBe(200);
+    return r.body.data.find((device: { id: string }) => device.id === b.deviceId).biometricEnabled;
+  };
+
+  it('defaults to disabled, enables with PIN on this device, and signs in without PIN', async () => {
+    const a = await bind();
+    const b = await bind();
+    const key = deviceKeyPair();
+    expect(await enabled(a)).toBe(false);
+    expect((await login(a, key)).body.code).toBe('BIOMETRIC_NOT_ENABLED');
+    expect((await enable(a, key)).status).toBe(204);
+    expect(await enabled(a)).toBe(true);
+    expect(await enabled(b)).toBe(false);
+    const [notice] = await ctx.sql`select "Data" from "Notifications" where "UserId" = ${leaderId} and "Data"->>'event' = 'biometric-enabled'`;
+    expect(notice?.Data).toEqual({ event: 'biometric-enabled', deviceId: a.deviceId });
+    const session = await login(a, key);
+    expect(session.status).toBe(200);
+    expect((await verifyAccessToken(session.body.accessToken))?.did).toBe(a.deviceId);
+    expect(typeof session.body.refreshToken).toBe('string');
+    expect((await pinLogin(a)).status).toBe(200);
+  });
+
+  it('requires the current device token, current PIN and a separate key', async () => {
+    const a = await bind();
+    const b = await bind();
+    const key = deviceKeyPair();
+    const web = await http.post('/api/auth/login').send({ username: leader, password: PASSWORD });
+    expect((await enable(a, key, TEST_PIN, web.body.accessToken)).status).toBe(403);
+    expect((await enable(a, key, TEST_PIN, b.accessToken)).status).toBe(403);
+    for (const existing of [a.device.key, a.device.recovery]) {
+      expect((await enable(a, existing)).status).toBe(400);
+    }
+    const challenge = await biometricChallenge(a.deviceId);
+    const wrongSignature = await http.post('/api/auth/biometric/enable').set('Authorization', `Bearer ${a.accessToken}`).send({
+      deviceId: a.deviceId, publicKey: key.publicKey, currentPin: TEST_PIN, challenge, signature: a.device.recovery.sign(challenge),
+      deviceSignature: a.device.key.sign(`biometric-enable:${challenge}:${key.publicKey}`),
+    });
+    expect([wrongSignature.status, wrongSignature.body.code]).toEqual([401, 'BIOMETRIC_CHALLENGE_INVALID']);
+    const wrongDevice = await http.post('/api/auth/biometric/enable').set('Authorization', `Bearer ${a.accessToken}`).send({
+      deviceId: a.deviceId, publicKey: key.publicKey, currentPin: TEST_PIN, challenge, signature: key.sign(challenge),
+      deviceSignature: b.device.key.sign(`biometric-enable:${challenge}:${key.publicKey}`),
+    });
+    expect([wrongDevice.status, wrongDevice.body.code]).toEqual([401, 'BIOMETRIC_CHALLENGE_INVALID']);
+    const wrongPin = await enable(a, key, '999999');
+    expect([wrongPin.status, wrongPin.body.code, wrongPin.body.details.remainingAttempts]).toEqual([401, 'PIN_INVALID', 4]);
+    expect(await enabled(a)).toBe(false);
+    expect((await deviceState(a.deviceId)).PinFailedCount).toBe(1);
+  });
+
+  it('rejects the wrong key, challenge for another device, PIN challenge, or expired challenge', async () => {
+    const a = await bind();
+    const b = await bind();
+    const key = deviceKeyPair();
+    expect((await enable(a, key)).status).toBe(204);
+    for (const wrong of [a.device.key, a.device.recovery, deviceKeyPair()]) {
+      expect((await login(a, wrong)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    }
+    expect((await login(a, key, await biometricChallenge(b.deviceId))).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    expect((await login(a, key, await challengeFor(a.deviceId))).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    const [device] = await ctx.sql`select "BiometricChallengeVersion" from "UserDevices" where "Id" = ${a.deviceId}`;
+    const expired = sealBiometricChallenge(BigInt(a.deviceId), device.BiometricChallengeVersion as string, streamUrlKey(), Date.now() - 61_000);
+    expect((await login(a, key, expired)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    expect((await deviceState(a.deviceId)).PinFailedCount).toBe(0);
+  });
+
+  it('allows only one concurrent signature and rejects replay after further logins', async () => {
+    const b = await bind();
+    const key = deviceKeyPair();
+    expect((await enable(b, key)).status).toBe(204);
+    const a = await biometricChallenge(b.deviceId);
+    const other = await biometricChallenge(b.deviceId);
+    const results = await Promise.all([login(b, key, a), login(b, key, other)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+    const next = await login(b, key);
+    expect(next.status).toBe(200);
+    expect((await login(b, key, a)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    expect((await login(b, key, other)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+  });
+
+  it('does not reset PIN failures or bypass a locked or suspended account', async () => {
+    const b = await bind();
+    const key = deviceKeyPair();
+    expect((await enable(b, key)).status).toBe(204);
+    await pinLogin(b, '999999');
+    expect((await login(b, key)).status).toBe(200);
+    expect((await deviceState(b.deviceId)).PinFailedCount).toBe(1);
+    await ctx.sql`update "UserDevices" set "PinFailedCount" = 5, "PinLockedAt" = now() where "Id" = ${b.deviceId}`;
+    expect((await login(b, key)).body.code).toBe('DEVICE_PIN_LOCKED');
+    await ctx.sql`update "Users" set "Status" = 2 where "Id" = ${leaderId}`;
+    expect((await login(b, key)).body.code).toBe('DEVICE_REVOKED');
+  });
+
+  it('locks the current session after five incorrect PINs while enabling biometric', async () => {
+    const b = await bind();
+    const key = deviceKeyPair();
+    for (let i = 0; i < 5; i++) {
+      const r = await enable(b, key, '999999');
+      expect(r.status).toBe(i === 4 ? 423 : 401);
+    }
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${b.accessToken}`)).body.code).toBe('DEVICE_PIN_LOCKED');
+    expect((await http.post('/api/auth/refresh').set('x-refresh-token', b.refreshToken)).body.code).toBe('DEVICE_PIN_LOCKED');
+    expect((await pinReset(b)).status).toBe(200);
+    expect((await login(b, key)).body.code).toBe('BIOMETRIC_NOT_ENABLED');
+  });
+
+  it('disables access on demand, on rebind and on revocation', async () => {
+    const b = await bind();
+    const key = deviceKeyPair();
+    expect((await enable(b, key)).status).toBe(204);
+    const old = await biometricChallenge(b.deviceId);
+    for (let i = 0; i < 2; i++) {
+      expect((await http.post('/api/auth/biometric/disable').set('Authorization', `Bearer ${b.accessToken}`)).status).toBe(204);
+    }
+    expect(await enabled(b)).toBe(false);
+    expect((await login(b, key, old)).body.code).toBe('BIOMETRIC_NOT_ENABLED');
+    expect((await enable(b, key)).status).toBe(204);
+    expect((await login(b, key, old)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    const replacementKey = deviceKeyPair();
+    expect((await enable(b, replacementKey)).status).toBe(204);
+    expect((await login(b, key)).body.code).toBe('BIOMETRIC_CHALLENGE_INVALID');
+    expect((await login(b, replacementKey)).status).toBe(200);
+    const rebound = await bind(b.device);
+    expect(await enabled(rebound)).toBe(false);
+    expect((await enable(rebound, key)).status).toBe(204);
+    expect((await http.delete(`/api/auth/devices/${b.deviceId}`).set('Authorization', `Bearer ${rebound.accessToken}`)).status).toBe(200);
+    expect((await login(b, key)).body.code).toBe('DEVICE_REVOKED');
+    const [row] = await ctx.sql`select "BiometricPublicKey" from "UserDevices" where "Id" = ${b.deviceId}`;
+    expect(row.BiometricPublicKey).toBeNull();
   });
 });
 
@@ -315,6 +525,38 @@ describe('pin reset with the recovery key', () => {
     expect([again.status, again.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
   });
 
+  it('rejects a recovery challenge replayed after a different recovery', async () => {
+    const b = await bind();
+    const c = await challengeFor(b.deviceId);
+    expect((await pinReset(b, { challenge: c })).status).toBe(200);
+    expect((await pinReset(b, { newPin: ATTACKER_PIN })).status).toBe(200);
+    expect((await pinReset(b, { challenge: c })).body.code).toBe('PIN_CHALLENGE_INVALID');
+  });
+
+  it('requires recovery signatures to authorize the selected new PIN', async () => {
+    const b = await bind();
+    const c = await challengeFor(b.deviceId);
+    const r = await http.post('/api/auth/pin/reset').send({
+      deviceId: b.deviceId, employeeCode: 'T6P-LEAD', phone: PHONE, challenge: c,
+      signature: b.device.recovery.sign(c), newPin: NEW_PIN,
+    });
+    expect(r.status).not.toBe(200);
+    const tampered = await http.post('/api/auth/pin/reset').send({
+      deviceId: b.deviceId, employeeCode: 'T6P-LEAD', phone: PHONE, challenge: c,
+      signature: b.device.recovery.sign(`pin-reset:${c}:${NEW_PIN}`), newPin: ATTACKER_PIN,
+    });
+    expect(tampered.body.code).toBe('SELF_SERVICE_INVALID');
+    expect((await pinLogin(b)).status).toBe(200);
+  });
+
+  it('requires legacy bindings with shared daily and recovery keys to rebind', async () => {
+    const b = await bind();
+    await ctx.sql`update "UserDevices" set "RecoveryPublicKey" = "PublicKey" where "Id" = ${b.deviceId}`;
+    const r = await pinReset(b, { signer: b.device.key });
+    expect([r.status, r.body.code]).toEqual([401, 'RECOVERY_KEY_INVALID']);
+    expect((await pinLogin(b)).status).toBe(200);
+  });
+
   it('a device revoked while the identity is checked answers DEVICE_REVOKED', async () => {
     const b = await bind();
     const identity = ctx.app.get(SelfServiceIdentityService);
@@ -326,6 +568,19 @@ describe('pin reset with the recovery key', () => {
     });
     const r = await pinReset(b);
     expect([r.status, r.body.code]).toEqual([401, 'DEVICE_REVOKED']);
+  });
+
+  it('rejects a recovery signature from the prior binding if rebind occurs during identity verification', async () => {
+    const b = await bind();
+    const identity = ctx.app.get(SelfServiceIdentityService);
+    const verify = identity.verify.bind(identity);
+    vi.spyOn(identity, 'verify').mockImplementation(async (input, secret) => {
+      const user = await verify(input, secret);
+      await bind(testDevice({ installationId: b.device.installationId }));
+      return user;
+    });
+    const r = await pinReset(b);
+    expect([r.status, r.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
   });
 
   it('pin reset cannot use a device of another account', async () => {
@@ -341,7 +596,7 @@ describe('revoke another device with the recovery key', () => {
     return http.post('/api/auth/device-binding/revoke').send({
       deviceId: signer.deviceId,
       challenge: c,
-      signature: (opts.key ?? signer.device.recovery).sign(c),
+      signature: (opts.key ?? signer.device.recovery).sign(`device-revoke:${c}:${targetDeviceId}`),
       targetDeviceId,
     });
   };
@@ -394,6 +649,23 @@ describe('revoke another device with the recovery key', () => {
     expect((await signedRevoke(owner, other.deviceId, { challenge: c })).status).toBe(204);
     const again = await signedRevoke(owner, other.deviceId, { challenge: c });
     expect([again.status, again.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
+  });
+
+  it('cannot reuse an unscoped recovery signature to revoke another device', async () => {
+    const owner = await bind();
+    const other = await bind();
+    const c = await challengeFor(owner.deviceId);
+    const r = await http.post('/api/auth/device-binding/revoke').send({
+      deviceId: owner.deviceId, challenge: c, signature: owner.device.recovery.sign(c), targetDeviceId: other.deviceId,
+    });
+    expect([r.status, r.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
+    expect(await boundState(other.deviceId)).toEqual({ IsRevoked: false, bound: true });
+    for (const message of [`pin-reset:${c}:${NEW_PIN}`, `device-revoke:${c}:${owner.deviceId}`]) {
+      const attempt = await http.post('/api/auth/device-binding/revoke').send({
+        deviceId: owner.deviceId, challenge: c, signature: owner.device.recovery.sign(message), targetDeviceId: other.deviceId,
+      });
+      expect([attempt.status, attempt.body.code]).toEqual([401, 'PIN_CHALLENGE_INVALID']);
+    }
   });
 
   it('a revoked device cannot revoke', async () => {

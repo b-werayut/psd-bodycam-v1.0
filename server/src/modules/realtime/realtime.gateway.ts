@@ -149,7 +149,7 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
       .where(and(eq(Users.Id, BigInt(payload.sub)), eq(Users.IsDeleted, false), eq(Users.Status, USER_STATUS.ACTIVE)))
       .limit(1);
     if (!user) throw new Error('account not active');
-    if (payload.did && !(await deviceSessionActive(this.db, user.Id, BigInt(payload.did)))) throw new Error('device revoked');
+    if (payload.did && !(await deviceSessionActive(this.db, user.Id, BigInt(payload.did), payload.deviceSessionVersion ?? 0))) throw new Error('device session revoked');
     if (!ssoVersionMatches(user.SsoEnabled, user.SsoVersion, payload.ssoVersion)) throw new Error('SSO session revoked');
     socket.data.user = payload;
     const permissions = await new PermissionCheckService(this.db).roleGrants(user.RoleId, user.RoleCode as RoleCode);

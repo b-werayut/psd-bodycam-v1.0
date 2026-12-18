@@ -183,6 +183,27 @@
       "when": 1797586209012,
       "tag": "0025_per_user_sso",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797603321645,
+      "tag": "0026_mobile_biometric_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797605291027,
+      "tag": "0027_mobile_pin_recovery_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797605509355,
+      "tag": "0028_mobile_refresh_session_version",
+      "breakpoints": true
     }
   ]
 }

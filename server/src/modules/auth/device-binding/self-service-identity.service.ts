@@ -23,7 +23,7 @@ export type SelfServiceInput = { employeeCode: string; phone: string };
 
 export type SelfServiceCandidate = SelfServiceUser & { pinHash: string };
 
-export type SelfServiceSecret = (candidate: SelfServiceCandidate) => Promise<boolean>;
+export type SelfServiceSecret = (candidate: SelfServiceCandidate, tx: DrizzleTx) => Promise<boolean>;
 
 export const selfServiceInvalid = () => new AppException(400, 'SELF_SERVICE_INVALID', 'ข้อมูลไม่ถูกต้อง');
 const selfServiceLocked = () => new AppException(423, 'SELF_SERVICE_LOCKED', 'ติดต่อผู้ดูแลเพื่อปลดล็อก');
@@ -50,12 +50,12 @@ export class SelfServiceIdentityService {
   private async check(tx: DrizzleTx, input: SelfServiceInput, secret: SelfServiceSecret): Promise<Verdict> {
     const user = await this.lockUser(tx, input.employeeCode);
     if (!user) {
-      await secret(await this.timingCandidate());
+      await secret(await this.timingCandidate(), tx);
       return { error: selfServiceInvalid() };
     }
 
     const phoneOk = phonesMatch(user.phone, input.phone);
-    const secretOk = await secret(await this.secretView(user));
+    const secretOk = await secret(await this.secretView(user), tx);
     if (user.lockedAt) return { error: phoneOk ? selfServiceLocked() : selfServiceInvalid() };
 
     if (phoneOk && secretOk) {

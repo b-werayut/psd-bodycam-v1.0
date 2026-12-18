@@ -43,7 +43,7 @@
 
 ### 2.1 installationId
 
-- ตอนเปิดแอปครั้งแรกหลังติดตั้ง แอปสร้าง UUID v4 หนึ่งตัวแล้วเก็บไว้ถาวร ค่านี้ไม่เปลี่ยนจนกว่าผู้ใช้จะลบแอป
+- ตอนเปิดแอปครั้งแรกหลังติดตั้ง แอปสร้าง UUID v4 หนึ่งตัวแล้วเก็บไว้ถาวร ค่านี้ไม่เปลี่ยนจนกว่าผู้ใช้จะลบแอป ไม่รวม installationId, device.id, key alias และสถานะเปิดใช้ biometric ใน backup/restore ข้ามเครื่อง เมื่อติดตั้งใหม่ให้สร้าง installationId และ key ใหม่แล้วผูกเครื่องอีกครั้ง
 - ส่งค่าเดิมทุกครั้งที่ login และตอนลงทะเบียน push token
 - server ใช้ค่านี้ระบุเครื่อง (`/auth/devices`) การ login ซ้ำบนเครื่องเดิมจะใช้แถวเดิม ถ้าเครื่องนั้นเคยถูกเพิกถอน การ login ใหม่จะเปิดใช้เครื่องนั้นอีกครั้ง
 
@@ -125,7 +125,7 @@
 - ผู้ดูแลต้องสร้างบัญชีในระบบไว้ก่อนจากหน้า "ผู้ใช้จาก Entra" ถ้าไม่มีบัญชี server ตอบ 401 `SSO_ACCOUNT_NOT_FOUND` ถ้าบัญชีถูกระงับ server ตอบ 401 `ACCOUNT_DISABLED`
 - บัญชีที่ถูกล็อกเพราะใส่รหัสผ่านผิดยัง login ด้วย Microsoft ได้
 - ถ้า id token ไม่ผ่านการตรวจ เช่น หมดอายุ ผิด tenant หรือผิด audience server ตอบ 401 `SSO_TOKEN_INVALID` ถ้าระบบปิด SSO server ตอบ 403 `SSO_DISABLED`
-- หากผู้ดูแลปิด SSO ของบัญชี server ตอบ 403 `SSO_DISABLED_FOR_USER` ผู้ใช้ที่มีรหัสผ่านยัง login ด้วย `/auth/login` ได้ และเครื่องที่ผูกแล้วใช้ PIN ได้ตามปกติ
+- หากผู้ดูแลปิด SSO ของบัญชี server ตอบ 403 `SSO_DISABLED_FOR_USER` ผู้ใช้ที่มีรหัสผ่านยัง login ด้วย `/auth/login` ได้ และเครื่องที่ผูกแล้วใช้ PIN หรือ biometric ที่เปิดไว้ได้ตามปกติ
 - ถ้า role ไม่ใช่หัวหน้าทีม server ตอบ 403 `MOBILE_ROLE_NOT_ALLOWED`
 
 งานฝั่ง Azure เป็นหน้าที่ของผู้ดูแล app registration ไม่ใช่ทีม mobile ผู้ดูแลเปิด app registration ของเว็บ เข้าเมนู Authentication แล้วกด Add a platform:
@@ -148,8 +148,8 @@
 
 | token | อายุ | หมายเหตุ |
 |---|---|---|
-| access token (JWT) | 15 นาที | ใช้กับทุก endpoint มี claim `did` เป็น id ของเครื่อง |
-| refresh token | 30 วัน | ตั้งค่าที่ server ได้ด้วย env `REFRESH_TOKEN_TTL_HOURS_DEVICE` หน่วยเป็นชั่วโมง อายุเป็นแบบ sliding คือ refresh แต่ละครั้งได้ token ใหม่ที่อายุเต็มอีกรอบ ผู้ใช้ที่เปิดแอปอย่างน้อยเดือนละครั้งจึงไม่ต้อง login ใหม่ |
+| access token (JWT) | 15 นาที | ใช้กับทุก endpoint มี claim `did` เป็น id ของเครื่อง และ `deviceSessionVersion` สำหรับตรวจ session ของอุปกรณ์โดย server |
+| refresh token | 30 วัน | ตั้งค่าที่ server ได้ด้วย env `REFRESH_TOKEN_TTL_HOURS_DEVICE` หน่วยเป็นชั่วโมง อายุเป็นแบบ sliding สำหรับ session ระหว่างเปิดแอป ผู้ใช้เปิดแอปใหม่ด้วย PIN หรือ biometric ตามที่เลือก |
 
 ### 3.2 ต่ออายุ
 
@@ -163,7 +163,7 @@
 }
 ```
 
-- refresh token เปลี่ยนเป็นตัวใหม่ทุกครั้งที่ refresh ให้เขียนตัวใหม่ลง Keychain หรือ Keystore ก่อนใช้ access token ใหม่ ตัวเก่าใช้ไม่ได้อีก
+- refresh token เปลี่ยนเป็นตัวใหม่ทุกครั้งที่ refresh ให้แทนตัวเดิมในหน่วยความจำก่อนใช้ access token ใหม่ ตัวเก่าใช้ไม่ได้อีก เมื่อปิดแอปให้ทิ้ง token และเปิดใหม่ด้วย PIN หรือ biometric
 - ส่งคำขอ refresh ทีละคำขอเท่านั้น โดยใช้ lock หรือ single-flight ในแอป คำขออื่นที่ได้ 401 ระหว่างนั้นให้รอผล แล้ว retry ด้วย access token ใหม่
 - ถ้าส่ง token เก่าซ้ำภายใน 10 วินาทีหลังเปลี่ยน server ตอบ 401 `REFRESH_RACE` กรณีนี้ไม่มีผลเสีย ให้รอผล refresh ที่กำลังทำอยู่
 
@@ -178,14 +178,16 @@
 
 - ถ้าส่ง token เก่าซ้ำหลัง 10 วินาที server จะถือว่า token รั่ว แล้วยกเลิก session ทุกเครื่องของบัญชีนี้และตอบ 401 `REFRESH_INVALID`
 
-### 3.3 401 แต่ละแบบ
+### 3.3 Error ของ session และอุปกรณ์
 
 | เกิดที่ | code | แอปทำอะไร |
 |---|---|---|
-| endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุหรือไม่ได้ส่งมา ให้ refresh หนึ่งครั้งแล้ว retry คำขอเดิม ถ้า refresh ไม่ผ่านให้ไปหน้า login |
+| endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุหรือไม่ได้ส่งมา ให้ refresh หนึ่งครั้งแล้ว retry คำขอเดิม ถ้า refresh ไม่ผ่าน ให้ทำตาม error ของ refresh ด้านล่าง |
 | `/auth/refresh` | `REFRESH_RACE` | มี refresh อื่นกำลังทำอยู่ ให้รอผลนั้น ไม่ต้องไปหน้า login |
-| `/auth/refresh` | `REFRESH_INVALID` | token หมดอายุ, logout ไปแล้ว, ถูกยกเลิก หรือถูกใช้ซ้ำ ให้ล้าง token แล้วไปหน้า login |
-| endpoint ใดก็ได้ที่ใช้ token จาก SSO | `SSO_SESSION_REVOKED` | ผู้ดูแลปิด SSO ให้ล้าง access token และ refresh token ของ Bodycam คง `device.id` และ key ทั้งสองคู่ไว้ ถ้าเครื่องยังผูกอยู่ให้กลับไปหน้าใส่ PIN |
+| `/auth/refresh` | `REFRESH_INVALID` | token หมดอายุ, logout ไปแล้ว, ถูกยกเลิก หรือถูกใช้ซ้ำ ให้ล้าง token กลับหน้า PIN/biometric ถ้ายังมี binding และ key ในเครื่อง |
+| endpoint ที่ใช้ token ของเครื่อง / `/auth/refresh` | `DEVICE_SESSION_REVOKED` | session ก่อนผูกเครื่องซ้ำหรือก่อนล็อก PIN ถูกยกเลิก ให้ล้าง token แล้วกลับหน้า PIN/biometric ถ้า key ใช้ไม่ได้จึงผูกเครื่องใหม่ |
+| endpoint ที่ใช้ token ของเครื่อง / `/auth/refresh` | `DEVICE_PIN_LOCKED` (HTTP 423) | เครื่องนี้ถูกล็อกเพราะใส่ PIN ผิดครบ 5 ครั้ง ล้าง token ปิดภาพสดและ socket คง device.id กับ key สำหรับกู้ PIN แล้วไป flow 3 ห้าม refresh ซ้ำ |
+| endpoint ใดก็ได้ที่ใช้ token จาก SSO | `SSO_SESSION_REVOKED` | ผู้ดูแลปิด SSO ให้ล้าง access token และ refresh token ของ Bodycam คง `device.id` และ key ที่ผูกไว้ทั้งหมด ถ้าเครื่องยังผูกอยู่ให้กลับไปหน้าใส่ PIN หรือ biometric |
 | `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน ไม่ได้ผูกแล้ว บัญชีถูกระงับ / ลบ หรือบัญชีไม่ได้เป็นหัวหน้าทีมแล้ว ให้ล้าง token แสดง `message` แล้วไปหน้า login |
 | endpoint ใดก็ได้ที่ใช้ token ของเครื่อง | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน (ผู้ดูแลยกเลิก, ยกเลิกจากเครื่องอื่น, ผูกเครื่องใหม่แทน) ไม่ได้ผูกแล้ว (ผู้ดูแลรีเซ็ตการเข้าใช้) หรือบัญชีถูกระงับ / ลบ server ตอบทันทีแม้ access token ยังไม่หมดอายุ ให้ล้าง token แสดง `message` แล้วไปหน้า login ไม่ต้อง refresh (แอปที่ refresh เมื่อได้ 401 ก็จะได้ `DEVICE_REVOKED` จาก refresh แล้วไปหน้า login เหมือนกัน) |
 
@@ -201,7 +203,7 @@
 ### 3.4 PIN และกู้บัญชี
 
 เรื่องเหล่านี้อยู่ใน [device-binding-pin.md](device-binding-pin.md):
-- เปิดแอปด้วย PIN หัวข้อ 5
+- เปิดแอปด้วย PIN หัวข้อ 5 และ Face ID / biometric แบบเลือกเปิดใช้เอง หัวข้อ 5.1
 - เปลี่ยน PIN หัวข้อ 6
 - กู้ PIN หัวข้อ 7
 - ยกเลิกเครื่องที่ไม่ใช่ของคุณ หัวข้อ 8
@@ -211,7 +213,7 @@
 
 `POST /auth/logout` ส่ง header `x-refresh-token` แล้ว server ตอบ 204 โดยไม่มี body
 - server ยกเลิก refresh token ตัวนั้นและตัด socket ของเครื่องนี้ แอปจะได้ `session:revoked` scope `device` ก่อน socket หลุด
-- เครื่องที่ผูกแล้วยังผูกอยู่และเก็บ push token ไว้ (ยังได้รับรหัสยืนยันและแจ้งเตือนความปลอดภัย) เปิดแอปครั้งต่อไปใช้ PIN ได้เลย ถ้าต้องการถอดเครื่องออกจากบัญชีจริงให้ใช้ `DELETE /auth/devices/{id}`
+- เครื่องที่ผูกแล้วยังผูกอยู่และเก็บ push token ไว้ (ยังได้รับรหัสยืนยันและแจ้งเตือนความปลอดภัย) เปิดแอปครั้งต่อไปใช้ PIN หรือ biometric ที่เปิดไว้ได้ ถ้าต้องการถอดเครื่องออกจากบัญชีจริงให้ใช้ `DELETE /auth/devices/{id}`
 - แอปล้าง token ในเครื่องทุกครั้ง แม้เรียก logout ไม่สำเร็จ เช่น ตอนไม่มีเน็ต
 - access token ที่ออกไปแล้วยังเรียก REST ได้จนหมดอายุ ซึ่งไม่เกิน 15 นาที แอปต้องทิ้ง access token เองเมื่อ logout
 
@@ -256,6 +258,7 @@
       "isRevoked": false,
       "boundAt": "2026-12-15T15:07:49.960Z",
       "pinLocked": false,
+      "biometricEnabled": false,
       "lastSeenAt": "2026-12-02T14:05:26.867Z",
       "createdAt": "2026-12-02T14:05:26.848Z"
     }
@@ -263,7 +266,7 @@
 }
 ```
 
-- `boundAt` เป็น `null` เมื่อเครื่องยังไม่ผูก (login ค้างไว้ไม่ได้ผูก หรือถูกยกเลิก) · `pinLocked` เป็น `true` เมื่อใส่ PIN ผิดครบ 5 ครั้ง
+- `boundAt` เป็น `null` เมื่อเครื่องยังไม่ผูก (login ค้างไว้ไม่ได้ผูก หรือถูกยกเลิก) · `pinLocked` เป็น `true` เมื่อใส่ PIN ผิดครบ 5 ครั้ง · `biometricEnabled` เป็น `true` เมื่อ server มี biometric key ของเครื่องนี้ ให้เปิดหรือปิดด้วย `/auth/biometric/enable` และ `/auth/biometric/disable`
 
 `PATCH /auth/devices/{id}` ส่ง body `{ "deviceName"?: string ≤ 100, "pushEnabled"?: boolean }` แล้ว server ตอบแถวที่แก้แล้ว
 
@@ -277,6 +280,7 @@
   "isRevoked": false,
   "boundAt": "2026-12-15T15:07:49.960Z",
   "pinLocked": false,
+  "biometricEnabled": false,
   "lastSeenAt": "2026-12-02T14:05:26.867Z",
   "createdAt": "2026-12-02T14:05:26.848Z"
 }
@@ -584,13 +588,14 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 |---|---|---|
 | `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` ค่า `change` เป็น `created`, `statusChanged` หรือ `updated` | โหลดรายการใหม่ และโหลดรายละเอียดใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 | `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขของกล่องข้อความจาก `/notifications/unread-count` |
-| `session:revoked` | `{ scope: "account", reason, code?, ssoVersion? }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login หรือหน้าใส่ PIN ตามสาเหตุ |
+| `notification:new` | `{ notificationId, type: "security-notice", event }` | ดึงรายการแจ้งเตือนและจำนวน unread ใหม่ แสดงรายละเอียดการตรวจสอบบัญชี เช่น `biometric-enabled` ตามหัวข้อ 11 ใน device-binding-pin.md |
+| `session:revoked` | `{ scope: "account", reason, code?, ssoVersion? }` หรือ `{ scope: "device", userDeviceId, reason, code? }` | ล้าง token แสดง `reason` แล้วไปหน้า login หรือหน้าใส่ PIN ตามสาเหตุ |
 | `gps:batch` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix }] }` | อัปเดตตำแหน่งกล้องบนแผนที่ โดยจับคู่ `deviceId` กับ `cameras[].deviceId` |
 | `mobile:camera-status-changed` | ไม่มี payload | ดึง `/mobile/me` ใหม่ และดึง `/mobile/jobs/{id}` ใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 
 - `scope: "account"` ใช้เมื่อผู้ดูแลระงับบัญชี ลบบัญชี ตั้งรหัสผ่านใหม่ หรือปิด SSO รายบัญชี
-- `code` เป็นค่าเสริม ปัจจุบันมี `"password-changed"`, `"password-setup"` และ `"sso-disabled"` กรณี `"sso-disabled"` event ส่งเฉพาะ Session จาก SSO (รวม Session รุ่นเก่าที่ไม่ทราบวิธี login) ให้ล้างเฉพาะ token ของ Bodycam คง `device.id`, installation ID และ key ทั้งสองคู่ไว้เพื่อให้ login ด้วย PIN ได้ต่อ
-- `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว เกิดจากการเพิกถอนเครื่องหรือการ logout ของเครื่องนั้น ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
+- `code` เป็นค่าเสริม ปัจจุบันมี `"password-changed"`, `"password-setup"` และ `"sso-disabled"` กรณี `"sso-disabled"` event ส่งเฉพาะ Session จาก SSO (รวม Session รุ่นเก่าที่ไม่ทราบวิธี login) ให้ล้างเฉพาะ token ของ Bodycam คง `device.id`, installation ID และ key ที่ผูกไว้ทั้งหมดเพื่อให้ login ด้วย PIN หรือ biometric ได้ต่อ
+- `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login ถ้า `code` เป็น `pin-locked` ให้ไป flow 3 และคง key ไว้ ถ้า `device-rebound` ให้จบ session เก่าแล้วตรวจ key/binding ใหม่ ถ้าไม่มี `code` ให้ใช้เหตุผลตามเดิม (เพิกถอนหรือ logout) และตรวจ API เมื่อ reconnect กรณี event มาไม่ถึง
 - `gps:batch` ของแอปมีเฉพาะจุดของกล้องที่อยู่ใน `cameras` ของ `/mobile/me` ตอนนั้น server ส่งเข้า room `user:{id}` ในรอบที่ดึงพิกัดได้จุดใหม่ (ปกติทุก 15 วินาที) รอบที่ไม่มีจุดใหม่ของกล้องเราจะไม่มี event
 - ได้รับ `gps:batch` เฉพาะบัญชีที่มีสิทธิ์ `tracking:view` ค่าเริ่มต้นของหัวหน้าทีมมีสิทธิ์นี้ ถ้าผู้ดูแลถอนสิทธิ์ event จะหยุดในรอบถัดไปโดยไม่ต้องต่อ socket ใหม่
 - `speedKph` และ `heading` เป็น `null` ได้ เพราะระบบกล้องตอนนี้ไม่ส่งค่า
@@ -714,6 +719,7 @@ payload ของรหัสยืนยันและแจ้งเตือ
 |---|---|
 | auth | `GET /auth/config`, `POST /auth/login`, `POST /auth/azure`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
 | ผูกเครื่อง + PIN | `POST /auth/device-binding`, `POST /auth/pin/challenge`, `POST /auth/pin/login`, `POST /auth/pin/change`, `POST /auth/pin/reset`, `POST /auth/device-binding/revoke` |
+| biometric login | `POST /auth/biometric/challenge`, `POST /auth/biometric/login`, `POST /auth/biometric/enable`, `POST /auth/biometric/disable` |
 | กู้บัญชีเอง | `POST /auth/password-reset/request`, `POST /auth/password-reset/verify`, `POST /auth/activation/request`, `GET /auth/activation/{requestId}`, `POST /auth/activation/verify`, `POST /auth/activation/{requestId}/resend` |
 | เครื่อง | `GET /auth/devices`, `PATCH /auth/devices/{id}`, `DELETE /auth/devices/{id}` |
 | งาน | `GET /mobile/me`, `GET /mobile/jobs`, `GET /mobile/jobs/{id}` |

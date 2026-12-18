@@ -228,19 +228,19 @@ describe('AuthCodePushService', () => {
 });
 
 describe('security notices and team job targets', () => {
-  it('security notice skips the acting device', async () => {
+  it.each(['pin-changed', 'biometric-enabled'] as const)('%s security notice skips the acting device', async (event) => {
     const acting = await addDevice({ bound: true, liveRefresh: true });
     const other = await addDevice({ bound: true, pushEnabled: false });
     await addDevice({ bound: false, liveRefresh: true });
     const notifier = new SecurityNotifier(null, null);
 
-    const notice = await db.transaction((tx) => notifier.record(tx, userId, 'pin-changed', acting.deviceId));
+    const notice = await db.transaction((tx) => notifier.record(tx, userId, event, acting.deviceId));
     expect(await notices.deliver(notice.id)).toBe('sent');
 
     expect(provider.calls[0].tokens).toEqual([other.token]);
     expect(provider.calls[0].message.data).toMatchObject({
       type: 'security-notice',
-      event: 'pin-changed',
+      event,
       deviceId: String(acting.deviceId),
       link: 'bodycam://security',
     });

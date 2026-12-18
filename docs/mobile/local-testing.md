@@ -102,7 +102,7 @@ npm run booking:simulate -- cancel --job <jobId>
 
 ## 8. ลองด้วยสคริปต์ Node
 
-สคริปต์นี้ทำแบบเดียวกับแอป: สร้าง key P-256 สองคู่ ผูกเครื่อง เปิดด้วย PIN กู้รหัสผ่าน กู้ PIN และเปิดใช้งานบัญชีครั้งแรก เก็บสถานะไว้ในไฟล์ข้าง ๆ สคริปต์ เซฟเป็น `%TEMP%\bwc-flow.mjs` (นอก repo) แล้วรันทีละขั้นด้วย `node $env:TEMP\bwc-flow.mjs <ขั้น>`:
+สคริปต์นี้จำลอง API ของแอป: สร้าง key P-256 สองคู่ ผูกเครื่อง เปิดด้วย PIN เปิดหรือปิด biometric login ด้วย key ชุดที่สาม กู้รหัสผ่าน กู้ PIN และเปิดใช้งานบัญชีครั้งแรก เก็บสถานะไว้ในไฟล์ข้าง ๆ สคริปต์ เซฟเป็น `%TEMP%\bwc-flow.mjs` (นอก repo) แล้วรันทีละขั้นด้วย `node $env:TEMP\bwc-flow.mjs <ขั้น>` ใช้เฉพาะ dev เพราะ key ในสคริปต์เป็น key จำลองที่ไม่มีการป้องกันด้วย biometric ของ OS:
 
 ```js
 import { generateKeyPairSync, randomUUID, sign, createPrivateKey } from 'node:crypto';
@@ -134,9 +134,13 @@ function keyPair() {
   };
 }
 const signWith = (pem, text) => sign('sha256', Buffer.from(text), createPrivateKey(pem)).toString('base64');
-const newDevice = () => Object.assign(state, { installationId: randomUUID(), key: keyPair(), recovery: keyPair() });
+const newDevice = () => {
+  delete state.biometric;
+  Object.assign(state, { installationId: randomUUID(), key: keyPair(), recovery: keyPair() });
+};
 const device = () => ({ installationId: state.installationId, platform: 1, deviceName: 'Pixel 8' });
 const challenge = async () => (await call('POST', '/auth/pin/challenge', { deviceId: state.deviceId })).challenge;
+const biometricChallenge = async () => (await call('POST', '/auth/biometric/challenge', { deviceId: state.deviceId })).challenge;
 const bind = async (bindingTicket, extra = {}) => {
   const bound = await call('POST', '/auth/device-binding', {
     bindingTicket, publicKey: state.key.publicKey, recoveryPublicKey: state.recovery.publicKey,
@@ -154,7 +158,32 @@ const steps = {
   },
   async pin(pin = '258147') {
     const text = await challenge();
-    await call('POST', '/auth/pin/login', { deviceId: state.deviceId, challenge: text, signature: signWith(state.key.privateKey, text), pin });
+    return call('POST', '/auth/pin/login', { deviceId: state.deviceId, challenge: text, signature: signWith(state.key.privateKey, text), pin });
+  },
+  async 'biometric-enable'(pin = '258147') {
+    const session = await steps.pin(pin);
+    if (!session?.accessToken) return;
+    const key = keyPair();
+    const text = await biometricChallenge();
+    const result = await call('POST', '/auth/biometric/enable', {
+      deviceId: state.deviceId, challenge: text, signature: signWith(key.privateKey, text), publicKey: key.publicKey, currentPin: pin,
+      deviceSignature: signWith(state.key.privateKey, `biometric-enable:${text}:${key.publicKey}`),
+    }, session.accessToken);
+    if (result === null) {
+      state.biometric = key;
+      save();
+    }
+  },
+  async biometric() {
+    const text = await biometricChallenge();
+    await call('POST', '/auth/biometric/login', {
+      deviceId: state.deviceId, challenge: text, signature: signWith(state.biometric.privateKey, text),
+    });
+  },
+  async 'biometric-disable'(pin = '258147') {
+    const session = await steps.pin(pin);
+    if (!session?.accessToken) return;
+    await call('POST', '/auth/biometric/disable', undefined, session.accessToken);
   },
   async 'reset-request'() {
     const res = await call('POST', '/auth/password-reset/request', {
@@ -172,7 +201,7 @@ const steps = {
     const text = await challenge();
     await call('POST', '/auth/pin/reset', {
       deviceId: state.deviceId, employeeCode: 'EMP-0002', phone: '0812345678',
-      challenge: text, signature: signWith(state.recovery.privateKey, text), newPin,
+      challenge: text, signature: signWith(state.recovery.privateKey, `pin-reset:${text}:${newPin}`), newPin,
     });
   },
   async activate() {
@@ -201,8 +230,11 @@ await steps[step](arg);
 2. กู้รหัสผ่าน: `reset-request` แล้วดูรหัสใน log ของ worker (`Mock auth code …`) แล้ว `reset-verify <รหัส>` · `npm run db:seed` คืนรหัสผ่านเดิม
 3. กู้ PIN: `pin-reset` แล้ว `pin 369258`
 4. เปิดใช้งานครั้งแรก: รีเซ็ตการเข้าใช้ตามข้อ 3 → `activate` → `status` (ได้ `pending-approval`) → `companyadmin1` กดอนุมัติที่หน้า ผู้ใช้ระบบ → `status` (ได้ `code-sent`) → `activate-verify <รหัสจาก log>`
+5. Biometric: `bind` → `biometric-enable` (204) → `biometric` (200 ได้ token) → `pin` (200) → `biometric-disable` (204) → `biometric` (401 `BIOMETRIC_NOT_ENABLED`)
 
-- ขั้นที่ผูกเครื่อง / ขอรหัส / กู้ PIN ถูกจำกัด 10 ครั้งต่อชั่วโมงต่อ IP ถ้าได้ 429 ระหว่างทดสอบ ให้ตั้ง `AUTH_SELF_SERVICE_RATE_LIMIT_PER_HOUR` ให้สูงขึ้นใน `server/.env` แล้ว restart api
+ทดสอบบนมือถือจริงด้วยทั้ง iOS และ Android: เปิดใช้จากค่าเริ่มต้นปิด, สแกนสำเร็จ, ผู้ใช้ยกเลิก, สแกนไม่ผ่าน, ใช้ PIN แทน, เพิ่มหรือเปลี่ยนใบหน้า/ลายนิ้วมือจน key เดิมใช้ไม่ได้, สแกนในเครื่อง Android ที่รองรับเฉพาะ weak biometric, ปิดใช้แล้วเปิดแอปใหม่, เครื่องถูกล็อก PIN และถูกเพิกถอนจากระบบ
+
+- กลุ่มผูกเครื่องจำกัด 60 ครั้งต่อนาที, PIN/biometric 30 ครั้งต่อนาที และกู้บัญชีเอง 10 ครั้งต่อชั่วโมงต่อ IP ถ้าได้ 429 ระหว่างทดสอบ ตรวจ `retryAfterSeconds` และปรับเฉพาะ dev ด้วย `AUTH_BINDING_RATE_LIMIT_PER_MIN`, `AUTH_PIN_RATE_LIMIT_PER_MIN` หรือ `AUTH_SELF_SERVICE_RATE_LIMIT_PER_HOUR` ใน `server/.env` แล้ว restart api
 - บัญชีผูกได้ 2 เครื่อง รัน `bind` ครั้งที่ 3 จะได้ 409 `DEVICE_LIMIT_REACHED` ยกเลิกเครื่องที่ `DELETE /auth/devices/{id}` หรือรีเซ็ตการเข้าใช้
 
 ## 9. ปัญหาที่เจอบ่อย

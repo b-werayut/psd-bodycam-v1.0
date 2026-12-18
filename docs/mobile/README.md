@@ -3,7 +3,7 @@
 แอปมือถือของระบบ PSD Body worn camera มีไว้ให้หัวหน้าทีม (role `TEAM_LEADER`) ใช้เท่านั้น บทบาทอื่นใช้หน้าเว็บ
 
 ตอนนี้แอปทำสิ่งเหล่านี้ได้:
-- login ด้วยรหัสผ่านหรือบัญชี Microsoft (Entra) ครั้งเดียวต่อเครื่อง แล้วผูกเครื่องและเปิดแอปด้วย PIN 6 หลักที่ server ตรวจ
+- login ด้วยรหัสผ่านหรือบัญชี Microsoft (Entra) ครั้งเดียวต่อเครื่อง แล้วผูกเครื่องและเปิดแอปด้วย PIN 6 หลักที่ server ตรวจ หรือเลือกเปิดใช้ Face ID / biometric ของเครื่องเพื่อเข้าแอปแทน PIN (ทีม mobile เชื่อมต่อ API ตามหัวข้อ 5.1 ใน device-binding-pin.md)
 - เปิดใช้งานบัญชีครั้งแรก กู้รหัสผ่าน และกู้ PIN เองได้ตลอด 24 ชั่วโมง โดยรับรหัสยืนยันทาง push
 - ดูข้อมูลของตัวเอง ทีม และกล้องที่ดูแล
 - ดูใบงานของทีมและรายละเอียด แบ่งเป็นรอเริ่มงาน กำลังดำเนินการ และปิดล่าสุดภายใน 7 วัน
@@ -13,13 +13,18 @@
 
 check-in และ check-out ยังทำในแอป Booking หัวหน้าทีมดูภาพย้อนหลัง ดูแผนที่ หรือจัดการผู้ใช้จากแอปไม่ได้
 
+## เวอร์ชันที่ใช้ร่วมกัน
+
+Backend สำหรับ PIN และ biometric รุ่นนี้ต้องผ่าน migration `0026`, `0027` และ `0028` และต้อง restart API หลัง migrate ทีม Mobile ต้องปรับข้อความที่เซ็นสำหรับ `/auth/pin/reset` และ `/auth/device-binding/revoke` ตามข้อ 7–8 ใน device-binding-pin.md พร้อมรองรับ error ของ session ที่ถูกตัดก่อนนำไปใช้จริง ให้ทดสอบจาก `/api/docs` ของ Backend รุ่นเดียวกับที่จะส่งมอบ
+
 ## อ่านอะไรก่อน
 
 1. [mobile-api.md](mobile-api.md) อธิบาย API ที่แอปใช้ มีหัวข้อพื้นฐาน, login, token, ทะเบียนเครื่อง, `/mobile/*`, ภาพสด, realtime, push, กล่องข้อความ และตาราง error
 2. [device-binding-flows.md](device-binding-flows.md) อธิบาย flow ของการผูกเครื่อง, PIN และกู้บัญชีเอง ว่าแต่ละกรณีแอปพาไปหน้าไหนและเรียก API ลำดับไหน และมีรายการหน้าจอและปุ่มที่แอปต้องทำเพิ่ม
 3. [device-binding-pin.md](device-binding-pin.md) อธิบาย API ของการผูกเครื่อง, PIN, เปิดใช้งานบัญชี, กู้รหัสผ่าน, กู้ PIN และยกเลิกเครื่อง
 4. [local-testing.md](local-testing.md) อธิบายวิธีต่อแอปกับ backend บนเครื่อง dev วิธีสร้างใบงานจำลอง และวิธีทดสอบ push กับภาพสด
-5. Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications` มี schema ครบทุกฟิลด์ และใช้ `/api/docs-json` generate client ได้ production ปิด Swagger ไว้ ให้ใช้ของเครื่อง dev หรือ staging
+5. [acceptance-test.md](acceptance-test.md) รายการทดสอบก่อนส่งมอบแอป ครอบคลุม PIN, biometric, ผูกเครื่อง, กู้บัญชี และกรณีขัดข้องบนมือถือจริง
+6. Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications` มี schema ครบทุกฟิลด์ และใช้ `/api/docs-json` generate client ได้ production ปิด Swagger ไว้ ให้ใช้ของเครื่อง dev หรือ staging
 
 ## เพิ่มฟีเจอร์
 

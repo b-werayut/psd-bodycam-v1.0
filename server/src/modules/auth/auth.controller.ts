@@ -88,7 +88,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiHeader(REFRESH_HEADER_DOC)
   @ApiOkResponse({ type: AuthTokensDto, description: 'refresh token หมุนทุกครั้ง: เก็บตัวใหม่แทนตัวเดิม' })
-  @ApiErrorResponses({ 401: 'REFRESH_INVALID · DEVICE_REVOKED · REFRESH_RACE', 429: 'TOO_MANY_REQUESTS' })
+  @ApiErrorResponses({ 401: 'REFRESH_INVALID · DEVICE_REVOKED · DEVICE_SESSION_REVOKED · REFRESH_RACE', 423: 'DEVICE_PIN_LOCKED', 429: 'TOO_MANY_REQUESTS' })
   async refresh(@Req() req: Request, @Body() _dto: RefreshDto, @Res({ passthrough: true }) res: Response) {
     const source = readRefreshToken(req);
     if (!source) throw new AppException(401, 'REFRESH_INVALID', 'ไม่พบ session ให้เข้าสู่ระบบ');

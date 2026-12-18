@@ -42,7 +42,7 @@ export class AuthTokensDto {
   accessToken!: string;
 
   @ApiPropertyOptional({
-    description: 'มีเมื่อส่ง device ตอน login หรือส่ง refresh token มาทาง header x-refresh-token · เก็บใน secure storage และส่งตัวใหม่ทุกครั้งที่ refresh',
+    description: 'มีเมื่อเข้าระบบด้วยเครื่องที่ผูกหรือส่ง refresh token มาทาง header x-refresh-token · แอปมือถือเก็บในหน่วยความจำและแทนด้วย token ใหม่ทุกครั้งที่ refresh',
   })
   refreshToken?: string;
 
@@ -83,6 +83,9 @@ export class UserDeviceDto {
 
   @ApiProperty({ example: false, description: 'ใส่ PIN ผิดครบ 5 ครั้ง · ปลดโดยผูกเครื่องใหม่' })
   pinLocked!: boolean;
+
+  @ApiProperty({ example: false, description: 'เปิดใช้ biometric login บนเครื่องนี้แล้ว' })
+  biometricEnabled!: boolean;
 }
 
 export class UserDeviceListDto {

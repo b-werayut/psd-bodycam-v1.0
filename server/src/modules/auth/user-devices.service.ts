@@ -23,6 +23,7 @@ export type UserDeviceView = {
   createdAt: string;
   boundAt: string | null;
   pinLocked: boolean;
+  biometricEnabled: boolean;
 };
 
 export type RevokedDevice = { id: string; revoked: true; revokedSessions: number; revokedPushTokens: number };
@@ -40,6 +41,7 @@ const deviceColumns = {
   createdAt: UserDevices.CreatedAt,
   boundAt: UserDevices.BoundAt,
   pinLockedAt: UserDevices.PinLockedAt,
+  biometricEnabled: sql<boolean>`${UserDevices.BiometricPublicKey} is not null`,
 };
 
 type DeviceRecord = {
@@ -53,6 +55,7 @@ type DeviceRecord = {
   createdAt: Date;
   boundAt: Date | null;
   pinLockedAt: Date | null;
+  biometricEnabled: boolean;
 };
 
 const toView = (row: DeviceRecord): UserDeviceView => ({
@@ -66,9 +69,12 @@ const toView = (row: DeviceRecord): UserDeviceView => ({
   createdAt: row.createdAt.toISOString(),
   boundAt: row.boundAt?.toISOString() ?? null,
   pinLocked: row.pinLockedAt !== null,
+  biometricEnabled: row.biometricEnabled,
 });
 
-export const UNBOUND = { PublicKey: null, RecoveryPublicKey: null, BoundAt: null, LastNonce: null } as const;
+export const BIOMETRIC_DISABLED = { BiometricPublicKey: null, BiometricChallengeVersion: sql`gen_random_uuid()` } as const;
+export const NEXT_SESSION_VERSION = sql`${UserDevices.SessionVersion} + 1`;
+export const UNBOUND = { PublicKey: null, RecoveryPublicKey: null, BoundAt: null, LastNonce: null, SessionVersion: NEXT_SESSION_VERSION, ...BIOMETRIC_DISABLED } as const;
 
 const boundDevice = and(eq(UserDevices.IsRevoked, false), isNotNull(UserDevices.BoundAt));
 
@@ -180,21 +186,25 @@ export class UserDevicesService {
       .where(and(eq(UserDevices.Id, deviceId), eq(UserDevices.UserId, userId)))
       .returning({ id: UserDevices.Id });
     if (!device) return null;
+    return {
+      id: device.id.toString(),
+      revoked: true,
+      revokedSessions: await this.revokeSessionsInTx(executor, deviceId),
+      revokedPushTokens: await this.revokePushTokensOfDevice(executor, deviceId),
+    };
+  }
+
+  async revokeSessionsInTx(executor: DrizzleExecutor, deviceId: bigint): Promise<number> {
     const sessions = await executor
       .update(RefreshTokens)
       .set({ RevokedAt: new Date() })
       .where(and(eq(RefreshTokens.UserDeviceId, deviceId), isNull(RefreshTokens.RevokedAt)))
       .returning({ id: RefreshTokens.Id });
-    return {
-      id: device.id.toString(),
-      revoked: true,
-      revokedSessions: sessions.length,
-      revokedPushTokens: await this.revokePushTokensOfDevice(executor, deviceId),
-    };
+    return sessions.length;
   }
 
-  disconnect(userDeviceId: bigint, reason: string): void {
-    this.realtime.revokeDeviceSessions(userDeviceId, { scope: 'device', userDeviceId: userDeviceId.toString(), reason });
+  disconnect(userDeviceId: bigint, reason: string, code?: 'pin-locked' | 'device-rebound'): void {
+    this.realtime.revokeDeviceSessions(userDeviceId, { scope: 'device', userDeviceId: userDeviceId.toString(), reason, ...(code ? { code } : {}) });
     emitUsersChanged(this.realtime);
   }
 }

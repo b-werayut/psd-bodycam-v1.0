@@ -1,6 +1,6 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { ECDH, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { isDevicePublicKey, verifyDeviceSignature } from './device-signature';
+import { canonicalDevicePublicKey, isDevicePublicKey, verifyDeviceSignature } from './device-signature';
 
 const ecKey = () => {
   const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -49,4 +49,13 @@ describe('verifyDeviceSignature', () => {
     expect(verifyDeviceSignature('broken', 'm', key.signB64('m'))).toBe(false);
     expect(verifyDeviceSignature(key.spki, 'm', 'broken')).toBe(false);
   });
+});
+
+it('normalizes compressed and uncompressed representations of the same P-256 public key', () => {
+  const { spki } = ecKey();
+  const compressedPoint = ECDH.convertKey(Buffer.from(spki, 'base64').subarray(-65), 'prime256v1', undefined, undefined, 'compressed');
+  const header = Buffer.from('3039301306072a8648ce3d020106082a8648ce3d030107032200', 'hex');
+  const compressedSpki = Buffer.concat([header, Buffer.from(compressedPoint)]).toString('base64');
+  expect(compressedSpki).not.toBe(spki);
+  expect(canonicalDevicePublicKey(compressedSpki)).toBe(canonicalDevicePublicKey(spki));
 });

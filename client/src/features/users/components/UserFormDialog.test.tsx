@@ -51,6 +51,18 @@ it.each([true, false])('updates the Microsoft SSO setting independently (initial
 
 const rootPrefill = () => ({ ...emptyUserForm(), roleCode: 'SUPER_ADMIN' });
 
+it('warns that disabling SSO revokes SSO sessions when the account already has a password', async () => {
+  signIn(['users:manage']);
+  const user = account({ passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } });
+  renderWithProviders(<UserFormDialog user={user} onClose={vi.fn()} />);
+
+  await userEvent.click(screen.getByRole('switch', { name: 'อนุญาตให้เข้าสู่ระบบผ่าน Microsoft SSO' }));
+
+  expect(screen.getByText(translate('th', 'users.form.ssoRevokeHint'))).toBeInTheDocument();
+  expect(screen.queryByText(translate('th', 'users.form.ssoNoPasswordHint'))).not.toBeInTheDocument();
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+});
+
 function renderPasswordForm(mode: 'create' | 'edit', onClose = vi.fn()) {
   signIn(['users:manage'], { roleCode: 'SUPER_ADMIN' });
   renderWithProviders(

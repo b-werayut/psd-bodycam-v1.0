@@ -22,6 +22,7 @@ const WHAT_HAPPENED: Record<SecurityEvent, string> = {
   'pin-changed': 'มีการเปลี่ยน PIN',
   'pin-reset': 'มีการตั้ง PIN ใหม่',
   'password-reset': 'มีการตั้งรหัสผ่านใหม่',
+  'biometric-enabled': 'มีการเปิดใช้หรือเปลี่ยน key สำหรับเข้าแอปด้วย biometric',
 };
 
 export function securityNoticeMessage(event: SecurityEvent): { title: string; body: string } {

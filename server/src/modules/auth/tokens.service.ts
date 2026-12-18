@@ -1,13 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
-import { deviceSessionActive } from '../../common/auth/device-session';
+import { devicePinLocked, deviceSessionRevoked, deviceSessionState } from '../../common/auth/device-session';
 import { ssoSessionActive } from '../../common/auth/sso-session';
 import { AppException } from '../../common/errors/app-exception';
 import { refreshTtlMs, resolveRefreshTtl } from '../../common/config/refresh-ttl';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
-import { RefreshTokens, UserDevices } from '../../db/schema';
+import { RefreshTokens, UserDevices, Users } from '../../db/schema';
 import { refreshTokenState } from './refresh-reuse';
 
 export const deviceRevoked = () => new AppException(401, 'DEVICE_REVOKED', 'เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่');
@@ -27,6 +27,7 @@ export class TokensService {
     executor: DrizzleExecutor = this.db,
     userDeviceId: bigint | null = null,
     ssoVersion: number | null = null,
+    deviceSessionVersion: number | null = null,
   ): Promise<string> {
     const raw = newRawToken();
     const values = {
@@ -34,6 +35,7 @@ export class TokensService {
       TokenHash: hashToken(raw),
       ExpiresAt: expiresAt(userDeviceId !== null),
       UserDeviceId: userDeviceId,
+      DeviceSessionVersion: deviceSessionVersion,
       SsoVersion: ssoVersion,
     };
     if (ssoVersion === null) {
@@ -47,13 +49,20 @@ export class TokensService {
     return raw;
   }
 
-  async rotate(raw: string): Promise<{ userId: bigint; newRaw: string; userDeviceId: bigint | null; ssoVersion: number | null }> {
+  async rotate(raw: string): Promise<{ userId: bigint; newRaw: string; userDeviceId: bigint | null; ssoVersion: number | null; deviceSessionVersion: number | null }> {
     const outcome = await this.db.transaction(async (tx) => {
-      const [candidate] = await tx.select({ Id: RefreshTokens.Id, UserId: RefreshTokens.UserId, SsoVersion: RefreshTokens.SsoVersion })
+      const [candidate] = await tx.select({ Id: RefreshTokens.Id, UserId: RefreshTokens.UserId, SsoVersion: RefreshTokens.SsoVersion, UserDeviceId: RefreshTokens.UserDeviceId })
         .from(RefreshTokens).where(eq(RefreshTokens.TokenHash, hashToken(raw))).limit(1);
       if (!candidate || !(await ssoSessionActive(tx, candidate.UserId, candidate.SsoVersion, true))) {
         return { kind: 'invalid' as const };
       }
+      // Use the same account -> device -> refresh-token lock order as binding and PIN lock.
+      if (candidate.UserDeviceId != null) {
+        await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, candidate.UserId)).for('share');
+      }
+      const device = candidate.UserDeviceId != null
+        ? await deviceSessionState(tx, candidate.UserId, candidate.UserDeviceId, undefined, true)
+        : null;
       const [row] = await tx
         .select()
         .from(RefreshTokens)
@@ -63,9 +72,13 @@ export class TokensService {
       if (!row) return { kind: 'invalid' as const };
 
       const now = new Date();
-      if (row.UserDeviceId !== null && !(await deviceSessionActive(tx, row.UserId, row.UserDeviceId))) {
+      if (device && device.kind !== 'active') {
         if (!row.RevokedAt) await tx.update(RefreshTokens).set({ RevokedAt: now }).where(eq(RefreshTokens.Id, row.Id));
-        return { kind: 'deviceRevoked' as const };
+        return { kind: device.kind === 'locked' ? 'deviceLocked' as const : 'deviceRevoked' as const };
+      }
+      if (device?.kind === 'active' && (row.DeviceSessionVersion ?? 0) !== device.version) {
+        if (!row.RevokedAt) await tx.update(RefreshTokens).set({ RevokedAt: now }).where(eq(RefreshTokens.Id, row.Id));
+        return { kind: 'deviceSessionRevoked' as const };
       }
       switch (refreshTokenState(row, now)) {
         case 'race':
@@ -87,6 +100,7 @@ export class TokensService {
           TokenHash: hashToken(newRaw),
           ExpiresAt: expiresAt(row.UserDeviceId !== null),
           UserDeviceId: row.UserDeviceId,
+          DeviceSessionVersion: row.DeviceSessionVersion,
           SsoVersion: row.SsoVersion,
         })
         .returning({ Id: RefreshTokens.Id });
@@ -97,12 +111,16 @@ export class TokensService {
       if (row.UserDeviceId !== null) {
         await tx.update(UserDevices).set({ LastSeenAt: now }).where(eq(UserDevices.Id, row.UserDeviceId));
       }
-      return { kind: 'rotated' as const, userId: row.UserId, newRaw, userDeviceId: row.UserDeviceId, ssoVersion: row.SsoVersion };
+      return { kind: 'rotated' as const, userId: row.UserId, newRaw, userDeviceId: row.UserDeviceId, ssoVersion: row.SsoVersion, deviceSessionVersion: device?.kind === 'active' ? device.version : null };
     });
 
     switch (outcome.kind) {
       case 'rotated':
-        return { userId: outcome.userId, newRaw: outcome.newRaw, userDeviceId: outcome.userDeviceId, ssoVersion: outcome.ssoVersion };
+        return { userId: outcome.userId, newRaw: outcome.newRaw, userDeviceId: outcome.userDeviceId, ssoVersion: outcome.ssoVersion, deviceSessionVersion: outcome.deviceSessionVersion };
+      case 'deviceLocked':
+        throw devicePinLocked();
+      case 'deviceSessionRevoked':
+        throw deviceSessionRevoked();
       case 'deviceRevoked':
         throw deviceRevoked();
       case 'race':

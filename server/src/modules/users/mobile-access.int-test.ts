@@ -2,7 +2,7 @@ import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../common/auth/password';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
-import { mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../test/mobile-session';
+import { deviceKeyPair, mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../test/mobile-session';
 
 const PREFIX = 't9m_';
 const PASSWORD = 'Test@12345';
@@ -118,8 +118,15 @@ describe('mobileAccess on the users page', () => {
     expect((await view()).mobileAccess.pendingActivationRequestId).toBe(asked.body.requestId);
   });
 
-  it('reset-access returns the account to pending and pin login fails', async () => {
+  it('reset-access returns the account to pending and disables PIN and biometric login', async () => {
     const b = await bind();
+    const key = deviceKeyPair();
+    const challenge = (await http.post('/api/auth/biometric/challenge').send({ deviceId: b.deviceId })).body.challenge as string;
+    const enabled = await http.post('/api/auth/biometric/enable').set('Authorization', `Bearer ${b.accessToken}`).send({
+      deviceId: b.deviceId, challenge, signature: key.sign(challenge), publicKey: key.publicKey, currentPin: TEST_PIN,
+      deviceSignature: b.device.key.sign(`biometric-enable:${challenge}:${key.publicKey}`),
+    });
+    expect(enabled.status).toBe(204);
     const asked = await http.post('/api/auth/password-reset/request').send({
       employeeCode: 'T9M-LEAD',
       phone: '0812345678',
@@ -141,6 +148,11 @@ describe('mobileAccess on the users page', () => {
     expect(open.count).toBe(0);
     const pin = await pinLogin(b.deviceId, b.device);
     expect([pin.status, pin.body.code]).toEqual([401, 'DEVICE_REVOKED']);
+    const biometricChallenge = (await http.post('/api/auth/biometric/challenge').send({ deviceId: b.deviceId })).body.challenge as string;
+    const biometric = await http.post('/api/auth/biometric/login').send({ deviceId: b.deviceId, challenge: biometricChallenge, signature: key.sign(biometricChallenge) });
+    expect([biometric.status, biometric.body.code]).toEqual([401, 'DEVICE_REVOKED']);
+    const [device] = await ctx.sql`select "BiometricPublicKey" from "UserDevices" where "Id" = ${b.deviceId}`;
+    expect(device.BiometricPublicKey).toBeNull();
     expect((await http.post('/api/auth/login').send({ username: leader, password: PASSWORD })).status).toBe(401);
   });
 

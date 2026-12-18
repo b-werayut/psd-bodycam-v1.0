@@ -51,3 +51,19 @@ it('takes the resource id of a failed request from the path parameter the route 
   await expect(lastValueFrom(interceptor.intercept(context, { handle: () => throwError(() => failure) }))).rejects.toBe(failure);
   expect(write).toHaveBeenCalledWith(expect.objectContaining({ action: 'REVOKE_FIXTURE', resourceType: 'UserDevices', resourceId: 7n, result: 2 }));
 });
+
+it('records the current device for biometric settings without logging authentication proofs', async () => {
+  const handler = () => undefined;
+  Audit('ENABLE_BIOMETRIC', 'UserDevices')(handler);
+  const request = {
+    method: 'POST', url: '/api/auth/biometric/enable', params: {},
+    user: { id: 21n, username: 'leader', roleCode: 'TEAM_LEADER', userDeviceId: 7n },
+    body: { deviceId: '7', currentPin: '258147', signature: 'proof', deviceSignature: 'device-proof', challenge: 'challenge-value', publicKey: 'key-value' },
+  };
+  const { interceptor, context, write } = fixture(request, handler);
+  await lastValueFrom(interceptor.intercept(context, { handle: () => of(undefined) }));
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'ENABLE_BIOMETRIC', resourceType: 'UserDevices', resourceId: 7n, result: 1,
+    changes: { deviceId: '7', currentPin: '[REDACTED]', signature: '[REDACTED]', deviceSignature: '[REDACTED]', challenge: '[REDACTED]', publicKey: '[REDACTED]' },
+  }));
+});

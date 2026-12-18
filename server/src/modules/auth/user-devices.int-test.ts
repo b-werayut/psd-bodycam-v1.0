@@ -74,6 +74,7 @@ describe('/api/auth/devices', () => {
       createdAt: expect.any(String),
       boundAt: expect.any(String),
       pinLocked: false,
+      biometricEnabled: false,
     });
   });
 

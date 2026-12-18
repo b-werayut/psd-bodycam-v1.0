@@ -46,7 +46,7 @@ export class SignedRevokeDto extends PinChallengeDto {
   @MaxLength(2000)
   challenge!: string;
 
-  @ApiProperty({ description: 'ลายเซ็น DER base64 ของ challenge ด้วย recovery key ของเครื่อง deviceId (ใช้ได้หลังปลดล็อกหน้าจอ / biometric)' })
+  @ApiProperty({ description: 'ลายเซ็น DER base64 ของ device-revoke:<challenge>:<targetDeviceId> ด้วย recovery key ของเครื่อง deviceId' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(512)
@@ -89,7 +89,7 @@ export class PinResetDto extends PinChallengeDto {
   @MaxLength(2000)
   challenge!: string;
 
-  @ApiProperty({ description: 'ลายเซ็น DER base64 ของ challenge ด้วย recovery key (ใช้ได้หลังปลดล็อกหน้าจอ / biometric)' })
+  @ApiProperty({ description: 'ลายเซ็น DER base64 ของ pin-reset:<challenge>:<newPin> ด้วย recovery key (ใช้ได้หลังปลดล็อกหน้าจอ / biometric)' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(512)

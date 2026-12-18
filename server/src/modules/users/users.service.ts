@@ -346,8 +346,8 @@ export class UsersService {
 
   async cutAllSessions(userId: bigint, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
     const result = await this.db.transaction(async (tx) => {
-      const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
       await tx.update(UserDevices).set(UNBOUND).where(eq(UserDevices.UserId, userId));
+      const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
       const pushed = await tx
         .update(PushTokens)
         .set({ IsRevoked: true })

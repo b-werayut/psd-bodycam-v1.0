@@ -11,6 +11,7 @@ export type AuthUser = AuthUserLike & {
   roleCode: RoleCode;
   permissions: PermissionCode[];
   userDeviceId?: bigint | null;
+  userDeviceSessionVersion?: number;
 };
 
 export type JwtPayload = {
@@ -20,5 +21,6 @@ export type JwtPayload = {
   roleCode: RoleCode;
   permissions: PermissionCode[];
   did?: string;
+  deviceSessionVersion?: number;
   ssoVersion?: number | null;
 };

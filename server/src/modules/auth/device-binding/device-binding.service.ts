@@ -1,20 +1,21 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../../common/auth/password';
 import { ssoVersionMatches } from '../../../common/auth/sso-session';
 import { AppException } from '../../../common/errors/app-exception';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
-import { PushTokens, RefreshTokens, Roles, UserDevices, Users } from '../../../db/schema';
+import { PushTokens, Roles, UserDevices, Users } from '../../../db/schema';
 import { SecurityNotifier, type SecurityNotice } from '../../notifications/security-notifier';
 import { streamUrlKey } from '../../streaming/url-seal';
 import { REVOKE_REASON } from '../../users/session-revocation.notifier';
 import { AUTH_AUDIT, AuthService, type AuthAudit, type SignedIn } from '../auth.service';
 import { USER_STATUS } from '../lockout';
-import { UserDevicesService } from '../user-devices.service';
+import { BIOMETRIC_DISABLED, NEXT_SESSION_VERSION, UserDevicesService } from '../user-devices.service';
 import { boundDevicesOf, type BoundDeviceView } from './binding-required';
 import { credentialStamp, openBindingTicket, type BindingTicket } from './binding-ticket';
-import { isDevicePublicKey } from './device-signature';
+import { canonicalDevicePublicKey } from './device-signature';
 import type { DeviceBindingDto } from './dto/device-binding.dto';
 import { MAX_BOUND_DEVICES } from './limits';
 import { isWeakPin } from './pin-policy';
@@ -33,6 +34,7 @@ type Bound = {
   username: string;
   deviceId: bigint;
   replaced: bigint | null;
+  rebound: boolean;
   notice: SecurityNotice;
   activated: boolean;
 };
@@ -50,15 +52,22 @@ export class DeviceBindingService {
   async bind(dto: DeviceBindingDto): Promise<SignedIn> {
     const ticket = openBindingTicket(dto.bindingTicket, streamUrlKey());
     if (!ticket) throw bindingTicketInvalid();
-    if (!isDevicePublicKey(dto.publicKey) || !isDevicePublicKey(dto.recoveryPublicKey)) throw invalidKey();
+    const publicKey = canonicalDevicePublicKey(dto.publicKey);
+    const recoveryKey = canonicalDevicePublicKey(dto.recoveryPublicKey);
+    if (!publicKey || !recoveryKey || publicKey === recoveryKey) throw invalidKey();
     if (isWeakPin(dto.pin)) throw pinTooWeak();
     const pinHash = await hashPassword(dto.pin);
     const passwordHash = dto.newPassword ? await hashPassword(dto.newPassword) : null;
 
-    const bound = await this.db.transaction((tx) => this.bindLocked(tx, ticket, dto, pinHash, passwordHash));
+    const { bound, session } = await this.db.transaction(async (tx) => {
+      const bound = await this.bindLocked(tx, ticket, dto, pinHash, passwordHash);
+      const session = await this.auth.signInBoundDevice(bound.userId, bound.deviceId, ticket.ssoVersion === undefined ? 0 : ticket.ssoVersion, tx);
+      return { bound, session };
+    });
 
     await this.notifier.publish([bound.notice]);
     if (bound.replaced !== null) this.devices.disconnect(bound.replaced, REVOKE_REASON.DEVICE);
+    if (bound.rebound) this.devices.disconnect(bound.deviceId, REVOKE_REASON.DEVICE_REBOUND, 'device-rebound');
     const changes = {
       deviceId: bound.deviceId.toString(),
       replacedDeviceId: bound.replaced?.toString() ?? null,
@@ -68,7 +77,7 @@ export class DeviceBindingService {
     if (bound.activated) {
       this.audit({ action: 'ACTIVATE_ACCOUNT', userId: bound.userId, username: bound.username, role: 'TEAM_LEADER', result: 1 });
     }
-    return this.auth.signInBoundDevice(bound.userId, bound.deviceId, ticket.ssoVersion === undefined ? 0 : ticket.ssoVersion);
+    return session;
   }
 
   private async bindLocked(
@@ -124,10 +133,7 @@ export class DeviceBindingService {
       throw deviceLimitReached(others);
     }
 
-    await tx
-      .update(RefreshTokens)
-      .set({ RevokedAt: sql`now()` })
-      .where(and(eq(RefreshTokens.UserDeviceId, device.id), isNull(RefreshTokens.RevokedAt)));
+    await this.devices.revokeSessionsInTx(tx, device.id);
     await tx
       .update(UserDevices)
       .set({
@@ -136,7 +142,9 @@ export class DeviceBindingService {
         BoundAt: sql`now()`,
         PinFailedCount: 0,
         PinLockedAt: null,
-        LastNonce: null,
+        LastNonce: randomBytes(32).toString('hex'),
+        SessionVersion: NEXT_SESSION_VERSION,
+        ...BIOMETRIC_DISABLED,
       })
       .where(eq(UserDevices.Id, device.id));
     await tx
@@ -156,6 +164,6 @@ export class DeviceBindingService {
         .onConflictDoUpdate({ target: PushTokens.Token, set: owner });
     }
     const notice = await this.notifier.record(tx, user.id, 'device-bound', device.id);
-    return { userId: user.id, username: user.username, deviceId: device.id, replaced, notice, activated };
+    return { userId: user.id, username: user.username, deviceId: device.id, replaced, rebound: bound.some((d) => d.id === device.id.toString()), notice, activated };
   }
 }

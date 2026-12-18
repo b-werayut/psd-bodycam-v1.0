@@ -26,7 +26,7 @@ export class AuditInterceptor implements NestInterceptor {
       this.writer.write({
         action: meta.action,
         resourceType: meta.resourceType ?? null,
-        resourceId: resourceId(handlerResult, req, meta.resourceParam ?? 'id'),
+        resourceId: resourceId(handlerResult, req, meta),
         userId: req.user?.id ?? null,
         actorUsername: req.user?.username ?? null,
         actorRole: req.user?.roleCode ?? null,
@@ -46,8 +46,9 @@ export class AuditInterceptor implements NestInterceptor {
   }
 }
 
-function resourceId(result: unknown, req: Request, param: string): bigint | null {
-  const raw = (isRecord(result) ? result.id : undefined) ?? req.params?.[param];
+function resourceId(result: unknown, req: Request & { user?: AuthUser }, meta: AuditMeta): bigint | null {
+  const currentDeviceId = meta.resourceType === 'UserDevices' && meta.resourceParam === undefined ? req.user?.userDeviceId : undefined;
+  const raw = (isRecord(result) ? result.id : undefined) ?? req.params?.[meta.resourceParam ?? 'id'] ?? currentDeviceId;
   if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'bigint') return null;
   try {
     return BigInt(raw);

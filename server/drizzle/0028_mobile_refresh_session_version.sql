@@ -1,0 +1,1 @@
+ALTER TABLE "RefreshTokens" ADD COLUMN "DeviceSessionVersion" integer;

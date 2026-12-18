@@ -13,7 +13,7 @@ describe('DeviceBindingController rate limits', () => {
 
   it('keeps pin reset on the hourly self-service quota and the signed calls on the pin quota', () => {
     expect(limitOf('pinReset')).toBe('auth-self-service');
-    for (const handler of ['challenge', 'pinLogin', 'revokeDevice'] as const) {
+    for (const handler of ['challenge', 'pinLogin', 'revokeDevice', 'biometricChallenge', 'biometricLogin', 'enableBiometric'] as const) {
       expect(limitOf(handler)).toBe('auth-pin');
     }
   });

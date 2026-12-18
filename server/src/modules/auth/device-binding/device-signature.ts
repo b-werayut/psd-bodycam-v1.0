@@ -17,6 +17,17 @@ export function isDevicePublicKey(spkiBase64: string): boolean {
   return devicePublicKey(spkiBase64) !== null;
 }
 
+export function canonicalDevicePublicKey(spkiBase64: string): string | null {
+  const key = devicePublicKey(spkiBase64);
+  if (!key) return null;
+  try {
+    const uncompressed = createPublicKey({ key: key.export({ format: 'jwk' }), format: 'jwk' });
+    return uncompressed.export({ type: 'spki', format: 'der' }).toString('base64');
+  } catch {
+    return null;
+  }
+}
+
 export function verifyDeviceSignature(spkiBase64: string, message: string, derSignatureBase64: string): boolean {
   const key = devicePublicKey(spkiBase64);
   if (!key || !derSignatureBase64) return false;

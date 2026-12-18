@@ -16,6 +16,7 @@ import {
   text,
   unique,
   uniqueIndex,
+  uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -129,9 +130,12 @@ export const UserDevices = pgTable(
     LastSeenAt: tstz('LastSeenAt'),
     PublicKey: text('PublicKey'),
     RecoveryPublicKey: text('RecoveryPublicKey'),
+    BiometricPublicKey: text('BiometricPublicKey'),
+    BiometricChallengeVersion: uuid('BiometricChallengeVersion').notNull().defaultRandom(),
     BoundAt: tstz('BoundAt'),
     PinFailedCount: smallint('PinFailedCount').notNull().default(0),
     PinLockedAt: tstz('PinLockedAt'),
+    SessionVersion: integer('SessionVersion').notNull().default(0),
     LastNonce: char('LastNonce', { length: 64 }),
     CreatedAt: createdAt(),
   },
@@ -142,6 +146,7 @@ export const UserDevices = pgTable(
       'CK_UserDevices_Keys',
       sql`(${t.BoundAt} is null) = (${t.PublicKey} is null) and (${t.BoundAt} is null) = (${t.RecoveryPublicKey} is null)`,
     ),
+    check('CK_UserDevices_BiometricKey', sql`${t.BiometricPublicKey} is null or ${t.BoundAt} is not null`),
   ],
 );
 
@@ -191,6 +196,7 @@ export const RefreshTokens = pgTable(
     ReplacedByTokenId: ref('ReplacedByTokenId', (): AnyPgColumn => RefreshTokens.Id),
     ReplacedAt: tstz('ReplacedAt'),
     UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
+    DeviceSessionVersion: integer('DeviceSessionVersion'),
     SsoVersion: integer('SsoVersion').default(0),
     CreatedAt: createdAt(),
   },
@@ -600,6 +606,7 @@ export const StreamingSessions = pgTable('StreamingSessions', {
   UserId: ref('UserId', () => Users.Id).notNull(),
   UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
   SessionToken: varchar('SessionToken', { length: 64 }).notNull().unique('UQ_Stream_Token'),
+  DeviceSessionVersion: integer('DeviceSessionVersion'),
   Protocol: smallint('Protocol'),
   SessionType: smallint('SessionType').notNull().default(1),
   PlaybackStartAt: tstz('PlaybackStartAt'),

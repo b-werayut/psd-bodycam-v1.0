@@ -8,7 +8,7 @@ import { AppException } from '../errors/app-exception';
 import { getContext } from '../context/request-context';
 import { verifyAccessToken } from './access-token';
 import type { AuthUser } from './auth-user';
-import { deviceSessionActive } from './device-session';
+import { devicePinLocked, deviceSessionRevoked, deviceSessionState } from './device-session';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { ssoSessionActive } from './sso-session';
 
@@ -36,8 +36,11 @@ export class JwtAuthGuard implements CanActivate {
     if (!payload) {
       throw new AppException(401, 'UNAUTHORIZED', 'การเข้าสู่ระบบหมดอายุหรือไม่ถูกต้อง ให้เข้าสู่ระบบใหม่');
     }
-    if (payload.did && !(await deviceSessionActive(this.db, BigInt(payload.sub), BigInt(payload.did)))) {
-      throw deviceRevoked();
+    if (payload.did) {
+      const state = await deviceSessionState(this.db, BigInt(payload.sub), BigInt(payload.did), payload.deviceSessionVersion ?? 0);
+      if (state.kind === 'locked') throw devicePinLocked();
+      if (state.kind === 'stale') throw deviceSessionRevoked();
+      if (state.kind === 'revoked') throw deviceRevoked();
     }
     if (!(await ssoSessionActive(this.db, BigInt(payload.sub), payload.ssoVersion))) {
       throw new AppException(401, 'SSO_SESSION_REVOKED', 'การเข้าใช้ผ่าน Microsoft ถูกยกเลิก กรุณาเข้าสู่ระบบใหม่');
@@ -50,6 +53,7 @@ export class JwtAuthGuard implements CanActivate {
       roleCode: payload.roleCode,
       permissions: payload.permissions,
       userDeviceId: payload.did ? BigInt(payload.did) : null,
+      ...(payload.did ? { userDeviceSessionVersion: payload.deviceSessionVersion ?? 0 } : {}),
     };
     req.user = user;
     const store = getContext();

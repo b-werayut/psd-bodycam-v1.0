@@ -74,7 +74,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async phoneStillBound(row: SessionRow): Promise<boolean> {
-    return row.UserDeviceId === null || deviceSessionActive(this.db, row.UserId, row.UserDeviceId);
+    return row.UserDeviceId === null || deviceSessionActive(this.db, row.UserId, row.UserDeviceId, row.DeviceSessionVersion ?? 0);
   }
 
   private async teamLiveStillAllowed(row: SessionRow): Promise<boolean> {
@@ -157,7 +157,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
       const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(Sessions).where(and(eq(Sessions.UserId, user.id), inArray(Sessions.Status, OPEN)));
       if (count.n >= limit) throw new AppException(429, 'STREAM_QUOTA_EXCEEDED', `เปิดดูพร้อมกันได้ไม่เกิน ${limit} จอ`, { limit });
       const [row] = await tx.insert(Sessions).values({
-        DeviceId: deviceId, UserId: user.id, UserDeviceId: user.userDeviceId ?? null, Channel: channel, SessionToken: randomBytes(32).toString('base64url'), Protocol: 1,
+        DeviceId: deviceId, UserId: user.id, UserDeviceId: user.userDeviceId ?? null, DeviceSessionVersion: user.userDeviceSessionVersion ?? null, Channel: channel, SessionToken: randomBytes(32).toString('base64url'), Protocol: 1,
         SessionType: extra.sessionType ?? 1, PlaybackStartAt: extra.playbackStartAt, PlaybackEndAt: extra.playbackEndAt,
       }).returning();
       return row;

@@ -464,13 +464,14 @@ async function openMenuItem(name: TranslationKey, username = 'field1') {
 describe('UsersPage row details and actions', () => {
   it('renders fallbacks for missing email, unknown status and a linked Microsoft account', async () => {
     signIn(['users:read']);
-    mockUsers([row({ email: null, status: 9, azureLinked: true, availableActions: undefined })]);
+    mockUsers([row({ email: null, status: 9, azureLinked: true, ssoEnabled: false, availableActions: undefined })]);
     renderUsersPage();
 
     const tr = (await screen.findByText('field1')).closest('tr')!;
     const cells = within(tr).getAllByRole('cell');
     for (const index of [3, 4, 5]) expect(cells[index]).toHaveTextContent(/^—$/);
     expect(within(tr).getByText('9').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral');
+    expect(within(tr).getByText(t('users.azure.ssoDisabled')).closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
     expect(within(tr).getByText(t('users.azure.linked')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
       'success',

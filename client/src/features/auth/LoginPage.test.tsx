@@ -140,7 +140,7 @@ describe('LoginPage', () => {
   });
 
   it('**ถูกระงับระหว่างใช้งาน -> หน้า login บอกสาเหตุ** ไม่ใช่เด้งมาเฉย ๆ', async () => {
-    useAuthStore.setState({ notice: { key: 'auth.sessionRevoked' } });
+    useAuthStore.getState().setNotice({ key: 'auth.sessionRevoked' });
 
     renderLogin();
 

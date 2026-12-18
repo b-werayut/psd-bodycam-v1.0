@@ -46,6 +46,8 @@ export async function verifyAccessToken(
       roleCode: roleCode as JwtPayload['roleCode'],
       permissions: Array.isArray(payload.permissions) ? (payload.permissions as JwtPayload['permissions']) : [],
       ...(typeof payload.did === 'string' ? { did: payload.did } : {}),
+      ...(typeof payload.deviceSessionVersion === 'number' && Number.isSafeInteger(payload.deviceSessionVersion) && payload.deviceSessionVersion >= 0
+        ? { deviceSessionVersion: payload.deviceSessionVersion } : {}),
       ...(payload.ssoVersion === null || (typeof payload.ssoVersion === 'number' && Number.isInteger(payload.ssoVersion) && payload.ssoVersion >= 0)
         ? { ssoVersion: payload.ssoVersion } : {}),
     };

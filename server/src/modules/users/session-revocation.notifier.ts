@@ -2,7 +2,7 @@ export const SESSION_REVOCATION_NOTIFIER = Symbol('SESSION_REVOCATION_NOTIFIER')
 
 export type SessionRevocation =
   | { scope: 'account'; reason: string; code?: 'password-changed' | 'password-setup' | 'sso-disabled'; ssoVersion?: number }
-  | { scope: 'device'; userDeviceId: string; reason: string };
+  | { scope: 'device'; userDeviceId: string; reason: string; code?: 'pin-locked' | 'device-rebound' };
 
 export interface SessionRevocationNotifier {
   notify(userId: bigint, payload: SessionRevocation): void;
@@ -18,5 +18,7 @@ export const REVOKE_REASON = {
   DELETED: 'บัญชีนี้ถูกลบ',
   DEVICE: 'เครื่องนี้ถูกเพิกถอนแล้ว',
   DEVICE_BY_ADMIN: 'ผู้ดูแลยกเลิกเครื่องนี้แล้ว',
+  PIN_LOCKED: 'ใส่ PIN ผิดครบ 5 ครั้ง เครื่องถูกล็อก',
+  DEVICE_REBOUND: 'เครื่องนี้ได้รับการผูกใหม่แล้ว',
   LOGOUT: 'ออกจากระบบแล้ว',
 } as const;

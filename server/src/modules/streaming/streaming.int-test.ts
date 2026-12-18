@@ -367,9 +367,10 @@ describe('team leader live', () => {
     const leaderName = `${PREFIX}leader`;
     let leaderId: bigint;
     const phone = async (deviceName: string) => {
-      const r = await mobileSignIn(ctx.http, leaderName, PASSWORD, testDevice({ deviceName }));
+      const device = testDevice({ deviceName });
+      const r = await mobileSignIn(ctx.http, leaderName, PASSWORD, device);
       if (r.status !== 200) throw new Error(`mobile login failed: ${r.status} ${JSON.stringify(r.body)}`);
-      return { bearer: `Bearer ${r.body.accessToken as string}`, deviceId: r.body.device.id as string };
+      return { bearer: `Bearer ${r.body.accessToken as string}`, deviceId: r.body.device.id as string, device };
     };
     const startWith = async (auth: string) => {
       const r = await ctx.http.post('/api/streams/live').set('Authorization', auth).send({ deviceCode: CODE });
@@ -418,6 +419,23 @@ describe('team leader live', () => {
       expect((await ctx.http.post(`/api/users/${leaderId}/reset-access`).set('Authorization', admin)).status).toBe(200);
       expect((await ctx.http.get(viewA.playbackUrl)).status).toBe(404);
       expect((await ctx.http.get(web.playbackUrl)).status).toBe(200);
+    });
+
+    it('does not restore an old live view when its phone is unlocked by rebinding', async () => {
+      const a = await phone('Phone A');
+      const b = await phone('Phone B');
+      const viewA = await startWith(a.bearer);
+      const viewB = await startWith(b.bearer);
+      for (let i = 0; i < 5; i++) {
+        const { body } = await ctx.http.post('/api/auth/pin/challenge').send({ deviceId: a.deviceId });
+        const r = await ctx.http.post('/api/auth/pin/login').send({ deviceId: a.deviceId, challenge: body.challenge, signature: a.device.key.sign(body.challenge), pin: '999999' });
+        expect(r.status).toBe(i === 4 ? 423 : 401);
+      }
+      const rebound = await mobileSignIn(ctx.http, leaderName, PASSWORD, a.device);
+      expect(rebound.status).toBe(200);
+      expect((await ctx.http.get(viewA.playbackUrl)).status).toBe(404);
+      expect(await rowOf(viewA.sessionToken)).toMatchObject({ Status: 3, EndReason: 4 });
+      expect((await ctx.http.get(viewB.playbackUrl)).status).toBe(200);
     });
   });
 });

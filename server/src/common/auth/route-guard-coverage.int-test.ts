@@ -13,6 +13,8 @@ const TEAM_SCOPED_ROUTES = [
   'AuthController.changePassword',
   'AuthController.me',
   'DeviceBindingController.changePin',
+  'DeviceBindingController.disableBiometric',
+  'DeviceBindingController.enableBiometric',
   'MobileController.job',
   'MobileController.jobs',
   'MobileController.me',

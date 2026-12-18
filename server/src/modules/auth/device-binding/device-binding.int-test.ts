@@ -176,6 +176,22 @@ describe('device binding', () => {
     expect(r.body.code).toBe('VALIDATION_FAILED');
   });
 
+  it('rejects reuse of a device key as the recovery key', async () => {
+    const device = testDevice();
+    const r = await bindDevice(http, (await login(device)).body.bindingTicket, device, { recoveryPublicKey: device.key.publicKey });
+    expect([r.status, r.body.code]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it('explicitly replaces a lost phone even if only one device was previously bound', async () => {
+    const old = await mobileSignIn(http, leader, PASSWORD);
+    const next = testDevice();
+    const ticket = await login(next);
+    expect(ticket.body.boundDevices).toHaveLength(1);
+    const r = await bindDevice(http, ticket.body.bindingTicket, next, { replaceDeviceId: old.body.device.id });
+    expect(r.status).toBe(200);
+    expect((await http.get('/api/auth/devices').set('Authorization', `Bearer ${old.body.accessToken}`)).body.code).toBe('DEVICE_REVOKED');
+  });
+
   it('a login ticket binds only once', async () => {
     const device = testDevice();
     const ticket = (await login(device)).body.bindingTicket as string;
@@ -278,12 +294,15 @@ describe('device binding', () => {
 
   it('GET /auth/devices shows boundAt and pinLocked', async () => {
     const session = await mobileSignIn(http, leader, PASSWORD);
+    const other = await mobileSignIn(http, leader, PASSWORD);
     await ctx.sql`update "UserDevices" set "PinLockedAt" = now() where "Id" = ${session.body.device.id}`;
 
-    const r = await http.get('/api/auth/devices').set('Authorization', `Bearer ${session.body.accessToken}`);
+    const r = await http.get('/api/auth/devices').set('Authorization', `Bearer ${other.body.accessToken}`);
 
-    expect(r.body.data[0]).toMatchObject({ id: session.body.device.id, pinLocked: true });
-    expect(typeof r.body.data[0].boundAt).toBe('string');
+    expect(r.status).toBe(200);
+    const device = r.body.data.find((device: { id: string }) => device.id === session.body.device.id);
+    expect(device).toMatchObject({ id: session.body.device.id, pinLocked: true });
+    expect(typeof device.boundAt).toBe('string');
   });
 
   it('suspending the user unbinds every device', async () => {

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { signAccessToken } from '../../common/auth/access-token';
 import type { AuthUser } from '../../common/auth/auth-user';
+import { devicePinLocked } from '../../common/auth/device-session';
 import { hashPassword, verifyPassword } from '../../common/auth/password';
 import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
@@ -39,6 +40,7 @@ export type AuthAuditEvent = {
     | 'BIND_DEVICE'
     | 'PIN_LOGIN_FAILED'
     | 'PIN_LOCKED'
+    | 'LOGIN_BIOMETRIC'
     | 'CHANGE_PIN'
     | 'RESET_PIN_SELF'
     | 'REQUEST_PASSWORD_RESET'
@@ -232,11 +234,12 @@ export class AuthService {
     return result;
   }
 
-  async signInBoundDevice(userId: bigint, userDeviceId: bigint, ssoVersion: number | null = null): Promise<SignedIn> {
-    const user = await this.activeUser(userId);
+  async signInBoundDevice(userId: bigint, userDeviceId: bigint, ssoVersion: number | null = null, executor: DrizzleExecutor = this.db): Promise<SignedIn> {
+    if (executor === this.db) return this.db.transaction((tx) => this.signInBoundDevice(userId, userDeviceId, ssoVersion, tx));
+    const user = await this.activeUser(userId, executor);
     if (!user || !isMobileRole(user.RoleCode)) throw deviceRevoked();
-    const [device] = await this.db
-      .select({ installationId: UserDevices.InstallationId })
+    const [device] = await executor
+      .select({ installationId: UserDevices.InstallationId, version: UserDevices.SessionVersion, lockedAt: UserDevices.PinLockedAt })
       .from(UserDevices)
       .where(
         and(
@@ -245,12 +248,14 @@ export class AuthService {
           eq(UserDevices.IsRevoked, false),
           isNotNull(UserDevices.BoundAt),
         ),
-      );
+      )
+      .for('update');
     if (!device) throw deviceRevoked();
-    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
-    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, userDeviceId, ssoVersion);
+    if (device.lockedAt !== null) throw devicePinLocked();
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode, executor);
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, executor, userDeviceId, ssoVersion, device.version);
     return {
-      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion),
+      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion, device.version),
       refreshToken,
       user: toAuthUserView(user, permissions),
       device: { id: userDeviceId.toString(), installationId: device.installationId },
@@ -258,7 +263,7 @@ export class AuthService {
   }
 
   async refresh(raw: string): Promise<SignedIn> {
-    const { userId, newRaw, userDeviceId, ssoVersion } = await this.tokens.rotate(raw);
+    const { userId, newRaw, userDeviceId, ssoVersion, deviceSessionVersion } = await this.tokens.rotate(raw);
     const user = await this.activeUser(userId);
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
@@ -270,7 +275,7 @@ export class AuthService {
     }
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
     return {
-      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion),
+      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion, deviceSessionVersion ?? undefined),
       refreshToken: newRaw,
       user: toAuthUserView(user, permissions),
       device: null,
@@ -398,6 +403,7 @@ export class AuthService {
     permissions: AuthUserView['permissions'],
     userDeviceId: bigint | null = null,
     ssoVersion: number | null = null,
+    deviceSessionVersion?: number,
   ): Promise<string> {
     return signAccessToken({
       sub: user.Id.toString(),
@@ -406,12 +412,12 @@ export class AuthService {
       roleCode: user.RoleCode as RoleCode,
       permissions,
       ssoVersion,
-      ...(userDeviceId !== null ? { did: userDeviceId.toString() } : {}),
+      ...(userDeviceId !== null ? { did: userDeviceId.toString(), deviceSessionVersion } : {}),
     });
   }
 
-  private async activeUser(userId: bigint): Promise<UserWithRole | undefined> {
-    const [user] = await this.db
+  private async activeUser(userId: bigint, executor: DrizzleExecutor = this.db): Promise<UserWithRole | undefined> {
+    const [user] = await executor
       .select(userColumns)
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
