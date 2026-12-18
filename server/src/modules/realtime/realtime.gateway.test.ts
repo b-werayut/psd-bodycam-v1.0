@@ -33,6 +33,32 @@ describe('RealtimeGateway', () => {
     expect(socket.join).toHaveBeenCalledWith(['org', 'user:31']);
   });
 
+  it.each([undefined, 1])('disconnects a session revoked between authentication and joining rooms (SSO version %s)', async (ssoVersion) => {
+    const db = {
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ enabled: false, version: 2 }] }) }) }),
+    };
+    const socket = { data: { user: { sub: '31', ssoVersion } }, join: vi.fn(), disconnect: vi.fn() };
+    const gateway = new RealtimeGateway(db as unknown as DrizzleDB, new RealtimeEmitterService());
+
+    await gateway.handleConnection(socket as unknown as Socket);
+
+    expect(socket.join.mock.calls).toEqual([[`user:31:sso:${ssoVersion ?? 0}`]]);
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it('sends a device-scoped user revocation through the user room', () => {
+    const emit = vi.fn();
+    const disconnectSockets = vi.fn();
+    const to = vi.fn().mockReturnValue({ emit, disconnectSockets });
+    const payload = { scope: 'device', userDeviceId: '11', reason: 'Removed' } as const;
+
+    setup({ to }).revokeUserSessions(31n, payload);
+
+    expect(to).toHaveBeenCalledWith('user:31');
+    expect(emit).toHaveBeenCalledWith('session:revoked', payload);
+    expect(disconnectSockets).toHaveBeenCalledWith(true);
+  });
+
   it.each([null, 'token-as-text'])('refuses a handshake whose auth payload is %j without reading the database', async (auth) => {
     const select = vi.fn();
     const gateway = new RealtimeGateway({ select } as unknown as DrizzleDB, new RealtimeEmitterService());

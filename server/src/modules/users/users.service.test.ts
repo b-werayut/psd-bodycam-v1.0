@@ -32,6 +32,25 @@ const target = {
 };
 
 describe('UsersService.update', () => {
+  it.each([
+    { current: [] },
+    { current: [{ enabled: true, version: 1, roleCode: 'SUPER_ADMIN' }] },
+  ])('refuses an SSO change if the account became hidden or disappeared before locking ($current)', async ({ current }) => {
+    const update = vi.fn();
+    const tx = { select: () => queryResult(current), update };
+    const db = { select: () => queryResult([target]), transaction: (run: (executor: unknown) => Promise<unknown>) => run(tx) };
+    const notify = vi.fn();
+    const actor = { ...superAdmin, roleCode: 'ADMIN' } as AuthUser;
+    const args = [db, {}, {}, { notify }, {}, { bus: null }] as unknown as ConstructorParameters<typeof UsersService>;
+
+    await expect(new UsersService(...args).update(actor, 5n, { ssoEnabled: false })).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('notifies user readers only after the account update commits', async () => {
     let committed = false;
     const emits: unknown[] = [];
