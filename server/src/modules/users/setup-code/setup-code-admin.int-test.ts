@@ -51,7 +51,8 @@ afterAll(async () => {
   await ctx.close();
 });
 
-const create = (body: object, token = root) => http.post('/api/users').set('Authorization', token).send(body);
+const create = (body: { username: string } & Record<string, unknown>, token = root) =>
+  http.post('/api/users').set('Authorization', token).send({ employeeCode: body.username, ...body });
 const patch = (id: string | bigint, body: object, token = root) =>
   http.patch(`/api/users/${id}`).set('Authorization', token).send(body);
 const issue = (id: string | bigint, token = root) => http.post(`/api/users/${id}/setup-code`).set('Authorization', token);

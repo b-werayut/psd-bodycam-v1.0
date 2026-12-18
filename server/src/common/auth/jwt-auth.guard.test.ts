@@ -11,7 +11,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 vi.mock('./device-session', () => ({ deviceSessionActive: vi.fn() }));
 
 const db = {} as DrizzleDB;
-const leader: JwtPayload = { sub: '5', username: 'lead5', roleId: '4', roleCode: 'TEAM_LEADER', permissions: [] };
+const leader: JwtPayload = { sub: '5', username: 'lead5', roleId: '4', roleCode: 'TEAM_LEADER', permissions: [], ssoVersion: null };
 
 const httpContext = (request: object) =>
   ({

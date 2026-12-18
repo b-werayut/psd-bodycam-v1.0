@@ -65,6 +65,8 @@ export const Users = pgTable(
     FirstName: varchar('FirstName', { length: 200 }).notNull(),
     LastName: varchar('LastName', { length: 200 }).notNull(),
     AzureObjectId: varchar('AzureObjectId', { length: 64 }),
+    SsoEnabled: boolean('SsoEnabled').notNull().default(true),
+    SsoVersion: integer('SsoVersion').notNull().default(1),
     RoleId: ref('RoleId', () => Roles.Id).notNull(),
     Status: smallint('Status').notNull().default(1),
     FailedLoginCount: smallint('FailedLoginCount').notNull().default(0),
@@ -189,6 +191,7 @@ export const RefreshTokens = pgTable(
     ReplacedByTokenId: ref('ReplacedByTokenId', (): AnyPgColumn => RefreshTokens.Id),
     ReplacedAt: tstz('ReplacedAt'),
     UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
+    SsoVersion: integer('SsoVersion').default(0),
     CreatedAt: createdAt(),
   },
   (t) => [

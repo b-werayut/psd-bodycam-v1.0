@@ -392,6 +392,7 @@ export function EntraUsersPage() {
                   surname: row.surname,
                   mobilePhone: row.mobilePhone,
                   businessPhones: row.businessPhones,
+                  employeeId: row.employeeId,
                   mail: row.mail,
                   oid: row.id,
                 }),

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { hashPassword } from '../../../common/auth/password';
+import { ssoVersionMatches } from '../../../common/auth/sso-session';
 import { AppException } from '../../../common/errors/app-exception';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
@@ -67,7 +68,7 @@ export class DeviceBindingService {
     if (bound.activated) {
       this.audit({ action: 'ACTIVATE_ACCOUNT', userId: bound.userId, username: bound.username, role: 'TEAM_LEADER', result: 1 });
     }
-    return this.auth.signInBoundDevice(bound.userId, bound.deviceId);
+    return this.auth.signInBoundDevice(bound.userId, bound.deviceId, ticket.ssoVersion === undefined ? 0 : ticket.ssoVersion);
   }
 
   private async bindLocked(
@@ -84,6 +85,8 @@ export class DeviceBindingService {
         passwordHash: Users.PasswordHash,
         pinHash: Users.PinHash,
         azureObjectId: Users.AzureObjectId,
+        ssoEnabled: Users.SsoEnabled,
+        ssoVersion: Users.SsoVersion,
       })
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
@@ -97,6 +100,7 @@ export class DeviceBindingService {
       )
       .for('update', { of: Users });
     if (!user || credentialStamp(user) !== ticket.stamp) throw bindingTicketInvalid();
+    if (!ssoVersionMatches(user.ssoEnabled, user.ssoVersion, ticket.ssoVersion)) throw bindingTicketInvalid();
 
     const bound = await boundDevicesOf(tx, user.id);
     const activated = ticket.purpose === 'activation';

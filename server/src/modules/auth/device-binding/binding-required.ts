@@ -47,6 +47,7 @@ export async function bindingRequiredFor(
   device: BindingDevice,
   purpose: BindingPurpose,
   now: Date = new Date(),
+  ssoVersion: number | null = null,
 ): Promise<BindingRequired> {
   const credentials = await credentialsOf(executor, userId);
   const bindingTicket = sealBindingTicket(
@@ -57,6 +58,7 @@ export async function bindingRequiredFor(
       deviceName: device.deviceName ?? null,
       purpose,
       stamp: credentialStamp(credentials),
+      ssoVersion,
     },
     streamUrlKey(),
     now,

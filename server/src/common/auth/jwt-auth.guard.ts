@@ -10,6 +10,7 @@ import { verifyAccessToken } from './access-token';
 import type { AuthUser } from './auth-user';
 import { deviceSessionActive } from './device-session';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import { ssoSessionActive } from './sso-session';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -37,6 +38,9 @@ export class JwtAuthGuard implements CanActivate {
     }
     if (payload.did && !(await deviceSessionActive(this.db, BigInt(payload.sub), BigInt(payload.did)))) {
       throw deviceRevoked();
+    }
+    if (!(await ssoSessionActive(this.db, BigInt(payload.sub), payload.ssoVersion))) {
+      throw new AppException(401, 'SSO_SESSION_REVOKED', 'การเข้าใช้ผ่าน Microsoft ถูกยกเลิก กรุณาเข้าสู่ระบบใหม่');
     }
 
     const user: AuthUser = {

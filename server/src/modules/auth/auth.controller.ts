@@ -75,7 +75,7 @@ export class AuthController {
   @ApiOkResponse({ schema: LOGIN_RESPONSE, description: LOGIN_RESPONSE_DOC })
   @ApiErrorResponses({
     401: 'id_token ไม่ผ่าน หรือไม่พบบัญชีที่ผูกกับ Microsoft นี้',
-    403: 'MOBILE_ROLE_NOT_ALLOWED',
+    403: 'MOBILE_ROLE_NOT_ALLOWED · SSO_DISABLED_FOR_USER',
     429: 'TOO_MANY_REQUESTS',
   })
   async loginWithAzure(@Body() dto: AzureLoginDto, @Res({ passthrough: true }) res: Response) {

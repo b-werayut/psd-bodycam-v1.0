@@ -49,7 +49,7 @@ client/src/
     evidence/               # EvidencePlaybackDialog, RecordingSegmentsPanel, useEvidenceDownload, evidenceExports.api.ts
                             # (port จาก features/evidence ของ reference — player, panel ไฟล์ และ export ใช้ร่วมกันระหว่าง dialog ของใบงาน (work-orders/) และหน้า evidence/ — DL59)
   features/
-    auth/                   # LoginPage, msalClient, loginDestination, sessionRevoked (port)
+    auth/                   # LoginPage, msalClient, HomeRoute, sessionRevoked
     dashboard/
     tracking/               # LiveMapPage, useLivePositions, liveMerge, positionAge, CameraDirectoryPanel, CameraPopup (port + refactor)
     tracking-history/       # HistoryPage, historyRange, historyTimeline, RouteLayers (port, ตัด roadMatch) + Export Excel: GpsExportDialog, GpsExportList, gpsExports.api, gpsExportRange (DL106)
@@ -81,7 +81,7 @@ client/src/
 
 | Path | หน้าจอ | Permission (`anyOf` / `allOf`) | Layout |
 |---|---|---|---|
-| `/login` | Login (password + Entra) | Public | auth |
+| `/login` | Login (password + Entra) · เข้าสู่ระบบสำเร็จแล้วไป `/` ทุกครั้ง | Public | auth |
 | `/` | แดชบอร์ด | `dashboard:view` (ไม่มี ⇒ redirect ไปเมนูแรกที่เห็น) | shell |
 | `/live-wall` | ภาพสดหลายจอ 1/4/6/9/16 + talk (แผง talk ของช่องที่เลือก · สายค้างอยู่ที่ช่องเดิมเมื่อย้ายการเลือก · ปิด/แทนที่ช่องนั้น = วางสาย · ทุกช่อง mute ขณะคุย) — ทางเดียวที่ดูวิดีโอของกล้องที่ไม่มีใบงาน (ภาพสดเมื่อออนไลน์ — DL53) | `streaming:live-wall` + `streaming:view-live` | shell full-bleed |
 | `/work-orders` | ใบงาน — ตารางใบงานจาก Booking (แท็บสถานะ · คอลัมน์กล้อง + ปุ่ม ดูสด เมื่อกล้องออนไลน์ · ปุ่ม ดูย้อนหลัง เปิด dialog เดียวกับหน้า วิดีโอย้อนหลัง — DL53) | `work-orders:read` (ดูสด ต้องมี `streaming:view-live` · ดูย้อนหลัง ต้องมี `playback:view` · `VIEWER` ดูตารางอย่างเดียว) | shell |

@@ -69,6 +69,7 @@ const columns = {
   Status: Users.Status,
   LastLoginAt: Users.LastLoginAt,
   AzureObjectId: Users.AzureObjectId,
+  SsoEnabled: Users.SsoEnabled,
   BookingEmployeeRef: Users.BookingEmployeeRef,
   EmployeeCode: Users.EmployeeCode,
   SetupCodeExpiresAt: Users.SetupCodeExpiresAt,
@@ -127,7 +128,7 @@ export class UsersService {
     const roleId = await this.roleIdOf(dto.roleCode);
     const username = normalizeUsername(dto.username);
     const employeeRef = dto.bookingEmployeeRef ?? null;
-    const employeeCode = dto.employeeCode ?? null;
+    const employeeCode = dto.employeeCode;
     await this.assertAvailable({
       username,
       email: dto.email,
@@ -220,11 +221,28 @@ export class UsersService {
     );
     if (dto.password) changes.PasswordHash = await hashPassword(dto.password);
 
-    await this.db.transaction(async (tx) => {
+    const revokedSsoVersion = await this.db.transaction(async (tx) => {
+      let revokedVersion: number | null = null;
+      if (dto.ssoEnabled !== undefined) {
+        const [current] = await tx.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion, roleCode: Roles.Code })
+          .from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId))
+          .where(and(eq(Users.Id, id), eq(Users.IsDeleted, false))).for('update', { of: Users });
+        if (!current || !canSeeUser(actor.roleCode, current.roleCode)) throw notFound();
+        changes.SsoEnabled = dto.ssoEnabled;
+        if (current.enabled && !dto.ssoEnabled) {
+          changes.SsoVersion = current.version + 1;
+          revokedVersion = current.version;
+        }
+      }
       await tx.update(Users).set(changes).where(eq(Users.Id, id)).catch(rethrowUnique);
+      if (revokedVersion !== null) await this.tokens.revokeSsoForUser(id, tx);
       if (refChanged) await reassignLeaderRef(tx, id, dto.bookingEmployeeRef ?? null);
+      return revokedVersion;
     });
     if (dto.password) await this.cutAllSessions(id, REVOKE_REASON.PASSWORD_RESET);
+    else if (revokedSsoVersion !== null) {
+      this.notifier.notify(id, { scope: 'account', reason: REVOKE_REASON.SSO_DISABLED, code: 'sso-disabled', ssoVersion: revokedSsoVersion });
+    }
     emitUsersChanged(this.realtime);
     return this.findOne(actor, id);
   }
@@ -345,6 +363,8 @@ export class UsersService {
   private listFilters(actor: AuthUser, q: QueryUsersDto): SQL[] {
     const out: SQL[] = [eq(Users.IsDeleted, false)];
     if (actor.roleCode !== 'SUPER_ADMIN') out.push(ne(Roles.Code, 'SUPER_ADMIN'));
+    if (q.accountType === 'mobile') out.push(eq(Roles.Code, TEAM_LEADER));
+    if (q.accountType === 'web') out.push(inArray(Roles.Code, ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER']));
     if (q.roleCode) out.push(eq(Roles.Code, q.roleCode));
     if (q.status) out.push(eq(Users.Status, q.status));
     const term = q.q?.trim();
@@ -354,6 +374,7 @@ export class UsersService {
         ilike(Users.Username, like),
         ilike(sql`concat_ws(' ', ${Users.FirstName}, nullif(${Users.LastName}, ''))`, like),
         ilike(Users.Email, like),
+        ilike(Users.EmployeeCode, like),
       ) as SQL);
     }
     return out;

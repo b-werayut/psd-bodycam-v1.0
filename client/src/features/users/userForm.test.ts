@@ -16,6 +16,7 @@ const valid = {
   username: 'somchai',
   firstName: 'สมชาย', lastName: 'ใจดี',
   roleCode: 'OPERATOR',
+  employeeCode: 'EMP-1',
 };
 
 describe('validateUserForm', () => {
@@ -81,6 +82,7 @@ describe('toCreatePayload', () => {
       username: 'somchai',
       firstName: 'สมชาย', lastName: 'ใจดี',
       roleCode: 'OPERATOR',
+      employeeCode: 'EMP-1',
     });
   });
 
@@ -187,7 +189,7 @@ describe('employee ref', () => {
     const user = {
       id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
       roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
-      azureLinked: false, bookingEmployeeRef: 'EMP-7', employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
+      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: 'EMP-7', employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
     } satisfies UserRow;
     expect(userFormFrom(user).employeeRef).toBe('EMP-7');
     expect(userFormFrom({ ...user, bookingEmployeeRef: null }).employeeRef).toBe('');
@@ -250,12 +252,11 @@ describe('employee code and team leader passwords', () => {
     const user = {
       id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
       roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
-      azureLinked: false, bookingEmployeeRef: null, employeeCode: 'EMP-0002', mobileAccess: null, passwordSetup: null, availableActions: [],
+      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: 'EMP-0002', mobileAccess: null, passwordSetup: null, availableActions: [],
     } satisfies UserRow;
     expect(emptyUserForm().employeeCode).toBe('');
     expect(userFormFrom(user).employeeCode).toBe('EMP-0002');
     expect(toCreatePayload({ ...valid, employeeCode: ' EMP-1 ' }).employeeCode).toBe('EMP-1');
-    expect(toCreatePayload({ ...valid, employeeCode: '  ' })).not.toHaveProperty('employeeCode');
     const original = { ...valid, employeeCode: 'EMP-1' };
     expect(toUpdatePayload({ ...original, employeeCode: '' }, original)).toEqual({ employeeCode: null });
     expect(toUpdatePayload({ ...original, employeeCode: 'EMP-2' }, original)).toEqual({ employeeCode: 'EMP-2' });
@@ -264,6 +265,14 @@ describe('employee code and team leader passwords', () => {
   it('rejects an employee code longer than 32 characters', () => {
     expect(validateUserForm({ ...valid, employeeCode: 'x'.repeat(33) }).employeeCode).toBe('users.form.errorEmployeeCodeLong');
     expect(validateUserForm({ ...valid, employeeCode: 'x'.repeat(32) }).employeeCode).toBeUndefined();
+  });
+
+  it('requires employee codes for creation and permits legacy accounts to be edited', () => {
+    for (const roleCode of ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER', 'TEAM_LEADER']) {
+      const values = { ...valid, roleCode, employeeCode: '   ' };
+      expect(validateUserForm(values, { requireEmployeeCode: true }).employeeCode).toBe('users.form.errorEmployeeCodeRequired');
+      expect(validateUserForm(values).employeeCode).toBeUndefined();
+    }
   });
 
   it('never asks for or sends a password for a team leader', () => {

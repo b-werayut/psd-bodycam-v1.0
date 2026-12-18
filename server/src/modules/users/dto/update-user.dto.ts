@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsOptional, IsString, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const emptyToNull = ({ value }: { value: unknown }) =>
@@ -54,6 +54,10 @@ export class UpdateUserDto {
   @IsString()
   @MaxLength(64)
   azureObjectId?: string | null;
+
+  @ValidateIf((o: UpdateUserDto) => o.ssoEnabled !== undefined)
+  @IsBoolean()
+  ssoEnabled?: boolean;
 
   @Transform(emptyToNull)
   @ValidateIf((o: UpdateUserDto) => o.bookingEmployeeRef !== null && o.bookingEmployeeRef !== undefined)

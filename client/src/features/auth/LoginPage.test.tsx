@@ -429,7 +429,7 @@ describe('LoginPage', () => {
     expect(container.querySelector('.auth-login-card-footer')).toBeInTheDocument();
   });
 
-  it('กดปุ่ม SSO แล้วส่งปลายทางที่ขอไว้ไปกับ MSAL', async () => {
+  it('กดปุ่ม SSO โดยไม่ส่งเส้นทางเดิมไปกับ MSAL', async () => {
     vi.mocked(startAzureSignIn).mockImplementation(() => new Promise(() => {}));
 
     render(
@@ -447,12 +447,12 @@ describe('LoginPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ }));
 
     await waitFor(() => {
-      expect(startAzureSignIn).toHaveBeenCalledWith(SSO_ENABLED.sso, '/tracking');
+      expect(startAzureSignIn).toHaveBeenCalledWith(SSO_ENABLED.sso);
     });
     expect(await screen.findByText('กำลังไปที่ Microsoft…')).toBeInTheDocument();
   });
 
-  it('กลับมาจาก Microsoft = แลก id_token แล้วพาไปปลายทางที่ฝากไว้ใน state', async () => {
+  it('กลับมาจาก Microsoft = แลก id_token แล้วไปหน้าแรกแม้ state มีเส้นทางเดิม', async () => {
     vi.mocked(completeAzureSignIn).mockResolvedValue({
       idToken: 'id-token-from-entra',
       state: '/tracking',
@@ -471,6 +471,7 @@ describe('LoginPage', () => {
           >
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<p>หน้าแรก</p>} />
               <Route path="/tracking" element={<p>Tracking destination</p>} />
             </Routes>
           </MemoryRouter>
@@ -478,7 +479,8 @@ describe('LoginPage', () => {
       </LanguageProvider>,
     );
 
-    expect(await screen.findByText('Tracking destination')).toBeInTheDocument();
+    expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
+    expect(screen.queryByText('Tracking destination')).not.toBeInTheDocument();
     expect(authApi.loginWithAzure).toHaveBeenCalledWith('id-token-from-entra');
     expect(clearAzureSession).toHaveBeenCalled();
   });
@@ -656,7 +658,7 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('ชื่อผู้ใช้')).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('เปิดฟอร์มรหัสผ่านแล้วเข้าสู่ระบบได้ตามเดิม', async () => {
+  it('เข้าสู่ระบบด้วยรหัสผ่านแล้วไปหน้าแรกแม้มีเส้นทางเดิม', async () => {
     vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'token', user: SESSION_USER });
 
     render(
@@ -667,6 +669,7 @@ describe('LoginPage', () => {
           >
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<p>หน้าแรก</p>} />
               <Route path="/tracking" element={<p>Tracking destination</p>} />
             </Routes>
           </MemoryRouter>
@@ -679,7 +682,8 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText('รหัสผ่าน'), { target: { value: 'password' } });
     fireEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }));
 
-    expect(await screen.findByText('Tracking destination')).toBeInTheDocument();
+    expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
+    expect(screen.queryByText('Tracking destination')).not.toBeInTheDocument();
     expect(authApi.login).toHaveBeenCalledWith('operator', 'password');
   });
 
@@ -934,24 +938,30 @@ describe('LoginPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }));
     }
 
-    it('บัญชีใหม่ไม่มีสิทธิ์เข้าหน้าเดิม = ไปหน้าแรกพร้อมข้อความแจ้งว่าไม่มีสิทธิ์', async () => {
+    it('บัญชีใหม่ไม่มีสิทธิ์เข้าหน้าเดิม = ไปหน้าแรก', async () => {
       renderWithDestination('/settings');
       await signInAs(['job:execute']);
 
       expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
       expect(screen.queryByText('หน้าตั้งค่าระบบ')).not.toBeInTheDocument();
-      expect(useAuthStore.getState().notice).toEqual({
-        key: 'auth.destinationBlocked',
-        params: { path: '/settings' },
-      });
+      expect(useAuthStore.getState().notice).toBeNull();
     });
 
-    it('บัญชีที่มีสิทธิ์ยังกลับไปหน้าเดิมตามปกติ ไม่มีข้อความค้าง', async () => {
+    it('บัญชีที่มีสิทธิ์เข้าหน้าเดิมก็ไปหน้าแรก', async () => {
       renderWithDestination('/settings');
       await signInAs(['settings:manage']);
 
-      expect(await screen.findByText('หน้าตั้งค่าระบบ')).toBeInTheDocument();
+      expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
+      expect(screen.queryByText('หน้าตั้งค่าระบบ')).not.toBeInTheDocument();
       expect(useAuthStore.getState().notice).toBeNull();
+    });
+
+    it('บัญชีที่เข้าสู่ระบบอยู่แล้วเมื่อเปิดหน้า Login จะไปหน้าแรก', async () => {
+      useAuthStore.getState().setAuth('token', SESSION_USER);
+      renderWithDestination('/settings');
+
+      expect(await screen.findByText('หน้าแรก')).toBeInTheDocument();
+      expect(screen.queryByText('หน้าตั้งค่าระบบ')).not.toBeInTheDocument();
     });
 
     it('goes home when the router state contains a non-string destination', async () => {

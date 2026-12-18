@@ -17,7 +17,7 @@ vi.mock('@/lib/apiClient', () => ({
 
 const account = (over: Partial<UserRow> = {}): UserRow => ({
   id: '7', username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
-  email: 'somchai@example.test', phone: null, azureLinked: false, bookingEmployeeRef: null,
+  email: 'somchai@example.test', phone: null, azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null,
   employeeCode: null, mobileAccess: null, passwordSetup: null,
   roleId: '2', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่',
   status: 1, lastLoginAt: null, availableActions: ['edit'], ...over,
@@ -32,6 +32,22 @@ beforeEach(() => {
   vi.mocked(api.post).mockReset().mockResolvedValue({ data: account({ id: '8' }) });
 });
 afterEach(signOut);
+
+it.each([true, false])('updates the Microsoft SSO setting independently (initially %s)', async (ssoEnabled) => {
+  const events = userEvent.setup();
+  const onClose = vi.fn();
+  signIn(['users:manage']);
+  const user = account({ azureLinked: true, ssoEnabled });
+  vi.mocked(api.patch).mockResolvedValue({ data: { ...user, ssoEnabled: !ssoEnabled } });
+  renderWithProviders(<UserFormDialog user={user} onClose={onClose} />);
+  const toggle = screen.getByRole('switch', { name: 'อนุญาตให้เข้าสู่ระบบผ่าน Microsoft SSO' });
+  expect(toggle).toHaveAttribute('aria-checked', String(ssoEnabled));
+  await events.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked', String(!ssoEnabled));
+  await events.click(screen.getByRole('button', { name: /^บันทึก$/ }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { ssoEnabled: !ssoEnabled }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+});
 
 const rootPrefill = () => ({ ...emptyUserForm(), roleCode: 'SUPER_ADMIN' });
 
@@ -133,6 +149,7 @@ describe('web accounts get a setup code', () => {
     await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
     await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
     await events.selectOptions(within(dialog).getByRole('combobox'), 'OPERATOR');
+    await events.type(within(dialog).getByLabelText('รหัสพนักงาน'), 'EMP-9');
     expect(document.getElementById('user-password')).toBeNull();
     expect(within(dialog).getByText(translate('th', 'users.form.setupCodeCreateHint'))).toBeInTheDocument();
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
@@ -148,7 +165,7 @@ describe('web accounts get a setup code', () => {
     await createOperator(events);
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', {
-      username: 'op9', firstName: 'ใหม่', lastName: '', roleCode: 'OPERATOR',
+      username: 'op9', firstName: 'ใหม่', lastName: '', roleCode: 'OPERATOR', employeeCode: 'EMP-9',
     }));
     const codeDialog = await screen.findByRole('dialog', { name: translate('th', 'users.setup.dialogTitle') });
     expect(codeDialog).toHaveTextContent('ABCD-EFGH');
@@ -200,7 +217,7 @@ describe('Microsoft-managed profile fields', () => {
     vi.mocked(api.post).mockResolvedValue({ data: account({ id: '8', azureLinked: true, phone: '0812345678' }) });
     renderWithProviders(<UserFormDialog prefill={{
       ...emptyUserForm(), username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
-      email: 'somchai@example.test', azureObjectId: 'oid-1', roleCode: 'VIEWER',
+      email: 'somchai@example.test', azureObjectId: 'oid-1', roleCode: 'VIEWER', employeeCode: 'EMP-1',
     }} onClose={vi.fn()} />);
     const username = document.getElementById('user-username')!;
     expect(username).toBeDisabled();
@@ -321,6 +338,7 @@ describe('save failures and focus', () => {
     await events.type(document.getElementById('user-lastname')!, 'นามสกุล');
     await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
     await events.selectOptions(within(dialog).getByRole('combobox'), 'VIEWER');
+    await events.type(within(dialog).getByLabelText('รหัสพนักงาน'), 'EMP-1');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
 
     await waitFor(() =>
@@ -393,7 +411,13 @@ describe('team leader access fields', () => {
 
     await events.type(screen.getByLabelText('ชื่อผู้ใช้'), 'lead9');
     await events.type(screen.getByLabelText('ชื่อ'), 'หัวหน้า');
-    await events.type(screen.getByLabelText(/^รหัสพนักงาน/), 'EMP-0009');
+    const employeeCode = screen.getByLabelText('รหัสพนักงาน');
+    expect(employeeCode).toBeRequired();
+    await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
+    expect(employeeCode).toHaveFocus();
+    expect(screen.getByText('กรุณากรอกรหัสพนักงาน')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    await events.type(employeeCode, 'EMP-0009');
     await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', {

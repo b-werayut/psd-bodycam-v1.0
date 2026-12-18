@@ -71,7 +71,7 @@ describe('planBulkCreate', () => {
 
 describe('bulkPayload', () => {
   it('บทบาทมาจากกลุ่ม ส่วนที่เหลือมาจาก Entra และไม่มีรหัสผ่าน', () => {
-    const [candidate] = planBulkCreate([row()]);
+    const [candidate] = planBulkCreate([row({ employeeId: ' EMP-1 ' })]);
     const payload = bulkPayload(candidate, { roleCode: 'OPERATOR' });
 
     expect(payload).toEqual({
@@ -80,6 +80,7 @@ describe('bulkPayload', () => {
       email: 'somchai@psd.co.th',
       roleCode: 'OPERATOR',
       azureObjectId: 'oid-1',
+      employeeCode: 'EMP-1',
     });
     expect('password' in payload).toBe(false);
   });
@@ -87,10 +88,19 @@ describe('bulkPayload', () => {
 
 describe('canSubmitBulk / bulkSummary', () => {
   it('ยังไม่เลือกบทบาท = กดยืนยันไม่ได้', () => {
-    const plan = planBulkCreate([row()]);
+    const plan = planBulkCreate([row({ employeeId: 'EMP-1' })]);
 
     expect(canSubmitBulk(plan, { roleCode: '' })).toBe(false);
     expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(true);
+  });
+
+  it('requires employee codes for every selected account', () => {
+    const plan = planBulkCreate([row({ employeeId: ' ' })]);
+    expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(false);
+    plan[0].values.employeeCode = 'EMP-1';
+    expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(true);
+    plan[0].values.employeeCode = 'x'.repeat(33);
+    expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(false);
   });
 
   it('ไม่มีแถวที่สร้างได้ = กดยืนยันไม่ได้ (กดแล้วไม่เกิดอะไรดูเหมือนพัง)', () => {

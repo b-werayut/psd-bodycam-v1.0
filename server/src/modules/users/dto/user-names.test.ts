@@ -18,7 +18,7 @@ describe('user names', () => {
   });
   it('accepts a trimmed phone and allows clearing it, rejecting values over 30 characters', async () => {
     const dto = plainToInstance(CreateUserDto, {
-      username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี', roleCode: 'VIEWER', phone: ' 0812345678 ',
+      username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี', roleCode: 'VIEWER', phone: ' 0812345678 ', employeeCode: 'EMP-1',
     });
     expect(await validate(dto, options)).toEqual([]);
     expect(dto).toMatchObject({ phone: '0812345678' });
@@ -27,7 +27,7 @@ describe('user names', () => {
   });
   it('creates users with separate, trimmed first and last names', async () => {
     const dto = plainToInstance(CreateUserDto, {
-      username: 'somchai', firstName: ' สมชาย ', lastName: ' ใจดี ', roleCode: 'VIEWER',
+      username: 'somchai', firstName: ' สมชาย ', lastName: ' ใจดี ', roleCode: 'VIEWER', employeeCode: 'EMP-1',
     });
     expect(await validate(dto, options)).toEqual([]);
     expect(dto).toMatchObject({ firstName: 'สมชาย', lastName: 'ใจดี' });
@@ -35,7 +35,7 @@ describe('user names', () => {
 
   it('supports a person without a surname and keeps the previous 200-character capacity', async () => {
     const dto = plainToInstance(CreateUserDto, {
-      username: 'admin', firstName: 'ก'.repeat(200), lastName: '', roleCode: 'SUPER_ADMIN',
+      username: 'admin', firstName: 'ก'.repeat(200), lastName: '', roleCode: 'SUPER_ADMIN', employeeCode: 'EMP-1',
     });
     expect(await validate(dto, options)).toEqual([]);
   });

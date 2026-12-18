@@ -84,7 +84,7 @@ describe('ADMIN cannot hand out SUPER_ADMIN', () => {
     const r = await http
       .post('/api/users')
       .set('Authorization', company)
-      .send({ username: `${PREFIX}evil`, firstName: 'Evil', lastName: '', roleCode: 'SUPER_ADMIN', password: 'Evil-Password-1' });
+      .send({ username: `${PREFIX}evil`, firstName: 'Evil', lastName: '', roleCode: 'SUPER_ADMIN', password: 'Evil-Password-1', employeeCode: `${PREFIX}evil` });
     expect(r.status).toBe(403);
     expect(r.body.code).toBe('SUPER_ADMIN_ACCOUNT_PROTECTED');
     expect(await sql`select 1 from "Users" where "Username" = ${`${PREFIX}evil`}`).toHaveLength(0);
@@ -126,7 +126,7 @@ describe('what ADMIN may do', () => {
     const created = await http
       .post('/api/users')
       .set('Authorization', company)
-      .send({ username: `${PREFIX}newop`, firstName: 'New', lastName: 'Op', roleCode: 'OPERATOR' });
+      .send({ username: `${PREFIX}newop`, firstName: 'New', lastName: 'Op', roleCode: 'OPERATOR', employeeCode: `${PREFIX}newop` });
     expect(created.status).toBe(201);
     const off = await http.patch(`/api/users/${created.body.id}/access`).set('Authorization', company).send({ enabled: false });
     expect(off.status).toBe(200);

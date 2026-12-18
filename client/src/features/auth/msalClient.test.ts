@@ -62,14 +62,13 @@ describe('msalClient', () => {
     expect(AZURE_SCOPES).toEqual(['openid', 'profile', 'email']);
   });
 
-  it('starts a redirect carrying the destination as state', async () => {
+  it('starts a redirect with the Azure scopes', async () => {
     const { startAzureSignIn } = await loadModule();
 
-    await startAzureSignIn(SSO, '/tracking');
+    await startAzureSignIn(SSO);
 
     expect(msal.app.loginRedirect).toHaveBeenCalledWith({
       scopes: ['openid', 'profile', 'email'],
-      state: '/tracking',
     });
     expect(msal.app.handleRedirectPromise).not.toHaveBeenCalled();
   });
@@ -79,7 +78,7 @@ describe('msalClient', () => {
     msal.app.loginRedirect.mockRejectedValueOnce(stuck).mockResolvedValueOnce(undefined);
     msal.app.handleRedirectPromise.mockRejectedValueOnce(new Error('ignored'));
 
-    await startAzureSignIn(SSO, '/');
+    await startAzureSignIn(SSO);
 
     expect(msal.app.handleRedirectPromise).toHaveBeenCalledWith({
       navigateToLoginRequestUrl: false,
@@ -92,7 +91,7 @@ describe('msalClient', () => {
     const failure = Object.assign(new Error('boom'), { errorCode: 'popup_window_error' });
     msal.app.loginRedirect.mockRejectedValueOnce(failure);
 
-    await expect(startAzureSignIn(SSO, '/')).rejects.toBe(failure);
+    await expect(startAzureSignIn(SSO)).rejects.toBe(failure);
     expect(msal.app.loginRedirect).toHaveBeenCalledTimes(1);
   });
 

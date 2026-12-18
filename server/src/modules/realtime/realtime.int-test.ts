@@ -8,14 +8,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../app.module';
 import { configureApp } from '../../bootstrap/configure-app';
 import { hashPassword } from '../../common/auth/password';
+import { signAccessToken, verifyAccessToken } from '../../common/auth/access-token';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { RedisIoAdapter } from '../../common/realtime-bus/redis-io.adapter';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, createTestUsers, dropTestUsers, type TestSql } from '../../test/int-helpers';
-import { mobileSignIn, testDevice } from '../../test/mobile-session';
+import { mobileSignIn, TEST_PIN, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from './realtime.gateway';
+import { deviceRoom, ssoSessionRoom } from './realtime-rooms';
 
 const PASSWORD = 'Test@12345';
 const PREFIX = 't10_';
@@ -87,6 +89,8 @@ beforeAll(async () => {
       { username: `${PREFIX}admin`, role: 'SUPER_ADMIN' },
       { username: `${PREFIX}viewer`, role: 'VIEWER' },
       { username: `${PREFIX}victim`, role: 'OPERATOR' },
+      { username: `${PREFIX}sso_victim`, role: 'OPERATOR' },
+      { username: `${PREFIX}mobile_sso`, role: 'TEAM_LEADER' },
       { username: `${PREFIX}noperm`, role: 'T10_NOPERM' },
       { username: `${PREFIX}lead_a`, role: 'TEAM_LEADER' },
       { username: `${PREFIX}lead_b`, role: 'TEAM_LEADER' },
@@ -244,6 +248,69 @@ describe('Review Focus 4: suspending a user with an open socket', () => {
     expect(await disconnected).toBe('io server disconnect');
 
     await http.patch(`/api/users/${ids.get(`${PREFIX}victim`)}/access`).set('Authorization', admin).send({ enabled: true });
+  });
+
+  it('disabling SSO disconnects the SSO socket but keeps the password socket connected', async () => {
+    const id = ids.get(`${PREFIX}sso_victim`)!;
+    const localToken = await accessTokenOf(`${PREFIX}sso_victim`);
+    const payload = (await verifyAccessToken(localToken))!;
+    const ssoToken = await signAccessToken({ ...payload, ssoVersion: 1 });
+    const sso = connect(ssoToken);
+    const local = connect(localToken);
+    expect(await Promise.all([outcome(sso), outcome(local)])).toEqual(['connected', 'connected']);
+    const gateway = app.get(RealtimeGateway);
+    await expect.poll(async () => (await gateway.server.in(ssoSessionRoom(id, 1)).fetchSockets()).length).toBe(1);
+    const revoked = next<{ scope: string }>(sso, 'session:revoked');
+    const disconnected = next<string>(sso, 'disconnect');
+    const localEvents: unknown[] = [];
+    local.on('session:revoked', (event) => localEvents.push(event));
+
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ ssoEnabled: false })).status).toBe(200);
+    expect(await revoked).toMatchObject({ scope: 'account', code: 'sso-disabled' });
+    expect(await disconnected).toBe('io server disconnect');
+    expect(await outcome(connect(ssoToken))).toBe('unauthorized');
+    expect(local.connected).toBe(true);
+    expect(localEvents).toEqual([]);
+
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ ssoEnabled: true })).status).toBe(200);
+    expect(await outcome(connect(ssoToken))).toBe('unauthorized');
+    const newSsoToken = await signAccessToken({ ...payload, ssoVersion: 2 });
+    expect(await outcome(connect(newSsoToken))).toBe('connected');
+    expect(local.connected).toBe(true);
+  });
+
+  it('keeps mobile password and PIN sockets connected even when the SSO socket belongs to the same bound device', async () => {
+    const id = ids.get(`${PREFIX}mobile_sso`)!;
+    const device = testDevice();
+    const password = await mobileSignIn(http, `${PREFIX}mobile_sso`, PASSWORD, device);
+    expect(password.status).toBe(200);
+    const deviceId = password.body.device.id as string;
+    const challenge = await http.post('/api/auth/pin/challenge').send({ deviceId });
+    const pin = await http.post('/api/auth/pin/login').send({ deviceId, challenge: challenge.body.challenge, signature: device.key.sign(challenge.body.challenge), pin: TEST_PIN });
+    expect(pin.status).toBe(200);
+
+    const payload = (await verifyAccessToken(password.body.accessToken))!;
+    const sso = connect(await signAccessToken({ ...payload, ssoVersion: 1 }));
+    const local = connect(password.body.accessToken);
+    const pinSocket = connect(pin.body.accessToken);
+    expect(await Promise.all([outcome(sso), outcome(local), outcome(pinSocket)])).toEqual(['connected', 'connected', 'connected']);
+    const gateway = app.get(RealtimeGateway);
+    await expect.poll(async () => (await gateway.server.in(deviceRoom(deviceId)).fetchSockets()).length).toBe(3);
+    const revoked = next<{ scope: string; code: string }>(sso, 'session:revoked');
+    const disconnected = next<string>(sso, 'disconnect');
+    const localEvents: unknown[] = [];
+    local.on('session:revoked', (event) => localEvents.push(event));
+    pinSocket.on('session:revoked', (event) => localEvents.push(event));
+
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ ssoEnabled: false })).status).toBe(200);
+    expect(await revoked).toMatchObject({ scope: 'account', code: 'sso-disabled' });
+    expect(await disconnected).toBe('io server disconnect');
+    await expect.poll(async () => (await gateway.server.in(deviceRoom(deviceId)).fetchSockets()).length).toBe(2);
+    expect(local.connected).toBe(true);
+    expect(pinSocket.connected).toBe(true);
+    expect(localEvents).toEqual([]);
   });
 });
 

@@ -20,4 +20,5 @@ export type JwtPayload = {
   roleCode: RoleCode;
   permissions: PermissionCode[];
   did?: string;
+  ssoVersion?: number | null;
 };

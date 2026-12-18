@@ -7,6 +7,7 @@ import { PermissionCheckService } from '../../common/auth/permission-check.servi
 import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
 import type { JwtPayload } from '../../common/auth/auth-user';
 import { deviceSessionActive } from '../../common/auth/device-session';
+import { ssoSessionActive, ssoVersionMatches } from '../../common/auth/sso-session';
 import { corsOrigins } from '../../common/config/cors';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { REALTIME_NAMESPACE, type BroadcastBus, type BroadcastTarget } from '../../common/realtime-bus/realtime-bus.types';
@@ -17,7 +18,7 @@ import { Roles, Users } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
 import { activeLeaderTeam } from '../mobile/team-scope.query';
 import type { SessionRevocation } from '../users/session-revocation.notifier';
-import { deviceRoom, roomsForClient, teamRoom, userRoom } from './realtime-rooms';
+import { deviceRoom, roomsForClient, ssoSessionRoom, teamRoom, userRoom } from './realtime-rooms';
 
 export type LeaderMove = { teamId: bigint; fromUserIds: bigint[]; fromTeamIds: bigint[]; toUserId: bigint };
 
@@ -55,6 +56,13 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
     if (!user) {
       client.disconnect(true);
       return;
+    }
+    if (user.ssoVersion !== null) {
+      await client.join(ssoSessionRoom(user.sub, user.ssoVersion ?? 0));
+      if (!(await ssoSessionActive(this.db, BigInt(user.sub), user.ssoVersion))) {
+        client.disconnect(true);
+        return;
+      }
     }
     await client.join(
       roomsForClient({
@@ -94,8 +102,13 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
     const bus = this.bus;
     if (!bus) return;
     try {
-      bus.to(userRoom(userId)).emit('session:revoked', payload);
-      bus.to(userRoom(userId)).disconnectSockets?.(true);
+      const version = payload.scope === 'account' ? payload.ssoVersion : undefined;
+      const rooms = version === undefined ? [userRoom(userId)]
+        : version === 1 ? [ssoSessionRoom(userId, 0), ssoSessionRoom(userId, version)] : [ssoSessionRoom(userId, version)];
+      for (const room of rooms) {
+        bus.to(room).emit('session:revoked', payload);
+        bus.to(room).disconnectSockets?.(true);
+      }
     } catch (error) {
       this.logger.warn(`failed to revoke session of user ${userId} via realtime: ${String(error)}`);
     }
@@ -130,13 +143,14 @@ export class RealtimeGateway implements OnGatewayInit<RealtimeNamespace>, OnGate
     const payload = await verifyAccessToken(token);
     if (!payload) throw new Error('invalid token');
     const [user] = await this.db
-      .select({ Id: Users.Id, RoleId: Users.RoleId, RoleCode: Roles.Code })
+      .select({ Id: Users.Id, RoleId: Users.RoleId, RoleCode: Roles.Code, SsoEnabled: Users.SsoEnabled, SsoVersion: Users.SsoVersion })
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
       .where(and(eq(Users.Id, BigInt(payload.sub)), eq(Users.IsDeleted, false), eq(Users.Status, USER_STATUS.ACTIVE)))
       .limit(1);
     if (!user) throw new Error('account not active');
     if (payload.did && !(await deviceSessionActive(this.db, user.Id, BigInt(payload.did)))) throw new Error('device revoked');
+    if (!ssoVersionMatches(user.SsoEnabled, user.SsoVersion, payload.ssoVersion)) throw new Error('SSO session revoked');
     socket.data.user = payload;
     const permissions = await new PermissionCheckService(this.db).roleGrants(user.RoleId, user.RoleCode as RoleCode);
     const team = ROLE_SCOPE[user.RoleCode as RoleCode] === 'team' ? await activeLeaderTeam(this.db, user.Id) : null;

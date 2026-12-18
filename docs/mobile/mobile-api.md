@@ -125,6 +125,7 @@
 - ผู้ดูแลต้องสร้างบัญชีในระบบไว้ก่อนจากหน้า "ผู้ใช้จาก Entra" ถ้าไม่มีบัญชี server ตอบ 401 `SSO_ACCOUNT_NOT_FOUND` ถ้าบัญชีถูกระงับ server ตอบ 401 `ACCOUNT_DISABLED`
 - บัญชีที่ถูกล็อกเพราะใส่รหัสผ่านผิดยัง login ด้วย Microsoft ได้
 - ถ้า id token ไม่ผ่านการตรวจ เช่น หมดอายุ ผิด tenant หรือผิด audience server ตอบ 401 `SSO_TOKEN_INVALID` ถ้าระบบปิด SSO server ตอบ 403 `SSO_DISABLED`
+- หากผู้ดูแลปิด SSO ของบัญชี server ตอบ 403 `SSO_DISABLED_FOR_USER` ผู้ใช้ที่มีรหัสผ่านยัง login ด้วย `/auth/login` ได้ และเครื่องที่ผูกแล้วใช้ PIN ได้ตามปกติ
 - ถ้า role ไม่ใช่หัวหน้าทีม server ตอบ 403 `MOBILE_ROLE_NOT_ALLOWED`
 
 งานฝั่ง Azure เป็นหน้าที่ของผู้ดูแล app registration ไม่ใช่ทีม mobile ผู้ดูแลเปิด app registration ของเว็บ เข้าเมนู Authentication แล้วกด Add a platform:
@@ -184,6 +185,7 @@
 | endpoint ใดก็ได้ | `UNAUTHORIZED` | access token หมดอายุหรือไม่ได้ส่งมา ให้ refresh หนึ่งครั้งแล้ว retry คำขอเดิม ถ้า refresh ไม่ผ่านให้ไปหน้า login |
 | `/auth/refresh` | `REFRESH_RACE` | มี refresh อื่นกำลังทำอยู่ ให้รอผลนั้น ไม่ต้องไปหน้า login |
 | `/auth/refresh` | `REFRESH_INVALID` | token หมดอายุ, logout ไปแล้ว, ถูกยกเลิก หรือถูกใช้ซ้ำ ให้ล้าง token แล้วไปหน้า login |
+| endpoint ใดก็ได้ที่ใช้ token จาก SSO | `SSO_SESSION_REVOKED` | ผู้ดูแลปิด SSO ให้ล้าง access token และ refresh token ของ Bodycam คง `device.id` และ key ทั้งสองคู่ไว้ ถ้าเครื่องยังผูกอยู่ให้กลับไปหน้าใส่ PIN |
 | `/auth/refresh` | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน ไม่ได้ผูกแล้ว บัญชีถูกระงับ / ลบ หรือบัญชีไม่ได้เป็นหัวหน้าทีมแล้ว ให้ล้าง token แสดง `message` แล้วไปหน้า login |
 | endpoint ใดก็ได้ที่ใช้ token ของเครื่อง | `DEVICE_REVOKED` | เครื่องนี้ถูกเพิกถอน (ผู้ดูแลยกเลิก, ยกเลิกจากเครื่องอื่น, ผูกเครื่องใหม่แทน) ไม่ได้ผูกแล้ว (ผู้ดูแลรีเซ็ตการเข้าใช้) หรือบัญชีถูกระงับ / ลบ server ตอบทันทีแม้ access token ยังไม่หมดอายุ ให้ล้าง token แสดง `message` แล้วไปหน้า login ไม่ต้อง refresh (แอปที่ refresh เมื่อได้ 401 ก็จะได้ `DEVICE_REVOKED` จาก refresh แล้วไปหน้า login เหมือนกัน) |
 
@@ -582,12 +584,12 @@ server ตอบ 200 ตัวอย่างนี้มาจาก integratio
 |---|---|---|
 | `workorder:changed` | `{ workOrderId, status, needsReview, rowVersion, change }` ค่า `change` เป็น `created`, `statusChanged` หรือ `updated` | โหลดรายการใหม่ และโหลดรายละเอียดใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 | `notification:new` | `{ notificationId, type: "team-job-created", workOrderId }` | อัปเดตตัวเลขของกล่องข้อความจาก `/notifications/unread-count` |
-| `session:revoked` | `{ scope: "account", reason, code? }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login |
+| `session:revoked` | `{ scope: "account", reason, code?, ssoVersion? }` หรือ `{ scope: "device", userDeviceId, reason }` | ล้าง token แสดง `reason` แล้วไปหน้า login หรือหน้าใส่ PIN ตามสาเหตุ |
 | `gps:batch` | `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix }] }` | อัปเดตตำแหน่งกล้องบนแผนที่ โดยจับคู่ `deviceId` กับ `cameras[].deviceId` |
 | `mobile:camera-status-changed` | ไม่มี payload | ดึง `/mobile/me` ใหม่ และดึง `/mobile/jobs/{id}` ใหม่ถ้าผู้ใช้เปิดใบงานนั้นอยู่ |
 
-- `scope: "account"` หมายถึงทั้งบัญชีถูกตัด เช่น ผู้ดูแลระงับบัญชี ลบบัญชี หรือตั้งรหัสผ่านใหม่
-- `code` เป็นค่าเสริม ปัจจุบันมี `"password-changed"` (เว็บเปลี่ยนรหัสผ่านของบัญชี) และ `"password-setup"` (ตั้งรหัสผ่านด้วยรหัสตั้งค่าบนเว็บ ซึ่งไม่ใช้กับบัญชีหัวหน้าทีม) แอปไม่ต้องใช้ก็ได้
+- `scope: "account"` ใช้เมื่อผู้ดูแลระงับบัญชี ลบบัญชี ตั้งรหัสผ่านใหม่ หรือปิด SSO รายบัญชี
+- `code` เป็นค่าเสริม ปัจจุบันมี `"password-changed"`, `"password-setup"` และ `"sso-disabled"` กรณี `"sso-disabled"` event ส่งเฉพาะ Session จาก SSO (รวม Session รุ่นเก่าที่ไม่ทราบวิธี login) ให้ล้างเฉพาะ token ของ Bodycam คง `device.id`, installation ID และ key ทั้งสองคู่ไว้เพื่อให้ login ด้วย PIN ได้ต่อ
 - `scope: "device"` หมายถึงตัดเฉพาะเครื่องเดียว เกิดจากการเพิกถอนเครื่องหรือการ logout ของเครื่องนั้น ให้ตรวจว่า `userDeviceId` ตรงกับ `device.id` ที่ได้ตอน login
 - `gps:batch` ของแอปมีเฉพาะจุดของกล้องที่อยู่ใน `cameras` ของ `/mobile/me` ตอนนั้น server ส่งเข้า room `user:{id}` ในรอบที่ดึงพิกัดได้จุดใหม่ (ปกติทุก 15 วินาที) รอบที่ไม่มีจุดใหม่ของกล้องเราจะไม่มี event
 - ได้รับ `gps:batch` เฉพาะบัญชีที่มีสิทธิ์ `tracking:view` ค่าเริ่มต้นของหัวหน้าทีมมีสิทธิ์นี้ ถ้าผู้ดูแลถอนสิทธิ์ event จะหยุดในรอบถัดไปโดยไม่ต้องต่อ socket ใหม่
@@ -743,11 +745,12 @@ error ของผูกเครื่อง, PIN และกู้บัญ�
 | 401 | `UNAUTHORIZED` | ทุก endpoint ที่ต้อง login |
 | 401 | `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED_TEMPORARY`, `ACCOUNT_DISABLED` | `/auth/login` และ `ACCOUNT_DISABLED` เกิดที่ `/auth/azure` ได้ด้วย |
 | 401 | `SSO_TOKEN_INVALID`, `SSO_ACCOUNT_NOT_FOUND` | `/auth/azure` |
+| 401 | `SSO_SESSION_REVOKED` | ทุก endpoint ที่ใช้ access token จาก Session SSO ที่ถูกผู้ดูแลยกเลิก |
 | 401 | `REFRESH_INVALID`, `REFRESH_RACE`, `DEVICE_REVOKED` | `/auth/refresh` |
 | 401 | `DEVICE_REVOKED` | ทุก endpoint ที่ใช้ token ของเครื่อง เมื่อเครื่องถูกเพิกถอน ไม่ได้ผูกแล้ว หรือบัญชีถูกระงับ / ลบ |
 | 403 | `MOBILE_ROLE_NOT_ALLOWED` | `/auth/login`, `/auth/azure` |
 | 403 | `PASSWORD_LOGIN_DISABLED` | `/auth/login` |
-| 403 | `SSO_DISABLED` | `/auth/azure` |
+| 403 | `SSO_DISABLED`, `SSO_DISABLED_FOR_USER` | `/auth/azure` |
 | 403 | `FORBIDDEN` | endpoint ที่หัวหน้าทีมใช้ไม่ได้ |
 | 403 | `STREAMING_DISABLED`, `DEVICE_STREAM_DISABLED` | `/streams/live` |
 | 404 | `NOT_FOUND` | `/mobile/jobs/{id}` |

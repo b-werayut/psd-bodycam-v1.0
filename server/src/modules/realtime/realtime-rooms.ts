@@ -12,6 +12,10 @@ export function userRoom(userId: bigint | string): string {
   return `user:${userId}`;
 }
 
+export function ssoSessionRoom(userId: bigint | string, version: number): string {
+  return `user:${userId}:sso:${version}`;
+}
+
 export function deviceRoom(userDeviceId: bigint | string): string {
   return `device:${userDeviceId}`;
 }

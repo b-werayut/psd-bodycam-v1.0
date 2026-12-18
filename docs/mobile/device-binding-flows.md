@@ -419,6 +419,8 @@ login สำเร็จแล้วแอปยังไม่เข้าห�
 | `PIN_INVALID` | PIN ผิด ยังเหลือครั้งให้ใส่ | ใส่ PIN ใหม่ ถ้าลืมไป flow 3 |
 | `DEVICE_PIN_LOCKED` | ใส่ PIN ผิดครบ 5 ครั้ง | flow 3 |
 | `DEVICE_REVOKED` | เครื่องถูกยกเลิก หรือผู้ดูแลรีเซ็ตหรือระงับบัญชี | ล้างข้อมูลในแอป แล้วไป flow 1 |
+| `SSO_SESSION_REVOKED` หรือ `session:revoked` ที่มี `code: "sso-disabled"` | ผู้ดูแลยกเลิก Session SSO ของบัญชี | ล้างเฉพาะ token คง `device.id` และ key ไว้ แล้วกลับไปใส่ PIN ตาม flow 0 หากยังไม่ได้ผูกเครื่องให้ไป flow 1 |
+| `SSO_DISABLED_FOR_USER` | ผู้ดูแลปิด Login ผ่าน Microsoft ของบัญชีนี้ | ใช้ชื่อผู้ใช้และรหัสผ่านใน flow 1 หากตั้งไว้ |
 | `BINDING_TICKET_INVALID` | ticket หมดอายุ ใช้ไปแล้ว หรือบัญชีเปลี่ยน | login ใหม่ตาม flow 1 |
 | `DEVICE_LIMIT_REACHED` | บัญชีผูกครบ 2 เครื่อง | flow 6 |
 | `SELF_SERVICE_INVALID` | ข้อมูลยืนยันตัวตนไม่ตรง | ให้ใส่ใหม่ |

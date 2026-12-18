@@ -25,6 +25,7 @@ export type UserFormValues = {
   employeeRef: string;
   employeeCode: string;
   azureObjectId?: string;
+  ssoEnabled?: boolean;
 };
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, TranslationKey>>;
@@ -44,6 +45,7 @@ export function userFormFrom(user: UserRow): UserFormValues {
     roleCode: user.roleCode,
     employeeRef: user.bookingEmployeeRef ?? '',
     employeeCode: user.employeeCode ?? '',
+    ssoEnabled: user.ssoEnabled,
   };
 }
 
@@ -54,6 +56,7 @@ export type EntraPrefillSource = {
   surname?: string | null | undefined;
   mobilePhone?: string | null;
   businessPhones?: string[] | undefined;
+  employeeId?: string | null | undefined;
   mail: string | null;
   oid?: string | null;
 };
@@ -81,6 +84,7 @@ export function userFormFromEntra(source: EntraPrefillSource): UserFormValues {
     firstName: (structured ? givenName || localPart : fallbackFirstName).slice(0, NAME_MAX),
     lastName: (structured ? surname || '' : rest.join(' ')).slice(0, NAME_MAX),
     email,
+    employeeCode: source.employeeId?.trim() ?? '',
     phone: [source.mobilePhone, ...(source.businessPhones ?? [])]
       .map((value) => value?.trim() ?? '')
       .find((value) => value.length > 0 && value.length <= PHONE_MAX) ?? '',
@@ -94,7 +98,7 @@ export function passwordApplies(values: Pick<UserFormValues, 'roleCode'>): boole
 
 export function validateUserForm(
   values: UserFormValues,
-  options: { requirePassword?: boolean } = {},
+  options: { requirePassword?: boolean; requireEmployeeCode?: boolean } = {},
 ): UserFormErrors {
   const errors: UserFormErrors = {};
   const username = values.username.trim();
@@ -106,7 +110,9 @@ export function validateUserForm(
   if (values.lastName.trim().length > NAME_MAX) errors.lastName = 'users.form.errorNameLong';
   if (values.phone.trim().length > PHONE_MAX) errors.phone = 'users.form.errorPhoneLong';
   if (values.employeeRef.trim().length > EMPLOYEE_REF_MAX) errors.employeeRef = 'users.form.errorEmployeeRefLong';
-  if (values.employeeCode.trim().length > EMPLOYEE_CODE_MAX) errors.employeeCode = 'users.form.errorEmployeeCodeLong';
+  const employeeCode = values.employeeCode.trim();
+  if (!employeeCode && options.requireEmployeeCode) errors.employeeCode = 'users.form.errorEmployeeCodeRequired';
+  else if (employeeCode.length > EMPLOYEE_CODE_MAX) errors.employeeCode = 'users.form.errorEmployeeCodeLong';
 
   if (!values.roleCode) errors.roleCode = 'users.form.errorRoleRequired';
 
@@ -137,7 +143,7 @@ export function toCreatePayload(values: UserFormValues): CreateUserPayload {
     ...(values.password && passwordApplies(values) ? { password: values.password } : {}),
     ...(values.azureObjectId ? { azureObjectId: values.azureObjectId } : {}),
     ...(employeeRef ? { bookingEmployeeRef: employeeRef } : {}),
-    ...(employeeCode ? { employeeCode } : {}),
+    employeeCode,
   };
 }
 
@@ -151,6 +157,7 @@ export function toUpdatePayload(
   if (values.firstName.trim() !== original.firstName.trim()) payload.firstName = values.firstName.trim();
   if (values.lastName.trim() !== original.lastName.trim()) payload.lastName = values.lastName.trim();
   if (values.roleCode !== original.roleCode) payload.roleCode = values.roleCode;
+  if (values.ssoEnabled !== undefined && values.ssoEnabled !== original.ssoEnabled) payload.ssoEnabled = values.ssoEnabled;
   if (values.password && passwordApplies(values)) payload.password = values.password;
   if (values.email.trim() !== original.email.trim()) payload.email = values.email.trim() || null;
   if (values.phone.trim() !== original.phone.trim()) payload.phone = values.phone.trim() || null;

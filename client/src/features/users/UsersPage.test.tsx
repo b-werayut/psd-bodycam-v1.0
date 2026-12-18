@@ -8,7 +8,7 @@ import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { UsersPage } from './UsersPage';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
-import type { UserRow } from './users.api';
+import type { UserQuery, UserRow } from './users.api';
 
 function renderUsersPage(path = '/users') {
   return renderWithProviders(
@@ -49,6 +49,7 @@ const row = (over: Partial<UserRow>): UserRow => ({
   status: 1,
   lastLoginAt: null,
   azureLinked: false,
+  ssoEnabled: true,
   bookingEmployeeRef: null,
   employeeCode: null,
   mobileAccess: null, passwordSetup: null,
@@ -98,6 +99,75 @@ beforeEach(() => {
 afterEach(signOut);
 
 describe('UsersPage', () => {
+  it('filters by account role across pages and preserves the search when switching filters', async () => {
+    signIn(['users:read']);
+    const mobileRows = Array.from({ length: 51 }, (_, index) => row({
+      id: `${100 + index}`,
+      username: `mobile${index}`,
+      employeeCode: `EMP-${30000 + index}`,
+      roleCode: 'TEAM_LEADER',
+      roleName: 'หัวหน้าทีม',
+      mobileAccess: {
+        state: 'pending', boundDeviceCount: 0, lastBoundAt: null, lastSelfResetAt: null,
+        selfServiceLocked: false, pendingActivationRequestId: null,
+      },
+    }));
+    const allRows = [...ROWS, ...mobileRows];
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url !== '/users') return Promise.reject(new Error(`unmocked GET ${url}`));
+      const params = config?.params as UserQuery | undefined;
+      if (!params) throw new Error('Missing user query');
+      const { page, pageSize, accountType, q } = params;
+      const filtered = allRows.filter((user) =>
+        (!accountType || (accountType === 'mobile') === (user.roleCode === 'TEAM_LEADER')) &&
+        (!q || user.username.includes(q) || user.employeeCode?.includes(q)),
+      );
+      return Promise.resolve({ data: {
+        data: filtered.slice((page - 1) * pageSize, page * pageSize),
+        page, pageSize, total: filtered.length,
+      } });
+    });
+    renderUsersPage();
+    const filters = within(screen.getByRole('group', { name: t('users.filter.label') }));
+    expect(filters.getByRole('button', { name: t('users.filter.all') })).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByText('field1');
+    const nextPage = () => screen.getByRole('button', {
+      name: t('common.pagination.nextPage', { label: t('users.tableCaption') }),
+    });
+    await userEvent.click(nextPage());
+    await screen.findByText('mobile50');
+
+    await userEvent.click(filters.getByRole('button', { name: 'Mobile' }));
+    await screen.findByText('mobile0');
+    expect(screen.queryByText('field1')).not.toBeInTheDocument();
+    expect(screen.getByText(t('users.summary', { shown: 50, total: 51 }))).toBeInTheDocument();
+    expect(filters.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+    expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 1, pageSize: 50, accountType: 'mobile' } });
+    await userEvent.click(nextPage());
+    await screen.findByText('mobile50');
+    expect(screen.getByText(t('users.summary', { shown: 1, total: 51 }))).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('searchbox', { name: t('users.search') }), '30050');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users', {
+      params: { page: 1, pageSize: 50, accountType: 'mobile', q: '30050' },
+    }));
+    await userEvent.click(filters.getByRole('button', { name: t('users.filter.web') }));
+    await screen.findByRole('status', { name: t('users.filteredEmpty') });
+    expect(api.get).toHaveBeenCalledWith('/users', {
+      params: { page: 1, pageSize: 50, accountType: 'web', q: '30050' },
+    });
+    await userEvent.click(filters.getByRole('button', { name: t('users.filter.all') }));
+    await screen.findByText('mobile50');
+    expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 1, pageSize: 50, q: '30050' } });
+    await userEvent.clear(screen.getByRole('searchbox', { name: t('users.search') }));
+    await screen.findByText('field1');
+    await userEvent.click(filters.getByRole('button', { name: t('users.filter.web') }));
+    await screen.findByText(t('users.summary', { shown: 2, total: 2 }));
+    expect(screen.getByText('field1')).toBeInTheDocument();
+    expect(screen.getByText('admin1')).toBeInTheDocument();
+    expect(screen.queryByText('mobile0')).not.toBeInTheDocument();
+  });
+
   it('renders envelope rows and paginates', async () => {
     signIn(['users:read']);
     mockGets(120);
@@ -108,6 +178,7 @@ describe('UsersPage', () => {
       t('users.column.username'),
       t('users.column.name'),
       t('users.column.role'),
+      t('users.column.accessStatus'),
       t('users.column.email'),
       t('users.column.phone'),
       t('users.column.azure'),
@@ -143,7 +214,10 @@ describe('UsersPage', () => {
     renderUsersPage();
 
     const missing = (await screen.findByText('lead_missing')).closest('tr')!;
-    expect(within(missing).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
+    const cells = within(missing).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent(/^หัวหน้าทีม$/);
+    expect(within(cells[3]!).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
+    expect(within(cells[7]!).getByText(t('users.status.active'))).toBeInTheDocument();
     expect(within(screen.getByText('lead_linked').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
     expect(within(screen.getByText('operator_plain').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
   });
@@ -305,6 +379,7 @@ describe('UsersPage', () => {
       expect(within(dialog).getByRole('option', { name: 'เจ้าหน้าที่' })).toBeInTheDocument(),
     );
     await userEvent.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'OPERATOR');
+    await userEvent.type(within(dialog).getByLabelText(t('users.form.employeeCode')), 'EMP-1');
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
     await waitFor(() =>
@@ -312,6 +387,7 @@ describe('UsersPage', () => {
         username: 'field1',
         firstName: 'ซ้ำ', lastName: '',
         roleCode: 'OPERATOR',
+        employeeCode: 'EMP-1',
       }),
     );
     const error = await waitFor(() => {
@@ -392,7 +468,8 @@ describe('UsersPage row details and actions', () => {
     renderUsersPage();
 
     const tr = (await screen.findByText('field1')).closest('tr')!;
-    expect(within(tr).getAllByText('—')).toHaveLength(2);
+    const cells = within(tr).getAllByRole('cell');
+    for (const index of [3, 4, 5]) expect(cells[index]).toHaveTextContent(/^—$/);
     expect(within(tr).getByText('9').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral');
     expect(within(tr).getByText(t('users.azure.linked')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
@@ -595,7 +672,9 @@ describe('UsersPage mobile access', () => {
     renderUsersPage();
 
     const activeRow = (await screen.findByText('lead-active')).closest('tr')!;
-    expect(within(activeRow).getByText(t('users.mobile.active', { count: 2 }))).toBeInTheDocument();
+    const cells = within(activeRow).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent(/^หัวหน้าทีม$/);
+    expect(within(cells[3]!).getByText(t('users.mobile.active', { count: 2 }))).toBeInTheDocument();
     expect(within(activeRow).queryByText(t('users.mobile.unbound'))).toBeNull();
     const unboundRow = screen.getByText('lead-unbound').closest('tr')!;
     expect(within(unboundRow).getByText(t('users.mobile.unbound'))).toBeInTheDocument();
@@ -689,7 +768,9 @@ describe('password setup codes', () => {
     renderUsersPage();
 
     const pendingRow = (await screen.findByText('op9')).closest('tr')!;
-    expect(within(pendingRow).getByText(t('users.setup.pending'))).toBeInTheDocument();
+    const cells = within(pendingRow).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent(/^เจ้าหน้าที่$/);
+    expect(within(cells[3]!).getByText(t('users.setup.pending'))).toBeInTheDocument();
     const expiredRow = screen.getByText('op10').closest('tr')!;
     expect(within(expiredRow).getByText(t('users.setup.expired'))).toBeInTheDocument();
     const setRow = screen.getByText('field1').closest('tr')!;

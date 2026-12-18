@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { deviceSessionActive } from '../../common/auth/device-session';
+import { ssoSessionActive } from '../../common/auth/sso-session';
 import { AppException } from '../../common/errors/app-exception';
 import { refreshTtlMs, resolveRefreshTtl } from '../../common/config/refresh-ttl';
 import { DRIZZLE } from '../../db/db.constants';
@@ -25,23 +26,38 @@ export class TokensService {
     userId: bigint,
     executor: DrizzleExecutor = this.db,
     userDeviceId: bigint | null = null,
+    ssoVersion: number | null = null,
   ): Promise<string> {
     const raw = newRawToken();
-    await executor.insert(RefreshTokens).values({
+    const values = {
       UserId: userId,
       TokenHash: hashToken(raw),
       ExpiresAt: expiresAt(userDeviceId !== null),
       UserDeviceId: userDeviceId,
-    });
+      SsoVersion: ssoVersion,
+    };
+    if (ssoVersion === null) {
+      await executor.insert(RefreshTokens).values(values);
+    } else {
+      await executor.transaction(async (tx) => {
+        if (!(await ssoSessionActive(tx, userId, ssoVersion, true))) throw invalid();
+        await tx.insert(RefreshTokens).values(values);
+      });
+    }
     return raw;
   }
 
-  async rotate(raw: string): Promise<{ userId: bigint; newRaw: string; userDeviceId: bigint | null }> {
+  async rotate(raw: string): Promise<{ userId: bigint; newRaw: string; userDeviceId: bigint | null; ssoVersion: number | null }> {
     const outcome = await this.db.transaction(async (tx) => {
+      const [candidate] = await tx.select({ Id: RefreshTokens.Id, UserId: RefreshTokens.UserId, SsoVersion: RefreshTokens.SsoVersion })
+        .from(RefreshTokens).where(eq(RefreshTokens.TokenHash, hashToken(raw))).limit(1);
+      if (!candidate || !(await ssoSessionActive(tx, candidate.UserId, candidate.SsoVersion, true))) {
+        return { kind: 'invalid' as const };
+      }
       const [row] = await tx
         .select()
         .from(RefreshTokens)
-        .where(eq(RefreshTokens.TokenHash, hashToken(raw)))
+        .where(eq(RefreshTokens.Id, candidate.Id))
         .limit(1)
         .for('update');
       if (!row) return { kind: 'invalid' as const };
@@ -71,6 +87,7 @@ export class TokensService {
           TokenHash: hashToken(newRaw),
           ExpiresAt: expiresAt(row.UserDeviceId !== null),
           UserDeviceId: row.UserDeviceId,
+          SsoVersion: row.SsoVersion,
         })
         .returning({ Id: RefreshTokens.Id });
       await tx
@@ -80,12 +97,12 @@ export class TokensService {
       if (row.UserDeviceId !== null) {
         await tx.update(UserDevices).set({ LastSeenAt: now }).where(eq(UserDevices.Id, row.UserDeviceId));
       }
-      return { kind: 'rotated' as const, userId: row.UserId, newRaw, userDeviceId: row.UserDeviceId };
+      return { kind: 'rotated' as const, userId: row.UserId, newRaw, userDeviceId: row.UserDeviceId, ssoVersion: row.SsoVersion };
     });
 
     switch (outcome.kind) {
       case 'rotated':
-        return { userId: outcome.userId, newRaw: outcome.newRaw, userDeviceId: outcome.userDeviceId };
+        return { userId: outcome.userId, newRaw: outcome.newRaw, userDeviceId: outcome.userDeviceId, ssoVersion: outcome.ssoVersion };
       case 'deviceRevoked':
         throw deviceRevoked();
       case 'race':
@@ -124,6 +141,11 @@ export class TokensService {
       )
       .returning({ Id: RefreshTokens.Id });
     return rows.length;
+  }
+
+  async revokeSsoForUser(userId: bigint, executor: DrizzleExecutor): Promise<void> {
+    await executor.update(RefreshTokens).set({ RevokedAt: new Date() })
+      .where(and(eq(RefreshTokens.UserId, userId), isNotNull(RefreshTokens.SsoVersion), isNull(RefreshTokens.RevokedAt)));
   }
 }
 

@@ -57,9 +57,9 @@ export class CreateUserDto {
   @Length(1, 64)
   bookingEmployeeRef?: string;
 
-  @Transform(emptyToUndefined)
-  @IsOptional()
+  @Transform(trimmed)
   @IsString()
-  @Length(1, 32, { message: 'รหัสพนักงานยาวได้ไม่เกิน 32 ตัวอักษร' })
-  employeeCode?: string;
+  @IsNotEmpty({ message: 'กรุณากรอกรหัสพนักงาน' })
+  @MaxLength(32, { message: 'รหัสพนักงานยาวได้ไม่เกิน 32 ตัวอักษร' })
+  employeeCode!: string;
 }

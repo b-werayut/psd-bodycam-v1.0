@@ -53,10 +53,10 @@ describe('password setup contracts', () => {
 
   it('create returns the one-time setup code', async () => {
     vi.mocked(api.post).mockResolvedValueOnce({ data: { ...user, setupCode: 'ABCD-EFGH', setupCodeExpiresAt: '2026-12-19T03:00:00.000Z' } });
-    const created = await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR' });
+    const created = await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR', employeeCode: 'EMP-9' });
     expect([created.setupCode, created.setupCodeExpiresAt]).toEqual(['ABCD-EFGH', '2026-12-19T03:00:00.000Z']);
     vi.mocked(api.post).mockResolvedValueOnce({ data: user });
-    expect((await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR' })).setupCode).toBeNull();
+    expect((await usersApi.create({ username: 'op9', firstName: 'x', lastName: '', roleCode: 'OPERATOR', employeeCode: 'EMP-9' })).setupCode).toBeNull();
   });
 
   it('issueSetupCode posts to the user and parses the code', async () => {

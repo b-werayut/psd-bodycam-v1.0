@@ -1,6 +1,6 @@
 import type { TranslationKey } from '@/i18n/locales/th';
 import type { EntraDirectoryRow } from './entraSync';
-import { toCreatePayload, userFormFromEntra, type UserFormValues } from './userForm';
+import { toCreatePayload, userFormFromEntra, validateUserForm, type UserFormValues } from './userForm';
 import type { CreateUserPayload } from './users.api';
 
 export const BULK_MAX = 50;
@@ -35,6 +35,7 @@ export function planBulkCreate(rows: EntraDirectoryRow[]): BulkCandidate[] {
       surname: row.surname,
       mobilePhone: row.mobilePhone,
       businessPhones: row.businessPhones,
+      employeeId: row.employeeId,
       mail: row.mail,
       oid: row.id,
     });
@@ -65,8 +66,9 @@ export function bulkPayload(candidate: BulkCandidate, assignment: BulkAssignment
 }
 
 export function canSubmitBulk(plan: BulkCandidate[], assignment: BulkAssignment): boolean {
-  const creatable = bulkCreatable(plan).length;
-  return Boolean(assignment.roleCode) && creatable > 0 && creatable <= BULK_MAX;
+  const creatable = bulkCreatable(plan);
+  return Boolean(assignment.roleCode) && creatable.length > 0 && creatable.length <= BULK_MAX &&
+    creatable.every((candidate) => !validateUserForm(candidate.values, { requireEmployeeCode: true }).employeeCode);
 }
 
 export type BulkOutcome = {

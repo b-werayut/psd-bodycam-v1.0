@@ -48,17 +48,17 @@ describe('RequireAuth', () => {
     useAuthStore.setState({ accessToken: null, user: null });
   });
 
-  it('tries to restore the session, then redirects to /login remembering where from', async () => {
+  it('tries to restore the session, then redirects to /login with empty router state', async () => {
     renderAt('/users?x=1');
 
-    expect(await screen.findByText(/^at:\/login/)).toHaveTextContent('{"from":"/users?x=1"}');
+    expect(await screen.findByText('at:/login|null')).toBeInTheDocument();
     expect(refreshSession).toHaveBeenCalled();
   });
 
   it('does not refresh while the URL carries the Azure redirect response, and forwards it to /login', async () => {
     renderAt('/#code=abc123&state=%2Ftracking');
 
-    expect(await screen.findByText(/^at:\/login#code=abc123/)).toHaveTextContent('{"from":"/"}');
+    expect(await screen.findByText('at:/login#code=abc123&state=%2Ftracking|null')).toBeInTheDocument();
     expect(refreshSession).not.toHaveBeenCalled();
   });
 
@@ -121,7 +121,7 @@ describe('RequireAuth', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: th['common.retry'] }));
 
-    expect(await screen.findByText(/^at:\/login/)).toHaveTextContent('{"from":"/users"}');
+    expect(await screen.findByText('at:/login|null')).toBeInTheDocument();
   });
 
   it('a refresh that throws counts as unreachable', async () => {

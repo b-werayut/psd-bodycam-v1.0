@@ -79,7 +79,7 @@ export function UserFormDialog({
 
   const roles = useAssignableRoles();
 
-  const errors = validateUserForm(values, { requirePassword: mode === 'create' });
+  const errors = validateUserForm(values, { requirePassword: mode === 'create', requireEmployeeCode: mode === 'create' });
   const hasErrors = Object.keys(errors).length > 0;
   const unchanged = mode === 'edit' && Object.keys(toUpdatePayload(values, original)).length === 0;
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) =>
@@ -282,12 +282,13 @@ export function UserFormDialog({
           <FormField
             id="user-employee-code"
             label={t('users.form.employeeCode')}
-            optionalText={t('common.optional')}
+            optionalText={mode === 'edit' ? t('common.optional') : undefined}
             hint={t('users.form.employeeCodeHint')}
             error={errorOf('employeeCode')}
           >
             <Input
               id="user-employee-code"
+              required={mode === 'create'}
               placeholder={t('users.form.employeeCodePlaceholder')}
               value={values.employeeCode}
               onChange={(e) => set('employeeCode', e.target.value)}
@@ -344,6 +345,34 @@ export function UserFormDialog({
             <p className="text-caption text-muted-foreground sm:col-span-2">{passwordNote}</p>
           ) : null}
         </div>
+
+        {user ? (
+          <div className="rounded-lg border p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p id="user-sso-label" className="text-sm font-medium">{t('users.form.ssoEnabled')}</p>
+                <p id="user-sso-hint" className="mt-1 text-caption text-muted-foreground">{t('users.form.ssoHint')}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={values.ssoEnabled !== false}
+                aria-labelledby="user-sso-label"
+                aria-describedby="user-sso-hint"
+                onClick={() => set('ssoEnabled', values.ssoEnabled === false)}
+                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-muted-foreground/40 transition-colors aria-checked:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <span aria-hidden="true" className={`size-5 rounded-full bg-background shadow transition-transform ${values.ssoEnabled !== false ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+            {values.ssoEnabled === false && original.ssoEnabled !== false ? (
+              <div className="mt-2 space-y-1 text-caption text-muted-foreground">
+                <p>{t(user.passwordSetup?.state === 'set' || values.password ? 'users.form.ssoRevokeHint' : 'users.form.ssoNoPasswordHint')}</p>
+                <p>{t('users.form.ssoLegacyHint')}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {touched && hasErrors ? (
           <Alert variant="destructive" feedbackScope="form">

@@ -146,6 +146,32 @@ describe('Entra directory (dry run)', () => {
 });
 
 describe('POST /users/sync-entra', () => {
+  it('preserves disabled SSO on existing users when refreshing profiles or linking an Entra account', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const sync = (matchByUsername: boolean) => http.post('/api/users/sync-entra')
+      .set('Authorization', admin).send({ dryRun: false, matchByUsername });
+    expect((await sync(false)).status).toBe(200);
+    const disabled = await sql`select "Id", "Username", "AzureObjectId" from "Users"
+      where "Username" in (${`${PREFIX}linkme`}, ${`${PREFIX}noemail`}) order by "Username"`;
+    expect(disabled.map((row) => row.AzureObjectId)).toEqual([OID.linkme, null]);
+    for (const row of disabled) {
+      const response = await http.patch(`/api/users/${row.Id}`).set('Authorization', admin).send({ ssoEnabled: false });
+      expect(response.status).toBe(200);
+      expect(response.body.ssoEnabled).toBe(false);
+    }
+
+    stubMicrosoft(ENTRA.map((user) => user.id === OID.linkme ? { ...user, displayName: 'Updated From Entra' } : user));
+    const result = await sync(true);
+    expect(result.status).toBe(200);
+    expect(result.body.applied).toBeGreaterThanOrEqual(2);
+    const rows = await sql`select "Username", "FirstName", "AzureObjectId", "SsoEnabled", "SsoVersion" from "Users"
+      where "Username" in (${`${PREFIX}linkme`}, ${`${PREFIX}noemail`}) order by "Username"`;
+    expect(rows).toEqual([
+      { Username: `${PREFIX}linkme`, FirstName: 'Updated', AzureObjectId: OID.linkme, SsoEnabled: false, SsoVersion: 2 },
+      { Username: `${PREFIX}noemail`, FirstName: 'No', AzureObjectId: OID.noemail, SsoEnabled: false, SsoVersion: 2 },
+    ]);
+  });
+
   it('dryRun defaults to true', async () => {
     const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
     const r = await http.post('/api/users/sync-entra').set('Authorization', admin).send({});

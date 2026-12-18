@@ -41,6 +41,7 @@ const userSchema = z.object({
   status: z.number().int(),
   lastLoginAt: z.string().nullable(),
   azureLinked: z.boolean(),
+  ssoEnabled: z.boolean().default(true),
   bookingEmployeeRef: z.string().nullable(),
   employeeCode: z.string().nullable().default(null),
   mobileAccess: mobileAccessSchema.nullable().default(null),
@@ -95,7 +96,13 @@ export type UserRow = z.infer<typeof userSchema>;
 export type RoleRow = z.infer<typeof roleSchema>;
 export type RolesResponse = Awaited<ReturnType<typeof rolesApi.list>>;
 
-export type UserQuery = { page: number; pageSize: number; q?: string | undefined };
+export type UserAccountType = 'mobile' | 'web';
+export type UserQuery = {
+  page: number;
+  pageSize: number;
+  q?: string | undefined;
+  accountType?: UserAccountType | undefined;
+};
 
 export type CreateUserPayload = {
   username: string;
@@ -107,7 +114,7 @@ export type CreateUserPayload = {
   password?: string;
   azureObjectId?: string;
   bookingEmployeeRef?: string;
-  employeeCode?: string;
+  employeeCode: string;
 };
 
 export type UpdateUserPayload = {
@@ -119,6 +126,7 @@ export type UpdateUserPayload = {
   roleCode?: string;
   password?: string;
   azureObjectId?: string | null;
+  ssoEnabled?: boolean;
   bookingEmployeeRef?: string | null;
   employeeCode?: string | null;
 };
@@ -197,7 +205,12 @@ export const usersApi = {
   list: (query: UserQuery) =>
     api
       .get<unknown>('/users', {
-        params: { page: query.page, pageSize: query.pageSize, ...(query.q ? { q: query.q } : {}) },
+        params: {
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(query.q ? { q: query.q } : {}),
+          ...(query.accountType ? { accountType: query.accountType } : {}),
+        },
       })
       .then(({ data }) => userPageSchema.parse(data)),
   create: (payload: CreateUserPayload) =>

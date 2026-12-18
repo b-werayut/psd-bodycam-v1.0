@@ -188,6 +188,8 @@ describe('EntraUsersPage', () => {
       expect(within(dialog).getByRole('option', { name: 'เจ้าหน้าที่ปฏิบัติการ' })).toBeInTheDocument(),
     );
     await user.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'OPERATOR');
+    const employeeFields = within(dialog).getAllByLabelText(t('users.form.employeeCode'));
+    for (const [index, field] of employeeFields.entries()) await user.type(field, `EMP-${index + 1}`);
     await user.click(
       within(dialog).getByRole('button', { name: t('users.entraSync.bulk.confirm', { count: 3 }) }),
     );
@@ -211,6 +213,7 @@ describe('EntraUsersPage', () => {
         email: 'somchai@psd.co.th',
         roleCode: 'OPERATOR',
         azureObjectId: 'oid-somchai',
+        employeeCode: 'EMP-1',
       },
       {
         username: 'somkid',
@@ -218,6 +221,7 @@ describe('EntraUsersPage', () => {
         email: 'somkid@psd.co.th',
         roleCode: 'OPERATOR',
         azureObjectId: 'oid-somkid',
+        employeeCode: 'EMP-2',
       },
       {
         username: 'somying',
@@ -225,6 +229,7 @@ describe('EntraUsersPage', () => {
         email: 'somying@psd.co.th',
         roleCode: 'OPERATOR',
         azureObjectId: 'oid-somying',
+        employeeCode: 'EMP-3',
       },
     ]);
 
@@ -333,6 +338,7 @@ describe('EntraUsersPage', () => {
       expect(within(dialog).getByRole('option', { name: 'ผู้ดูข้อมูล' })).toBeInTheDocument(),
     );
     await user.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'VIEWER');
+    await user.type(within(dialog).getByLabelText(t('users.form.employeeCode')), 'EMP-1');
     expect(within(dialog).queryByText(t('users.form.setupCodeCreateHint'))).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: t('users.form.create') }));
 
@@ -343,6 +349,7 @@ describe('EntraUsersPage', () => {
       email: 'somchai@psd.co.th',
       roleCode: 'VIEWER',
       azureObjectId: 'oid-somchai',
+      employeeCode: 'EMP-1',
     });
   });
 

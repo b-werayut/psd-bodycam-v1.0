@@ -149,7 +149,7 @@ export class AuthService {
     const identity = await this.entra.verify(idToken);
     const select = () =>
       this.db
-        .select({ ...userColumns, Status: Users.Status })
+        .select({ ...userColumns, Status: Users.Status, SsoEnabled: Users.SsoEnabled, SsoVersion: Users.SsoVersion })
         .from(Users)
         .innerJoin(Roles, eq(Roles.Id, Users.RoleId));
     const [byOid] = await select()
@@ -187,6 +187,14 @@ export class AuthService {
       });
       throw disabled();
     }
+    const denySso = () => {
+      this.audit({
+        action: 'LOGIN_SSO_DENIED', userId: user.Id, username: user.Username, role: user.RoleCode,
+        result: 2, changes: { reason: 'sso-disabled' },
+      });
+      throw new AppException(403, 'SSO_DISABLED_FOR_USER', 'บัญชีนี้ถูกปิดการเข้าสู่ระบบผ่าน Microsoft กรุณาใช้ชื่อผู้ใช้และรหัสผ่าน');
+    };
+    if (!user.SsoEnabled) denySso();
     if (device && !isMobileRole(user.RoleCode)) {
       this.audit({
         action: 'LOGIN_SSO_DENIED',
@@ -199,16 +207,20 @@ export class AuthService {
       throw mobileRoleNotAllowed();
     }
 
-    await this.db
+    const [updated] = await this.db
       .update(Users)
       .set({ AzureObjectId: identity.objectId, FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
-      .where(eq(Users.Id, user.Id));
+      .where(and(eq(Users.Id, user.Id), eq(Users.SsoEnabled, true), eq(Users.SsoVersion, user.SsoVersion)))
+      .returning({ id: Users.Id });
+    if (!updated) denySso();
     if (!byOid) emitUsersChanged(this.realtime);
     const changes = {
       ...(byOid ? {} : { linkedAzureAccount: true }),
       ...(device ? { bindingTicket: true } : {}),
     };
-    const result = device ? await bindingRequiredFor(this.db, user.Id, device, 'login') : await this.signIn(user);
+    const result = device
+      ? await bindingRequiredFor(this.db, user.Id, device, 'login', undefined, user.SsoVersion)
+      : await this.signIn(user, user.SsoVersion);
     this.audit({
       action: 'LOGIN_SSO',
       userId: user.Id,
@@ -220,7 +232,7 @@ export class AuthService {
     return result;
   }
 
-  async signInBoundDevice(userId: bigint, userDeviceId: bigint): Promise<SignedIn> {
+  async signInBoundDevice(userId: bigint, userDeviceId: bigint, ssoVersion: number | null = null): Promise<SignedIn> {
     const user = await this.activeUser(userId);
     if (!user || !isMobileRole(user.RoleCode)) throw deviceRevoked();
     const [device] = await this.db
@@ -236,9 +248,9 @@ export class AuthService {
       );
     if (!device) throw deviceRevoked();
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
-    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, userDeviceId);
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, userDeviceId, ssoVersion);
     return {
-      accessToken: await this.accessToken(user, permissions, userDeviceId),
+      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion),
       refreshToken,
       user: toAuthUserView(user, permissions),
       device: { id: userDeviceId.toString(), installationId: device.installationId },
@@ -246,7 +258,7 @@ export class AuthService {
   }
 
   async refresh(raw: string): Promise<SignedIn> {
-    const { userId, newRaw, userDeviceId } = await this.tokens.rotate(raw);
+    const { userId, newRaw, userDeviceId, ssoVersion } = await this.tokens.rotate(raw);
     const user = await this.activeUser(userId);
     if (!user) {
       await this.tokens.revokeAllForUser(userId);
@@ -258,7 +270,7 @@ export class AuthService {
     }
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
     return {
-      accessToken: await this.accessToken(user, permissions, userDeviceId),
+      accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion),
       refreshToken: newRaw,
       user: toAuthUserView(user, permissions),
       device: null,
@@ -370,11 +382,11 @@ export class AuthService {
     });
   }
 
-  private async signIn(user: UserWithRole): Promise<SignedIn> {
+  private async signIn(user: UserWithRole, ssoVersion: number | null = null): Promise<SignedIn> {
     const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
-    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, null);
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, null, ssoVersion);
     return {
-      accessToken: await this.accessToken(user, permissions, null),
+      accessToken: await this.accessToken(user, permissions, null, ssoVersion),
       refreshToken,
       user: toAuthUserView(user, permissions),
       device: null,
@@ -385,6 +397,7 @@ export class AuthService {
     user: UserWithRole,
     permissions: AuthUserView['permissions'],
     userDeviceId: bigint | null = null,
+    ssoVersion: number | null = null,
   ): Promise<string> {
     return signAccessToken({
       sub: user.Id.toString(),
@@ -392,6 +405,7 @@ export class AuthService {
       roleId: user.RoleId.toString(),
       roleCode: user.RoleCode as RoleCode,
       permissions,
+      ssoVersion,
       ...(userDeviceId !== null ? { did: userDeviceId.toString() } : {}),
     });
   }

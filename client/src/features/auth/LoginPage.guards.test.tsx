@@ -6,7 +6,6 @@ import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { useAuthStore } from '@/stores/authStore';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { authApi } from './auth.api';
-import { resolveLoginDestination } from './loginDestination';
 import { loginMethodsOf } from './loginOptions';
 import { LoginPage } from './LoginPage';
 import { startAzureSignIn } from './msalClient';
@@ -19,7 +18,6 @@ vi.mock('./msalClient', () => ({
   completeAzureSignIn: vi.fn(),
   clearAzureSession: vi.fn(),
 }));
-vi.mock('./loginDestination', () => ({ resolveLoginDestination: vi.fn() }));
 vi.mock('./loginOptions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./loginOptions')>();
   return { ...actual, loginMethodsOf: vi.fn(actual.loginMethodsOf) };
@@ -30,17 +28,6 @@ class ResizeObserverStub {
   unobserve() {}
   disconnect() {}
 }
-
-const USER = {
-  id: 'u1',
-  username: 'operator',
-  roleCode: 'OPERATOR' as const,
-  roleName: 'Operator',
-  firstName: 'Operator',
-  lastName: '',
-  email: null,
-  permissions: [],
-};
 
 function renderLogin() {
   return render(
@@ -68,26 +55,6 @@ describe('LoginPage defensive guards', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
-  });
-
-  it('a blocked destination without its path still raises the notice with an empty path', async () => {
-    vi.mocked(authApi.config).mockResolvedValue({
-      sso: { enabled: false },
-      passwordLogin: { enabled: true },
-    });
-    vi.mocked(resolveLoginDestination).mockReturnValue({ to: '/', blocked: true });
-    vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'token', user: USER });
-
-    renderLogin();
-    fireEvent.change(await screen.findByLabelText('ชื่อผู้ใช้'), { target: { value: 'operator' } });
-    fireEvent.change(screen.getByLabelText('รหัสผ่าน'), { target: { value: 'secret' } });
-    fireEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }));
-
-    expect(await screen.findByText('home')).toBeInTheDocument();
-    expect(useAuthStore.getState().notice).toEqual({
-      key: 'auth.destinationBlocked',
-      params: { path: '' },
-    });
   });
 
   it('the SSO button does nothing when the loaded config has SSO turned off', async () => {

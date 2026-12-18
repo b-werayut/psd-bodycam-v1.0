@@ -29,7 +29,7 @@ const subscribe = createRealtimeSubscribe({
 const user: UserRow = {
   id: '21', username: 'lead21', firstName: 'Somchai', lastName: 'Test',
   email: null, phone: null, roleId: '3', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม',
-  status: 1, lastLoginAt: null, azureLinked: false, bookingEmployeeRef: null,
+  status: 1, lastLoginAt: null, azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null,
   employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
 };
 let linked: boolean;

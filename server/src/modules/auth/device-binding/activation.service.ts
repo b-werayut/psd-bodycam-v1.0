@@ -99,6 +99,7 @@ export class ActivationService {
         deviceName: verdict.deviceName,
         purpose: 'activation',
         stamp: await credentialStampOf(this.db, verdict.userId),
+        ssoVersion: null,
       },
       streamUrlKey(),
     );

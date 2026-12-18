@@ -49,9 +49,21 @@ afterAll(async () => {
   await ctx.close();
 });
 
-const post = (body: object) => http.post('/api/users').set('Authorization', admin).send(body);
+const post = (body: { username: string } & Record<string, unknown>) =>
+  http.post('/api/users').set('Authorization', admin).send({ employeeCode: body.username.trim().toLowerCase(), ...body });
 
 describe('POST /api/users', () => {
+  it('requires a non-blank employee code when creating any role', async () => {
+    for (const roleCode of ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER', 'TEAM_LEADER']) {
+      for (const employeeCode of [undefined, null, '', '   ', 123, 'x'.repeat(33)]) {
+        const response = await http.post('/api/users').set('Authorization', admin).send({
+          username: `${PREFIX}required`, firstName: 'Test', lastName: '', roleCode, employeeCode,
+        });
+        expect([response.status, response.body.code]).toEqual([400, 'VALIDATION_FAILED']);
+      }
+    }
+    expect(await sql`select 1 from "Users" where "Username" = ${`${PREFIX}required`}`).toHaveLength(0);
+  });
   it('creates TEAM_LEADER accounts without access to web administration', async () => {
     const username = `${PREFIX}teamleader`;
     const created = await post({ username, firstName: 'หัวหน้า', lastName: 'ทีม', roleCode: 'TEAM_LEADER' });
@@ -136,6 +148,36 @@ describe('POST /api/users', () => {
 });
 
 describe('GET /api/users', () => {
+  it('filters mobile and web roles before pagination, including mobile accounts without devices', async () => {
+    for (const suffix of ['leader1', 'leader2']) {
+      expect((await post({ username: `${PREFIX}${suffix}`, firstName: 'Leader', lastName: '', roleCode: 'TEAM_LEADER' })).status).toBe(201);
+    }
+    expect((await post({ username: `${PREFIX}webadmin`, firstName: 'Admin', lastName: '', roleCode: 'ADMIN' })).status).toBe(201);
+    for (const page of [1, 2]) {
+      const mobile = await http.get('/api/users').query({ q: PREFIX, accountType: 'mobile', page, pageSize: 1 }).set('Authorization', admin);
+      expect(mobile.status).toBe(200);
+      expect(mobile.body).toMatchObject({ total: 2, page, pageSize: 1 });
+      expect(mobile.body.data).toHaveLength(1);
+      expect(mobile.body.data[0]).toMatchObject({ username: `${PREFIX}leader${page}`, roleCode: 'TEAM_LEADER', mobileAccess: { boundDeviceCount: 0 } });
+    }
+    const web = await http.get('/api/users').query({ q: PREFIX, accountType: 'web' }).set('Authorization', admin);
+    expect(web.status).toBe(200);
+    expect(web.body.total).toBe(4);
+    expect(web.body.data.map((user: { roleCode: string }) => user.roleCode).sort()).toEqual(['ADMIN', 'OPERATOR', 'SUPER_ADMIN', 'VIEWER']);
+
+    await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Username" = ${`${PREFIX}webadmin`}`;
+    const webAdmin = await bearerFor(http, `${PREFIX}webadmin`, PASSWORD);
+    const visible = await http.get('/api/users').query({ q: PREFIX, accountType: 'web' }).set('Authorization', webAdmin);
+    expect(visible.status).toBe(200);
+    expect(visible.body.total).toBe(3);
+    expect(visible.body.data.map((user: { roleCode: string }) => user.roleCode).sort()).toEqual(['ADMIN', 'OPERATOR', 'VIEWER']);
+
+    const all = await http.get('/api/users').query({ q: PREFIX }).set('Authorization', admin);
+    expect(all.body.total).toBe(6);
+    const invalid = await http.get('/api/users').query({ accountType: 'other' }).set('Authorization', admin);
+    expect(invalid.status).toBe(400);
+  });
+
   it('does not expose the removed employees API', async () => {
     expect((await http.get('/api/employees').set('Authorization', admin)).status).toBe(404);
   });
@@ -146,6 +188,25 @@ describe('GET /api/users', () => {
       const r = await http.get('/api/users').query({ q }).set('Authorization', admin);
       expect(r.status).toBe(200);
       expect(r.body.data.map((u: { id: string }) => u.id)).toContain(created.body.id);
+    }
+  });
+
+  it('searches by full or partial employee code, including with an account type filter', async () => {
+    const mobile = await post({ username: `${PREFIX}mobile`, firstName: 'Mobile', lastName: '', roleCode: 'TEAM_LEADER', employeeCode: 'T7U-EMP-90127' });
+    const web = await post({ username: `${PREFIX}web`, firstName: 'Web', lastName: '', roleCode: 'OPERATOR', employeeCode: 'T7U-EMP-90128' });
+    expect([mobile.status, web.status]).toEqual([201, 201]);
+
+    const exact = await http.get('/api/users').query({ q: 't7u-emp-90127' }).set('Authorization', admin);
+    expect(exact.status).toBe(200);
+    expect(exact.body.data.map((user: { id: string }) => user.id)).toEqual([mobile.body.id]);
+
+    const partial = await http.get('/api/users').query({ q: 'EMP-9012', pageSize: 1 }).set('Authorization', admin);
+    expect(partial.status).toBe(200);
+    expect(partial.body).toMatchObject({ total: 2, pageSize: 1 });
+    for (const [accountType, id] of [['mobile', mobile.body.id], ['web', web.body.id]]) {
+      const filtered = await http.get('/api/users').query({ q: 'EMP-9012', accountType }).set('Authorization', admin);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.data.map((user: { id: string }) => user.id)).toEqual([id]);
     }
   });
 

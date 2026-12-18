@@ -4,6 +4,10 @@ import { PageQueryDto } from '../../../common/http/page-query.dto';
 
 export class QueryUsersDto extends PageQueryDto {
   @IsOptional()
+  @IsIn(['mobile', 'web'])
+  accountType?: 'mobile' | 'web';
+
+  @IsOptional()
   @IsString()
   @MaxLength(30)
   roleCode?: string;

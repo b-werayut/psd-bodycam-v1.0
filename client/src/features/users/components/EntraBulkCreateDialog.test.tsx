@@ -67,7 +67,7 @@ describe('EntraBulkCreateDialog', () => {
 
     const dialog = screen.getByRole('dialog', { name: t('users.entraSync.bulk.title') });
     const creatable = within(dialog).getByText('somchai', { selector: 'span' }).closest('li')!;
-    expect(creatable).toHaveTextContent(/^somchai· somchai@psd\.co\.th$/);
+    expect(creatable).toHaveTextContent('somchai· somchai@psd.co.th');
     const skipped = within(dialog)
       .getByRole('heading', { name: t('users.entraSync.bulk.skippedTitle', { count: 3 }) })
       .closest('section')!;
@@ -81,6 +81,10 @@ describe('EntraBulkCreateDialog', () => {
       expect(within(dialog).getByRole('option', { name: 'เจ้าหน้าที่ปฏิบัติการ' })).toBeInTheDocument(),
     );
     await user.selectOptions(within(dialog).getByLabelText(t('users.form.role')), 'OPERATOR');
+    const confirm = within(dialog).getByRole('button', { name: t('users.entraSync.bulk.confirm', { count: 1 }) });
+    expect(confirm).toBeDisabled();
+    await user.type(within(creatable).getByLabelText(t('users.form.employeeCode')), 'EMP-1');
+    expect(confirm).toBeEnabled();
     await user.click(
       within(dialog).getByRole('button', { name: t('users.entraSync.bulk.confirm', { count: 1 }) }),
     );
@@ -89,13 +93,14 @@ describe('EntraBulkCreateDialog', () => {
         name: t('users.entraSync.bulk.running', { done: 0, total: 1 }),
       }),
     ).toBeDisabled();
+    expect(api.post).toHaveBeenCalledWith('/users', expect.objectContaining({ employeeCode: 'EMP-1' }));
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
 
     created.resolve({ data: {
       id: '25', username: 'somchai', firstName: 'somchai', lastName: '', email: 'somchai@psd.co.th',
       phone: null, roleId: '3', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่ปฏิบัติการ',
-      status: 1, lastLoginAt: null, azureLinked: true, bookingEmployeeRef: null, employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: ['edit'],
+      status: 1, lastLoginAt: null, azureLinked: true, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: ['edit'],
     } });
     const summary = await within(dialog).findByText(
       t('users.entraSync.bulk.doneSummary', { created: 1, failed: 0 }),

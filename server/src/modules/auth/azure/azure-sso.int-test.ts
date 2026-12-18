@@ -4,6 +4,8 @@ import { SignJWT, exportJWK, generateKeyPair, type KeyLike } from 'jose';
 import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../../common/auth/password';
+import { signAccessToken, verifyAccessToken } from '../../../common/auth/access-token';
+import { bindDevice, deviceBody, mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../../test/mobile-session';
 import {
   bootHttpContext,
   createTestUsers,
@@ -40,6 +42,19 @@ const signIdToken = (over: { oid?: string; email?: string; aud?: string; iss?: s
     .sign(over.key ?? key);
 
 const azureLogin = (idToken: string) => http.post('/api/auth/azure').send({ idToken });
+const passwordLogin = (username = `${PREFIX}sso`) => http.post('/api/auth/login').send({ username, password: PASSWORD });
+const refreshCookieOf = (response: supertest.Response) => ([] as string[]).concat(response.headers['set-cookie'] ?? [])
+  .find((cookie) => cookie.startsWith('refresh_token='))!.split(';')[0];
+const refresh = (response: supertest.Response) => http.post('/api/auth/refresh').set('Cookie', refreshCookieOf(response));
+const me = (response: supertest.Response) => http.get('/api/auth/me').set('Authorization', `Bearer ${response.body.accessToken}`);
+const setSso = (id: string, admin: supertest.Response, ssoEnabled: boolean) => http.patch(`/api/users/${id}`)
+  .set('Authorization', `Bearer ${admin.body.accessToken}`).send({ ssoEnabled });
+const mobileRefresh = (response: supertest.Response) => http.post('/api/auth/refresh').set('x-refresh-token', response.body.refreshToken);
+const pinLogin = async (deviceId: string, device: TestDevice, pin = TEST_PIN) => {
+  const challenge = await http.post('/api/auth/pin/challenge').send({ deviceId });
+  expect(challenge.status).toBe(200);
+  return http.post('/api/auth/pin/login').send({ deviceId, challenge: challenge.body.challenge, signature: device.key.sign(challenge.body.challenge), pin });
+};
 
 const userRow = () =>
   sql`select "AzureObjectId", "FailedLoginCount", "LockedUntil", "LastLoginAt" from "Users"
@@ -68,6 +83,7 @@ beforeEach(async () => {
     [
       { username: `${PREFIX}sso`, role: 'OPERATOR', email: EMAIL },
       { username: `${PREFIX}other`, role: 'VIEWER', email: `${PREFIX}other@example.test` },
+      { username: `${PREFIX}admin`, role: 'SUPER_ADMIN' },
     ],
     await hashPassword(PASSWORD),
   );
@@ -196,6 +212,81 @@ describe('POST /api/auth/azure', () => {
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}other`, password: PASSWORD })).status).toBe(200);
   });
 
+  it('disabling SSO revokes SSO access and refresh tokens while password sessions continue, even after re-enabling', async () => {
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const legacy = await passwordLogin();
+    const legacyPayload = (await verifyAccessToken(legacy.body.accessToken))!;
+    delete legacyPayload.ssoVersion;
+    legacy.body.accessToken = await signAccessToken(legacyPayload);
+    await sql`update "RefreshTokens" set "SsoVersion" = 0 where "UserId" = ${legacy.body.user.id}`;
+    const local = await passwordLogin();
+    const originalSso = await azureLogin(await signIdToken());
+    const rotatedSso = await refresh(originalSso);
+    expect([admin.status, local.status, originalSso.status, rotatedSso.status]).toEqual([200, 200, 200, 200]);
+    expect((await me(legacy)).status).toBe(200);
+
+    const id = local.body.user.id;
+    const disabled = await setSso(id, admin, false);
+    expect(disabled.status).toBe(200);
+    expect(disabled.body).toMatchObject({ ssoEnabled: false, azureLinked: true });
+    expect((await userRow()).AzureObjectId).toBe(OID);
+    expect((await azureLogin(await signIdToken())).body.code).toBe('SSO_DISABLED_FOR_USER');
+    expect((await me(originalSso)).body.code).toBe('SSO_SESSION_REVOKED');
+    expect((await me(rotatedSso)).status).toBe(401);
+    expect((await refresh(rotatedSso)).status).toBe(401);
+    expect((await me(legacy)).status).toBe(401);
+    expect((await refresh(legacy)).status).toBe(401);
+    expect((await me(local)).status).toBe(200);
+    expect((await refresh(local)).status).toBe(200);
+
+    const freshLocal = await passwordLogin();
+    expect(freshLocal.status).toBe(200);
+    expect((await setSso(id, admin, true)).body.ssoEnabled).toBe(true);
+    expect((await me(originalSso)).body.code).toBe('SSO_SESSION_REVOKED');
+    expect((await me(rotatedSso)).body.code).toBe('SSO_SESSION_REVOKED');
+    expect((await refresh(originalSso)).body.code).toBe('REFRESH_INVALID');
+    expect((await refresh(rotatedSso)).body.code).toBe('REFRESH_INVALID');
+    expect((await me(legacy)).status).toBe(401);
+    expect((await refresh(legacy)).status).toBe(401);
+    expect((await refresh(freshLocal)).status).toBe(200);
+    const freshSso = await azureLogin(await signIdToken());
+    expect(freshSso.status).toBe(200);
+    expect((await verifyAccessToken(freshSso.body.accessToken))?.ssoVersion).toBe(2);
+    expect((await me(freshSso)).status).toBe(200);
+    expect((await refresh(freshSso)).status).toBe(200);
+  });
+
+  it('blocks SSO by email before linking and invalidates outstanding mobile SSO binding tickets', async () => {
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const local = await passwordLogin();
+    const id = local.body.user.id;
+    expect((await setSso(id, admin, false)).status).toBe(200);
+    expect((await azureLogin(await signIdToken())).body.code).toBe('SSO_DISABLED_FOR_USER');
+    expect((await userRow()).AzureObjectId).toBeNull();
+    expect((await setSso(id, admin, true)).status).toBe(200);
+    await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Id" = ${id}`;
+
+    const ssoDevice = testDevice();
+    const ssoLogin = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: deviceBody(ssoDevice) });
+    const bound = await bindDevice(http, ssoLogin.body.bindingTicket, ssoDevice);
+    expect(bound.status).toBe(200);
+    const device = testDevice();
+    const ticket = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: deviceBody(device) });
+    expect(ticket.status).toBe(200);
+    expect((await setSso(id, admin, false)).status).toBe(200);
+    expect((await bindDevice(http, ticket.body.bindingTicket, device)).body.code).toBe('BINDING_TICKET_INVALID');
+    expect((await me(bound)).status).toBe(401);
+    expect((await http.post('/api/auth/refresh').send({ refreshToken: bound.body.refreshToken })).status).toBe(401);
+    expect((await setSso(id, admin, true)).status).toBe(200);
+    expect((await bindDevice(http, ticket.body.bindingTicket, device)).body.code).toBe('BINDING_TICKET_INVALID');
+    expect((await me(bound)).status).toBe(401);
+    expect((await http.post('/api/auth/refresh').send({ refreshToken: bound.body.refreshToken })).status).toBe(401);
+    expect((await setSso(id, admin, false)).status).toBe(200);
+    const passwordTicket = await http.post('/api/auth/login').send({ username: `${PREFIX}sso`, password: PASSWORD, device: deviceBody(device) });
+    expect(passwordTicket.status).toBe(200);
+    expect((await bindDevice(http, passwordTicket.body.bindingTicket, device)).status).toBe(200);
+  });
+
   it('a team leader signing in from the app gets a binding ticket and no tokens', async () => {
     await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Username" = ${`${PREFIX}sso`}`;
     const installationId = '0b8f2c34-6a1e-4c2d-9f00-5f3a7d1e2b44';
@@ -207,6 +298,67 @@ describe('POST /api/auth/azure', () => {
     expect(r.body.refreshToken).toBeUndefined();
     expect(r.body.accessToken).toBeUndefined();
     expect(([] as string[]).concat(r.headers['set-cookie'] ?? []).some((c) => c.startsWith('refresh_token='))).toBe(false);
+  });
+
+  it('disabling SSO preserves the mobile password and PIN sessions, device keys, and new local logins', async () => {
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Username" = ${`${PREFIX}sso`}`;
+    const localDevice = testDevice();
+    const password = await mobileSignIn(http, `${PREFIX}sso`, PASSWORD, localDevice);
+    expect(password.status).toBe(200);
+    const id = password.body.user.id;
+
+    const ssoDevice = testDevice();
+    const ticket = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: deviceBody(ssoDevice) });
+    const sso = await bindDevice(http, ticket.body.bindingTicket, ssoDevice);
+    expect(sso.status).toBe(200);
+    const pin = await pinLogin(sso.body.device.id, ssoDevice);
+    expect(pin.status).toBe(200);
+
+    const pendingPassword = await http.post('/api/auth/login').send({ username: `${PREFIX}sso`, password: PASSWORD, device: deviceBody(localDevice) });
+    expect(pendingPassword.status).toBe(200);
+    const credentials = () => sql`select "Status", "PasswordHash", "PinHash" from "Users" where "Id" = ${id}`;
+    const devices = () => sql`select "Id", "IsRevoked", "BoundAt", "PublicKey", "RecoveryPublicKey" from "UserDevices" where "UserId" = ${id} order by "Id"`;
+    const beforeCredentials = await credentials();
+    const beforeDevices = await devices();
+    expect((await setSso(id, admin, false)).body.ssoEnabled).toBe(false);
+    expect(await credentials()).toEqual(beforeCredentials);
+    expect(await devices()).toEqual(beforeDevices);
+
+    expect((await me(sso)).body.code).toBe('SSO_SESSION_REVOKED');
+    expect((await mobileRefresh(sso)).body.code).toBe('REFRESH_INVALID');
+    for (const local of [password, pin]) {
+      expect((await verifyAccessToken(local.body.accessToken))?.ssoVersion).toBeNull();
+      expect((await me(local)).status).toBe(200);
+      const rotated = await mobileRefresh(local);
+      expect(rotated.status).toBe(200);
+      expect((await me(rotated)).status).toBe(200);
+    }
+
+    expect((await pinLogin(sso.body.device.id, ssoDevice, '999999')).body.code).toBe('PIN_INVALID');
+    const freshPin = await pinLogin(sso.body.device.id, ssoDevice);
+    expect(freshPin.status).toBe(200);
+    expect((await mobileRefresh(freshPin)).status).toBe(200);
+    expect((await bindDevice(http, pendingPassword.body.bindingTicket, localDevice)).status).toBe(200);
+    const freshPassword = await mobileSignIn(http, `${PREFIX}sso`, PASSWORD, localDevice);
+    expect(freshPassword.status).toBe(200);
+    expect((await mobileRefresh(freshPassword)).status).toBe(200);
+    expect((await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: deviceBody(ssoDevice) })).body.code).toBe('SSO_DISABLED_FOR_USER');
+  });
+
+  it('a mobile account without a password can still sign in with its previously bound PIN after SSO is disabled', async () => {
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    await sql`update "Users" set "PasswordHash" = null, "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Username" = ${`${PREFIX}sso`}`;
+    const device = testDevice();
+    const ticket = await http.post('/api/auth/azure').send({ idToken: await signIdToken(), device: deviceBody(device) });
+    const sso = await bindDevice(http, ticket.body.bindingTicket, device);
+    expect(sso.status).toBe(200);
+    expect((await setSso(sso.body.user.id, admin, false)).body.ssoEnabled).toBe(false);
+    expect((await me(sso)).status).toBe(401);
+    const pin = await pinLogin(sso.body.device.id, device);
+    expect(pin.status).toBe(200);
+    expect((await me(pin)).status).toBe(200);
+    expect((await http.post('/api/auth/login').send({ username: `${PREFIX}sso`, password: PASSWORD, device: deviceBody(device) })).body.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('another role signing in from the app ⇒ 403 MOBILE_ROLE_NOT_ALLOWED, audited as LOGIN_SSO_DENIED', async () => {

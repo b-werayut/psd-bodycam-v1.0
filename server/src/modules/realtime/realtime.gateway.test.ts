@@ -27,7 +27,7 @@ describe('RealtimeGateway', () => {
   });
 
   it('keeps a connection with no resolved access out of permission-specific rooms', async () => {
-    const socket = { data: { user: { sub: '31' } }, join: vi.fn() };
+    const socket = { data: { user: { sub: '31', ssoVersion: null } }, join: vi.fn() };
     await setup().handleConnection(socket as unknown as Socket);
 
     expect(socket.join).toHaveBeenCalledWith(['org', 'user:31']);

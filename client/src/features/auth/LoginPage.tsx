@@ -27,7 +27,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { authApi, type AuthConfig, type LoginResp } from './auth.api';
 import { AuthFormCard, type AuthFormView } from './AuthFormCard';
 import { preloadAuthReflection } from './AuthTransitionReflection';
-import { resolveLoginDestination } from './loginDestination';
 import { LoginPageLayout, LoginPageLoading } from './LoginPageLayout';
 import {
   isReturningFromAzure,
@@ -51,12 +50,10 @@ const FIELD_INVALID =
 
 type Phase = 'preparing' | 'idle' | 'redirecting' | 'exchanging' | 'submitting';
 type ConfigStatus = 'loading' | 'ready' | 'unavailable';
-const loginLocationSchema = z.object({ from: z.string().default('/') }).catch({ from: '/' });
 const prefillSchema = z.object({ username: z.string() }).catch({ username: '' });
 
 export function LoginPage() {
   const accessToken = useAuthStore((state) => state.accessToken);
-  const currentUser = useAuthStore((state) => state.user);
   const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useAppNavigate();
   const location = useLocation();
@@ -83,7 +80,6 @@ export function LoginPage() {
     if (signedOutNotice) useAuthStore.getState().consumeNotice();
   }, [signedOutNotice]);
 
-  const destinationRef = useRef(loginLocationSchema.parse(location.state).from);
   const methods = loginMethodsOf(config);
   const noMethodsConfigured = Boolean(config && !methods.sso && !methods.password);
   const busy = phase !== 'idle';
@@ -103,24 +99,11 @@ export function LoginPage() {
   };
 
   const finishSignIn = useCallback(
-    (response: LoginResp, rawDestination?: string) => {
-      const target = resolveLoginDestination(
-        rawDestination ?? destinationRef.current,
-        response.user.permissions,
-        response.user.roleCode,
-      );
-      destinationRef.current = target.to;
-
+    (response: LoginResp) => {
       resetQueryCache();
       resetRefreshState();
       setAuth(response.accessToken, response.user);
-      if (target.blocked) {
-        useAuthStore.getState().setNotice({
-          key: 'auth.destinationBlocked',
-          params: { path: target.blockedFrom ?? '' },
-        });
-      }
-      navigate(target.to, { replace: true });
+      navigate('/', { replace: true });
     },
     [navigate, setAuth],
   );
@@ -160,7 +143,7 @@ export function LoginPage() {
         setPhase('exchanging');
         const response = await authApi.loginWithAzure(result.idToken);
         await clearAzureSession(sso);
-        finishSignIn(response, result.state);
+        finishSignIn(response);
       } catch (cause) {
         await clearAzureSession(sso).catch(() => undefined);
         if (!isUserCancelled(cause)) {
@@ -187,7 +170,7 @@ export function LoginPage() {
     setErrorSource(null);
     setPhase('redirecting');
     try {
-      const started = await withTimeout(startAzureSignIn(sso, destinationRef.current), 15_000);
+      const started = await withTimeout(startAzureSignIn(sso), 15_000);
       if (started === TIMED_OUT) {
         setError({ key: 'auth.ssoErrorMicrosoft' });
         setErrorSource('sso');
@@ -249,12 +232,7 @@ export function LoginPage() {
   };
 
   if (accessToken) {
-    const target = resolveLoginDestination(
-      destinationRef.current,
-      currentUser?.permissions,
-      currentUser?.roleCode,
-    );
-    return <Navigate to={target.to} replace />;
+    return <Navigate to="/" replace />;
   }
 
   const errorText: string | null = error

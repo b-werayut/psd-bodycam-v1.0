@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
@@ -32,6 +33,7 @@ import {
 import type { EntraDirectoryRow } from '../entraSync';
 import { usersApi } from '../users.api';
 import { useAssignableRoles } from '../useAssignableRoles';
+import { EMPLOYEE_CODE_MAX, validateUserForm } from '../userForm';
 
 const listClassName =
   'flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border border-border px-3 py-2 text-sm';
@@ -45,7 +47,7 @@ export function EntraBulkCreateDialog({
 }) {
   const { t } = useLanguage();
   const qc = useQueryClient();
-  const [plan] = useState(() => planBulkCreate(rows));
+  const [plan, setPlan] = useState(() => planBulkCreate(rows));
   const [roleCode, setRoleCode] = useState('');
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -166,15 +168,40 @@ export function EntraBulkCreateDialog({
                       )}
                     </li>
                   ))
-                : creatable.map((candidate) => (
-                    <li key={candidate.oid} className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="nwl-mono text-xs">{candidate.values.username}</span>
-                      <span className="text-muted-foreground">
-                        · {candidate.upn}
-                        {candidate.displayName ? ` · ${candidate.displayName}` : ''}
-                      </span>
+                : creatable.map((candidate) => {
+                  const error = validateUserForm(candidate.values, { requireEmployeeCode: true }).employeeCode;
+                  return (
+                    <li key={candidate.oid} className="grid gap-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
+                      <div className="flex flex-wrap items-baseline gap-x-2 break-all">
+                        <span className="nwl-mono text-xs">{candidate.values.username}</span>
+                        <span className="text-muted-foreground">
+                          · {candidate.upn}
+                          {candidate.displayName ? ` · ${candidate.displayName}` : ''}
+                        </span>
+                      </div>
+                      <FormField
+                        id={`entra-employee-code-${candidate.oid}`}
+                        label={t('users.form.employeeCode')}
+                        error={error ? t(error) : undefined}
+                      >
+                        <Input
+                          id={`entra-employee-code-${candidate.oid}`}
+                          required
+                          disabled={running}
+                          value={candidate.values.employeeCode}
+                          placeholder={t('users.form.employeeCodePlaceholder')}
+                          maxLength={EMPLOYEE_CODE_MAX + 10}
+                          onChange={(event) => {
+                            const employeeCode = event.target.value;
+                            setPlan((previous) => previous.map((row) => row.oid === candidate.oid
+                              ? { ...row, values: { ...row.values, employeeCode } }
+                              : row));
+                          }}
+                        />
+                      </FormField>
                     </li>
-                  ))}
+                  );
+                })}
             </ul>
           </section>
 

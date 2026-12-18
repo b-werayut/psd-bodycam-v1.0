@@ -47,10 +47,11 @@ import { SETUP_CODE_REQUESTS_KEY, useSetupCodeRequests } from './setupCodeReques
 import { usersTabOf, USERS_TAB_PARAM, type UsersTab } from './usersTab';
 import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
-import { USER_STATUS, usersApi, type UserRow } from './users.api';
+import { USER_STATUS, usersApi, type UserAccountType, type UserRow } from './users.api';
 import { USERS_REFETCH_MS } from './userRefresh';
 
 const PAGE_SIZE = 50;
+const ACCOUNT_FILTERS = ['all', 'mobile', 'web'] as const;
 
 const STATUS_KEY: Record<number, TranslationKey> = {
   [USER_STATUS.ACTIVE]: 'users.status.active',
@@ -89,6 +90,7 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [accountType, setAccountType] = useState<UserAccountType | 'all'>('all');
   const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
   const [devicesOf, setDevicesOf] = useState<UserRow | null>(null);
   const [error, setError] = useState<{ titleKey: TranslationKey; message: string } | null>(null);
@@ -106,8 +108,13 @@ export function UsersPage() {
   }, [search]);
 
   const query = useQuery({
-    queryKey: ['users', 'list', { page, q }],
-    queryFn: () => usersApi.list({ page, pageSize: PAGE_SIZE, q: q || undefined }),
+    queryKey: ['users', 'list', { page, q, accountType }],
+    queryFn: () => usersApi.list({
+      page,
+      pageSize: PAGE_SIZE,
+      q: q || undefined,
+      accountType: accountType === 'all' ? undefined : accountType,
+    }),
     refetchInterval: tab === 'users' ? USERS_REFETCH_MS : false,
   });
 
@@ -252,6 +259,28 @@ export function UsersPage() {
             className="min-h-11 pl-9"
           />
         </div>
+        <div
+          role="group"
+          aria-label={t('users.filter.label')}
+          className="flex w-full gap-1 rounded-lg border border-border bg-muted p-1 sm:w-auto"
+        >
+          {ACCOUNT_FILTERS.map((value) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant={accountType === value ? 'default' : 'ghost'}
+              aria-pressed={accountType === value}
+              className="flex-1 sm:flex-none"
+              onClick={() => {
+                setAccountType(value);
+                setPage(1);
+              }}
+            >
+              {t(`users.filter.${value}`)}
+            </Button>
+          ))}
+        </div>
         {canManage ? <div className="sm:ml-auto">{addButton}</div> : null}
       </DataToolbar>
 
@@ -286,17 +315,18 @@ export function UsersPage() {
           <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
           <AsyncState
-            state={q ? 'filtered-empty' : 'empty'}
+            state={q || accountType !== 'all' ? 'filtered-empty' : 'empty'}
             {...asyncCopy}
           />
         ) : (
-          <Table className="min-w-[1080px]">
+          <Table className="min-w-[1200px]">
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead className="z-20 w-40 min-w-32 bg-muted sm:sticky sm:left-0">{t('users.column.username')}</TableHead>
                 <TableHead>{t('users.column.name')}</TableHead>
                 <TableHead>{t('users.column.role')}</TableHead>
+                <TableHead>{t('users.column.accessStatus')}</TableHead>
                 <TableHead>{t('users.column.email')}</TableHead>
                 <TableHead>{t('users.column.phone')}</TableHead>
                 <TableHead>{t('users.column.azure')}</TableHead>
@@ -329,6 +359,8 @@ export function UsersPage() {
                   canUnlockSelfService ||
                   canIssueSetupCode;
                 const setupBadge = passwordSetupBadge(user.passwordSetup);
+                const missingEmployeeRef = user.roleCode === 'TEAM_LEADER' && !user.bookingEmployeeRef;
+                const hasAccessStatus = missingEmployeeRef || user.mobileAccess || user.passwordSetup?.requestedAt || setupBadge;
                 return (
                   <TableRow key={user.id}>
                     <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
@@ -341,9 +373,12 @@ export function UsersPage() {
                       </span>
                     </TableCell>
                     <TableCell className="text-sm">
+                      {user.roleName}
+                    </TableCell>
+                    <TableCell>
                       <span className="flex flex-col items-start gap-1">
-                        <span>{user.roleName}</span>
-                        {user.roleCode === 'TEAM_LEADER' && !user.bookingEmployeeRef ? (
+                        {!hasAccessStatus ? <span className="text-muted-foreground">—</span> : null}
+                        {missingEmployeeRef ? (
                           <StatusBadge tone="warning">{t('users.employeeRefMissing')}</StatusBadge>
                         ) : null}
                         <MobileAccessBadges view={user.mobileAccess} />
@@ -363,9 +398,12 @@ export function UsersPage() {
                     <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap nwl-mono text-xs">{user.phone || '—'}</TableCell>
                     <TableCell>
-                      <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
-                        {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
-                      </StatusBadge>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
+                          {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
+                        </StatusBadge>
+                        {user.ssoEnabled === false ? <StatusBadge tone="warning">{t('users.azure.ssoDisabled')}</StatusBadge> : null}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">

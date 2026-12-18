@@ -78,9 +78,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
             : { pathname: '/login' }
         }
         replace
-        state={{
-          from: returningFromAzure ? loc.pathname : `${loc.pathname}${loc.search}${loc.hash}`,
-        }}
       />
     );
   }

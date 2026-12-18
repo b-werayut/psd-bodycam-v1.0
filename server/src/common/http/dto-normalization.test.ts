@@ -7,7 +7,7 @@ import { UpdateUserDeviceDto } from '../../modules/auth/dto/update-user-device.d
 import { CreateUserDto } from '../../modules/users/dto/create-user.dto';
 
 describe('HTTP input normalization', () => {
-  const user = { username: ' Camera.Operator ', firstName: ' Pat ', lastName: ' Example ', roleCode: 'OPERATOR' };
+  const user = { username: ' Camera.Operator ', firstName: ' Pat ', lastName: ' Example ', roleCode: 'OPERATOR', employeeCode: 'EMP-123' };
   const device = { installationId: '05eded88-f1ee-4a02-8e74-0cd4a28e713e', platform: 1 };
 
   it('trims user profile fields and treats a blank optional string as omitted', () => {

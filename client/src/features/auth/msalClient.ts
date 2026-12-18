@@ -31,9 +31,9 @@ export function getMsal(sso: EnabledSso): Promise<IPublicClientApplication> {
   return instance;
 }
 
-export async function startAzureSignIn(sso: EnabledSso, destination: string): Promise<void> {
+export async function startAzureSignIn(sso: EnabledSso): Promise<void> {
   const app = await getMsal(sso);
-  const request = { scopes: AZURE_SCOPES, state: destination };
+  const request = { scopes: AZURE_SCOPES };
   try {
     await app.loginRedirect(request);
   } catch (cause) {

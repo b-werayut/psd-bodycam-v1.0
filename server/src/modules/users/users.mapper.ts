@@ -27,6 +27,7 @@ export type UserRowView = {
   status: number;
   lastLoginAt: string | null;
   azureLinked: boolean;
+  ssoEnabled: boolean;
   bookingEmployeeRef: string | null;
   employeeCode: string | null;
   mobileAccess: MobileAccessView | null;
@@ -49,6 +50,7 @@ export type UserJoinedRow = {
   Status: number;
   LastLoginAt: Date | null;
   AzureObjectId: string | null;
+  SsoEnabled: boolean;
   BookingEmployeeRef: string | null;
   EmployeeCode: string | null;
   SetupCodeExpiresAt: Date | null;
@@ -101,6 +103,7 @@ export function toUserRow(row: UserJoinedRow, actor: AuthUser, now = new Date())
     status: row.Status,
     lastLoginAt: row.LastLoginAt?.toISOString() ?? null,
     azureLinked: row.AzureObjectId !== null,
+    ssoEnabled: row.SsoEnabled,
     bookingEmployeeRef: row.BookingEmployeeRef,
     employeeCode: row.EmployeeCode,
     mobileAccess: mobileAccessOf(row),
