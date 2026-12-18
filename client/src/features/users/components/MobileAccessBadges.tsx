@@ -13,7 +13,7 @@ function badgeParams(badge: MobileAccessBadge, language: Language): TranslationP
 
 export function MobileAccessBadges({ view }: { view: MobileAccessView | null }) {
   const { t, language } = useLanguage();
-  const badges = mobileAccessBadges(view, new Date());
+  const badges = mobileAccessBadges(view);
   if (badges.length === 0) return null;
   return (
     <>

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/apiClient';
 import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
+import { formatDateTime } from '@/lib/time';
 import { UsersPage } from './UsersPage';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { UserQuery, UserRow } from './users.api';
@@ -200,11 +201,16 @@ describe('UsersPage', () => {
     );
   });
 
-  it('team leader without employee ref shows warning badge', async () => {
+  it('shows only device count and last binding time for mobile accounts regardless of the Booking ref', async () => {
     signIn(['users:read']);
+    const boundAt = '2026-11-01T12:00:00Z';
+    const mobileAccess = {
+      state: 'active' as const, boundDeviceCount: 2, lastBoundAt: boundAt,
+      lastSelfResetAt: '2026-12-15T12:00:00Z', selfServiceLocked: true, pendingActivationRequestId: '12',
+    };
     const leaders = [
-      row({ id: '21', username: 'lead_missing', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม' }),
-      row({ id: '22', username: 'lead_linked', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', bookingEmployeeRef: 'EMP-2' }),
+      row({ id: '21', username: 'lead_missing', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', mobileAccess }),
+      row({ id: '22', username: 'lead_linked', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', bookingEmployeeRef: 'EMP-2', mobileAccess }),
       row({ id: '23', username: 'operator_plain' }),
     ];
     vi.mocked(api.get).mockImplementation((url: string) =>
@@ -217,10 +223,12 @@ describe('UsersPage', () => {
     const missing = (await screen.findByText('lead_missing')).closest('tr')!;
     const cells = within(missing).getAllByRole('cell');
     expect(cells[2]).toHaveTextContent(/^หัวหน้าทีม$/);
-    expect(within(cells[3]!).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
+    const expectedBadges = [t('users.mobile.active', { count: 2 }), t('users.mobile.lastBound', { time: formatDateTime(boundAt, 'th') })];
+    expect(Array.from(cells[3]!.querySelectorAll('[data-tone]'), (badge) => badge.textContent)).toEqual(expectedBadges);
     expect(within(cells[8]!).getByText(t('users.status.active'))).toBeInTheDocument();
-    expect(within(screen.getByText('lead_linked').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
-    expect(within(screen.getByText('operator_plain').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
+    const linkedCell = within(screen.getByText('lead_linked').closest('tr')!).getAllByRole('cell')[3]!;
+    expect(Array.from(linkedCell.querySelectorAll('[data-tone]'), (badge) => badge.textContent)).toEqual(expectedBadges);
+    expect(within(screen.getByText('operator_plain').closest('tr')!).getAllByRole('cell')[3]).toHaveTextContent(/^—$/);
   });
 
   it('shows the last login in Bangkok time', async () => {
@@ -698,9 +706,7 @@ describe('UsersPage mobile access', () => {
     renderUsersPage();
 
     const tr = (await screen.findByText('lead1')).closest('tr')!;
-    expect(within(tr).getByText(t('users.mobile.pending'))).toBeInTheDocument();
-    expect(within(tr).getByText(t('users.mobile.activationRequested'))).toBeInTheDocument();
-    expect(within(tr).getByText(t('users.mobile.selfServiceLocked'))).toBeInTheDocument();
+    expect(within(tr).getAllByRole('cell')[3]).toHaveTextContent(new RegExp(`^${t('users.mobile.pending')}$`));
     expect(within(tr).getByText('EMP-0002')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }));

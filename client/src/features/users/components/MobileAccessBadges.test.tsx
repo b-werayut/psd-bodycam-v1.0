@@ -7,22 +7,24 @@ import { renderWithProviders } from '../testUtils';
 import { MobileAccessBadges } from './MobileAccessBadges';
 
 describe('MobileAccessBadges', () => {
-  it('shows the time on a recently bound badge', () => {
-    const boundAt = new Date(Date.now() - 60_000).toISOString();
+  it('shows only the linked device count and the last binding time', () => {
+    const boundAt = '2026-11-01T12:00:00Z';
     renderWithProviders(
       <MobileAccessBadges
         view={{
           state: 'active',
           boundDeviceCount: 1,
           lastBoundAt: boundAt,
-          lastSelfResetAt: null,
-          selfServiceLocked: false,
+          lastSelfResetAt: '2026-12-15T12:00:00Z',
+          selfServiceLocked: true,
           pendingActivationRequestId: null,
         }}
       />,
     );
     expect(
-      screen.getByText(translate('th', 'users.mobile.recentlyBound', { time: formatDateTime(boundAt, 'th') })),
+      screen.getByText(translate('th', 'users.mobile.lastBound', { time: formatDateTime(boundAt, 'th') })),
     ).toBeInTheDocument();
+    expect(screen.getByText(translate('th', 'users.mobile.active', { count: 1 }))).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-tone]')).toHaveLength(2);
   });
 });

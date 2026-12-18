@@ -369,9 +369,10 @@ export function UsersPage() {
                   canManageDevices ||
                   canUnlockSelfService ||
                   canIssueSetupCode;
-                const setupBadge = passwordSetupBadge(user.passwordSetup);
-                const missingEmployeeRef = user.roleCode === 'TEAM_LEADER' && !user.bookingEmployeeRef;
-                const hasAccessStatus = missingEmployeeRef || user.mobileAccess || user.passwordSetup?.requestedAt || setupBadge;
+                const isMobileUser = user.roleCode === 'TEAM_LEADER';
+                const setupBadge = isMobileUser ? null : passwordSetupBadge(user.passwordSetup);
+                const setupRequested = !isMobileUser && Boolean(user.passwordSetup?.requestedAt);
+                const hasAccessStatus = user.mobileAccess || setupRequested || setupBadge;
                 return (
                   <TableRow key={user.id}>
                     <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
@@ -389,11 +390,8 @@ export function UsersPage() {
                     <TableCell>
                       <span className="flex flex-col items-start gap-1">
                         {!hasAccessStatus ? <span className="text-muted-foreground">—</span> : null}
-                        {missingEmployeeRef ? (
-                          <StatusBadge tone="warning">{t('users.employeeRefMissing')}</StatusBadge>
-                        ) : null}
                         <MobileAccessBadges view={user.mobileAccess} />
-                        {user.passwordSetup?.requestedAt ? (
+                        {setupRequested ? (
                           <StatusBadge tone="info">{t('users.setupRequest.badge')}</StatusBadge>
                         ) : null}
                         {setupBadge ? (
