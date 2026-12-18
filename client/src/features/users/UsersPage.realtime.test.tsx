@@ -33,18 +33,20 @@ const user: UserRow = {
   employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
 };
 let linked: boolean;
+let ssoEnabled: boolean;
 let deviceName: string;
 
 beforeEach(() => {
   vi.useFakeTimers();
   linked = false;
+  ssoEnabled = true;
   deviceName = 'Old phone';
   realtime.connected = true;
   listeners.clear();
   signIn(['users:read']);
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url === '/users') return Promise.resolve({ data: {
-      data: [{ ...user, azureLinked: linked }], page: 1, pageSize: 50, total: 1,
+      data: [{ ...user, azureLinked: linked, ssoEnabled }], page: 1, pageSize: 50, total: 1,
     } });
     if (url === '/users/21/devices') return Promise.resolve({ data: { data: [{
       id: '8', installationId: 'install-8', platform: 1, deviceName,
@@ -88,6 +90,7 @@ it('updates a read-only user table after an external account change and batches 
   await flush();
   expect(within(screen.getByText('lead21').closest('tr')!).getByText(translate('th', 'users.azure.notLinked'))).toBeInTheDocument();
   linked = true;
+  ssoEnabled = false;
   const before = vi.mocked(api.get).mock.calls.filter(([url]) => url === '/users').length;
   act(() => {
     listeners.get('users:changed')?.({});
@@ -95,6 +98,7 @@ it('updates a read-only user table after an external account change and batches 
   });
   await flush(600);
   expect(linkedBadge()).toBeInTheDocument();
+  expect(within(screen.getByText('lead21').closest('tr')!).getByText(translate('th', 'users.sso.disabled'))).toBeInTheDocument();
   expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/users')).toHaveLength(before + 1);
   view.unmount();
   expect(listeners.has('users:changed')).toBe(false);

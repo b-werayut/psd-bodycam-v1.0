@@ -36,6 +36,7 @@ import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
+import { cn } from '@/lib/utils';
 import { ActivationRequestsPanel } from './components/ActivationRequestsPanel';
 import { MobileAccessBadges } from './components/MobileAccessBadges';
 import { RolePermissionsPanel } from './components/RolePermissionsPanel';
@@ -133,6 +134,25 @@ export function UsersPage() {
       const { message } = apiErrorOf(accessError, t);
       setError({ titleKey: 'users.accessFailed', message });
       actionToast.error(t('users.accessFailed'), message);
+    },
+  });
+
+  const setSso = useMutation({
+    mutationFn: ({ user, enabled }: { user: UserRow; enabled: boolean }) =>
+      usersApi.update(user.id, { ssoEnabled: enabled }),
+    onSuccess: async (saved, { user }) => {
+      setError(null);
+      await qc.cancelQueries({ queryKey: ['users', 'list'] });
+      qc.setQueriesData<Awaited<ReturnType<typeof usersApi.list>>>({ queryKey: ['users', 'list'] }, (current) =>
+        current && { ...current, data: current.data.map((row) => row.id === saved.id ? { ...row, ssoEnabled: saved.ssoEnabled } : row) },
+      );
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      actionToast.success(t(saved.ssoEnabled ? 'users.sso.enabledToast' : 'users.sso.disabledToast'), t('users.toastBody', { name: user.username }));
+    },
+    onError: (ssoError) => {
+      const { message } = apiErrorOf(ssoError, t);
+      setError({ titleKey: 'users.sso.failed', message });
+      actionToast.error(t('users.sso.failed'), message);
     },
   });
 
@@ -259,28 +279,18 @@ export function UsersPage() {
             className="min-h-11 pl-9"
           />
         </div>
-        <div
-          role="group"
-          aria-label={t('users.filter.label')}
-          className="flex w-full gap-1 rounded-lg border border-border bg-muted p-1 sm:w-auto"
-        >
-          {ACCOUNT_FILTERS.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={accountType === value ? 'default' : 'ghost'}
-              aria-pressed={accountType === value}
-              className="flex-1 sm:flex-none"
-              onClick={() => {
-                setAccountType(value);
-                setPage(1);
-              }}
-            >
-              {t(`users.filter.${value}`)}
-            </Button>
-          ))}
-        </div>
+        <Tabs value={accountType} onValueChange={(value) => {
+          setAccountType(ACCOUNT_FILTERS.find((filter) => filter === value) ?? 'all');
+          setPage(1);
+        }} className="w-full sm:w-auto">
+          <TabsList aria-label={t('users.filter.label')} className="w-full sm:w-auto">
+            {ACCOUNT_FILTERS.map((value) => (
+              <TabsTrigger key={value} value={value} className="flex-1 sm:flex-none">
+                {t(`users.filter.${value}`)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         {canManage ? <div className="sm:ml-auto">{addButton}</div> : null}
       </DataToolbar>
 
@@ -319,7 +329,7 @@ export function UsersPage() {
             {...asyncCopy}
           />
         ) : (
-          <Table className="min-w-[1200px]">
+          <Table className="min-w-[1320px]">
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
             <TableHeader>
               <TableRow>
@@ -330,6 +340,7 @@ export function UsersPage() {
                 <TableHead>{t('users.column.email')}</TableHead>
                 <TableHead>{t('users.column.phone')}</TableHead>
                 <TableHead>{t('users.column.azure')}</TableHead>
+                <TableHead className="w-28 whitespace-nowrap">{t('users.column.sso')}</TableHead>
                 <TableHead>{t('users.column.statusLastLogin')}</TableHead>
                 {canManage ? (
                   <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
@@ -398,12 +409,56 @@ export function UsersPage() {
                     <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap nwl-mono text-xs">{user.phone || '—'}</TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
-                          {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
+                      <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
+                        {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
+                      </StatusBadge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {canManage && actions.has('edit') ? (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={user.ssoEnabled}
+                          aria-label={t('users.sso.toggleLabel', { name: user.username })}
+                          aria-disabled={setSso.isPending || undefined}
+                          className="group inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+                          onClick={() => {
+                            if (setSso.isPending) return;
+                            if (!user.ssoEnabled) {
+                              setSso.mutate({ user, enabled: true });
+                              return;
+                            }
+                            ask({
+                              title: t('users.sso.disableTitle'),
+                              description: [
+                                t('users.sso.disableBody', { name: user.username }),
+                                user.passwordSetup?.state !== 'set' ? t('users.sso.noPassword') : '',
+                                t('users.sso.legacyHint'),
+                              ].filter(Boolean).join(' '),
+                              confirmLabel: t('users.sso.disableConfirm'),
+                              tone: 'destructive',
+                              onConfirm: () => setSso.mutate({ user, enabled: false }),
+                            });
+                          }}
+                        >
+                          <span aria-hidden="true" className={cn(
+                            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors motion-reduce:transition-none',
+                            user.ssoEnabled ? 'border-primary bg-primary' : 'border-input bg-muted',
+                          )}>
+                            <span className={cn(
+                              'size-3.5 rounded-full shadow-sm transition-transform motion-reduce:transition-none',
+                              user.ssoEnabled ? 'translate-x-[18px] bg-primary-foreground' : 'translate-x-0.5 bg-muted-foreground',
+                            )} />
+                          </span>
+                          <span className={user.ssoEnabled ? 'text-foreground' : 'text-muted-foreground'}>
+                            {t(user.ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
+                          </span>
+                        </button>
+                      ) : (
+                        <StatusBadge tone={user.ssoEnabled ? 'success' : 'warning'}>
+                          {t(user.ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
                         </StatusBadge>
-                        {user.ssoEnabled === false ? <StatusBadge tone="warning">{t('users.azure.ssoDisabled')}</StatusBadge> : null}
-                      </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">

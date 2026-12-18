@@ -128,8 +128,8 @@ describe('UsersPage', () => {
       } });
     });
     renderUsersPage();
-    const filters = within(screen.getByRole('group', { name: t('users.filter.label') }));
-    expect(filters.getByRole('button', { name: t('users.filter.all') })).toHaveAttribute('aria-pressed', 'true');
+    const filters = within(screen.getByRole('tablist', { name: t('users.filter.label') }));
+    expect(filters.getByRole('tab', { name: t('users.filter.all') })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText('field1');
     const nextPage = () => screen.getByRole('button', {
       name: t('common.pagination.nextPage', { label: t('users.tableCaption') }),
@@ -137,11 +137,11 @@ describe('UsersPage', () => {
     await userEvent.click(nextPage());
     await screen.findByText('mobile50');
 
-    await userEvent.click(filters.getByRole('button', { name: 'Mobile' }));
+    await userEvent.click(filters.getByRole('tab', { name: 'Mobile' }));
     await screen.findByText('mobile0');
     expect(screen.queryByText('field1')).not.toBeInTheDocument();
     expect(screen.getByText(t('users.summary', { shown: 50, total: 51 }))).toBeInTheDocument();
-    expect(filters.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+    expect(filters.getByRole('tab', { name: 'Mobile' })).toHaveAttribute('aria-selected', 'true');
     expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 1, pageSize: 50, accountType: 'mobile' } });
     await userEvent.click(nextPage());
     await screen.findByText('mobile50');
@@ -151,17 +151,17 @@ describe('UsersPage', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users', {
       params: { page: 1, pageSize: 50, accountType: 'mobile', q: '30050' },
     }));
-    await userEvent.click(filters.getByRole('button', { name: t('users.filter.web') }));
+    await userEvent.click(filters.getByRole('tab', { name: t('users.filter.web') }));
     await screen.findByRole('status', { name: t('users.filteredEmpty') });
     expect(api.get).toHaveBeenCalledWith('/users', {
       params: { page: 1, pageSize: 50, accountType: 'web', q: '30050' },
     });
-    await userEvent.click(filters.getByRole('button', { name: t('users.filter.all') }));
+    await userEvent.click(filters.getByRole('tab', { name: t('users.filter.all') }));
     await screen.findByText('mobile50');
     expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 1, pageSize: 50, q: '30050' } });
     await userEvent.clear(screen.getByRole('searchbox', { name: t('users.search') }));
     await screen.findByText('field1');
-    await userEvent.click(filters.getByRole('button', { name: t('users.filter.web') }));
+    await userEvent.click(filters.getByRole('tab', { name: t('users.filter.web') }));
     await screen.findByText(t('users.summary', { shown: 2, total: 2 }));
     expect(screen.getByText('field1')).toBeInTheDocument();
     expect(screen.getByText('admin1')).toBeInTheDocument();
@@ -182,6 +182,7 @@ describe('UsersPage', () => {
       t('users.column.email'),
       t('users.column.phone'),
       t('users.column.azure'),
+      t('users.column.sso'),
       t('users.column.statusLastLogin'),
     ]);
     expect(within(screen.getByText('field1').closest('tr')!).getByText('0812345678')).toBeInTheDocument();
@@ -217,7 +218,7 @@ describe('UsersPage', () => {
     const cells = within(missing).getAllByRole('cell');
     expect(cells[2]).toHaveTextContent(/^หัวหน้าทีม$/);
     expect(within(cells[3]!).getByText(t('users.employeeRefMissing'))).toBeInTheDocument();
-    expect(within(cells[7]!).getByText(t('users.status.active'))).toBeInTheDocument();
+    expect(within(cells[8]!).getByText(t('users.status.active'))).toBeInTheDocument();
     expect(within(screen.getByText('lead_linked').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
     expect(within(screen.getByText('operator_plain').closest('tr')!).queryByText(t('users.employeeRefMissing'))).toBeNull();
   });
@@ -471,11 +472,63 @@ describe('UsersPage row details and actions', () => {
     const cells = within(tr).getAllByRole('cell');
     for (const index of [3, 4, 5]) expect(cells[index]).toHaveTextContent(/^—$/);
     expect(within(tr).getByText('9').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral');
-    expect(within(tr).getByText(t('users.azure.ssoDisabled')).closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
+    expect(within(tr).getByText(t('users.sso.disabled')).closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
     expect(within(tr).getByText(t('users.azure.linked')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
       'success',
     );
+    expect(within(tr).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('disables SSO in its own column with confirmation, and re-enables it directly', async () => {
+    signIn(['users:read', 'users:manage']);
+    const user = row({ azureLinked: true, passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } });
+    const another = row({ id: '8', username: 'field2', ssoEnabled: false });
+    mockUsers([user, another]);
+    vi.mocked(api.patch).mockImplementation(async (_url, payload) => {
+      user.ssoEnabled = (payload as { ssoEnabled: boolean }).ssoEnabled;
+      return { data: { ...user } };
+    });
+    renderUsersPage();
+
+    const toggle = await screen.findByRole('switch', { name: t('users.sso.toggleLabel', { name: user.username }) });
+    const anotherToggle = screen.getByRole('switch', { name: t('users.sso.toggleLabel', { name: another.username }) });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(toggle);
+    const dialog = await screen.findByRole('dialog', { name: t('users.sso.disableTitle') });
+    expect(dialog).toHaveTextContent(t('users.sso.disableBody', { name: user.username }));
+    expect(dialog).not.toHaveTextContent(t('users.sso.noPassword'));
+    await userEvent.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: t('users.sso.disableConfirm') }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { ssoEnabled: false }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+    expect(anotherToggle).toHaveAttribute('aria-checked', 'false');
+    expect(within(toggle.closest('tr')!).getByText(t('users.azure.linked'))).toBeInTheDocument();
+    await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'));
+    await userEvent.click(toggle);
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith('/users/7', { ssoEnabled: true }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    expect(anotherToggle).toHaveAttribute('aria-checked', 'false');
+    expect(api.patch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('warns when the account has no password and preserves the switch on failure', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([row({ passwordSetup: null })]);
+    vi.mocked(api.patch).mockRejectedValue(apiError(409, { code: 'CONFLICT', message: 'เปลี่ยนสิทธิ์ไม่ได้' }));
+    renderUsersPage();
+    const toggle = await screen.findByRole('switch');
+    await userEvent.click(toggle);
+    const dialog = await screen.findByRole('dialog', { name: t('users.sso.disableTitle') });
+    expect(dialog).toHaveTextContent(t('users.sso.noPassword'));
+    await userEvent.click(within(dialog).getByRole('button', { name: t('users.sso.disableConfirm') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('เปลี่ยนสิทธิ์ไม่ได้');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
   });
 
   it('offers the delete menu without an access action and the access menu without delete', async () => {
@@ -488,6 +541,7 @@ describe('UsersPage row details and actions', () => {
 
     await screen.findByText('field1');
     expect(screen.queryByRole('button', { name: t('users.editUser', { name: 'field1' }) })).toBeNull();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole('button', { name: t('users.moreActions', { name: 'field1' }) }),
     );
@@ -576,6 +630,7 @@ describe('UsersPage row details and actions', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: t('users.form.editTitle') });
     expect(within(dialog).getByLabelText(t('users.form.username'))).toHaveValue('field1');
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('searches after typing, back to page 1, and shows the filtered empty state', async () => {

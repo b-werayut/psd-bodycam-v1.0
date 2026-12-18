@@ -25,7 +25,6 @@ export type UserFormValues = {
   employeeRef: string;
   employeeCode: string;
   azureObjectId?: string;
-  ssoEnabled?: boolean;
 };
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, TranslationKey>>;
@@ -45,7 +44,6 @@ export function userFormFrom(user: UserRow): UserFormValues {
     roleCode: user.roleCode,
     employeeRef: user.bookingEmployeeRef ?? '',
     employeeCode: user.employeeCode ?? '',
-    ssoEnabled: user.ssoEnabled,
   };
 }
 
@@ -157,7 +155,6 @@ export function toUpdatePayload(
   if (values.firstName.trim() !== original.firstName.trim()) payload.firstName = values.firstName.trim();
   if (values.lastName.trim() !== original.lastName.trim()) payload.lastName = values.lastName.trim();
   if (values.roleCode !== original.roleCode) payload.roleCode = values.roleCode;
-  if (values.ssoEnabled !== undefined && values.ssoEnabled !== original.ssoEnabled) payload.ssoEnabled = values.ssoEnabled;
   if (values.password && passwordApplies(values)) payload.password = values.password;
   if (values.email.trim() !== original.email.trim()) payload.email = values.email.trim() || null;
   if (values.phone.trim() !== original.phone.trim()) payload.phone = values.phone.trim() || null;

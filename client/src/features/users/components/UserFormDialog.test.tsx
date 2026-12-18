@@ -33,35 +33,7 @@ beforeEach(() => {
 });
 afterEach(signOut);
 
-it.each([true, false])('updates the Microsoft SSO setting independently (initially %s)', async (ssoEnabled) => {
-  const events = userEvent.setup();
-  const onClose = vi.fn();
-  signIn(['users:manage']);
-  const user = account({ azureLinked: true, ssoEnabled });
-  vi.mocked(api.patch).mockResolvedValue({ data: { ...user, ssoEnabled: !ssoEnabled } });
-  renderWithProviders(<UserFormDialog user={user} onClose={onClose} />);
-  const toggle = screen.getByRole('switch', { name: 'อนุญาตให้เข้าสู่ระบบผ่าน Microsoft SSO' });
-  expect(toggle).toHaveAttribute('aria-checked', String(ssoEnabled));
-  await events.click(toggle);
-  expect(toggle).toHaveAttribute('aria-checked', String(!ssoEnabled));
-  await events.click(screen.getByRole('button', { name: /^บันทึก$/ }));
-  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { ssoEnabled: !ssoEnabled }));
-  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-});
-
 const rootPrefill = () => ({ ...emptyUserForm(), roleCode: 'SUPER_ADMIN' });
-
-it('warns that disabling SSO revokes SSO sessions when the account already has a password', async () => {
-  signIn(['users:manage']);
-  const user = account({ passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } });
-  renderWithProviders(<UserFormDialog user={user} onClose={vi.fn()} />);
-
-  await userEvent.click(screen.getByRole('switch', { name: 'อนุญาตให้เข้าสู่ระบบผ่าน Microsoft SSO' }));
-
-  expect(screen.getByText(translate('th', 'users.form.ssoRevokeHint'))).toBeInTheDocument();
-  expect(screen.queryByText(translate('th', 'users.form.ssoNoPasswordHint'))).not.toBeInTheDocument();
-  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
-});
 
 function renderPasswordForm(mode: 'create' | 'edit', onClose = vi.fn()) {
   signIn(['users:manage'], { roleCode: 'SUPER_ADMIN' });

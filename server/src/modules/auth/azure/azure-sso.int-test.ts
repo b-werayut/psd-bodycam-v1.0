@@ -212,6 +212,40 @@ describe('POST /api/auth/azure', () => {
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}other`, password: PASSWORD })).status).toBe(200);
   });
 
+  it('restricts per-user SSO changes to managers, keeps other accounts unchanged, and survives later profile edits', async () => {
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const local = await passwordLogin();
+    const viewer = await passwordLogin(`${PREFIX}other`);
+    const id = local.body.user.id;
+    expect((await setSso(id, viewer, false)).status).toBe(403);
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', `Bearer ${admin.body.accessToken}`).send({ ssoEnabled: 'false' })).status).toBe(400);
+
+    const settings = () => sql`select "Username", "Status", "SsoEnabled", "SsoVersion" from "Users"
+      where "Username" in (${`${PREFIX}sso`}, ${`${PREFIX}other`}) order by "Username"`;
+    expect(await settings()).toEqual([
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+    ]);
+    expect((await setSso(id, admin, false)).body.ssoEnabled).toBe(false);
+    expect((await setSso(id, admin, false)).body.ssoEnabled).toBe(false);
+    const edited = await http.patch(`/api/users/${id}`).set('Authorization', `Bearer ${admin.body.accessToken}`).send({ phone: '0812345678' });
+    expect(edited.body).toMatchObject({ ssoEnabled: false, phone: '0812345678' });
+    expect(await settings()).toEqual([
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: false, SsoVersion: 2 },
+    ]);
+    const list = await http.get('/api/users').query({ q: `${PREFIX}sso` }).set('Authorization', `Bearer ${admin.body.accessToken}`);
+    expect(list.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id, ssoEnabled: false })]));
+    expect((await me(viewer)).status).toBe(200);
+    expect((await me(local)).status).toBe(200);
+    expect((await setSso(id, admin, true)).body.ssoEnabled).toBe(true);
+    expect((await setSso(id, admin, true)).body.ssoEnabled).toBe(true);
+    expect(await settings()).toEqual([
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: true, SsoVersion: 2 },
+    ]);
+  });
+
   it('disabling SSO revokes SSO access and refresh tokens while password sessions continue, even after re-enabling', async () => {
     const admin = await passwordLogin(`${PREFIX}admin`);
     const legacy = await passwordLogin();
