@@ -280,7 +280,7 @@ export function UsersPage() {
           />
         </div>
         <Tabs value={accountType} onValueChange={(value) => {
-          setAccountType(ACCOUNT_FILTERS.find((filter) => filter === value) ?? 'all');
+          setAccountType(value === 'mobile' || value === 'web' ? value : 'all');
           setPage(1);
         }} className="w-full sm:w-auto">
           <TabsList aria-label={t('users.filter.label')} className="w-full sm:w-auto">

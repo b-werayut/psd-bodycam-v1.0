@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { api } from '@/lib/apiClient';
 import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { formatDateTime } from '@/lib/time';
+import { deferred } from '@/test/deferred';
 import { UsersPage } from './UsersPage';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { UserQuery, UserRow } from './users.api';
@@ -537,6 +538,32 @@ describe('UsersPage row details and actions', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.sso.disableConfirm') }));
     expect(await screen.findByRole('alert')).toHaveTextContent('เปลี่ยนสิทธิ์ไม่ได้');
     expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('ignores clicks on SSO switches while another SSO change is pending', async () => {
+    signIn(['users:read', 'users:manage']);
+    const user = row({ ssoEnabled: false });
+    const another = row({ id: '8', username: 'field2' });
+    mockUsers([user, another]);
+    const pending = deferred<{ data: UserRow }>();
+    vi.mocked(api.patch).mockReturnValueOnce(pending.promise);
+    renderUsersPage();
+
+    const toggle = await screen.findByRole('switch', { name: t('users.sso.toggleLabel', { name: user.username }) });
+    const anotherToggle = screen.getByRole('switch', { name: t('users.sso.toggleLabel', { name: another.username }) });
+    await userEvent.click(toggle);
+    await waitFor(() => expect(anotherToggle).toHaveAttribute('aria-disabled', 'true'));
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(toggle);
+    fireEvent.click(anotherToggle);
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(api.patch).toHaveBeenCalledWith('/users/7', { ssoEnabled: true });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    user.ssoEnabled = true;
+    pending.resolve({ data: user });
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(anotherToggle).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
   it('offers the delete menu without an access action and the access menu without delete', async () => {
