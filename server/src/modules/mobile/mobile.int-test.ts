@@ -31,8 +31,11 @@ const ingest = (job: Parameters<typeof ingestJob>[3]) => ingestJob(ctx.sql, db, 
 const get = (path: string, token: string) => ctx.http.get(path).set('Authorization', token);
 const dropSessions = () =>
   ctx.sql`delete from "TrackingSessions" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" like ${PREFIX + '%'})`;
+const dropDeviceStates = () =>
+  ctx.sql`delete from "DeviceState" where "DeviceId" in (select "Id" from "Devices" where "DeviceCode" like ${PREFIX + '%'})`;
 const dropDevices = async () => {
   await dropSessions();
+  await dropDeviceStates();
   await ctx.sql`delete from "Devices" where "DeviceCode" like ${PREFIX + '%'}`;
 };
 const setStreaming = async (value: 'true' | 'false') => {
@@ -106,6 +109,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
   await dropSessions();
+  await dropDeviceStates();
   await ctx.sql`update "Devices" set "IsDeleted" = false, "Status" = 1, "StreamingEnabled" = true, "VendorMissingSince" = null where "DeviceCode" like ${PREFIX + '%'}`;
   await setStreaming('true');
   await clearStatusCache();
@@ -154,8 +158,39 @@ describe('GET /api/mobile/me', () => {
         kind: 1,
         platformState: 'online',
         platformStatusFetchedAt: FETCHED_AT.toISOString(),
+        lastPosition: null,
       },
     ]);
+  });
+
+  it('me shows the last valid position of each camera', async () => {
+    await ingest({ jobId: 'T5M-J0D', leaderRef: 'T5M-EMP-A', deviceRefs: ['T5M-CAM-1', 'T5M-CAM-2', 'T5M-CAM-3'] });
+    await ctx.sql`
+      insert into "DeviceState" ("DeviceId", "LastFixAt", "LastLat", "LastLng", "LastSpeedKph", "LastHeading", "LastFixValid")
+      values (${cams.one}, '2097-04-10T02:59:30Z', 13.7563, 100.5018, 12.5, 90, true),
+             (${cams.two}, null, null, null, null, null, null)`;
+
+    const r = await get('/api/mobile/me', tokenA);
+    expect(r.body.cameras.map((c: { deviceCode: string; lastPosition: unknown }) => [c.deviceCode, c.lastPosition])).toEqual([
+      ['T5M-CAM-1', { lat: 13.7563, lng: 100.5018, speedKph: 12.5, heading: 90, recordedAt: '2097-04-10T02:59:30.000Z' }],
+      ['T5M-CAM-2', null],
+      ['T5M-CAM-3', null],
+    ]);
+  });
+
+  it('last position is null without tracking:view', async () => {
+    await ingest({ jobId: 'T5M-J0E', leaderRef: 'T5M-EMP-A', deviceRefs: ['T5M-CAM-1'] });
+    await ctx.sql`
+      insert into "DeviceState" ("DeviceId", "LastFixAt", "LastLat", "LastLng", "LastFixValid")
+      values (${cams.one}, '2097-04-10T02:59:30Z', 13.7563, 100.5018, true)`;
+    await setLeaderGrant('tracking:view', false);
+    try {
+      const token = await bearerFor(ctx.http, leadA, PASSWORD);
+      const r = await get('/api/mobile/me', token);
+      expect(r.body.cameras).toMatchObject([{ deviceCode: 'T5M-CAM-1', lastPosition: null }]);
+    } finally {
+      await setLeaderGrant('tracking:view', true);
+    }
   });
 
   it('camera status falls back to the stored state when the camera system is down', async () => {

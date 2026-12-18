@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
@@ -7,7 +7,7 @@ import { paged } from '../../common/http/paged';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import { BookingJobs, Devices, TrackingSessions, Users, WorkOrders } from '../../db/schema';
+import { BookingJobs, Devices, DeviceState, TrackingSessions, Users, WorkOrders } from '../../db/schema';
 import { resolveDeviceRefs } from '../devices/device-refs';
 import { hiddenFrom, notMissingDevice } from '../devices/device-visibility';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
@@ -21,7 +21,7 @@ import type {
   MobileJobPageDto,
   MobileJobRowDto,
 } from './dto/mobile-job.dto';
-import type { MobileMeDto, MobileTeamDto } from './dto/mobile-me.dto';
+import type { MobileCameraPositionDto, MobileMeDto, MobileTeamDto } from './dto/mobile-me.dto';
 import type { QueryMobileJobsDto } from './dto/query-mobile-jobs.dto';
 import { TeamScopeService } from './team-scope.service';
 
@@ -85,6 +85,7 @@ export class MobileService {
     const team = await this.scope.teamOf(user.id);
     const cameras = await this.scope.cameras(user.id);
     const statusOf = await this.cameraStatuses(user, cameras);
+    const positionOf = await this.lastPositions(user, cameras.map((c) => c.id));
     return {
       user: { id: String(user.id), ...account },
       team: team ? { id: String(team.id), code: team.code, name: team.name } : null,
@@ -94,8 +95,42 @@ export class MobileService {
         name: c.name,
         kind: c.kind,
         ...statusOf(c.id),
+        lastPosition: positionOf(c.id),
       })),
     };
+  }
+
+  private async lastPositions(
+    user: AuthUser,
+    deviceIds: bigint[],
+  ): Promise<(deviceId: bigint) => MobileCameraPositionDto | null> {
+    if (!deviceIds.length || !hasPermission(user, 'tracking:view')) return () => null;
+    const rows = await this.db
+      .select({
+        deviceId: DeviceState.DeviceId,
+        lat: DeviceState.LastLat,
+        lng: DeviceState.LastLng,
+        speedKph: DeviceState.LastSpeedKph,
+        heading: DeviceState.LastHeading,
+        recordedAt: DeviceState.LastFixAt,
+      })
+      .from(DeviceState)
+      .where(
+        and(
+          inArray(DeviceState.DeviceId, deviceIds),
+          eq(DeviceState.LastFixValid, true),
+          isNotNull(DeviceState.LastFixAt),
+          isNotNull(DeviceState.LastLat),
+          isNotNull(DeviceState.LastLng),
+        ),
+      );
+    const byId = new Map(
+      rows.map((r) => [
+        r.deviceId,
+        { lat: r.lat!, lng: r.lng!, speedKph: r.speedKph, heading: r.heading, recordedAt: r.recordedAt!.toISOString() },
+      ]),
+    );
+    return (deviceId) => byId.get(deviceId) ?? null;
   }
 
   async jobs(user: AuthUser, query: QueryMobileJobsDto): Promise<MobileJobPageDto> {

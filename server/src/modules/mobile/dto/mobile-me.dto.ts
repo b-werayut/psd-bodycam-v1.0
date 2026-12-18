@@ -43,6 +43,23 @@ export class MobileTeamDto {
   name!: string;
 }
 
+export class MobileCameraPositionDto {
+  @ApiProperty({ example: 13.7563 })
+  lat!: number;
+
+  @ApiProperty({ example: 100.5018 })
+  lng!: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 12.5 })
+  speedKph!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 90 })
+  heading!: number | null;
+
+  @ApiProperty({ format: 'date-time', description: 'เวลาของพิกัดนี้ ชื่อเดียวกับ recordedAt ของ gps:batch' })
+  recordedAt!: string;
+}
+
 export class MobileCameraDto {
   @ApiProperty({ example: '31' })
   deviceId!: string;
@@ -61,6 +78,13 @@ export class MobileCameraDto {
 
   @ApiProperty(PLATFORM_STATUS_FETCHED_AT_PROPERTY)
   platformStatusFetchedAt!: string | null;
+
+  @ApiProperty({
+    type: () => MobileCameraPositionDto,
+    nullable: true,
+    description: 'พิกัดล่าสุดที่ถูกต้องของกล้อง · null = ยังไม่เคยมีพิกัด หรือไม่มีสิทธิ์ tracking:view',
+  })
+  lastPosition!: MobileCameraPositionDto | null;
 }
 
 export class MobileMeDto {
