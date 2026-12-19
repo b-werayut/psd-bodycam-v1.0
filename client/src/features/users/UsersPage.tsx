@@ -331,7 +331,7 @@ export function UsersPage() {
         ) : (
           <Table className="min-w-[1320px]">
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
-            <TableHeader>
+            <TableHeader className="[&_th]:bg-muted">
               <TableRow>
                 <TableHead className="z-20 w-40 min-w-32 bg-muted sm:sticky sm:left-0">{t('users.column.username')}</TableHead>
                 <TableHead>{t('users.column.name')}</TableHead>
@@ -375,8 +375,8 @@ export function UsersPage() {
                 const setupRequested = !isMobileUser && Boolean(user.passwordSetup?.requestedAt);
                 const hasAccessStatus = user.mobileAccess || setupRequested || setupBadge;
                 return (
-                  <TableRow key={user.id}>
-                    <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
+                  <TableRow key={user.id} className="group/user-row hover:bg-muted">
+                    <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card transition-colors group-hover/user-row:bg-muted nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
                     <TableCell>
                       <span className="flex flex-col items-start gap-0.5">
                         <span className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
@@ -473,7 +473,7 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                     {canManage ? (
-                      <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
+                      <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover/user-row:bg-muted">
                         <div className="flex items-center justify-end gap-1.5">
                           {actions.has('edit') ? (
                             <ToolButton

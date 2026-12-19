@@ -51,7 +51,7 @@ describe('password visibility', () => {
     renderPasswordForm(mode, onClose);
     const password = document.getElementById('user-password')!;
     expect(password).toHaveAttribute('type', 'password');
-    if (mode === 'create') expect(password).toHaveAttribute('aria-describedby', 'user-password-error');
+    expect(password).toHaveAttribute('aria-describedby', 'user-password-description');
     expect(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }).querySelector('.lucide-eye-off')).toBeInTheDocument();
     await events.type(password, 'sample-password');
     await events.click(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }));
@@ -73,15 +73,14 @@ describe('password visibility', () => {
     const events = userEvent.setup();
     renderPasswordForm(mode);
     const password = document.getElementById('user-password')!;
-    if (mode === 'create') expect(screen.getByText(/\(0\/11\)/)).toBeInTheDocument();
+    expect(screen.getByText('0/200')).toBeInTheDocument();
     await events.type(password, 'sample-password');
-    expect(screen.getByText(/\(15\/11\)/)).toBeInTheDocument();
+    expect(screen.getByText('15/200')).toBeInTheDocument();
     await events.clear(password);
-    if (mode === 'create') expect(screen.getByText(/\(0\/11\)/)).toBeInTheDocument();
-    else expect(screen.queryByText(/\(0\/11\)/)).not.toBeInTheDocument();
+    expect(screen.getByText('0/200')).toBeInTheDocument();
     await events.paste('a'.repeat(201));
     expect(password).toHaveValue('a'.repeat(200));
-    expect(screen.getByText(/\(200\/11\)/)).toBeInTheDocument();
+    expect(screen.getByText('200/200')).toBeInTheDocument();
   });
 });
 
@@ -94,13 +93,13 @@ describe('password requirement', () => {
     await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'root2');
     await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ต้องมีมากกว่า 10 ตัวอักษร (0/11)');
-    expect(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ })).toBeDisabled();
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ตั้งรหัสผ่าน');
+    expect(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ })).toBeEnabled();
     expect(api.post).not.toHaveBeenCalled();
 
     await events.type(document.getElementById('user-password')!, 'short');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ต้องมีมากกว่า 10 ตัวอักษร (5/11)');
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('รหัสผ่านต้องยาวมากกว่า 10 ตัวอักษร');
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -137,7 +136,7 @@ describe('web accounts get a setup code', () => {
     await events.selectOptions(within(dialog).getByRole('combobox'), 'OPERATOR');
     await events.type(within(dialog).getByLabelText('รหัสพนักงาน'), 'EMP-9');
     expect(document.getElementById('user-password')).toBeNull();
-    expect(within(dialog).getByText(translate('th', 'users.form.setupCodeCreateHint'))).toBeInTheDocument();
+    expect(within(dialog).queryByText(translate('th', 'users.form.setupCodeCreateHint'))).not.toBeInTheDocument();
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
   }
 
@@ -172,35 +171,32 @@ describe('web accounts get a setup code', () => {
 });
 
 describe('Microsoft-managed profile fields', () => {
-  it('removes the edit setup-code guidance and groups validation below the fields', () => {
+  it('hides setup-code guidance and the validation checklist when editing', () => {
     renderWithProviders(<UserFormDialog user={account({ azureLinked: true })} onClose={vi.fn()} />);
-    expect(screen.queryByText(translate('th', 'users.form.setupCodeEditHint'))).not.toBeInTheDocument();
-    const checks = within(screen.getByRole('dialog')).getByRole('list');
-    expect(within(checks).getByText('ชื่อผู้ใช้: ข้อมูลครบถ้วน').closest('li')).toHaveClass('text-success');
-    const field = document.getElementById('user-employee-code')!;
-    expect(field.compareDocumentPosition(checks)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByText(translate('th', 'users.form.setupCodeEditHint'))).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('list')).not.toBeInTheDocument();
     expect(document.getElementById('user-password')).toBeNull();
-    expect(within(checks).queryByText(/รหัสผ่าน/)).not.toBeInTheDocument();
   });
 
-  it('validates optional email live in the grouped feedback without duplicate messages', async () => {
+  it('validates optional email beneath the field only after saving', async () => {
     const events = userEvent.setup();
     renderWithProviders(<UserFormDialog user={account({ email: null })} onClose={vi.fn()} />);
     const email = document.getElementById('user-email')!;
     const save = screen.getByRole('button', { name: 'บันทึก' });
     await events.type(email, 'invalid');
-    const message = within(within(screen.getByRole('dialog')).getByRole('list')).getByText('รูปแบบอีเมลไม่ถูกต้อง');
-    expect(message.closest('li')).toHaveClass('text-destructive');
-    expect(screen.getAllByText('รูปแบบอีเมลไม่ถูกต้อง')).toHaveLength(1);
-    expect(email).toHaveAccessibleDescription('รูปแบบอีเมลไม่ถูกต้อง');
-    expect(save).toBeDisabled();
-    await events.type(email, '@example.test');
-    expect(within(within(screen.getByRole('dialog')).getByRole('list')).getByText('อีเมล: ข้อมูลครบถ้วน').closest('li')).toHaveClass('text-success');
-    expect(email).toHaveClass('enabled:border-success');
+    expect(screen.queryByText('รูปแบบอีเมลไม่ถูกต้อง')).not.toBeInTheDocument();
+    expect(email).not.toHaveAttribute('aria-invalid', 'true');
     expect(save).toBeEnabled();
-    await events.clear(email);
-    expect(within(within(screen.getByRole('dialog')).getByRole('list')).queryByText(/อีเมล/)).not.toBeInTheDocument();
+    await events.click(save);
+    expect(email).toHaveFocus();
+    expect(email).toHaveAccessibleDescription('รูปแบบอีเมลไม่ถูกต้อง');
+    expect(screen.getByText('รูปแบบอีเมลไม่ถูกต้อง')).toHaveAttribute('id', 'user-email-error');
     expect(api.patch).not.toHaveBeenCalled();
+    await events.type(email, '@example.test');
+    expect(screen.queryByText('รูปแบบอีเมลไม่ถูกต้อง')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).queryByRole('list')).not.toBeInTheDocument();
+    expect(email).not.toHaveClass('enabled:border-success');
   });
 
   it.each([null, 'somchai@example.test'])('allows renaming an unlinked username with email %s', async (email) => {
@@ -396,13 +392,18 @@ describe('save failures and focus', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('disables saving until all required fields are valid', async () => {
+  it('shows missing fields and focuses the first invalid field after saving', async () => {
     const events = userEvent.setup();
     renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
     const save = within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ });
-    expect(save).toBeDisabled();
+    expect(save).toBeEnabled();
+    expect(screen.queryByText(translate('th', 'users.form.errorRoleRequired'))).not.toBeInTheDocument();
+    await events.click(save);
+    expect(document.getElementById('user-role')).toHaveFocus();
+    expect(screen.getByText(translate('th', 'users.form.errorRoleRequired'))).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
     await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
     await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
     await events.selectOptions(within(dialog).getByRole('combobox'), 'OPERATOR');
@@ -436,7 +437,7 @@ describe('team leader access fields', () => {
     const employeeCode = screen.getByLabelText('รหัสพนักงาน');
     expect(employeeCode).toBeRequired();
     await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
-    expect(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' })).toBeDisabled();
+    expect(employeeCode).toHaveFocus();
     expect(screen.getByText('กรุณากรอกรหัสพนักงาน')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     await events.type(employeeCode, 'EMP-0009');

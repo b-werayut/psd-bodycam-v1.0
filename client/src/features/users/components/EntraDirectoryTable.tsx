@@ -77,7 +77,7 @@ export function EntraDirectoryTable({
   return (
     <Table className={wide ? 'min-w-[1800px]' : 'min-w-[1040px]'}>
       <TableCaption className="sr-only">{t('users.entraSync.tableCaption')}</TableCaption>
-      <TableHeader>
+      <TableHeader className="[&_th]:bg-muted">
         <TableRow>
           <TableHead className="z-20 w-10 min-w-10 bg-muted sm:sticky sm:left-0">
             <Checkbox
@@ -106,8 +106,8 @@ export function EntraDirectoryTable({
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id}>
-            <TableCell className="z-10 w-10 min-w-10 bg-card sm:sticky sm:left-0">
+          <TableRow key={row.id} className="group/directory-row hover:bg-muted">
+            <TableCell className="z-10 w-10 min-w-10 bg-card transition-colors group-hover/directory-row:bg-muted sm:sticky sm:left-0">
               {row.status === 'missing' ? (
                 <Checkbox
                   aria-label={t('users.entraSync.bulk.selectRow', { upn: row.userPrincipalName })}
@@ -120,7 +120,7 @@ export function EntraDirectoryTable({
               <TableCell
                 key={column.field}
                 className={cn(
-                  column.field === 'userPrincipalName' && 'z-10 w-64 min-w-64 whitespace-nowrap bg-card sm:sticky sm:left-10',
+                  column.field === 'userPrincipalName' && 'z-10 w-64 min-w-64 whitespace-nowrap bg-card transition-colors group-hover/directory-row:bg-muted sm:sticky sm:left-10',
                   MONO_FIELDS.has(column.field)
                     ? 'nwl-mono text-xs'
                     : column.field === 'displayName'
@@ -141,7 +141,7 @@ export function EntraDirectoryTable({
                 ) : null}
               </div>
             </TableCell>
-            <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right">
+            <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover/directory-row:bg-muted">
               {row.status === 'missing' ? (
                 <Button
                   type="button"
