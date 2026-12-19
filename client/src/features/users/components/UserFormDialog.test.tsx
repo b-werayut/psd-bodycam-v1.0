@@ -33,6 +33,22 @@ beforeEach(() => {
 });
 afterEach(signOut);
 
+it.each([
+  { id: 'user-firstname', value: '' },
+  { id: 'user-email', value: 'invalid-email' },
+])('focuses the first invalid field and does not save ($id)', async ({ id, value }) => {
+  signIn(['users:manage']);
+  const events = userEvent.setup();
+  renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+  const input = document.getElementById(id)!;
+  await events.clear(input);
+  if (value) await events.type(input, value);
+  await events.click(screen.getByRole('button', { name: /^บันทึก$/ }));
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(api.patch).not.toHaveBeenCalled();
+});
+
 const rootPrefill = () => ({ ...emptyUserForm(), roleCode: 'SUPER_ADMIN' });
 
 function renderPasswordForm(mode: 'create' | 'edit', onClose = vi.fn()) {

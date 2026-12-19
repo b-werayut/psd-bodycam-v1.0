@@ -124,11 +124,14 @@ export function UserFormDialog({
   });
 
   const save = () => {
-    if (submit.isPending) return;
     setTouched(true);
     if (hasErrors) {
-      const invalid = FIELD_ORDER.find(([key]) => errors[key]);
-      if (invalid) document.getElementById(invalid[1])?.focus();
+      for (const [key, id] of FIELD_ORDER) {
+        if (errors[key]) {
+          document.getElementById(id)?.focus();
+          break;
+        }
+      }
       return;
     }
     setError(null);
