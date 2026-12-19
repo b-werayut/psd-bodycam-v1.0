@@ -37,7 +37,7 @@ describe('page transitions', () => {
 
   it('uses the same reveal duration with and without native view transitions', () => {
     const native = animationTiming('::view-transition-new(page-content)');
-    const fallback = animationTiming('.page-transition-fallback');
+    const fallback = animationTiming('.page-content-entry');
     expect(fallback.duration).toBe(native.duration);
   });
 });

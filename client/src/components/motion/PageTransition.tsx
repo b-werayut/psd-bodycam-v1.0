@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface PageTransitionProps {
@@ -10,8 +10,8 @@ export interface PageTransitionProps {
 export function PageTransition({ transitionKey, className, children }: PageTransitionProps) {
   const nativeTransitions = typeof document !== 'undefined' && typeof document.startViewTransition === 'function';
   return (
-    <div key={transitionKey} className={cn('h-full min-w-0', !nativeTransitions && 'page-transition-fallback', className)}>
-      {children}
+    <div key={nativeTransitions ? 'layout' : transitionKey} className={cn('page-content-entry h-full min-w-0', className)}>
+      <Fragment key={transitionKey}>{children}</Fragment>
     </div>
   );
 }

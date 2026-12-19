@@ -19,6 +19,7 @@ function fixture(url, authenticated = true) {
   if (p === '/auth/me') return user;
   if (p === '/dashboard/overview') return { generatedAt: '2026-12-02T08:00:00Z', cameras: { total: 1, online: 0, offline: 1, unknown: 0 }, activeSessions: [], workOrders: { planned: 0, open: 1, closedToday: 0, cancelledToday: 0 }, usage: { days: ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02'].map(date => ({ date, usageSeconds: 0, camerasUsed: 0, sessions: 0 })), topCameras: [] } };
   if (p === '/devices') return paged([camera]);
+  if (p === '/devices/sync') return { vendorTotal: 1, complete: true, created: 0, updated: 0, missing: 0, reappeared: 0, skipped: 0, createdCodes: [], missingCodes: [], reappearedCodes: [], skippedItems: [] };
   if (p === '/tracking/positions') return { data: [{ ...camera, deviceId: '1', lat: null, lng: null, speedKph: null, heading: null, lastFixAt: null, fixValid: null, platformStatusFetchedAt: null }], total: 1, fixActiveSeconds: 150 };
   if (p === '/streams/sessions') return { data: [], limit: 4 };
   if (p === '/evidence-exports/policy') return { maxMinutes: 120 };
@@ -27,6 +28,8 @@ function fixture(url, authenticated = true) {
   if (/^\/work-orders\/1\/(cameras|events)$/.test(p)) return paged();
   if (p === '/users/entra-directory') return { dryRun: true, entraTotal: 0, entraFetched: 0, entraDroppedByDomain: 0, filteredAtGraph: false, allowedDomains: [], domainFilteredAtGraph: false, domainField: 'mail', applied: 0, unchanged: 0, updates: [], missingInSystem: [], notInEntra: [], conflicts: [], entraUsers: [], entraFields: [] };
   if (p === '/users') return paged();
+  if (p === '/users/activation-requests') return { data: [], awaitingCode: [] };
+  if (p === '/users/setup-code-requests') return [];
   if (p === '/roles') return { ...paged(), reservedPermissions: [] };
   if (p === '/permissions' || p === '/audit-logs/actions' || p === '/audit-logs' || p === '/alerts') return paged();
   if (p === '/alerts/counts') return { new: 0, acknowledged: 0 };
@@ -125,10 +128,16 @@ async function verifyMotion() {
       await page.routeWebSocket('**/socket.io/**', ws => ws.close({ code: 1000, reason: 'Isolated motion check' }));
       await page.addInitScript(({ fallback }) => {
         window.motionSamples = [];
+        window.contentEntries = [];
+        document.addEventListener('animationstart', event => {
+          if (event.animationName === 'page-content-enter' && !event.pseudoElement && event.target.closest('main')) {
+            window.contentEntries.push(getComputedStyle(event.target).animationDuration);
+            if (fallback) window.motionSamples.push({ fallback: true, ready: true });
+          }
+        });
         window.pauseMotion = false;
         if (fallback) {
           Object.defineProperty(document, 'startViewTransition', { value: undefined });
-          document.addEventListener('animationstart', event => { if (event.animationName === 'page-content-enter') window.motionSamples.push({ fallback: true, ready: true }); });
           return;
         }
         const original = document.startViewTransition.bind(document);
@@ -148,6 +157,11 @@ async function verifyMotion() {
       }, { fallback: mode === 'fallback' });
       await page.goto(origin + '/', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
+      const reloadEntries = await page.evaluate(() => window.contentEntries);
+      assert.deepEqual(reloadEntries, mode === 'reduced' ? [] : ['0.42s'], mode + ': content entrance on reload');
+      if (mode === 'normal') await page.screenshot({ path: path.join(directory, 'dashboard-reload.png') });
       await page.evaluate(() => { window.motionSamples = []; window.pauseMotion = true; });
       const link = page.locator('aside[data-variant=desktop] a[href="/work-orders"]');
       await link.focus();
@@ -155,6 +169,8 @@ async function verifyMotion() {
       await page.waitForURL('**/work-orders');
       await page.waitForFunction(() => window.motionSamples.some(sample => sample.ready));
       const samples = await page.evaluate(() => window.motionSamples);
+      const entriesAfterNavigation = await page.evaluate(() => window.contentEntries.length);
+      assert.equal(entriesAfterNavigation - reloadEntries.length, mode === 'fallback' ? 1 : 0, 'Menu navigation plays a single entrance');
       if (mode === 'normal') {
         const incoming = samples.flatMap(sample => sample.animations).find(animation => animation.name === 'page-content-enter');
         const outgoing = samples.flatMap(sample => sample.animations).find(animation => animation.name === 'page-content-leave');
@@ -198,10 +214,13 @@ async function verifyMotion() {
       await page.getByRole('dialog').getByRole('link', { name: 'ใบงาน', exact: true }).click();
       await page.waitForURL('**/work-orders');
       await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'ใบงาน', exact: true }).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.contentEntries), reloadEntries, 'Mobile deep-link reload matches dashboard entry');
       assert.ok(await page.getByRole('main').isVisible());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
-      const report = { mode, source: 'Playwright native transition samples', region: [232, 56, 1208, 904], samples, frames: 7, keyboard: true, interruptedNavigation: true, mobileNavigation: true, navigated, errors, limitations: ['Synthetic API; no backend/SSO/physical-device performance measurement', 'Impeccable capture rejected asynchronous animation starts; native animations sampled directly instead'] };
+      const report = { mode, source: 'Playwright native transition samples', region: [232, 56, 1208, 904], samples, reloadEntries, frames: 7, keyboard: true, interruptedNavigation: true, mobileNavigation: true, navigated, errors, limitations: ['Synthetic API; no backend/SSO/physical-device performance measurement', 'Impeccable capture rejected asynchronous animation starts; native animations sampled directly instead'] };
       fs.writeFileSync(path.join(directory, 'report.json'), JSON.stringify(report, null, 2));
       const montage = require('node:child_process').spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-start_number', '0', '-i', path.join(directory, 'frame-%02d.png'), '-vf', 'scale=360:-1,tile=7x1', '-frames:v', '1', path.join(directory, 'filmstrip.png')]);
       assert.equal(montage.status, 0, String(montage.stderr));
