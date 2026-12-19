@@ -41,7 +41,7 @@ const userSchema = z.object({
   status: z.number().int(),
   lastLoginAt: z.string().nullable(),
   azureLinked: z.boolean(),
-  ssoEnabled: z.boolean().default(true),
+  ssoEnabled: z.boolean().default(false),
   bookingEmployeeRef: z.string().nullable(),
   employeeCode: z.string().nullable().default(null),
   mobileAccess: mobileAccessSchema.nullable().default(null),

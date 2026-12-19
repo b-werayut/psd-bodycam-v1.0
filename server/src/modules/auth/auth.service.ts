@@ -21,7 +21,6 @@ import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
-import { emitUsersChanged } from '../users/user-events';
 
 export type SignedIn = {
   accessToken: string;
@@ -196,7 +195,7 @@ export class AuthService {
       });
       throw new AppException(403, 'SSO_DISABLED_FOR_USER', 'บัญชีนี้ถูกปิดการเข้าสู่ระบบผ่าน Microsoft กรุณาใช้ชื่อผู้ใช้และรหัสผ่าน');
     };
-    if (!user.SsoEnabled) denySso();
+    if (!byOid || !user.SsoEnabled) denySso();
     if (device && !isMobileRole(user.RoleCode)) {
       this.audit({
         action: 'LOGIN_SSO_DENIED',
@@ -211,15 +210,10 @@ export class AuthService {
 
     const [updated] = await this.db
       .update(Users)
-      .set({ AzureObjectId: identity.objectId, FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
-      .where(and(eq(Users.Id, user.Id), eq(Users.SsoEnabled, true), eq(Users.SsoVersion, user.SsoVersion)))
+      .set({ FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
+      .where(and(eq(Users.Id, user.Id), eq(Users.AzureObjectId, identity.objectId), eq(Users.SsoEnabled, true), eq(Users.SsoVersion, user.SsoVersion)))
       .returning({ id: Users.Id });
     if (!updated) denySso();
-    if (!byOid) emitUsersChanged(this.realtime);
-    const changes = {
-      ...(byOid ? {} : { linkedAzureAccount: true }),
-      ...(device ? { bindingTicket: true } : {}),
-    };
     const result = device
       ? await bindingRequiredFor(this.db, user.Id, device, 'login', undefined, user.SsoVersion)
       : await this.signIn(user, user.SsoVersion);
@@ -229,7 +223,7 @@ export class AuthService {
       username: user.Username,
       role: user.RoleCode,
       result: 1,
-      changes: Object.keys(changes).length ? changes : undefined,
+      changes: device ? { bindingTicket: true } : undefined,
     });
     return result;
   }

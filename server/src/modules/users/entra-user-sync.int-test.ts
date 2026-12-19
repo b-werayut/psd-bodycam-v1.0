@@ -155,6 +155,9 @@ describe('POST /users/sync-entra', () => {
       where "Username" in (${`${PREFIX}linkme`}, ${`${PREFIX}noemail`}) order by "Username"`;
     expect(disabled.map((row) => row.AzureObjectId)).toEqual([OID.linkme, null]);
     for (const row of disabled) {
+      if (row.AzureObjectId) {
+        expect((await http.patch(`/api/users/${row.Id}`).set('Authorization', admin).send({ ssoEnabled: true })).status).toBe(200);
+      }
       const response = await http.patch(`/api/users/${row.Id}`).set('Authorization', admin).send({ ssoEnabled: false });
       expect(response.status).toBe(200);
       expect(response.body.ssoEnabled).toBe(false);
@@ -168,7 +171,7 @@ describe('POST /users/sync-entra', () => {
       where "Username" in (${`${PREFIX}linkme`}, ${`${PREFIX}noemail`}) order by "Username"`;
     expect(rows).toEqual([
       { Username: `${PREFIX}linkme`, FirstName: 'Updated', AzureObjectId: OID.linkme, SsoEnabled: false, SsoVersion: 2 },
-      { Username: `${PREFIX}noemail`, FirstName: 'No', AzureObjectId: OID.noemail, SsoEnabled: false, SsoVersion: 2 },
+      { Username: `${PREFIX}noemail`, FirstName: 'No', AzureObjectId: OID.noemail, SsoEnabled: false, SsoVersion: 1 },
     ]);
   });
 

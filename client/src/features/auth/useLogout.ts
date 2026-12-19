@@ -19,7 +19,7 @@ export function useLogout(): () => void {
     loggingOut.current = true;
     const token = useAuthStore.getState().accessToken;
     if (!token) {
-      navigate('/login', { replace: true });
+      navigate('/login', { replace: true, state: { signedOut: true } });
       return;
     }
 
@@ -28,7 +28,7 @@ export function useLogout(): () => void {
     clear();
     resetRefreshState();
     resetQueryCache();
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: { signedOut: true } });
 
     void pendingRefresh
       .then(() => authApi.logout(token))

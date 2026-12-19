@@ -12,6 +12,8 @@ const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
 const CHANNEL = 1;
 const SEARCH_RETRY_DELAY_MS = 500;
+// A cold DSS search can take ~19 seconds. Keep both attempts within the client's 35-second timeout.
+const SEARCH_TIMEOUT_MS = 30_000;
 
 function parseSeconds(value: unknown): Date | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -62,12 +64,16 @@ export class RecordingProvider {
       }
       return files.filter(overlaps);
     }
-    const dss = { baseUrl: config.baseUrl, apiKey: config.apiKey, timeoutMs: config.timeoutMs };
+    const deadline = Date.now() + SEARCH_TIMEOUT_MS;
+    const dss = { baseUrl: config.baseUrl, apiKey: config.apiKey, timeoutMs: SEARCH_TIMEOUT_MS };
     try {
       return await this.searchOnce(dss, vendorDeviceId, from, to);
-    } catch {
+    } catch (error) {
+      if (deadline - Date.now() <= SEARCH_RETRY_DELAY_MS) throw error;
       await new Promise((resolve) => setTimeout(resolve, SEARCH_RETRY_DELAY_MS));
-      return this.searchOnce(dss, vendorDeviceId, from, to);
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) throw error;
+      return this.searchOnce({ ...dss, timeoutMs: remainingMs }, vendorDeviceId, from, to);
     }
   }
 

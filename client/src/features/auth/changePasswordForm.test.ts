@@ -11,10 +11,16 @@ describe('validateChangePassword', () => {
     });
   });
 
-  it('rejects a new password shorter than 10 characters', () => {
+  it.each(['123456789', '1234567890'])('rejects a new password of 10 or fewer characters: %s', (password) => {
     expect(
-      validateChangePassword({ currentPassword: 'old-password-1', newPassword: '123456789', confirmPassword: '123456789' }),
-    ).toEqual({ newPassword: 'auth.setup.short' });
+      validateChangePassword({ currentPassword: 'old-password-1', newPassword: password, confirmPassword: password }),
+    ).toEqual({ newPassword: 'auth.change.lengthRequired' });
+  });
+
+  it('accepts a matching password of exactly 11 characters', () => {
+    expect(validateChangePassword({
+      currentPassword: 'old-password-1', newPassword: '12345678901', confirmPassword: '12345678901',
+    })).toEqual({});
   });
 
   it('rejects a new password equal to the current one', () => {

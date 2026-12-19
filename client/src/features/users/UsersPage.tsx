@@ -352,6 +352,7 @@ export function UsersPage() {
             <TableBody>
               {rows.map((user) => {
                 const actions = new Set(user.availableActions);
+                const ssoEnabled = user.azureLinked && user.ssoEnabled;
                 const accessAction = actions.has('restore')
                   ? 'restore'
                   : actions.has('suspend')
@@ -416,13 +417,15 @@ export function UsersPage() {
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={user.ssoEnabled}
+                          aria-checked={ssoEnabled}
                           aria-label={t('users.sso.toggleLabel', { name: user.username })}
                           aria-disabled={setSso.isPending || undefined}
-                          className="group inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+                          disabled={!user.azureLinked}
+                          title={!user.azureLinked ? t('users.sso.linkRequired') : undefined}
+                          className="group inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
                           onClick={() => {
                             if (setSso.isPending) return;
-                            if (!user.ssoEnabled) {
+                            if (!ssoEnabled) {
                               setSso.mutate({ user, enabled: true });
                               return;
                             }
@@ -431,7 +434,6 @@ export function UsersPage() {
                               description: [
                                 t('users.sso.disableBody', { name: user.username }),
                                 user.passwordSetup?.state !== 'set' ? t('users.sso.noPassword') : '',
-                                t('users.sso.legacyHint'),
                               ].filter(Boolean).join(' '),
                               confirmLabel: t('users.sso.disableConfirm'),
                               tone: 'destructive',
@@ -441,20 +443,20 @@ export function UsersPage() {
                         >
                           <span aria-hidden="true" className={cn(
                             'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors motion-reduce:transition-none',
-                            user.ssoEnabled ? 'border-primary bg-primary' : 'border-input bg-muted',
+                            ssoEnabled ? 'border-primary bg-primary' : 'border-input bg-muted',
                           )}>
                             <span className={cn(
                               'size-3.5 rounded-full shadow-sm transition-transform motion-reduce:transition-none',
-                              user.ssoEnabled ? 'translate-x-[18px] bg-primary-foreground' : 'translate-x-0.5 bg-muted-foreground',
+                              ssoEnabled ? 'translate-x-[18px] bg-primary-foreground' : 'translate-x-0.5 bg-muted-foreground',
                             )} />
                           </span>
-                          <span className={user.ssoEnabled ? 'text-foreground' : 'text-muted-foreground'}>
-                            {t(user.ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
+                          <span className={ssoEnabled ? 'text-foreground' : 'text-muted-foreground'}>
+                            {t(ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
                           </span>
                         </button>
                       ) : (
-                        <StatusBadge tone={user.ssoEnabled ? 'success' : 'warning'}>
-                          {t(user.ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
+                        <StatusBadge tone={ssoEnabled ? 'success' : 'warning'}>
+                          {t(ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
                         </StatusBadge>
                       )}
                     </TableCell>

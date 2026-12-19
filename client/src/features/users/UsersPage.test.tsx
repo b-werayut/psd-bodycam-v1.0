@@ -528,7 +528,7 @@ describe('UsersPage row details and actions', () => {
 
   it('warns when the account has no password and preserves the switch on failure', async () => {
     signIn(['users:read', 'users:manage']);
-    mockUsers([row({ passwordSetup: null })]);
+    mockUsers([row({ azureLinked: true, passwordSetup: null })]);
     vi.mocked(api.patch).mockRejectedValue(apiError(409, { code: 'CONFLICT', message: 'เปลี่ยนสิทธิ์ไม่ได้' }));
     renderUsersPage();
     const toggle = await screen.findByRole('switch');
@@ -537,13 +537,14 @@ describe('UsersPage row details and actions', () => {
     expect(dialog).toHaveTextContent(t('users.sso.noPassword'));
     await userEvent.click(within(dialog).getByRole('button', { name: t('users.sso.disableConfirm') }));
     expect(await screen.findByRole('alert')).toHaveTextContent('เปลี่ยนสิทธิ์ไม่ได้');
+    expect(api.patch).toHaveBeenCalledWith('/users/7', { ssoEnabled: false });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
   });
 
   it('ignores clicks on SSO switches while another SSO change is pending', async () => {
     signIn(['users:read', 'users:manage']);
-    const user = row({ ssoEnabled: false });
-    const another = row({ id: '8', username: 'field2' });
+    const user = row({ azureLinked: true, ssoEnabled: false });
+    const another = row({ id: '8', username: 'field2', azureLinked: true });
     mockUsers([user, another]);
     const pending = deferred<{ data: UserRow }>();
     vi.mocked(api.patch).mockReturnValueOnce(pending.promise);
@@ -551,6 +552,8 @@ describe('UsersPage row details and actions', () => {
 
     const toggle = await screen.findByRole('switch', { name: t('users.sso.toggleLabel', { name: user.username }) });
     const anotherToggle = screen.getByRole('switch', { name: t('users.sso.toggleLabel', { name: another.username }) });
+    expect(toggle).toBeEnabled();
+    expect(anotherToggle).toBeEnabled();
     await userEvent.click(toggle);
     await waitFor(() => expect(anotherToggle).toHaveAttribute('aria-disabled', 'true'));
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
@@ -564,6 +567,21 @@ describe('UsersPage row details and actions', () => {
     pending.resolve({ data: user });
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
     await waitFor(() => expect(anotherToggle).not.toHaveAttribute('aria-disabled', 'true'));
+  });
+
+  it.each([false, true])('blocks SSO changes for an unlinked Microsoft account with stored ssoEnabled=%s', async (ssoEnabled) => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([row({ azureLinked: false, ssoEnabled })]);
+    renderUsersPage();
+
+    const toggle = await screen.findByRole('switch');
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toHaveAttribute('title', t('users.sso.linkRequired'));
+    await userEvent.click(toggle);
+
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('offers the delete menu without an access action and the access menu without delete', async () => {

@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { refreshSession } from '@/lib/apiClient';
 import { useAuthStore } from '@/stores/authStore';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { authApi } from './auth.api';
@@ -12,6 +13,10 @@ import { startAzureSignIn } from './msalClient';
 
 vi.mock('./auth.api', () => ({
   authApi: { config: vi.fn(), login: vi.fn(), loginWithAzure: vi.fn() },
+}));
+vi.mock('@/lib/apiClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/apiClient')>(),
+  refreshSession: vi.fn(),
 }));
 vi.mock('./msalClient', () => ({
   startAzureSignIn: vi.fn(),
@@ -47,6 +52,7 @@ function renderLogin() {
 describe('LoginPage defensive guards', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(refreshSession).mockResolvedValue({ kind: 'unauthenticated' });
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     window.localStorage.setItem('bodycam.language', 'th');
     useAuthStore.setState({ accessToken: null, user: null, notice: null });

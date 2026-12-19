@@ -122,8 +122,8 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
         from: from.toISOString(),
         to: to.toISOString(),
       };
-    } catch {
-      this.logger.warn('DSS recording search failed');
+    } catch (error) {
+      this.logger.warn(`DSS recording search failed: ${describeError(error)}`);
       throw new AppException(502, 'RECORDING_SEARCH_FAILED', 'ค้นหาวิดีโอย้อนหลังจาก DSS ไม่สำเร็จ ลองอีกครั้ง');
     }
   }

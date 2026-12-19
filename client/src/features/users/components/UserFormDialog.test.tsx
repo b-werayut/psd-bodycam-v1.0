@@ -51,7 +51,7 @@ describe('password visibility', () => {
     renderPasswordForm(mode, onClose);
     const password = document.getElementById('user-password')!;
     expect(password).toHaveAttribute('type', 'password');
-    expect(password).toHaveAttribute('aria-describedby', 'user-password-description');
+    if (mode === 'create') expect(password).toHaveAttribute('aria-describedby', 'user-password-error');
     expect(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }).querySelector('.lucide-eye-off')).toBeInTheDocument();
     await events.type(password, 'sample-password');
     await events.click(screen.getByRole('button', { name: 'แสดงรหัสผ่าน' }));
@@ -73,14 +73,15 @@ describe('password visibility', () => {
     const events = userEvent.setup();
     renderPasswordForm(mode);
     const password = document.getElementById('user-password')!;
-    expect(screen.getByText('0/200')).toBeInTheDocument();
+    if (mode === 'create') expect(screen.getByText(/\(0\/11\)/)).toBeInTheDocument();
     await events.type(password, 'sample-password');
-    expect(screen.getByText('15/200')).toBeInTheDocument();
+    expect(screen.getByText(/\(15\/11\)/)).toBeInTheDocument();
     await events.clear(password);
-    expect(screen.getByText('0/200')).toBeInTheDocument();
+    if (mode === 'create') expect(screen.getByText(/\(0\/11\)/)).toBeInTheDocument();
+    else expect(screen.queryByText(/\(0\/11\)/)).not.toBeInTheDocument();
     await events.paste('a'.repeat(201));
     expect(password).toHaveValue('a'.repeat(200));
-    expect(screen.getByText('200/200')).toBeInTheDocument();
+    expect(screen.getByText(/\(200\/11\)/)).toBeInTheDocument();
   });
 });
 
@@ -93,12 +94,13 @@ describe('password requirement', () => {
     await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'root2');
     await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ตั้งรหัสผ่าน');
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ต้องมีมากกว่า 10 ตัวอักษร (0/11)');
+    expect(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ })).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
 
     await events.type(document.getElementById('user-password')!, 'short');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('อย่างน้อย 10 ตัวอักษร');
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('ต้องมีมากกว่า 10 ตัวอักษร (5/11)');
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -170,6 +172,37 @@ describe('web accounts get a setup code', () => {
 });
 
 describe('Microsoft-managed profile fields', () => {
+  it('removes the edit setup-code guidance and groups validation below the fields', () => {
+    renderWithProviders(<UserFormDialog user={account({ azureLinked: true })} onClose={vi.fn()} />);
+    expect(screen.queryByText(translate('th', 'users.form.setupCodeEditHint'))).not.toBeInTheDocument();
+    const checks = within(screen.getByRole('dialog')).getByRole('list');
+    expect(within(checks).getByText('ชื่อผู้ใช้: ข้อมูลครบถ้วน').closest('li')).toHaveClass('text-success');
+    const field = document.getElementById('user-employee-code')!;
+    expect(field.compareDocumentPosition(checks)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.getElementById('user-password')).toBeNull();
+    expect(within(checks).queryByText(/รหัสผ่าน/)).not.toBeInTheDocument();
+  });
+
+  it('validates optional email live in the grouped feedback without duplicate messages', async () => {
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog user={account({ email: null })} onClose={vi.fn()} />);
+    const email = document.getElementById('user-email')!;
+    const save = screen.getByRole('button', { name: 'บันทึก' });
+    await events.type(email, 'invalid');
+    const message = within(within(screen.getByRole('dialog')).getByRole('list')).getByText('รูปแบบอีเมลไม่ถูกต้อง');
+    expect(message.closest('li')).toHaveClass('text-destructive');
+    expect(screen.getAllByText('รูปแบบอีเมลไม่ถูกต้อง')).toHaveLength(1);
+    expect(email).toHaveAccessibleDescription('รูปแบบอีเมลไม่ถูกต้อง');
+    expect(save).toBeDisabled();
+    await events.type(email, '@example.test');
+    expect(within(within(screen.getByRole('dialog')).getByRole('list')).getByText('อีเมล: ข้อมูลครบถ้วน').closest('li')).toHaveClass('text-success');
+    expect(email).toHaveClass('enabled:border-success');
+    expect(save).toBeEnabled();
+    await events.clear(email);
+    expect(within(within(screen.getByRole('dialog')).getByRole('list')).queryByText(/อีเมล/)).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it.each([null, 'somchai@example.test'])('allows renaming an unlinked username with email %s', async (email) => {
     const events = userEvent.setup();
     renderWithProviders(<UserFormDialog user={account({ email })} onClose={vi.fn()} />);
@@ -363,13 +396,18 @@ describe('save failures and focus', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('focuses the first invalid field in form order when saving', async () => {
+  it('disables saving until all required fields are valid', async () => {
     const events = userEvent.setup();
     renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     await events.type(within(dialog).getByLabelText('ชื่อผู้ใช้'), 'newuser');
-    await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(document.getElementById('user-role')).toHaveFocus();
+    const save = within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ });
+    expect(save).toBeDisabled();
+    await events.type(within(dialog).getByLabelText('ชื่อ'), 'ใหม่');
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toBeEnabled());
+    await events.selectOptions(within(dialog).getByRole('combobox'), 'OPERATOR');
+    await events.type(within(dialog).getByLabelText('รหัสพนักงาน'), 'EMP-1');
+    expect(save).toBeEnabled();
   });
 });
 
@@ -398,7 +436,7 @@ describe('team leader access fields', () => {
     const employeeCode = screen.getByLabelText('รหัสพนักงาน');
     expect(employeeCode).toBeRequired();
     await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
-    expect(employeeCode).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' })).toBeDisabled();
     expect(screen.getByText('กรุณากรอกรหัสพนักงาน')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     await events.type(employeeCode, 'EMP-0009');

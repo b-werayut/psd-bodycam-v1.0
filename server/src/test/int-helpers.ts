@@ -62,7 +62,7 @@ export async function eventually<T>(
   }
 }
 
-export type TestUserSpec = { username: string; role: string; status?: number; email?: string | null };
+export type TestUserSpec = { username: string; role: string; status?: number; email?: string | null; azureObjectId?: string | null; ssoEnabled?: boolean };
 
 export async function createTestUsers(
   sql: TestSql,
@@ -76,8 +76,8 @@ export async function createTestUsers(
   const ids = new Map<string, bigint>();
   for (const u of users) {
     const [row] = await sql`
-      insert into "Users" ("Username", "FirstName", "LastName", "RoleId", "PasswordHash", "Status", "Email")
-      select ${u.username}, 'Test', ${u.username}, r."Id", ${passwordHash}, ${u.status ?? 1}, ${u.email ?? null}
+      insert into "Users" ("Username", "FirstName", "LastName", "RoleId", "PasswordHash", "Status", "Email", "AzureObjectId", "SsoEnabled")
+      select ${u.username}, 'Test', ${u.username}, r."Id", ${passwordHash}, ${u.status ?? 1}, ${u.email ?? null}, ${u.azureObjectId ?? null}, ${u.ssoEnabled ?? Boolean(u.azureObjectId)}
       from "Roles" r where r."Code" = ${u.role}
       returning "Id"`;
     if (!row) throw new Error(`createTestUsers: unknown role ${u.role}`);

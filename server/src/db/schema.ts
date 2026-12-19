@@ -66,7 +66,7 @@ export const Users = pgTable(
     FirstName: varchar('FirstName', { length: 200 }).notNull(),
     LastName: varchar('LastName', { length: 200 }).notNull(),
     AzureObjectId: varchar('AzureObjectId', { length: 64 }),
-    SsoEnabled: boolean('SsoEnabled').notNull().default(true),
+    SsoEnabled: boolean('SsoEnabled').notNull().default(false),
     SsoVersion: integer('SsoVersion').notNull().default(1),
     RoleId: ref('RoleId', () => Roles.Id).notNull(),
     Status: smallint('Status').notNull().default(1),
@@ -86,6 +86,7 @@ export const Users = pgTable(
     uniqueIndex('UQ_Users_BookingEmployeeRef').on(t.BookingEmployeeRef).where(notDeleted(t)),
     uniqueIndex('UQ_Users_EmployeeCode').on(sql`lower(${t.EmployeeCode})`).where(notDeleted(t)),
     check('CK_Users_SetupCode', sql`(${t.SetupCodeHash} is null) = (${t.SetupCodeExpiresAt} is null)`),
+    check('CK_Users_SsoRequiresAzure', sql`not ${t.SsoEnabled} or ${t.AzureObjectId} is not null`),
   ],
 );
 

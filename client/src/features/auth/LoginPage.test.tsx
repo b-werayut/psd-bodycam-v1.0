@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import psdDarkLogo from '@/assets/logo/psd-dark-login.png';
 import psdLightLogo from '@/assets/logo/psd-light-login.png';
 import { actionToast } from '@/components/ui/action-toast';
+import { refreshSession } from '@/lib/apiClient';
 import { th } from '@/i18n/locales/th';
 import { useAuthStore } from '@/stores/authStore';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
@@ -18,6 +19,10 @@ import { clearAzureSession, completeAzureSignIn, startAzureSignIn } from './msal
 
 vi.mock('./auth.api', () => ({
   authApi: { config: vi.fn(), login: vi.fn(), loginWithAzure: vi.fn() },
+}));
+vi.mock('@/lib/apiClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/apiClient')>(),
+  refreshSession: vi.fn(),
 }));
 vi.mock('./msalClient', () => ({
   startAzureSignIn: vi.fn(),
@@ -108,6 +113,7 @@ describe('LoginPage', () => {
     });
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
     vi.mocked(authApi.config).mockResolvedValue(SSO_ENABLED);
+    vi.mocked(refreshSession).mockResolvedValue({ kind: 'unauthenticated' });
     vi.mocked(completeAzureSignIn).mockResolvedValue(null);
     vi.mocked(clearAzureSession).mockResolvedValue(undefined);
   });

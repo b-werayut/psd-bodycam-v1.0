@@ -14,12 +14,12 @@ import {
 } from 'lucide-react';
 
 import { ThemeLogo } from '@/components/ThemeLogo';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/i18n/useLanguage';
-import { resetRefreshState } from '@/lib/apiClient';
+import { refreshSession, resetRefreshState } from '@/lib/apiClient';
 import { apiErrorOf } from '@/lib/apiError';
 import { resetQueryCache } from '@/lib/queryClient';
 import { useAppNavigate } from '@/lib/useAppNavigate';
@@ -50,22 +50,27 @@ const FIELD_INVALID =
 
 type Phase = 'preparing' | 'idle' | 'redirecting' | 'exchanging' | 'submitting';
 type ConfigStatus = 'loading' | 'ready' | 'unavailable';
-const prefillSchema = z.object({ username: z.string() }).catch({ username: '' });
+const loginStateSchema = z.object({
+  username: z.string().optional(),
+  signedOut: z.boolean().optional(),
+}).catch({});
 
 export function LoginPage() {
   const accessToken = useAuthStore((state) => state.accessToken);
   const setAuth = useAuthStore((state) => state.setAuth);
   const navigate = useAppNavigate();
   const location = useLocation();
+  const loginState = loginStateSchema.parse(location.state);
   const { t } = useLanguage();
 
   const [config, setConfig] = useState<AuthConfig | undefined>();
   const [configStatus, setConfigStatus] = useState<ConfigStatus>('loading');
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [phase, setPhase] = useState<Phase>('preparing');
   const [error, setError] = useState<SignInError | null>(null);
   const [errorSource, setErrorSource] = useState<'sso' | 'password' | null>(null);
   const [username, setUsername] = useState(
-    () => prefillSchema.parse(location.state).username || (useAuthStore.getState().notice?.username ?? ''),
+    () => loginState.username || (useAuthStore.getState().notice?.username ?? ''),
   );
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -111,9 +116,24 @@ export function LoginPage() {
   const bootstrapped = useRef(false);
 
   const prepareSignIn = useCallback(
-    async (options?: { preservePasswordForm?: boolean }) => {
+    async (options?: { preservePasswordForm?: boolean; restoreSession?: boolean }) => {
+      setSessionUnavailable(false);
       setConfigStatus('loading');
       if (!options?.preservePasswordForm) setPhase('preparing');
+
+      if (
+        options?.restoreSession &&
+        !loginState.signedOut &&
+        !signedOutNotice &&
+        !isReturningFromAzure(window.location)
+      ) {
+        const outcome = await refreshSession();
+        if (useAuthStore.getState().accessToken) return;
+        if (outcome.kind === 'unreachable') {
+          setSessionUnavailable(true);
+          return;
+        }
+      }
 
       let loaded: AuthConfig;
       try {
@@ -154,13 +174,13 @@ export function LoginPage() {
         setPhase('idle');
       }
     },
-    [finishSignIn],
+    [finishSignIn, loginState.signedOut, signedOutNotice],
   );
 
   useEffect(() => {
     if (bootstrapped.current) return;
     bootstrapped.current = true;
-    void prepareSignIn();
+    if (!useAuthStore.getState().accessToken) void prepareSignIn({ restoreSession: true });
   }, [prepareSignIn]);
 
   const onAzureSignIn = useCallback(async () => {
@@ -254,6 +274,29 @@ export function LoginPage() {
   const showPasswordError = Boolean(
     errorText && errorSource === 'password' && !hasRequiredError,
   );
+
+  if (sessionUnavailable) {
+    return (
+      <LoginPageLayout>
+        <Alert variant="destructive" feedbackScope="page" className="w-full max-w-md">
+          <AlertCircle aria-hidden="true" />
+          <div>
+            <AlertTitle>{t('auth.bootUnreachable.title')}</AlertTitle>
+            <AlertDescription>{t('auth.bootUnreachable.description')}</AlertDescription>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3 min-h-11"
+              onClick={() => void prepareSignIn({ restoreSession: true })}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        </Alert>
+      </LoginPageLayout>
+    );
+  }
 
   if (phase === 'preparing' || phase === 'exchanging') {
     return <LoginPageLoading label={t(phase === 'exchanging' ? 'auth.ssoVerifying' : 'auth.preparing')} />;

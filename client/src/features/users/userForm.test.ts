@@ -65,7 +65,10 @@ describe('validateUserForm', () => {
       validateUserForm({ ...valid, password: 'a'.repeat(9) }, { requirePassword: true }).password,
     ).toBe('users.form.errorPasswordShort');
     expect(
-      validateUserForm({ ...valid, password: 'a'.repeat(10) }, { requirePassword: true }),
+      validateUserForm({ ...valid, password: 'a'.repeat(10) }, { requirePassword: true }).password,
+    ).toBe('users.form.errorPasswordShort');
+    expect(
+      validateUserForm({ ...valid, password: 'a'.repeat(11) }, { requirePassword: true }),
     ).toEqual({});
   });
 });

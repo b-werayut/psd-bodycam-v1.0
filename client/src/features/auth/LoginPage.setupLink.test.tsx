@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { refreshSession } from '@/lib/apiClient';
 import { translate } from '@/i18n/translate';
 import { useAuthStore } from '@/stores/authStore';
 import { ThemeProvider } from '@/theme/ThemeProvider';
@@ -15,6 +16,10 @@ import { completeAzureSignIn } from './msalClient';
 
 vi.mock('./auth.api', () => ({
   authApi: { config: vi.fn(), login: vi.fn(), loginWithAzure: vi.fn(), setupPassword: vi.fn() },
+}));
+vi.mock('@/lib/apiClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/apiClient')>(),
+  refreshSession: vi.fn(),
 }));
 vi.mock('./msalClient', () => ({
   startAzureSignIn: vi.fn(),
@@ -53,6 +58,7 @@ const SETUP_LINK = translate('th', 'auth.setupLink');
 describe('LoginPage inline password setup', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    vi.mocked(refreshSession).mockResolvedValue({ kind: 'unauthenticated' });
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
     vi.mocked(completeAzureSignIn).mockResolvedValue(null);
   });

@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { useAppNavigate } from '@/lib/useAppNavigate';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from './auth.api';
-import { validateChangePassword, type ChangePasswordValues } from './changePasswordForm';
+import { CHANGE_PASSWORD_MIN, validateChangePassword, type ChangePasswordValues } from './changePasswordForm';
 import { signOutLocally } from './signOutLocally';
 
 const PASSWORD_MAX = 200;
@@ -40,6 +41,14 @@ export function ChangePasswordDialog({
   }, [focusCurrentRequest]);
 
   const errors = validateChangePassword(values);
+  const lengthPassed = values.newPassword.length >= CHANGE_PASSWORD_MIN;
+  const matchPassed = Boolean(values.confirmPassword) && values.confirmPassword === values.newPassword;
+  const LengthIcon = lengthPassed ? CheckCircle2 : AlertCircle;
+  const MatchIcon = matchPassed ? CheckCircle2 : AlertCircle;
+  const sameAsCurrent = errors.newPassword === 'auth.change.sameAsCurrent';
+  const newPasswordInvalid = Boolean(values.newPassword || touched) && Boolean(errors.newPassword);
+  const confirmPasswordInvalid = Boolean(values.confirmPassword || touched) && !matchPassed;
+  const canSubmit = Object.keys(errors).length === 0 && !wrongCurrent;
   const errorOf = (key: keyof ChangePasswordValues) => {
     if (key === 'currentPassword' && wrongCurrent) return t('auth.change.wrongCurrent');
     return touched && errors[key] ? t(errors[key]) : null;
@@ -89,7 +98,12 @@ export function ChangePasswordDialog({
   };
 
   const describedBy = (key: keyof ChangePasswordValues, hint?: string) =>
-    [errorOf(key) ? `change-${key}-error` : null, hint ?? null, serverError ? 'change-error' : null]
+    [
+      key === 'currentPassword' && errorOf(key) ? 'change-currentPassword-error' : null,
+      key === 'newPassword' && sameAsCurrent ? 'change-newPassword-error' : null,
+      hint ?? null,
+      serverError ? 'change-error' : null,
+    ]
       .filter(Boolean)
       .join(' ') || undefined;
 
@@ -135,10 +149,9 @@ export function ChangePasswordDialog({
                 aria-invalid={Boolean(errorOf('currentPassword'))}
                 aria-describedby={describedBy('currentPassword')}
               />
-              <FieldError id="change-currentPassword-error">{errorOf('currentPassword')}</FieldError>
             </Field>
 
-            <Field data-invalid={Boolean(errorOf('newPassword')) || undefined}>
+            <Field data-invalid={newPasswordInvalid || undefined}>
               <FieldLabel htmlFor="change-newPassword">{t('auth.setup.newPassword')}</FieldLabel>
               <PasswordInput
                 id="change-newPassword"
@@ -150,14 +163,13 @@ export function ChangePasswordDialog({
                 onChange={(event) => set('newPassword', event.target.value)}
                 disabled={submitting}
                 maxLength={PASSWORD_MAX}
-                aria-invalid={Boolean(errorOf('newPassword'))}
-                aria-describedby={describedBy('newPassword', 'change-newPassword-hint')}
+                className={cn(values.newPassword && !errors.newPassword && 'border-success focus-visible:ring-success')}
+                aria-invalid={newPasswordInvalid}
+                aria-describedby={describedBy('newPassword', 'change-length-check')}
               />
-              <FieldDescription id="change-newPassword-hint">{t('auth.setup.newPasswordHint')}</FieldDescription>
-              <FieldError id="change-newPassword-error">{errorOf('newPassword')}</FieldError>
             </Field>
 
-            <Field data-invalid={Boolean(errorOf('confirmPassword')) || undefined}>
+            <Field data-invalid={confirmPasswordInvalid || undefined}>
               <FieldLabel htmlFor="change-confirmPassword">{t('auth.setup.confirmPassword')}</FieldLabel>
               <PasswordInput
                 id="change-confirmPassword"
@@ -169,18 +181,50 @@ export function ChangePasswordDialog({
                 onChange={(event) => set('confirmPassword', event.target.value)}
                 disabled={submitting}
                 maxLength={PASSWORD_MAX}
-                aria-invalid={Boolean(errorOf('confirmPassword'))}
-                aria-describedby={describedBy('confirmPassword')}
+                className={cn(matchPassed && 'border-success focus-visible:ring-success')}
+                aria-invalid={confirmPasswordInvalid}
+                aria-describedby={describedBy('confirmPassword', 'change-match-check')}
               />
-              <FieldError id="change-confirmPassword-error">{errorOf('confirmPassword')}</FieldError>
             </Field>
           </FieldGroup>
+
+          <ul className="space-y-2 text-body" aria-live="polite" aria-atomic="true">
+            <li
+              id="change-length-check"
+              className={cn('flex items-start gap-2', lengthPassed ? 'text-success' : 'text-destructive')}
+            >
+              <LengthIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                {t(lengthPassed ? 'auth.change.lengthPassed' : 'auth.change.lengthRequired')}{' '}
+                ({values.newPassword.length}/{CHANGE_PASSWORD_MIN})
+              </span>
+            </li>
+            <li
+              id="change-match-check"
+              className={cn('flex items-start gap-2', matchPassed ? 'text-success' : 'text-destructive')}
+            >
+              <MatchIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{t(matchPassed ? 'auth.change.matchPassed' : 'auth.change.matchRequired')}</span>
+            </li>
+            {sameAsCurrent ? (
+              <li id="change-newPassword-error" className="flex items-start gap-2 text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{t('auth.change.sameAsCurrent')}</span>
+              </li>
+            ) : null}
+            {errorOf('currentPassword') ? (
+              <li id="change-currentPassword-error" className="flex items-start gap-2 text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{errorOf('currentPassword')}</span>
+              </li>
+            ) : null}
+          </ul>
 
           <DialogFooter>
             <Button type="button" variant="outline" disabled={submitting} onClick={close}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || !canSubmit}>
               {submitting ? (
                 <>
                   <Loader2 data-icon="inline-start" className="animate-spin motion-reduce:animate-none" aria-hidden="true" />

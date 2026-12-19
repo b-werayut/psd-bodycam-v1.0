@@ -50,7 +50,7 @@ describe('useLogout', () => {
     expect(useAuthStore.getState().accessToken).toBeNull();
     expect(resetRefreshState).toHaveBeenCalled();
     expect(resetQueryCache).toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/login', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/login', { replace: true, state: { signedOut: true } });
     await waitFor(() => expect(authApi.logout).toHaveBeenCalledWith('token'));
     expect(actionToast.error).not.toHaveBeenCalled();
   });
@@ -74,7 +74,7 @@ describe('useLogout', () => {
 
     act(() => result.current());
 
-    expect(navigate).toHaveBeenCalledWith('/login', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/login', { replace: true, state: { signedOut: true } });
     expect(waitForPendingRefresh).not.toHaveBeenCalled();
     expect(resetQueryCache).not.toHaveBeenCalled();
     expect(authApi.logout).not.toHaveBeenCalled();

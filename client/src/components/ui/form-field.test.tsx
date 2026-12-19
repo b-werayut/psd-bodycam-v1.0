@@ -43,6 +43,21 @@ describe('FormField', () => {
     expect(screen.getByText('Optional')).toHaveAttribute('id', 'employee-note-description');
   });
 
+  it('links an external validation message while keeping the field hint visible', () => {
+    render(
+      <>
+        <FormField id="email" label="Email" hint="Work email" error="Invalid email" errorPlacement="external">
+          <input id="email" />
+        </FormField>
+        <ul><li id="email-error">Invalid email</li></ul>
+      </>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAccessibleDescription('Invalid email');
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getAllByText('Invalid email')).toHaveLength(1);
+    expect(screen.getByText('Work email')).toBeInTheDocument();
+  });
+
   it('marks optional fields in the persistent label without replacing help text', () => {
     render(
       <FormField

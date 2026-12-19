@@ -81,7 +81,7 @@ beforeEach(async () => {
   await createTestUsers(
     sql,
     [
-      { username: `${PREFIX}sso`, role: 'OPERATOR', email: EMAIL },
+      { username: `${PREFIX}sso`, role: 'OPERATOR', email: EMAIL, azureObjectId: OID },
       { username: `${PREFIX}other`, role: 'VIEWER', email: `${PREFIX}other@example.test` },
       { username: `${PREFIX}admin`, role: 'SUPER_ADMIN' },
     ],
@@ -106,7 +106,18 @@ describe('GET /api/auth/config', () => {
 });
 
 describe('POST /api/auth/azure', () => {
-  it('email matches an unlinked account ⇒ our tokens + refresh cookie, and the oid gets linked', async () => {
+  it('refuses an email match until a manager links the Microsoft account', async () => {
+    await sql`update "Users" set "AzureObjectId" = null, "SsoEnabled" = false where "Username" = ${`${PREFIX}sso`}`;
+    const response = await azureLogin(await signIdToken());
+    expect([response.status, response.body.code]).toEqual([403, 'SSO_DISABLED_FOR_USER']);
+    expect((await userRow()).AzureObjectId).toBeNull();
+    expect(response.body.accessToken).toBeUndefined();
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const local = await passwordLogin();
+    expect((await setSso(local.body.user.id, admin, true)).body.code).toBe('SSO_ACCOUNT_NOT_LINKED');
+  });
+
+  it('a pre-linked Microsoft account receives tokens and a refresh cookie', async () => {
     const r = await azureLogin(await signIdToken());
     expect(r.status).toBe(200);
     expect(r.body.user).toMatchObject({ username: `${PREFIX}sso`, roleCode: 'OPERATOR' });
@@ -188,7 +199,7 @@ describe('POST /api/auth/azure', () => {
     expect(await userRow()).toMatchObject({ FailedLoginCount: 0, LockedUntil: null });
   });
 
-  it('forged / foreign / expired tokens ⇒ 401 SSO_TOKEN_INVALID and nothing is linked', async () => {
+  it('forged / foreign / expired tokens ⇒ 401 SSO_TOKEN_INVALID without changing the Microsoft link', async () => {
     const bad = [
       await signIdToken({ key: rogue }),
       await signIdToken({ aud: 'https://graph.microsoft.com' }),
@@ -201,7 +212,7 @@ describe('POST /api/auth/azure', () => {
       expect(r.status).toBe(401);
       expect(r.body.code).toBe('SSO_TOKEN_INVALID');
     }
-    expect((await userRow()).AzureObjectId).toBeNull();
+    expect((await userRow()).AzureObjectId).toBe(OID);
   });
 
   it('missing idToken ⇒ 400 VALIDATION_FAILED', async () => {
@@ -223,7 +234,7 @@ describe('POST /api/auth/azure', () => {
     const settings = () => sql`select "Username", "Status", "SsoEnabled", "SsoVersion" from "Users"
       where "Username" in (${`${PREFIX}sso`}, ${`${PREFIX}other`}) order by "Username"`;
     expect(await settings()).toEqual([
-      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: false, SsoVersion: 1 },
       { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
     ]);
     expect((await setSso(id, admin, false)).body.ssoEnabled).toBe(false);
@@ -231,7 +242,7 @@ describe('POST /api/auth/azure', () => {
     const edited = await http.patch(`/api/users/${id}`).set('Authorization', `Bearer ${admin.body.accessToken}`).send({ phone: '0812345678' });
     expect(edited.body).toMatchObject({ ssoEnabled: false, phone: '0812345678' });
     expect(await settings()).toEqual([
-      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: false, SsoVersion: 1 },
       { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: false, SsoVersion: 2 },
     ]);
     const list = await http.get('/api/users').query({ q: `${PREFIX}sso` }).set('Authorization', `Bearer ${admin.body.accessToken}`);
@@ -241,7 +252,7 @@ describe('POST /api/auth/azure', () => {
     expect((await setSso(id, admin, true)).body.ssoEnabled).toBe(true);
     expect((await setSso(id, admin, true)).body.ssoEnabled).toBe(true);
     expect(await settings()).toEqual([
-      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: true, SsoVersion: 1 },
+      { Username: `${PREFIX}other`, Status: 1, SsoEnabled: false, SsoVersion: 1 },
       { Username: `${PREFIX}sso`, Status: 1, SsoEnabled: true, SsoVersion: 2 },
     ]);
   });
@@ -291,12 +302,15 @@ describe('POST /api/auth/azure', () => {
   });
 
   it('blocks SSO by email before linking and invalidates outstanding mobile SSO binding tickets', async () => {
+    await sql`update "Users" set "AzureObjectId" = null, "SsoEnabled" = false where "Username" = ${`${PREFIX}sso`}`;
     const admin = await passwordLogin(`${PREFIX}admin`);
     const local = await passwordLogin();
     const id = local.body.user.id;
     expect((await setSso(id, admin, false)).status).toBe(200);
     expect((await azureLogin(await signIdToken())).body.code).toBe('SSO_DISABLED_FOR_USER');
     expect((await userRow()).AzureObjectId).toBeNull();
+    expect((await setSso(id, admin, true)).body.code).toBe('SSO_ACCOUNT_NOT_LINKED');
+    await sql`update "Users" set "AzureObjectId" = ${OID} where "Id" = ${id}`;
     expect((await setSso(id, admin, true)).status).toBe(200);
     await sql`update "Users" set "RoleId" = (select "Id" from "Roles" where "Code" = 'TEAM_LEADER') where "Id" = ${id}`;
 

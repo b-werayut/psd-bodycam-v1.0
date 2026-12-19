@@ -151,6 +151,7 @@ export class UsersService {
           RoleId: roleId,
           PasswordHash: passwordHash,
           AzureObjectId: dto.azureObjectId ?? null,
+          SsoEnabled: Boolean(dto.azureObjectId),
           BookingEmployeeRef: employeeRef,
           EmployeeCode: employeeCode,
           Status: USER_STATUS.ACTIVE,
@@ -223,13 +224,18 @@ export class UsersService {
 
     const revokedSsoVersion = await this.db.transaction(async (tx) => {
       let revokedVersion: number | null = null;
-      if (dto.ssoEnabled !== undefined) {
-        const [current] = await tx.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion, roleCode: Roles.Code })
+      if (dto.ssoEnabled !== undefined || dto.azureObjectId !== undefined) {
+        const [current] = await tx.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion, azureObjectId: Users.AzureObjectId, roleCode: Roles.Code })
           .from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId))
           .where(and(eq(Users.Id, id), eq(Users.IsDeleted, false))).for('update', { of: Users });
         if (!current || !canSeeUser(actor.roleCode, current.roleCode)) throw notFound();
-        changes.SsoEnabled = dto.ssoEnabled;
-        if (current.enabled && !dto.ssoEnabled) {
+        const azureObjectId = dto.azureObjectId === undefined ? current.azureObjectId : dto.azureObjectId;
+        if (dto.ssoEnabled === true && azureObjectId === null) {
+          throw new AppException(409, 'SSO_ACCOUNT_NOT_LINKED', 'เชื่อมบัญชี Microsoft ก่อนเปิด SSO');
+        }
+        const enabled = azureObjectId !== null && (dto.ssoEnabled ?? current.enabled);
+        changes.SsoEnabled = enabled;
+        if (current.enabled && !enabled) {
           changes.SsoVersion = current.version + 1;
           revokedVersion = current.version;
         }

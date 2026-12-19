@@ -32,6 +32,7 @@ const ticketFor = async (device: TestDevice, purpose: 'login' | 'activation', at
       platform: device.platform,
       deviceName: null,
       purpose,
+      ssoVersion: null,
       stamp: await credentialStampOf(ctx.app.get(DRIZZLE), leaderId),
     },
     streamUrlKey(),

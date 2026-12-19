@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,9 +76,65 @@ describe('ChangePasswordDialog', () => {
   it('does not call the api while the form is invalid', async () => {
     const events = userEvent.setup();
     renderDialog();
-    await events.click(screen.getByRole('button', { name: t('auth.change.submit') }));
+    const submit = screen.getByRole('button', { name: t('auth.change.submit') });
+    expect(submit).toBeDisabled();
+    await events.click(submit);
     expect(authApi.changePassword).not.toHaveBeenCalled();
-    expect(screen.getAllByText(t('auth.setup.required'))).toHaveLength(3);
+    const checklist = screen.getByRole('list');
+    expect(within(checklist).getByText(`${t('auth.change.lengthRequired')} (0/11)`)).toBeInTheDocument();
+    expect(within(checklist).getByText(t('auth.change.matchRequired'))).toBeInTheDocument();
+    expect(screen.getByLabelText(t('auth.setup.confirmPassword')).compareDocumentPosition(checklist))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(checklist.compareDocumentPosition(submit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('updates the grouped checklist and input borders while typing and requires 11 characters', async () => {
+    const events = userEvent.setup();
+    renderDialog();
+    const current = screen.getByLabelText(t('auth.change.current'));
+    const password = screen.getByLabelText(t('auth.setup.newPassword'));
+    const confirmation = screen.getByLabelText(t('auth.setup.confirmPassword'));
+    const submit = screen.getByRole('button', { name: t('auth.change.submit') });
+    await events.type(password, '1234567890');
+    await events.type(confirmation, '1234567890');
+    expect(screen.getByText(`${t('auth.change.lengthRequired')} (10/11)`).closest('li')).toHaveClass('text-destructive');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(t('auth.change.matchPassed')).closest('li')).toHaveClass('text-success');
+    expect(submit).toBeDisabled();
+
+    await events.type(password, '1');
+    expect(screen.getByText(`${t('auth.change.lengthPassed')} (11/11)`).closest('li')).toHaveClass('text-success');
+    expect(password).toHaveClass('border-success');
+    expect(confirmation).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(t('auth.change.matchRequired')).closest('li')).toHaveClass('text-destructive');
+    await events.type(confirmation, '1');
+    expect(confirmation).toHaveClass('border-success');
+    expect(submit).toBeDisabled();
+    await events.type(current, 'old-password');
+    expect(submit).toBeEnabled();
+
+    await events.type(password, '{Backspace}');
+    expect(submit).toBeDisabled();
+    expect(password).not.toHaveClass('border-success');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(authApi.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('keeps the existing same-as-current restriction in the grouped feedback', async () => {
+    const events = userEvent.setup();
+    renderDialog();
+    await events.type(screen.getByLabelText(t('auth.change.current')), 'same-password');
+    await events.type(screen.getByLabelText(t('auth.setup.newPassword')), 'same-password');
+    await events.type(screen.getByLabelText(t('auth.setup.confirmPassword')), 'same-password');
+    expect(within(screen.getByRole('list')).getByText(t('auth.change.sameAsCurrent'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('auth.change.submit') })).toBeDisabled();
+  });
+
+  it('guards direct form submission and focuses the first invalid field', () => {
+    renderDialog();
+    fireEvent.submit(screen.getByRole('button', { name: t('auth.change.submit') }).closest('form') as HTMLFormElement);
+    expect(authApi.changePassword).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(t('auth.change.current'))).toHaveFocus();
   });
 
   it('signs out and goes to login with the username on success', async () => {
@@ -127,7 +183,7 @@ describe('ChangePasswordDialog', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the wrong-current error under the field', async () => {
+  it('shows the wrong-current error in the grouped feedback', async () => {
     const events = userEvent.setup();
     vi.mocked(authApi.changePassword).mockRejectedValue(
       rejection(400, { code: 'INVALID_CURRENT_PASSWORD', message: 'x' }),
@@ -135,6 +191,7 @@ describe('ChangePasswordDialog', () => {
     renderDialog();
     await fill(events);
     expect(await screen.findByText(t('auth.change.wrongCurrent'))).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getByText(t('auth.change.wrongCurrent'))).toBeInTheDocument();
     expect(screen.getByLabelText(t('auth.change.current'))).toHaveValue('');
     await waitFor(() => expect(screen.getByLabelText(t('auth.change.current'))).toHaveFocus());
     expect(useAuthStore.getState().accessToken).toBe('token');
@@ -197,7 +254,7 @@ describe('ChangePasswordDialog', () => {
     expect(screen.getByLabelText(t('auth.change.current'))).toHaveAttribute('aria-describedby', 'change-error');
     expect(screen.getByLabelText(t('auth.setup.newPassword'))).toHaveAttribute(
       'aria-describedby',
-      'change-newPassword-hint change-error',
+      'change-length-check change-error',
     );
     await events.type(screen.getByLabelText(t('auth.setup.newPassword')), 'x');
     expect(screen.queryByText('locked')).toBeNull();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, TriangleAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, TriangleAlert } from 'lucide-react';
 
 import { actionToast } from '@/components/ui/action-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -19,6 +19,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Select } from '@/components/ui/select';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
+import { cn } from '@/lib/utils';
+import type { TranslationKey } from '@/i18n/locales/th';
 import { useAuthStore } from '@/stores/authStore';
 import { useAssignableRoles } from '../useAssignableRoles';
 import {
@@ -33,6 +35,7 @@ import {
   NAME_MAX,
   PHONE_MAX,
   PASSWORD_MAX,
+  PASSWORD_MIN,
   EMPLOYEE_REF_MAX,
   EMPLOYEE_CODE_MAX,
   type UserFormValues,
@@ -40,16 +43,16 @@ import {
 import { usersApi, type UserRow } from '../users.api';
 import { SetupCodeDialog } from './SetupCodeDialog';
 
-const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string]> = [
-  ['username', 'user-username'],
-  ['roleCode', 'user-role'],
-  ['firstName', 'user-firstname'],
-  ['lastName', 'user-lastname'],
-  ['email', 'user-email'],
-  ['phone', 'user-phone'],
-  ['employeeCode', 'user-employee-code'],
-  ['employeeRef', 'user-employee-ref'],
-  ['password', 'user-password'],
+const FIELD_ORDER: ReadonlyArray<readonly [keyof UserFormValues, string, TranslationKey]> = [
+  ['username', 'user-username', 'users.form.username'],
+  ['roleCode', 'user-role', 'users.form.role'],
+  ['firstName', 'user-firstname', 'users.form.firstName'],
+  ['lastName', 'user-lastname', 'users.form.lastName'],
+  ['email', 'user-email', 'users.form.email'],
+  ['phone', 'user-phone', 'users.form.phone'],
+  ['employeeCode', 'user-employee-code', 'users.form.employeeCode'],
+  ['employeeRef', 'user-employee-ref', 'users.form.employeeRef'],
+  ['password', 'user-password', 'users.form.password'],
 ];
 
 export function UserFormDialog({
@@ -72,7 +75,6 @@ export function UserFormDialog({
   const microsoftLinked = Boolean(original.azureObjectId || user?.azureLinked);
   const entraHint = microsoftLinked ? t('users.form.fromEntraHint') : undefined;
   const [values, setValues] = useState<UserFormValues>(original);
-  const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usernameTaken, setUsernameTaken] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
@@ -86,8 +88,19 @@ export function UserFormDialog({
     setValues((prev) => ({ ...prev, [key]: value }));
   const showEmployeeRef = values.roleCode === 'TEAM_LEADER' || Boolean(original.employeeRef);
   const showPassword = passwordApplies(values);
-  const errorOf = (key: keyof UserFormValues) =>
-    touched && errors[key] ? t(errors[key]) : undefined;
+  const errorOf = (key: keyof UserFormValues) => {
+    if (key === 'username' && usernameTaken) return usernameTaken;
+    return errors[key] ? t(errors[key]) : undefined;
+  };
+  const inputClass = (key: keyof UserFormValues, extra?: string) =>
+    cn('min-h-11', extra, values[key] && !errorOf(key) && 'enabled:border-success focus-visible:ring-success');
+  const checks = FIELD_ORDER.filter(([key]) => {
+    if (key === 'password') return showPassword && (mode === 'create' || Boolean(values.password));
+    if (key === 'employeeRef' && !showEmployeeRef) return false;
+    return ['username', 'roleCode', 'firstName'].includes(key)
+      || (key === 'employeeCode' && mode === 'create')
+      || Boolean(values[key]?.trim());
+  });
 
   const submit = useMutation({
     mutationFn: async () => {
@@ -124,16 +137,6 @@ export function UserFormDialog({
   });
 
   const save = () => {
-    setTouched(true);
-    if (hasErrors) {
-      for (const [key, id] of FIELD_ORDER) {
-        if (errors[key]) {
-          document.getElementById(id)?.focus();
-          break;
-        }
-      }
-      return;
-    }
     setError(null);
     setUsernameTaken(null);
     submit.mutate();
@@ -142,8 +145,8 @@ export function UserFormDialog({
   const passwordNote =
     values.roleCode === TEAM_LEADER_ROLE
       ? t('users.form.teamLeaderPasswordHint')
-      : values.roleCode && !ssoOnly
-        ? t(user ? 'users.form.setupCodeEditHint' : 'users.form.setupCodeCreateHint')
+      : mode === 'create' && values.roleCode && !ssoOnly
+        ? t('users.form.setupCodeCreateHint')
         : null;
 
   if (issued) {
@@ -173,6 +176,7 @@ export function UserFormDialog({
 
         <div className="grid gap-3 sm:grid-cols-2 [@media(pointer:fine)]:gap-y-4 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10 [@media(pointer:fine)]:[&_button]:h-10 [@media(pointer:fine)]:[&_[data-slot=field]]:gap-1.5">
           <FormField
+            errorPlacement="external"
             id="user-username"
             label={t('users.form.username')}
             hint={microsoftLinked ? t('users.form.usernameLocked') : undefined}
@@ -189,16 +193,18 @@ export function UserFormDialog({
               maxLength={USERNAME_MAX + 10}
               autoComplete="off"
               disabled={microsoftLinked}
-              className="min-h-11"
+              className={inputClass('username')}
             />
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-role"
             label={t('users.form.role')}
             error={errorOf('roleCode')}
           >
             <Select
               id="user-role"
+              className={inputClass('roleCode')}
               value={values.roleCode}
               onChange={(e) => set('roleCode', e.target.value)}
               disabled={roles.isPending}
@@ -212,6 +218,7 @@ export function UserFormDialog({
             </Select>
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-firstname"
             label={t('users.form.firstName')}
             hint={entraHint}
@@ -224,10 +231,11 @@ export function UserFormDialog({
               onChange={(e) => set('firstName', e.target.value)}
               maxLength={NAME_MAX}
               disabled={microsoftLinked}
-              className="min-h-11"
+              className={inputClass('firstName')}
             />
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-lastname"
             label={t('users.form.lastName')}
             optionalText={microsoftLinked ? undefined : t('common.optional')}
@@ -241,10 +249,11 @@ export function UserFormDialog({
               onChange={(e) => set('lastName', e.target.value)}
               maxLength={NAME_MAX}
               disabled={microsoftLinked}
-              className="min-h-11"
+              className={inputClass('lastName')}
             />
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-email"
             label={t('users.form.email')}
             optionalText={microsoftLinked ? undefined : t('common.optional')}
@@ -259,10 +268,11 @@ export function UserFormDialog({
               onChange={(e) => set('email', e.target.value)}
               maxLength={255}
               disabled={microsoftLinked}
-              className="min-h-11"
+              className={inputClass('email')}
             />
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-phone"
             label={t('users.form.phone')}
             optionalText={t('common.optional')}
@@ -276,10 +286,11 @@ export function UserFormDialog({
               value={values.phone}
               onChange={(e) => set('phone', e.target.value)}
               maxLength={PHONE_MAX}
-              className="min-h-11"
+              className={inputClass('phone')}
             />
           </FormField>
           <FormField
+            errorPlacement="external"
             id="user-employee-code"
             label={t('users.form.employeeCode')}
             optionalText={mode === 'edit' ? t('common.optional') : undefined}
@@ -294,11 +305,12 @@ export function UserFormDialog({
               onChange={(e) => set('employeeCode', e.target.value)}
               maxLength={EMPLOYEE_CODE_MAX + 10}
               autoComplete="off"
-              className="min-h-11 nwl-mono"
+              className={inputClass('employeeCode', 'nwl-mono')}
             />
           </FormField>
           {showEmployeeRef ? (
             <FormField
+              errorPlacement="external"
               id="user-employee-ref"
               label={t('users.form.employeeRef')}
               optionalText={t('common.optional')}
@@ -312,21 +324,16 @@ export function UserFormDialog({
                 onChange={(e) => set('employeeRef', e.target.value)}
                 maxLength={EMPLOYEE_REF_MAX + 10}
                 autoComplete="off"
-                className="min-h-11 nwl-mono"
+                className={inputClass('employeeRef', 'nwl-mono')}
               />
             </FormField>
           ) : null}
           {showPassword ? (
             <FormField
+              errorPlacement="external"
               id="user-password"
               label={t('users.form.password')}
               optionalText={mode === 'edit' ? t('common.optional') : undefined}
-              hint={
-                <span className="flex items-baseline justify-between gap-3">
-                  <span>{t('users.form.passwordHint')}</span>
-                  <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
-                </span>
-              }
               error={errorOf('password')}
               className="sm:col-span-2"
             >
@@ -338,7 +345,7 @@ export function UserFormDialog({
                 onChange={(e) => set('password', e.target.value)}
                 maxLength={PASSWORD_MAX}
                 autoComplete="new-password"
-                className="min-h-11"
+                className={inputClass('password')}
               />
             </FormField>
           ) : passwordNote ? (
@@ -346,15 +353,27 @@ export function UserFormDialog({
           ) : null}
         </div>
 
-        {touched && hasErrors ? (
-          <Alert variant="destructive" feedbackScope="form">
-            <TriangleAlert aria-hidden="true" />
-            <div>
-              <AlertTitle>{t('users.form.fixErrorsTitle')}</AlertTitle>
-              <AlertDescription>{t('users.form.fixErrorsBody')}</AlertDescription>
-            </div>
-          </Alert>
-        ) : null}
+        <ul className="space-y-2 text-body" aria-live="polite" aria-atomic="true">
+          {checks.map(([key, id, label]) => {
+            const message = errorOf(key);
+            const passed = !message;
+            const Icon = passed ? CheckCircle2 : AlertCircle;
+            return (
+              <li
+                key={key}
+                id={`${id}-${message ? 'error' : 'check'}`}
+                className={cn('flex items-start gap-2', passed ? 'text-success' : 'text-destructive')}
+              >
+                <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {key === 'password'
+                    ? `${t(passed ? 'auth.change.lengthPassed' : 'auth.change.lengthRequired')} (${values.password.length}/${PASSWORD_MIN})`
+                    : message ?? t('users.form.fieldValid', { field: t(label) })}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
 
         {error ? (
           <Alert variant="destructive" feedbackScope="form">
@@ -378,7 +397,7 @@ export function UserFormDialog({
           </Button>
           <Button
             type="button"
-            disabled={submit.isPending || unchanged}
+            disabled={submit.isPending || unchanged || hasErrors || Boolean(usernameTaken)}
             onClick={save}
             className="min-h-11 gap-2"
           >

@@ -19,6 +19,7 @@ interface FormFieldProps {
   optionalText?: React.ReactNode;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  errorPlacement?: 'inline' | 'external';
   children: React.ReactElement<DescribedControlProps>;
   className?: string;
 }
@@ -44,6 +45,7 @@ function FormField({
   optionalText,
   hint,
   error,
+  errorPlacement = 'inline',
   children,
   className,
 }: FormFieldProps) {
@@ -69,7 +71,7 @@ function FormField({
         ) : null}
       </FieldLabel>
       {control}
-      {error ? (
+      {error && errorPlacement === 'inline' ? (
         <FieldError id={`${id}-error`}>{error}</FieldError>
       ) : hint ? (
         <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>
