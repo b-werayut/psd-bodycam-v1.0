@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
-import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
+import { AppStartupShell } from '@/components/layout/AppStartupShell';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -43,9 +43,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }, []);
 
   if (!accessToken && !returningFromAzure && boot === 'checking') {
-    return (
-      <LoadingSkeleton loadingLabel={t('auth.loadingSession')} variant="page" className="mx-auto min-h-screen w-full max-w-[1600px] justify-center p-6" />
-    );
+    return <AppStartupShell label={t('auth.loadingSession')} />;
   }
   if (!accessToken && !returningFromAzure && boot === 'unreachable') {
     return (

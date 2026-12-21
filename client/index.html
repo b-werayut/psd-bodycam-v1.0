@@ -24,6 +24,7 @@
               : 'light';
         const root = document.documentElement;
 
+        root.toggleAttribute('data-app-entry', !/^\/login\/?$/i.test(window.location.pathname));
         root.classList.toggle('dark', theme === 'dark');
         root.dataset.theme = theme;
         root.style.colorScheme = theme;

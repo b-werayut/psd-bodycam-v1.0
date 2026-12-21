@@ -157,8 +157,22 @@ async function verifyMotion() {
       }, { fallback: mode === 'fallback' });
       await page.goto(origin + '/', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
-      await page.reload({ waitUntil: 'networkidle' });
+      const brand = page.locator('img[alt="PSD Body worn camera"]:visible');
+      const loadedBrandBounds = await brand.boundingBox();
+      let restoreSession;
+      const sessionPending = new Promise(resolve => { restoreSession = resolve; });
+      await page.route('**/api/auth/refresh', async route => {
+        await sessionPending;
+        await route.fallback();
+      }, { times: 1 });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      try {
+        await page.getByRole('status', { name: 'กำลังตรวจสอบการเข้าสู่ระบบ' }).waitFor();
+        assert.deepEqual(await brand.boundingBox(), loadedBrandBounds, 'Sidebar brand stays in position during reload');
+        assert.equal(await page.locator('[data-loading-layout]').count(), 0, 'Session restore has no full-page skeleton');
+      } finally { restoreSession(); }
       await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
+      await page.waitForLoadState('networkidle');
       const reloadEntries = await page.evaluate(() => window.contentEntries);
       assert.deepEqual(reloadEntries, mode === 'reduced' ? [] : ['0.42s'], mode + ': content entrance on reload');
       if (mode === 'normal') await page.screenshot({ path: path.join(directory, 'dashboard-reload.png') });

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 
-import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
+import { AppStartupShell } from '@/components/layout/AppStartupShell';
 import { LoginPageLoading } from '@/features/auth/LoginPageLayout';
 import { MobileOnlyPage } from '@/features/auth/MobileOnlyPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -14,9 +14,7 @@ import { ROUTE_ACCESS, type RouteAccess } from './routeAccess';
 
 function RouteHydrationFallback() {
   const { t } = useLanguage();
-  return (
-    <LoadingSkeleton loadingLabel={t('common.loading')} variant="page" className="mx-auto w-full max-w-[1600px]" />
-  );
+  return <AppStartupShell label={t('common.loading')} />;
 }
 
 function AuthenticatedLayout({ children }: { children: ReactNode }) {
@@ -39,7 +37,6 @@ function guardedLazy(
   const access: RouteAccess = ROUTE_ACCESS[path];
   return {
     path,
-    HydrateFallback: RouteHydrationFallback,
     errorElement: <RouteErrorPage nested />,
     lazy: async () => {
       const Page = await load();
