@@ -34,7 +34,7 @@ export function usageByDay(
   sessions: UsageSession[],
   now: Date,
   dayCount: number,
-): { days: UsageDay[]; perDevice: DeviceUsage[] } {
+): { days: UsageDay[]; perDevice: DeviceUsage[]; totalSessions: number } {
   const windows = lastBangkokDays(now, dayCount);
   const nowMs = now.getTime();
 
@@ -67,12 +67,15 @@ export function usageByDay(
   const windowStartMs = windows[0].from.getTime();
   const windowEndMs = Math.min(windows[windows.length - 1].to.getTime(), nowMs);
   const perDeviceMap = new Map<bigint, { ms: number; sessions: number }>();
+  // Each session overlaps the whole window once, even when it spans several days.
+  let totalSessions = 0;
   for (const s of sessions) {
     if (s.idleOrCharging) continue;
     const start = Math.max(s.startedAt.getTime(), windowStartMs);
     const end = Math.min(s.endedAt ? s.endedAt.getTime() : nowMs, windowEndMs);
     const overlap = end - start;
     if (overlap <= 0) continue;
+    totalSessions += 1;
     const agg = perDeviceMap.get(s.deviceId) ?? { ms: 0, sessions: 0 };
     agg.ms += overlap;
     agg.sessions += 1;
@@ -90,5 +93,5 @@ export function usageByDay(
       b.usageSeconds !== a.usageSeconds ? b.usageSeconds - a.usageSeconds : Number(a.deviceId - b.deviceId),
     );
 
-  return { days, perDevice };
+  return { days, perDevice, totalSessions };
 }

@@ -1,0 +1,91 @@
+.alert-directory {
+  container-type: inline-size;
+  --alert-columns: 6.25rem minmax(0, 1.55fr) minmax(0, 1fr);
+}
+
+.alert-directory[data-has-actions="true"] {
+  --alert-columns: 6.25rem minmax(0, 1.55fr) minmax(0, 1fr) 13.5rem;
+}
+
+.alert-columns,
+.alert-row {
+  display: grid;
+  grid-template-columns: var(--alert-columns);
+  align-items: center;
+  column-gap: 1rem;
+  padding: 0.5rem 1rem;
+}
+
+.alert-row {
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="warning"] {
+  color: oklch(0.43 0.1 65);
+}
+
+:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="destructive"] {
+  color: oklch(0.48 0.18 27);
+}
+
+:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="info"] {
+  color: oklch(var(--brand-link));
+}
+
+@container (40rem < width <= 56rem) {
+  .alert-directory[data-has-actions="true"] .alert-columns {
+    display: none;
+  }
+
+  .alert-directory[data-has-actions="true"] .alert-row {
+    grid-template-columns: 5.75rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "level event actions"
+      "level source actions";
+    gap: 0.25rem 0.75rem;
+  }
+
+  .alert-directory[data-has-actions="true"] .alert-row > :first-child { grid-area: level; align-self: start; }
+  .alert-directory[data-has-actions="true"] .alert-event { grid-area: event; }
+  .alert-directory[data-has-actions="true"] .alert-source { grid-area: source; }
+  .alert-directory[data-has-actions="true"] .alert-actions { grid-area: actions; }
+
+  .alert-source > span {
+    font-size: 0.8125rem;
+  }
+}
+
+@container (max-width: 40rem) {
+  .alert-columns {
+    display: none;
+  }
+
+  .alert-row > :first-child {
+    align-self: start;
+  }
+
+  .alert-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.375rem;
+    padding-inline: 0.875rem;
+  }
+
+  .alert-actions {
+    margin-top: 0.25rem;
+  }
+
+  .alert-actions button {
+    flex: 1 1 auto;
+  }
+}
+
+@container (max-width: 22rem) {
+  .alert-directory [role="tab"] {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+    font-size: 0.8125rem;
+  }
+}

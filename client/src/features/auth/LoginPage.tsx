@@ -320,20 +320,10 @@ export function LoginPage() {
           <>
             <div className="auth-login-card-body px-6 sm:px-8">
               <header className="auth-login-card-header text-center">
-                <span className="auth-login-brand mx-auto mb-4 flex h-16 w-40 items-center justify-center p-3 [@media(max-height:780px)]:mb-2 [@media(max-height:780px)]:h-14">
-                  <ThemeLogo
-                    alt="PSD"
-                    width={932}
-                    height={235}
-                    className="h-auto w-full object-contain"
-                  />
+                <span className="auth-login-brand mx-auto block w-44 max-w-full max-sm:w-40 [@media(max-height:780px)]:w-40">
+                  <ThemeLogo alt="PSD" className="h-auto w-full object-contain" />
                 </span>
-                <h1
-                  id="login-title"
-                  className="auth-login-title text-balance font-semibold"
-                >
-                  Body Worn Camera
-                </h1>
+                <h1 id="login-title" className="sr-only">Body Worn Camera</h1>
                 <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
                   {t('auth.signInDescription')}
                 </p>

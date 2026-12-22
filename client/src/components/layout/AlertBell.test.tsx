@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,14 +48,14 @@ describe('AlertBell', () => {
     signIn(['dashboard:view']);
     renderBell();
 
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(alertsApi.counts).not.toHaveBeenCalled();
   });
 
   it('shows the new count in the badge and the label', async () => {
     renderBell();
 
-    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
     expect(bell).toHaveTextContent('3');
   });
 
@@ -67,7 +68,7 @@ describe('AlertBell', () => {
     vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([]);
     renderBell();
 
-    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 6 รายการใหม่' });
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 6 รายการใหม่' });
     expect(bell).toHaveTextContent('6');
   });
 
@@ -80,14 +81,14 @@ describe('AlertBell', () => {
     ]);
     renderBell();
 
-    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 5 รายการใหม่' });
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 5 รายการใหม่' });
     expect(bell).toHaveTextContent('5');
   });
 
   it('does not load activation or setup code requests without users:manage', async () => {
     renderBell();
 
-    await screen.findByRole('link', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
+    await screen.findByRole('button', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
     expect(usersApi.activationRequests).not.toHaveBeenCalled();
     expect(usersApi.setupCodeRequests).not.toHaveBeenCalled();
   });
@@ -96,7 +97,7 @@ describe('AlertBell', () => {
     vi.mocked(alertsApi.counts).mockResolvedValue({ new: 120, acknowledged: 0 });
     renderBell();
 
-    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน มี 120 รายการใหม่' });
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 120 รายการใหม่' });
     expect(bell).toHaveTextContent('99+');
   });
 
@@ -105,16 +106,37 @@ describe('AlertBell', () => {
     renderBell();
 
     await vi.waitFor(() => expect(alertsApi.counts).toHaveBeenCalled());
-    const bell = await screen.findByRole('link', { name: 'แจ้งเตือน' });
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน' });
     expect(bell).not.toHaveTextContent(/\d/);
   });
 
-  it('links to the new alerts tab', async () => {
+  it('opens the alert list on press and loads it only then', async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    const user = userEvent.setup();
     renderBell();
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
+    expect(alertsApi.list).not.toHaveBeenCalled();
 
-    expect(await screen.findByRole('link', { name: /แจ้งเตือน/ })).toHaveAttribute(
+    await user.click(bell);
+
+    const panel = await screen.findByRole('dialog', { name: 'รายการแจ้งเตือนระบบ' });
+    expect(within(panel).getByRole('link', { name: 'ดูการแจ้งเตือนทั้งหมด' })).toHaveAttribute(
       'href',
       '/notifications?status=1',
     );
+    expect(alertsApi.list).toHaveBeenCalledWith({ status: 1, page: 1, pageSize: 20 });
+  });
+
+  it('closes from the close button and returns focus to the bell', async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    const user = userEvent.setup();
+    renderBell();
+    const bell = await screen.findByRole('button', { name: 'แจ้งเตือน มี 3 รายการใหม่' });
+    await user.click(bell);
+
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ปิด' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(bell).toHaveFocus();
   });
 });

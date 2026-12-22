@@ -53,7 +53,7 @@ describe('RouteSummary', () => {
     expect(summary).toHaveTextContent('2 แห่ง');
 
     await userEvent.click(within(summary).getByRole('button', { name: /^จุดสิ้นสุด/ }));
-    expect(onFocus).toHaveBeenCalledExactlyOnceWith([13.8, 100.6]);
+    expect(onFocus).toHaveBeenCalledExactlyOnceWith([13.8, 100.6], 'end');
   });
 
   it('lists only the endpoint the route has', () => {

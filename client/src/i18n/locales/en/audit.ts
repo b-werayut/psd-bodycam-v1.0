@@ -1,10 +1,12 @@
 export const audit = {
   'audit.title': 'Audit log',
   'audit.description':
-    'Records every action that changes data and every permission denial. The log is read-only',
+    'Review data changes and access denials. This log is read-only.',
   'audit.toolbar': 'Audit log filters',
   'audit.search': 'Search audit log',
-  'audit.searchPlaceholder': 'somchai / /api/users / users',
+  'audit.searchPlaceholder': 'User, path, correlation ID',
+  'audit.dateRange': 'Date range',
+  'audit.clearFilters': 'Clear filters',
   'audit.empty': 'No audit entries yet',
   'audit.filteredEmpty': 'No entries match the filters',
   'audit.filteredEmptyHint': 'Try widening the date range or clearing a filter',
@@ -22,7 +24,6 @@ export const audit = {
   'audit.unknownActor': 'Unknown actor',
   'audit.filter.action': 'Filter by action',
   'audit.filter.allActions': 'All actions',
-  'audit.filter.actionPlaceholder': 'LOGIN',
   'audit.filter.result': 'Filter by result',
   'audit.filter.allResults': 'All results',
   'audit.copyCorrelation': 'Copy correlation ID {id}',

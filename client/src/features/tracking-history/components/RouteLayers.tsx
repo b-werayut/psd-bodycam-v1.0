@@ -15,7 +15,7 @@ const pin = (kind: 'start' | 'end' | 'stop', text = '') =>
     iconAnchor: [13, 13],
   });
 
-export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [number, number] | null }) {
+export function RouteLayers({ route, focus, fitRequest = 0 }: { route: RouteHistory; fitRequest?: number; focus: [number, number] | null }) {
   const map = useMap();
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
@@ -29,13 +29,15 @@ export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [num
   }, [route]);
 
   useLayoutEffect(() => {
-    if (bounds) map.fitBounds(bounds, {
+    if (!bounds) return;
+    if (fitRequest) map.closePopup();
+    map.fitBounds(bounds, {
       paddingTopLeft: window.matchMedia('(min-width: 1024px)').matches ? [32, 32] : [32, 80],
       paddingBottomRight: [32, 32],
       maxZoom: 17,
       animate: false,
     });
-  }, [map, bounds]);
+  }, [map, bounds, fitRequest]);
 
   useEffect(() => {
     if (focus) map.fitBounds(L.latLngBounds([focus, focus]), {
@@ -67,14 +69,14 @@ export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [num
         />
       ))}
       {stops.map((stop) => (
-        <Marker key={`stop-${stop.index}`} position={[stop.lat, stop.lng]} icon={pin('stop', String(stop.index))}>
+        <Marker key={`stop-${stop.index}`} position={[stop.lat, stop.lng]} title={t('tracking.history.stopTitle', { index: stop.index })} icon={pin('stop', String(stop.index))}>
           <Popup className="route-point-popup" maxWidth={320}>
             <RoutePointDetails kind="stop" point={stop} />
           </Popup>
         </Marker>
       ))}
       {route.start ? (
-        <Marker position={[route.start.lat, route.start.lng]} icon={pin('start')}>
+        <Marker position={[route.start.lat, route.start.lng]} title={t('tracking.history.start')} icon={pin('start')}>
           <Tooltip>{t('tracking.history.start')}</Tooltip>
           <Popup className="route-point-popup" maxWidth={320}>
             <RoutePointDetails kind="start" point={route.start} />
@@ -82,7 +84,7 @@ export function RouteLayers({ route, focus }: { route: RouteHistory; focus: [num
         </Marker>
       ) : null}
       {route.end ? (
-        <Marker position={[route.end.lat, route.end.lng]} icon={pin('end')}>
+        <Marker position={[route.end.lat, route.end.lng]} title={t('tracking.history.end')} icon={pin('end')}>
           <Tooltip>{t('tracking.history.end')}</Tooltip>
           <Popup className="route-point-popup" maxWidth={320}>
             <RoutePointDetails kind="end" point={route.end} />

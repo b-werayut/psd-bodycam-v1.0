@@ -117,8 +117,10 @@ export function UserFormDialog({
     },
     onError: (mutationError) => {
       const info = apiErrorOf(mutationError, t);
-      if (info.code === 'USERNAME_TAKEN') setUsernameTaken(info.message);
-      else setError(info.message);
+      if (info.code === 'USERNAME_TAKEN') {
+        setUsernameTaken(info.message);
+        document.getElementById('user-username')?.focus();
+      } else setError(info.message);
       actionToast.error(t('users.form.failed'), info.message);
     },
   });
@@ -155,210 +157,213 @@ export function UserFormDialog({
         if (!next && !submit.isPending) onClose();
       }}
     >
-      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl"
+      <DialogContent closeLabel={t('users.form.close')} className="gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           if (returnFocusTo?.isConnected) {
             event.preventDefault();
             returnFocusTo.focus({ preventScroll: true });
           }
         }}>
-        <DialogHeader>
-          <DialogTitle>{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
-          <DialogDescription className={ssoOnly ? undefined : 'sr-only'}>
+        <DialogHeader className="shrink-0 border-b border-border py-4 pl-5 pr-14">
+          <DialogTitle className="text-ink">{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
+          <DialogDescription className="text-caption leading-5">
             {t(ssoOnly ? 'users.form.entraDescription' : 'users.form.description')}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 sm:grid-cols-2 [@media(pointer:fine)]:gap-y-4 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10 [@media(pointer:fine)]:[&_button]:h-10 [@media(pointer:fine)]:[&_[data-slot=field]]:gap-1.5">
-          <FormField
-            id="user-username"
-            label={t('users.form.username')}
-            hint={microsoftLinked ? t('users.form.usernameLocked') : undefined}
-            error={usernameTaken ?? errorOf('username')}
-          >
-            <Input
-              id="user-username"
-              placeholder={t('auth.usernamePlaceholder')}
-              value={values.username}
-              onChange={(e) => {
-                setUsernameTaken(null);
-                set('username', e.target.value);
-              }}
-              maxLength={USERNAME_MAX + 10}
-              autoComplete="off"
-              disabled={microsoftLinked}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-role"
-            label={t('users.form.role')}
-            error={errorOf('roleCode')}
-          >
-            <Select
-              id="user-role"
-              className="min-h-11"
-              value={values.roleCode}
-              onChange={(e) => set('roleCode', e.target.value)}
-              disabled={roles.isPending}
-            >
-              <option value="">{t('users.form.select')}</option>
-              {roles.roles.map((role) => (
-                <option key={role.id} value={role.code}>
-                  {role.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField
-            id="user-firstname"
-            label={t('users.form.firstName')}
-            hint={entraHint}
-            error={errorOf('firstName')}
-          >
-            <Input
-              id="user-firstname"
-              placeholder={t('users.form.firstNamePlaceholder')}
-              value={values.firstName}
-              onChange={(e) => set('firstName', e.target.value)}
-              maxLength={NAME_MAX}
-              disabled={microsoftLinked}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-lastname"
-            label={t('users.form.lastName')}
-            optionalText={microsoftLinked ? undefined : t('common.optional')}
-            hint={entraHint}
-            error={errorOf('lastName')}
-          >
-            <Input
-              id="user-lastname"
-              placeholder={t('users.form.lastNamePlaceholder')}
-              value={values.lastName}
-              onChange={(e) => set('lastName', e.target.value)}
-              maxLength={NAME_MAX}
-              disabled={microsoftLinked}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-email"
-            label={t('users.form.email')}
-            optionalText={microsoftLinked ? undefined : t('common.optional')}
-            hint={entraHint}
-            error={errorOf('email')}
-          >
-            <Input
-              id="user-email"
-              type="email"
-              placeholder={t('users.form.emailPlaceholder')}
-              value={values.email}
-              onChange={(e) => set('email', e.target.value)}
-              maxLength={255}
-              disabled={microsoftLinked}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-phone"
-            label={t('users.form.phone')}
-            optionalText={t('common.optional')}
-            error={errorOf('phone')}
-          >
-            <Input
-              id="user-phone"
-              type="tel"
-              placeholder={t('users.form.phonePlaceholder')}
-              autoComplete="tel"
-              value={values.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              maxLength={PHONE_MAX}
-              className="min-h-11"
-            />
-          </FormField>
-          <FormField
-            id="user-employee-code"
-            label={t('users.form.employeeCode')}
-            optionalText={mode === 'edit' ? t('common.optional') : undefined}
-            hint={t('users.form.employeeCodeHint')}
-            error={errorOf('employeeCode')}
-          >
-            <Input
-              id="user-employee-code"
-              required={mode === 'create'}
-              placeholder={t('users.form.employeeCodePlaceholder')}
-              value={values.employeeCode}
-              onChange={(e) => set('employeeCode', e.target.value)}
-              maxLength={EMPLOYEE_CODE_MAX + 10}
-              autoComplete="off"
-              className="min-h-11 nwl-mono"
-            />
-          </FormField>
-          {showEmployeeRef ? (
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-py-6 px-5 py-4">
+          <div className="grid gap-3 sm:grid-cols-2 [@media(pointer:fine)]:gap-y-4 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10 [@media(pointer:fine)]:[&_button]:h-10 [@media(pointer:fine)]:[&_[data-slot=field]]:gap-1.5">
             <FormField
-              id="user-employee-ref"
-              label={t('users.form.employeeRef')}
-              optionalText={t('common.optional')}
-              hint={t('users.form.employeeRefHint')}
-              error={errorOf('employeeRef')}
+              id="user-username"
+              label={t('users.form.username')}
+              hint={microsoftLinked ? t('users.form.usernameLocked') : undefined}
+              error={usernameTaken ?? errorOf('username')}
             >
               <Input
-                id="user-employee-ref"
-                placeholder={t('users.form.employeeRefPlaceholder')}
-                value={values.employeeRef}
-                onChange={(e) => set('employeeRef', e.target.value)}
-                maxLength={EMPLOYEE_REF_MAX + 10}
+                id="user-username"
+                placeholder={t('auth.usernamePlaceholder')}
+                value={values.username}
+                onChange={(e) => {
+                  setUsernameTaken(null);
+                  set('username', e.target.value);
+                }}
+                maxLength={USERNAME_MAX + 10}
+                autoComplete="off"
+                disabled={microsoftLinked}
+                className="min-h-11"
+              />
+            </FormField>
+            <FormField
+              id="user-role"
+              label={t('users.form.role')}
+              error={errorOf('roleCode')}
+            >
+              <Select
+                id="user-role"
+                className="min-h-11"
+                value={values.roleCode}
+                onChange={(e) => set('roleCode', e.target.value)}
+                disabled={roles.isPending}
+              >
+                <option value="">{t('users.form.select')}</option>
+                {roles.roles.map((role) => (
+                  <option key={role.id} value={role.code}>
+                    {role.name}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            <FormField
+              id="user-firstname"
+              label={t('users.form.firstName')}
+              hint={entraHint}
+              error={errorOf('firstName')}
+            >
+              <Input
+                id="user-firstname"
+                placeholder={t('users.form.firstNamePlaceholder')}
+                value={values.firstName}
+                onChange={(e) => set('firstName', e.target.value)}
+                maxLength={NAME_MAX}
+                disabled={microsoftLinked}
+                className="min-h-11"
+              />
+            </FormField>
+            <FormField
+              id="user-lastname"
+              label={t('users.form.lastName')}
+              optionalText={microsoftLinked ? undefined : t('common.optional')}
+              hint={entraHint}
+              error={errorOf('lastName')}
+            >
+              <Input
+                id="user-lastname"
+                placeholder={t('users.form.lastNamePlaceholder')}
+                value={values.lastName}
+                onChange={(e) => set('lastName', e.target.value)}
+                maxLength={NAME_MAX}
+                disabled={microsoftLinked}
+                className="min-h-11"
+              />
+            </FormField>
+            <FormField
+              id="user-email"
+              label={t('users.form.email')}
+              optionalText={microsoftLinked ? undefined : t('common.optional')}
+              hint={entraHint}
+              error={errorOf('email')}
+            >
+              <Input
+                id="user-email"
+                type="email"
+                placeholder={t('users.form.emailPlaceholder')}
+                value={values.email}
+                onChange={(e) => set('email', e.target.value)}
+                maxLength={255}
+                disabled={microsoftLinked}
+                className="min-h-11"
+              />
+            </FormField>
+            <FormField
+              id="user-phone"
+              label={t('users.form.phone')}
+              optionalText={t('common.optional')}
+              error={errorOf('phone')}
+            >
+              <Input
+                id="user-phone"
+                type="tel"
+                placeholder={t('users.form.phonePlaceholder')}
+                autoComplete="tel"
+                value={values.phone}
+                onChange={(e) => set('phone', e.target.value)}
+                maxLength={PHONE_MAX}
+                className="min-h-11"
+              />
+            </FormField>
+            <FormField
+              id="user-employee-code"
+              className={showEmployeeRef ? '' : 'sm:col-span-2'}
+              label={t('users.form.employeeCode')}
+              optionalText={mode === 'edit' ? t('common.optional') : undefined}
+              hint={t('users.form.employeeCodeHint')}
+              error={errorOf('employeeCode')}
+            >
+              <Input
+                id="user-employee-code"
+                required={mode === 'create'}
+                placeholder={t('users.form.employeeCodePlaceholder')}
+                value={values.employeeCode}
+                onChange={(e) => set('employeeCode', e.target.value)}
+                maxLength={EMPLOYEE_CODE_MAX + 10}
                 autoComplete="off"
                 className="min-h-11 nwl-mono"
               />
             </FormField>
-          ) : null}
-          {showPassword ? (
-            <FormField
-              id="user-password"
-              label={t('users.form.password')}
-              optionalText={mode === 'edit' ? t('common.optional') : undefined}
-              hint={
-                <span className="flex items-baseline justify-between gap-3">
-                  <span>{t('users.form.passwordHint')}</span>
-                  <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
-                </span>
-              }
-              error={errorOf('password')}
-              className="sm:col-span-2"
-            >
-              <PasswordInput
+            {showEmployeeRef ? (
+              <FormField
+                id="user-employee-ref"
+                label={t('users.form.employeeRef')}
+                optionalText={t('common.optional')}
+                hint={t('users.form.employeeRefHint')}
+                error={errorOf('employeeRef')}
+              >
+                <Input
+                  id="user-employee-ref"
+                  placeholder={t('users.form.employeeRefPlaceholder')}
+                  value={values.employeeRef}
+                  onChange={(e) => set('employeeRef', e.target.value)}
+                  maxLength={EMPLOYEE_REF_MAX + 10}
+                  autoComplete="off"
+                  className="min-h-11 nwl-mono"
+                />
+              </FormField>
+            ) : null}
+            {showPassword ? (
+              <FormField
                 id="user-password"
-                showLabel={t('auth.showPassword')}
-                hideLabel={t('auth.hidePassword')}
-                value={values.password}
-                onChange={(e) => set('password', e.target.value)}
-                maxLength={PASSWORD_MAX}
-                autoComplete="new-password"
-                className="min-h-11"
-              />
-            </FormField>
-          ) : passwordNote ? (
-            <p className="text-caption text-muted-foreground sm:col-span-2">{passwordNote}</p>
+                label={t('users.form.password')}
+                optionalText={mode === 'edit' ? t('common.optional') : undefined}
+                hint={
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span>{t('users.form.passwordHint')}</span>
+                    <span className="shrink-0 tabular-nums">{values.password.length}/{PASSWORD_MAX}</span>
+                  </span>
+                }
+                error={errorOf('password')}
+                className="sm:col-span-2"
+              >
+                <PasswordInput
+                  id="user-password"
+                  showLabel={t('auth.showPassword')}
+                  hideLabel={t('auth.hidePassword')}
+                  value={values.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  maxLength={PASSWORD_MAX}
+                  autoComplete="new-password"
+                  className="min-h-11"
+                />
+              </FormField>
+            ) : passwordNote ? (
+              <p className="text-caption text-muted-foreground sm:col-span-2">{passwordNote}</p>
+            ) : null}
+          </div>
+
+          {error ? (
+            <Alert variant="destructive" feedbackScope="form">
+              <TriangleAlert aria-hidden="true" />
+              <div>
+                <AlertTitle>{t('users.form.failed')}</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </div>
+            </Alert>
           ) : null}
         </div>
 
-        {error ? (
-          <Alert variant="destructive" feedbackScope="form">
-            <TriangleAlert aria-hidden="true" />
-            <div>
-              <AlertTitle>{t('users.form.failed')}</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </div>
-          </Alert>
-        ) : null}
-
-        <DialogFooter className="[@media(pointer:fine)]:[&_button]:min-h-10">
+        <DialogFooter className="shrink-0 flex-row justify-end border-t border-border bg-muted/30 px-5 py-3 max-sm:[&>button]:flex-1 [@media(pointer:fine)]:[&_button]:min-h-10">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             onClick={onClose}
             disabled={submit.isPending}
             className="min-h-11"

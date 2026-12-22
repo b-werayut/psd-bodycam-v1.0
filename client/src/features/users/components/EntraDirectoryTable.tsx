@@ -51,6 +51,8 @@ export function EntraDirectoryTable({
   const selectable = rows.filter((row) => row.status === 'missing');
   const pageSelected = selectable.length > 0 && selectable.every((row) => selected.has(row.id));
 
+  const partiallySelected = !pageSelected && selectable.some((row) => selected.has(row.id));
+
   const cellValue = (column: DirectoryColumn, row: EntraDirectoryRow) => {
     const value = column.get(row);
     if (value === null) return <span className="text-muted-foreground">—</span>;
@@ -75,39 +77,41 @@ export function EntraDirectoryTable({
   };
 
   return (
-    <Table className={wide ? 'min-w-[1800px]' : 'min-w-[1040px]'}>
+    <Table className={cn('entra-table', wide && 'entra-table-wide')}>
       <TableCaption className="sr-only">{t('users.entraSync.tableCaption')}</TableCaption>
       <TableHeader className="[&_th]:bg-muted">
         <TableRow>
-          <TableHead className="z-20 w-10 min-w-10 bg-muted sm:sticky sm:left-0">
+          <TableHead className="entra-select">
             <Checkbox
               aria-label={t('users.entraSync.bulk.selectPage')}
-              checked={pageSelected}
+              id="entra-select-page"
+              checked={partiallySelected ? 'indeterminate' : pageSelected}
               disabled={selectable.length === 0}
               onCheckedChange={(next) => onTogglePage(selectable, next === true)}
             />
+            <label htmlFor="entra-select-page" className="hidden cursor-pointer">
+              {t('users.entraSync.bulk.selectPage')}
+            </label>
           </TableHead>
           {columns.map((column) => (
-            <TableHead
-              key={column.field}
-              className={cn(
-                column.field === 'userPrincipalName' && 'z-20 w-64 min-w-64 whitespace-nowrap bg-muted sm:sticky sm:left-10',
-                column.field === 'displayName' && 'min-w-48',
-              )}
-            >
+            <TableHead key={column.field} data-column={column.field}>
               {t(column.labelKey)}
             </TableHead>
           ))}
-          <TableHead>{t('users.entraSync.column.status')}</TableHead>
-          <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
+          <TableHead className="entra-status">{t('users.entraSync.column.status')}</TableHead>
+          <TableHead className="entra-actions text-right">
             {t('users.entraSync.column.actions')}
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} className="group/directory-row hover:bg-muted">
-            <TableCell className="z-10 w-10 min-w-10 bg-card transition-colors group-hover/directory-row:bg-muted sm:sticky sm:left-0">
+          <TableRow
+            key={row.id}
+            data-state={row.status === 'missing' && selected.has(row.id) ? 'selected' : undefined}
+            className="bg-card hover:bg-muted focus-within:bg-muted"
+          >
+            <TableCell className="entra-select">
               {row.status === 'missing' ? (
                 <Checkbox
                   aria-label={t('users.entraSync.bulk.selectRow', { upn: row.userPrincipalName })}
@@ -119,21 +123,22 @@ export function EntraDirectoryTable({
             {columns.map((column) => (
               <TableCell
                 key={column.field}
+                data-column={column.field}
+                data-label={t(column.labelKey)}
                 className={cn(
-                  column.field === 'userPrincipalName' && 'z-10 w-64 min-w-64 whitespace-nowrap bg-card transition-colors group-hover/directory-row:bg-muted sm:sticky sm:left-10',
-                  MONO_FIELDS.has(column.field)
-                    ? 'nwl-mono text-xs'
-                    : column.field === 'displayName'
-                      ? 'min-w-48 text-sm font-medium'
-                      : 'text-sm'
+                  MONO_FIELDS.has(column.field) && 'nwl-mono text-xs',
+                  column.field === 'userPrincipalName' && 'font-medium text-ink',
+                  column.field === 'displayName' && 'font-semibold text-ink',
                 )}
               >
                 {cellValue(column, row)}
               </TableCell>
             ))}
-            <TableCell>
+            <TableCell className="entra-status">
               <div className="flex flex-col items-start gap-1">
-                <StatusBadge tone={rowStatusTone(row.status)}>{statusLabel(row)}</StatusBadge>
+                <StatusBadge className="whitespace-normal" tone={rowStatusTone(row.status)}>
+                  {statusLabel(row)}
+                </StatusBadge>
                 {row.conflictReason ? (
                   <span className="max-w-72 text-xs text-muted-foreground">
                     {t(conflictReasonKey(row.conflictReason))}
@@ -141,25 +146,25 @@ export function EntraDirectoryTable({
                 ) : null}
               </div>
             </TableCell>
-            <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover/directory-row:bg-muted">
+            <TableCell className="entra-actions text-right">
               {row.status === 'missing' ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="size-11 gap-1.5 p-0 text-xs font-medium md:w-auto md:px-2.5 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
+                  className="min-h-11 gap-1.5 px-2.5 text-xs font-medium [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
                   aria-label={t('users.entraSync.createUserFor', { upn: row.userPrincipalName })}
                   onClick={() => onCreate(row)}
                 >
                   <UserPlus className="size-3.5" data-icon="inline-start" aria-hidden="true" />
-                  <span className="hidden md:inline">{t('users.entraSync.createUser')}</span>
+                  <span>{t('users.entraSync.createUser')}</span>
                 </Button>
               ) : row.linkTo ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="size-11 gap-1.5 p-0 text-xs font-medium md:w-auto md:px-2.5 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
+                  className="min-h-11 gap-1.5 px-2.5 text-xs font-medium [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
                   aria-label={t('users.entraSync.linkUserFor', {
                     upn: row.userPrincipalName,
                     username: row.linkTo.username,
@@ -168,10 +173,10 @@ export function EntraDirectoryTable({
                   onClick={() => onLink(row)}
                 >
                   <Link2 className="size-3.5" data-icon="inline-start" aria-hidden="true" />
-                  <span className="hidden md:inline">{t('users.entraSync.linkUser')}</span>
+                  <span>{t('users.entraSync.linkUser')}</span>
                 </Button>
               ) : (
-                <span className="hidden text-xs text-muted-foreground md:inline">
+                <span className="text-xs text-muted-foreground">
                   {t(
                     row.status === 'conflict'
                       ? 'users.entraSync.actionNeedsReview'

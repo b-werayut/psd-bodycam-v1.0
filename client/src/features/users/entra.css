@@ -1,0 +1,276 @@
+.entra-directory {
+  container-type: inline-size;
+}
+
+.entra-filters {
+  display: grid;
+  grid-template-columns: minmax(13rem, 24rem) auto auto 1fr;
+  align-items: center;
+}
+
+.entra-filters > button {
+  justify-self: end;
+}
+
+.entra-directory [role="checkbox"] {
+  position: relative;
+  cursor: pointer;
+}
+
+.entra-directory [role="checkbox"]::after {
+  content: "";
+  position: absolute;
+  inset: -0.35rem;
+}
+
+.entra-select [data-state="indeterminate"] svg {
+  width: 0.625rem;
+  height: 2px;
+  background: currentColor;
+}
+
+.entra-table :is(th, td) {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.entra-table td {
+  height: 3.25rem;
+  padding-block: 0.5rem;
+}
+
+.entra-table .entra-actions {
+  padding-right: 1rem;
+}
+
+:root:not(.dark) .entra-table [data-tone="success"] {
+  color: oklch(0.44 0.12 148);
+}
+
+@container (width > 54rem) {
+  .entra-table {
+    table-layout: fixed;
+  }
+
+  .entra-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .entra-table .entra-select {
+    width: 3rem;
+    padding: 0;
+    text-align: center;
+  }
+
+  .entra-table .entra-actions {
+    width: 9.5rem;
+  }
+
+  .entra-table:not(.entra-table-wide) th[data-column="userPrincipalName"] {
+    width: 23%;
+  }
+
+  .entra-table:not(.entra-table-wide) th[data-column="givenName"] {
+    width: 12%;
+  }
+
+  .entra-table:not(.entra-table-wide) th[data-column="jobTitle"] {
+    width: 15%;
+  }
+
+  /* Keep the account and its action together when reviewing all 14 fields. */
+  .entra-table-wide {
+    min-width: 157rem;
+  }
+
+  .entra-table-wide :is(.entra-select, [data-column="userPrincipalName"], .entra-actions) {
+    position: sticky;
+    z-index: 3;
+  }
+
+  .entra-table-wide td:is(.entra-select, [data-column="userPrincipalName"], .entra-actions) {
+    z-index: 1;
+    background: inherit;
+  }
+
+  .entra-table-wide .entra-select {
+    left: 0;
+  }
+
+  .entra-table-wide [data-column="userPrincipalName"] {
+    left: 3rem;
+    width: 16rem;
+    box-shadow: 1px 0 oklch(var(--border));
+  }
+
+  .entra-table-wide .entra-actions {
+    right: 0;
+    box-shadow: -1px 0 oklch(var(--border));
+  }
+
+  .entra-table-wide :is(.entra-status, [data-column="mail"]) {
+    width: 14rem;
+  }
+}
+
+@container (max-width: 54rem) {
+  .entra-filters {
+    grid-template-columns: auto auto 1fr;
+  }
+
+  .entra-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .entra-table,
+  .entra-table thead,
+  .entra-table tbody,
+  .entra-table thead tr {
+    display: block;
+  }
+
+  .entra-table th:not(.entra-select) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .entra-table th.entra-select {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding-inline: 1rem;
+    border: 0;
+  }
+
+  .entra-select label {
+    display: block;
+  }
+
+  .entra-table tbody tr {
+    display: grid;
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+    align-items: center;
+    padding: 0.875rem 1rem;
+  }
+
+  .entra-table tbody td {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .entra-table td.entra-select {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+  }
+
+  .entra-table td:is([data-column="userPrincipalName"], [data-column="displayName"]) {
+    grid-column: 1 / -1;
+    padding-right: 2rem;
+  }
+
+  .entra-table td[data-column="displayName"] {
+    grid-row: 1;
+    margin-bottom: -0.375rem;
+  }
+
+  .entra-table td[data-column]:where(:not([data-column="userPrincipalName"], [data-column="displayName"]))::before {
+    content: attr(data-label);
+    display: block;
+    color: oklch(var(--muted-foreground));
+    font: 0.75rem/1.5 var(--font-sans);
+  }
+}
+
+@container (37rem < width <= 54rem) {
+  .entra-table:not(.entra-table-wide) tbody tr {
+    grid-template-columns: 1rem minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) 8.5rem;
+    grid-template-areas:
+      "select name given status action"
+      "select upn job status action";
+    gap: 0.125rem 0.75rem;
+    padding-block: 0.625rem;
+  }
+
+  .entra-table:not(.entra-table-wide) td.entra-select {
+    position: static;
+    grid-area: select;
+  }
+
+  .entra-table:not(.entra-table-wide) td[data-column="displayName"] {
+    grid-area: name;
+    margin: 0;
+    padding: 0;
+  }
+
+  .entra-table:not(.entra-table-wide) td[data-column="userPrincipalName"] {
+    grid-area: upn;
+    padding: 0;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .entra-table:not(.entra-table-wide) td[data-column="givenName"] {
+    grid-area: given;
+  }
+
+  .entra-table:not(.entra-table-wide) td[data-column="jobTitle"] {
+    grid-area: job;
+    font-size: 0.75rem;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .entra-table:not(.entra-table-wide) td[data-column]::before {
+    display: none;
+  }
+
+  .entra-table:not(.entra-table-wide) .entra-status {
+    grid-area: status;
+  }
+
+  .entra-table:not(.entra-table-wide) .entra-actions {
+    grid-area: action;
+  }
+}
+
+@container (max-width: 37rem) {
+  .entra-filters {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.5rem;
+  }
+
+  .entra-filters > button {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  .entra-selection {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  .entra-selection > button:last-child {
+    width: 100%;
+    height: auto;
+    white-space: normal;
+  }
+
+  .entra-table tbody tr {
+    column-gap: 0.5rem;
+  }
+
+  .entra-table .entra-actions button {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+  }
+}

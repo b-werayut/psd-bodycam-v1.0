@@ -11,6 +11,7 @@ import { LOCALE_TAG } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 import { TremorCalendar } from './tremor-calendar';
+import { calendarPanelWidth } from './calendar';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { TimePicker, type TimePrecision } from './time-picker';
 
@@ -36,14 +37,14 @@ export function DateTimePicker({ label, value, min, max, onChange, precision = '
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" aria-label={label} {...triggerProps}
-          className="h-9 min-h-9 min-w-0 w-full justify-start rounded-md px-3 py-1 text-control font-normal tabular-nums aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:text-field">
+          className="group h-9 min-h-9 min-w-0 w-full justify-start rounded-lg px-3 py-1 text-control font-normal tabular-nums aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-field">
           <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className={cn('min-w-0 truncate', !value && 'text-placeholder')}>
+          <span className={cn('min-w-0 truncate', !value && 'text-placeholder group-hover:text-muted-foreground')}>
             {value ? wallTimeLabel(value, language, precision) : t('common.dateTime.placeholder')}
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent role="dialog" aria-label={label} align="start" collisionPadding={8} className="flex w-[17.5rem] flex-col overflow-hidden rounded-md p-0">
+      <PopoverContent role="dialog" aria-label={label} align="start" className={cn(calendarPanelWidth, 'flex flex-col')}>
         <DateTimePickerPanel key={value} value={value} min={min} max={max} precision={precision} onChange={(next) => {
           onChange(next);
           setOpen(false);
@@ -74,7 +75,7 @@ function DateTimePickerPanel({ value, min, max, onChange, precision }: Pick<Date
 
   return (
     <>
-      <div className="min-h-0 overflow-y-auto overscroll-contain">
+      <div className="min-h-32 overflow-y-auto overscroll-contain">
         <TremorCalendar mode="single" selected={day} onSelect={setDay} defaultMonth={day ?? lastDay}
           startMonth={firstDay} endMonth={lastDay}
           disabled={[{ before: firstDay }, { after: lastDay }]} autoFocus />
@@ -88,10 +89,9 @@ function DateTimePickerPanel({ value, min, max, onChange, precision }: Pick<Date
           </p>
         ) : null}
       </fieldset>
-      <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-popover p-3">
-        <PopoverClose asChild><Button type="button" variant="outline" className="h-8 min-h-8 rounded py-1 text-control font-normal [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:min-h-9">{t('common.cancel')}</Button></PopoverClose>
-        <Button type="button" disabled={!day || outOfRange} onClick={() => onChange(selection)}
-          className="h-8 min-h-8 rounded py-1 text-control font-medium [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:min-h-9">
+      <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-muted/30 p-3">
+        <PopoverClose asChild><Button type="button" variant="outline">{t('common.cancel')}</Button></PopoverClose>
+        <Button type="button" disabled={!day || outOfRange} onClick={() => onChange(selection)}>
           {t('common.dateTime.apply')}
         </Button>
       </div>

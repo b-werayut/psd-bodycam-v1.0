@@ -10,7 +10,6 @@ import {
   DataToolbar,
   PageHeader,
   StatusBadge,
-  ToolButton,
 } from '@/components/command-center';
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
 import { actionToast } from '@/components/ui/action-toast';
@@ -49,6 +48,7 @@ import {
   type DeviceTab,
   type WatchBlock,
 } from './deviceList';
+import './devices.css';
 
 const PAGE_SIZE = 50;
 const REFRESH_MS = 60_000;
@@ -244,8 +244,48 @@ export function DevicesPage() {
     retryLabel: t('common.retry'),
   };
 
+  const toolbar = (
+    <DataToolbar className="device-toolbar" label={t('devices.toolbar')}>
+      <div className="relative min-w-0">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label={t('devices.search')}
+          placeholder={t('devices.searchPlaceholder')}
+          className="min-h-11 pl-9"
+        />
+      </div>
+      <Tabs value={tab} onValueChange={chooseTab} className="min-w-0">
+        <TabsList className="device-filters" aria-label={t('devices.tabs')}>
+          {tabs.map((item) => (
+            <TabsTrigger key={item} value={item} className="group gap-1.5">
+              <span>{t(TAB_LABEL[item])}</span>{' '}
+              {query.data ? (
+                <span
+                  className={cn(
+                    'min-w-5 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums',
+                    item === 'missing'
+                      ? 'bg-warning/15 text-warning-foreground'
+                      : 'bg-card/60 text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink',
+                  )}
+                >
+                  {counts[item]}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+    </DataToolbar>
+  );
+
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
       <PageHeader
         title={t('devices.title')}
         description={t('devices.description')}
@@ -254,6 +294,7 @@ export function DevicesPage() {
             <Button
               type="button"
               aria-disabled={sync.isPending || undefined}
+              aria-busy={sync.isPending}
               onClick={() => {
                 if (!sync.isPending) sync.mutate({ auto: false });
               }}
@@ -266,46 +307,10 @@ export function DevicesPage() {
         }
       />
 
-      <DataToolbar label={t('devices.toolbar')}>
-        <Tabs value={tab} onValueChange={chooseTab} className="max-w-full">
-          <div className="max-w-full overflow-x-auto">
-            <TabsList aria-label={t('devices.tabs')}>
-              {tabs.map((item) => (
-                <TabsTrigger key={item} value={item} className="gap-2">
-                  <span>{t(TAB_LABEL[item])}</span>{' '}
-                  {query.data ? (
-                    <span
-                      className={cn(
-                        'min-w-5 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums',
-                        item === 'missing' ? 'bg-warning/15 text-warning-foreground' : 'bg-muted text-muted-foreground',
-                      )}
-                    >
-                      {counts[item]}
-                    </span>
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        </Tabs>
-        <div className="relative w-full min-w-0 sm:ml-auto sm:max-w-xs">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label={t('devices.search')}
-            placeholder={t('devices.searchPlaceholder')}
-            className="min-h-11 pl-9"
-          />
-        </div>
-      </DataToolbar>
-
       <DataTableFrame
-        stickyEnd
+        className="device-directory"
+        toolbar={toolbar}
+        viewportClassName="[@media(pointer:fine)_and_(min-width:80rem)]:max-h-[clamp(22rem,calc(100dvh-17rem),58rem)]"
         label={t('devices.tableCaption')}
         footer={
           query.data ? (
@@ -334,18 +339,18 @@ export function DevicesPage() {
         ) : rows.length === 0 ? (
           <AsyncState state={all.length === 0 ? 'empty' : 'filtered-empty'} {...asyncCopy} />
         ) : (
-          <Table className="min-w-[720px] [&_td]:align-top">
+          <Table className="device-table table-fixed">
             <TableCaption className="sr-only">{t('devices.tableCaption')}</TableCaption>
             <TableHeader className="[&_th]:bg-muted">
               <TableRow>
-                <TableHead className="min-w-28">{t('devices.column.code')}</TableHead>
-                <TableHead className="min-w-36">{t('devices.column.name')}</TableHead>
-                <TableHead className="min-w-36">{t('devices.column.status')}</TableHead>
-                {canSync ? <TableHead className="min-w-32">{t('devices.column.dss')}</TableHead> : null}
-                <TableHead className="min-w-32">{t('devices.column.gps')}</TableHead>
-                <TableHead className="min-w-36">{t('devices.column.model')}</TableHead>
+                <TableHead className="device-code">{t('devices.column.code')}</TableHead>
+                <TableHead className="device-name">{t('devices.column.name')}</TableHead>
+                <TableHead className="device-status">{t('devices.column.status')}</TableHead>
+                {canSync ? <TableHead className="device-dss">{t('devices.column.dss')}</TableHead> : null}
+                <TableHead className="device-gps">{t('devices.column.gps')}</TableHead>
+                <TableHead className="device-model">{t('devices.column.model')}</TableHead>
                 {canViewLive ? (
-                  <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
+                  <TableHead className="device-live text-right">
                     {t('devices.column.tools')}
                   </TableHead>
                 ) : null}
@@ -403,10 +408,10 @@ function DeviceTableRow({
   const name = row.name?.trim();
 
   return (
-    <TableRow className="group">
-      <TableCell>
+    <TableRow>
+      <TableCell className="device-code">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="nwl-mono text-control font-semibold">{row.deviceCode}</span>
+          <span className="device-id nwl-mono text-control font-medium">{row.deviceCode}</span>
           {lifecycle ? <StatusBadge tone={lifecycle.tone}>{t(lifecycle.key)}</StatusBadge> : null}
         </div>
         {row.vendorDeviceId !== row.deviceCode ? (
@@ -415,22 +420,22 @@ function DeviceTableRow({
           </span>
         ) : null}
       </TableCell>
-      <TableCell className="text-sm">
+      <TableCell className="device-name font-semibold text-ink">
         {name && name !== row.deviceCode ? name : <span className="text-muted-foreground">—</span>}
       </TableCell>
-      <TableCell>
+      <TableCell className="device-status">
         <DeviceStateBadge state={row.platformState} />
         {noteAge ? (
-          <span className="mt-1 block text-xs text-muted-foreground">
+          <span className="mt-0.5 block text-xs text-muted-foreground">
             {t('devices.checkedAt', { age: t(noteAge.key, { n: noteAge.n }) })}
           </span>
         ) : null}
         {note?.kind === 'fallback' ? (
-          <span className="mt-1 block text-xs text-muted-foreground">{t('devices.statusFallback')}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{t('devices.statusFallback')}</span>
         ) : null}
       </TableCell>
       {showDss ? (
-        <TableCell className="text-sm">
+        <TableCell className="device-dss" data-label={t('devices.column.dss')}>
           {row.vendorMissingSince ? (
             <>
               <span className="font-medium text-warning-foreground">{t('devices.dss.missing')}</span>
@@ -443,7 +448,7 @@ function DeviceTableRow({
           )}
         </TableCell>
       ) : null}
-      <TableCell className="text-sm">
+      <TableCell className="device-gps" data-label={t('devices.column.gps')}>
         {fix && row.lastFixAt ? (
           <>
             <span className="block">{t(fix.key, { n: fix.n })}</span>
@@ -453,7 +458,7 @@ function DeviceTableRow({
           <span className="text-muted-foreground">{t('devices.noGps')}</span>
         )}
       </TableCell>
-      <TableCell className="text-sm">
+      <TableCell className="device-model" data-label={t('devices.column.model')}>
         {row.model || row.serialNo ? (
           <>
             {row.model ? <span className="block">{row.model}</span> : null}
@@ -464,11 +469,12 @@ function DeviceTableRow({
         )}
       </TableCell>
       {canViewLive ? (
-        <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right group-hover:bg-muted">
-          <ToolButton
+        <TableCell className="device-live text-right">
+          <Button
             type="button"
-            tone="view"
-            className="aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent"
+            variant={blocked ? 'ghost' : 'outline'}
+            size="sm"
+            className="gap-1.5 border-border px-2.5 text-xs text-link aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent [@media(pointer:fine)]:min-h-8"
             aria-haspopup={blocked ? undefined : 'dialog'}
             aria-label={watchLabel}
             title={watchLabel}
@@ -476,7 +482,8 @@ function DeviceTableRow({
             onClick={blocked ? undefined : (event) => onWatch(event.currentTarget)}
           >
             <Video aria-hidden="true" />
-          </ToolButton>
+            {t('devices.column.tools')}
+          </Button>
         </TableCell>
       ) : null}
     </TableRow>

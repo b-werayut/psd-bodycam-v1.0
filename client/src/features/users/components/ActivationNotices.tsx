@@ -22,9 +22,10 @@ function ActivationNoticeList() {
   if (pending.length === 0 && resent.length === 0) return null;
 
   return (
-    <section aria-label={t('users.activation.notices')} className="flex flex-col gap-4">
+    <section aria-label={t('users.activation.notices')} className="min-w-0 divide-y divide-border">
       {pending.length > 0 ? (
         <DataPanel
+          className="rounded-none border-0"
           title={t('users.activation.pendingNoticeTitle', { count: pending.length })}
           description={t('users.activation.pendingNoticeDescription')}
           contentClassName="p-0"
@@ -41,6 +42,7 @@ function ActivationNoticeList() {
       ) : null}
       {resent.length > 0 ? (
         <DataPanel
+          className="rounded-none border-0"
           title={t('users.activation.resentNoticeTitle', { count: resent.length })}
           description={t('users.activation.resentNoticeDescription')}
           contentClassName="p-0"
@@ -57,7 +59,7 @@ function RequesterList({ requests }: { requests: ActivationRequest[] }) {
   return (
     <ul className="divide-y divide-border">
       {requests.map((request) => (
-        <li key={request.id} className="flex min-w-0 flex-col gap-1 px-4 py-3">
+        <li key={request.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
           <span className="font-medium">{request.displayName}</span>
           <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
             <span>

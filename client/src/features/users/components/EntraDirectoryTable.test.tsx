@@ -69,6 +69,16 @@ describe('EntraDirectoryTable', () => {
     expect(screen.getByRole('checkbox', { name: t('users.entraSync.bulk.selectPage') })).toBeDisabled();
   });
 
+  it('selects remaining eligible rows from a partially selected page', async () => {
+    const first = directoryRow({ id: 'first', status: 'missing' });
+    const second = directoryRow({ id: 'second', status: 'missing', userPrincipalName: 'two@test.com' });
+    const handlers = renderTable([first, second, directoryRow()], new Set([first.id]));
+    const pageBox = screen.getByRole('checkbox', { name: t('users.entraSync.bulk.selectPage') });
+    expect(pageBox).toBePartiallyChecked();
+    await userEvent.click(pageBox);
+    expect(handlers.onTogglePage).toHaveBeenCalledWith([first, second], true);
+  });
+
   it('toggles one missing row and the whole page', async () => {
     const missing = directoryRow({
       id: 'oid-somchai',

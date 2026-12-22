@@ -198,14 +198,14 @@ describe('AppLayout', () => {
   it('shows the alert bell in the header only with alerts:view', async () => {
     const { unmount } = render(<AppLayoutHarness />);
     const header = screen.getByRole('banner');
-    expect(within(header).queryByRole('link', { name: /แจ้งเตือน/ })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: /แจ้งเตือน/ })).not.toBeInTheDocument();
     unmount();
 
     useAuthStore.setState({ user: { ...operator, permissions: [...operator.permissions, 'alerts:view'] } });
     render(<AppLayoutHarness />);
     expect(
-      await within(screen.getByRole('banner')).findByRole('link', { name: 'แจ้งเตือน มี 2 รายการใหม่' }),
-    ).toHaveAttribute('href', '/notifications?status=1');
+      await within(screen.getByRole('banner')).findByRole('button', { name: 'แจ้งเตือน มี 2 รายการใหม่' }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows the visible items under their menu groups and drops empty groups', () => {

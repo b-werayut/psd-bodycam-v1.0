@@ -36,7 +36,7 @@ import { useAssignableRoles } from '../useAssignableRoles';
 import { EMPLOYEE_CODE_MAX, validateUserForm } from '../userForm';
 
 const listClassName =
-  'flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border border-border px-3 py-2 text-sm';
+  'divide-y divide-border rounded-lg border border-border px-3 text-sm [overflow-wrap:anywhere] [&>li]:py-2.5';
 
 export function EntraBulkCreateDialog({
   rows,
@@ -92,15 +92,18 @@ export function EntraBulkCreateDialog({
         if (!next && !running) onClose();
       }}
     >
-      <DialogContent closeLabel={t('users.entraSync.bulk.close')} className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{t('users.entraSync.bulk.title')}</DialogTitle>
-          <DialogDescription>
+      <DialogContent
+        closeLabel={t('users.entraSync.bulk.close')}
+        className="gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl"
+      >
+        <DialogHeader className="shrink-0 border-b border-border py-4 pl-5 pr-14">
+          <DialogTitle className="text-ink">{t('users.entraSync.bulk.title')}</DialogTitle>
+          <DialogDescription className="text-caption leading-5">
             {t('users.entraSync.bulk.description', { count: creatable.length })}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-py-6 px-5 py-4">
           {done && summary ? (
             <Alert
               feedbackScope="form"
@@ -149,7 +152,7 @@ export function EntraBulkCreateDialog({
           )}
 
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-control font-semibold">
+            <h3 className="text-control font-semibold text-ink">
               {done
                 ? t('users.entraSync.bulk.resultTitle', { count: done.length })
                 : t('users.entraSync.bulk.listTitle', { count: creatable.length })}
@@ -171,9 +174,9 @@ export function EntraBulkCreateDialog({
                 : creatable.map((candidate) => {
                   const error = validateUserForm(candidate.values, { requireEmployeeCode: true }).employeeCode;
                   return (
-                    <li key={candidate.oid} className="grid gap-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
-                      <div className="flex flex-wrap items-baseline gap-x-2 break-all">
-                        <span className="nwl-mono text-xs">{candidate.values.username}</span>
+                    <li key={candidate.oid} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 sm:self-center">
+                        <span className="font-semibold text-ink">{candidate.values.username}</span>
                         <span className="text-muted-foreground">
                           · {candidate.upn}
                           {candidate.displayName ? ` · ${candidate.displayName}` : ''}
@@ -207,7 +210,7 @@ export function EntraBulkCreateDialog({
 
           {!done && skipped.length > 0 ? (
             <section className="flex flex-col gap-1.5">
-              <h3 className="text-control font-semibold">
+              <h3 className="text-control font-semibold text-ink">
                 {t('users.entraSync.bulk.skippedTitle', { count: skipped.length })}
               </h3>
               <ul className={`${listClassName} text-muted-foreground`}>
@@ -230,7 +233,7 @@ export function EntraBulkCreateDialog({
           ) : null}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 flex-row flex-wrap justify-end border-t border-border bg-muted/30 px-4 py-3">
           <Button
             type="button"
             variant={done ? 'default' : 'ghost'}
@@ -248,7 +251,7 @@ export function EntraBulkCreateDialog({
               className="min-h-11 gap-2"
             >
               {running ? (
-                <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
+                <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
               ) : null}
               {running
                 ? t('users.entraSync.bulk.running', { done: progress, total: creatable.length })

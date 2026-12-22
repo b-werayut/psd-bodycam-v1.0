@@ -42,8 +42,8 @@ export function MobileOnlyPage() {
           className="auth-glass-panel auth-glass-panel--clear auth-login-card auth-login-card--premium auth-login-card--thin-glass min-w-0 w-full max-w-[430px] overflow-hidden rounded-2xl border backdrop-blur-2xl backdrop-saturate-150"
         >
           <div className="auth-login-card-body flex flex-col items-center gap-4 px-6 text-center sm:px-8">
-            <span className="auth-login-brand mx-auto flex h-16 w-40 items-center justify-center p-3">
-              <ThemeLogo alt="PSD" width={932} height={235} className="h-auto w-full object-contain" />
+            <span className="auth-login-brand mx-auto block w-40 max-w-full">
+              <ThemeLogo alt="PSD" className="h-auto w-full object-contain" />
             </span>
             <span className="flex size-12 items-center justify-center rounded-full bg-muted text-foreground">
               <Smartphone aria-hidden="true" className="size-6" />

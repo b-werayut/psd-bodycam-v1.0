@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ThemeProvider } from '@/theme/ThemeProvider';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
 import { translate } from '@/i18n/translate';
@@ -43,11 +44,13 @@ function signIn(permissions: string[]) {
 
 function renderSidebar(props: AppSidebarProps = {}, path = '/tracking') {
   const view = render(
-    <LanguageProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <AppSidebar {...props} />
-      </MemoryRouter>
-    </LanguageProvider>,
+    <ThemeProvider>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <AppSidebar {...props} />
+        </MemoryRouter>
+      </LanguageProvider>
+    </ThemeProvider>,
   );
   return { ...view, nav: screen.getByRole('navigation', { name: th['navigation.label'] }) };
 }
@@ -80,12 +83,13 @@ describe('AppSidebar', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('expanded desktop shows the branched menu with wide labels', () => {
+  it.each(['/tracking', '/', '/work-orders'])('shows the group logo and desktop navigation on %s', (path) => {
     signIn(['dashboard:view', 'tracking:view']);
-    const { nav, container } = renderSidebar();
+    const { nav, container } = renderSidebar({}, path);
     expect(container.querySelector('aside')).toHaveClass('lg:w-[232px]');
-    expect(screen.getByRole('img', { name: 'PSD Body worn camera' })).toHaveClass('max-h-9');
-    expect(nav.querySelector('.branched-nav')).toHaveStyle({ '--bn-row': '40px' });
+    expect(container.querySelector('aside footer')).toHaveTextContent('© 2026 NetWorklink Co., Ltd.');
+    expect(screen.getByRole('img', { name: 'PSD Body Worn Camera' })).toBeInTheDocument();
+    expect(within(nav).getAllByRole('link')[0]).toHaveClass('min-h-10');
   });
 
   it('the drawer shows the full menu with touch-sized rows', () => {
@@ -93,8 +97,9 @@ describe('AppSidebar', () => {
     const { nav, container } = renderSidebar({ variant: 'drawer' });
     const aside = container.querySelector('aside');
     expect(aside).toHaveAttribute('data-variant', 'drawer');
+    expect(aside?.querySelector('footer')).toHaveTextContent('© 2026 NetWorklink Co., Ltd.');
     expect(aside).not.toHaveClass('lg:w-[72px]');
-    expect(nav.querySelector('.branched-nav')).toHaveStyle({ '--bn-row': '44px' });
+    expect(within(nav).getByRole('link')).toHaveClass('min-h-11');
   });
 
   it('renders an empty menu when nothing is visible', () => {

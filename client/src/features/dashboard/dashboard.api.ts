@@ -20,6 +20,7 @@ const overviewSchema = z.object({
   })),
   workOrders: z.object({ planned: count, open: count, closedToday: count, cancelledToday: count }),
   usage: z.object({
+    totalSessions: count.optional(),
     days: z.array(z.object({ date: z.string(), usageSeconds: z.number().nonnegative(), camerasUsed: count, sessions: count })),
     topCameras: z.array(cameraSchema.extend({ usageSeconds: z.number().nonnegative(), sessions: count })),
   }),

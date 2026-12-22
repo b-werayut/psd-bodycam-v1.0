@@ -4,6 +4,7 @@ import { ActiveSessionsPanel } from './components/ActiveSessionsPanel';
 import { CameraStatusSummary } from './components/CameraStatusSummary';
 import { TopCamerasPanel } from './components/TopCamerasPanel';
 import { UsageHistoryPanel } from './components/UsageHistoryPanel';
+import { UsageSummary } from './components/UsageSummary';
 import { WorkOrdersTodayPanel } from './components/WorkOrdersTodayPanel';
 import { useDashboardOverview } from './useDashboardOverview';
 
@@ -13,7 +14,7 @@ export function DashboardPage() {
   const data = query.data;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 xl:gap-5">
       <PageHeader
         title={t('dashboard.title')}
         description={t('dashboard.description')}
@@ -23,16 +24,13 @@ export function DashboardPage() {
         <>
           {query.isError ? <StatusStrip tone="warning">{t('dashboard.stale')}</StatusStrip> : null}
           <CameraStatusSummary cameras={data.cameras} inUse={data.activeSessions.length} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-5">
+            <ActiveSessionsPanel sessions={data.activeSessions} />
+            <WorkOrdersTodayPanel workOrders={data.workOrders} />
             <UsageHistoryPanel days={data.usage.days} />
-            <div className="grid min-w-0 content-start gap-4">
-              <ActiveSessionsPanel sessions={data.activeSessions} />
-              <WorkOrdersTodayPanel workOrders={data.workOrders} />
-            </div>
-            <div className="min-w-0 lg:col-span-2">
-              <TopCamerasPanel cameras={data.usage.topCameras} />
-            </div>
+            <TopCamerasPanel cameras={data.usage.topCameras} />
           </div>
+          <UsageSummary usage={data.usage} />
         </>
       ) : (
         <AsyncState

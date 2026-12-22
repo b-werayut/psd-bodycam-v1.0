@@ -217,6 +217,7 @@ describe('GET /api/dashboard/overview', () => {
     const totalSeconds = days.reduce((sum: number, d: { usageSeconds: number }) => sum + d.usageSeconds, 0);
     expect(totalSeconds).toBe((1 + 2 + 3 + 4 + 5 + 6) * 3600);
     expect(topCameras).toHaveLength(5);
+    expect(r.body.usage.totalSessions).toBe(6);
     expect(topCameras.map((t: { deviceCode: string }) => t.deviceCode)).toEqual([
       `${PREFIX}U6`,
       `${PREFIX}U5`,

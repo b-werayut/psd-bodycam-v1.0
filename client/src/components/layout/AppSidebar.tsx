@@ -3,9 +3,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { NAV_GROUPS, visibleNavItems } from '@/app/nav';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
-import { BranchedNav } from './BranchedNav';
-
-const BRANCHED_ROW_HEIGHT = { desktop: 40, drawer: 44 };
+import { SidebarNav } from './SidebarNav';
 
 export interface AppSidebarProps {
   variant?: 'desktop' | 'drawer';
@@ -30,25 +28,28 @@ export function AppSidebar({
     <aside
       data-variant={variant}
       className={cn(
-        'overflow-hidden border-sidebar-hover bg-sidebar text-sidebar-foreground',
+        'overflow-hidden border-border bg-card text-foreground',
         isDrawer
           ? 'flex h-full w-full flex-col'
-          : 'hidden min-h-dvh shrink-0 flex-col border-r lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[232px] lg:self-start',
+          : 'hidden min-h-0 shrink-0 flex-col border-r lg:flex lg:w-[232px]',
       )}
     >
       <BrandMark />
       <nav
         aria-label={t('navigation.label')}
-        className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2"
+        className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2 pt-4"
       >
         {visibleGroups.length > 0 ? (
-          <BranchedNav
+          <SidebarNav
             groups={visibleGroups}
-            rowHeight={BRANCHED_ROW_HEIGHT[variant]}
+            drawer={isDrawer}
             onNavigate={onNavigate}
           />
         ) : null}
       </nav>
+      <footer className="mx-4 shrink-0 border-t border-border py-3 text-center text-caption text-muted-foreground">
+        © 2026 NetWorklink Co., Ltd.
+      </footer>
     </aside>
   );
 }

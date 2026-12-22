@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 
 import { Button } from '@/components/ui/button';
+import { calendarPanelWidth } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TremorCalendar } from '@/components/ui/tremor-calendar';
 import { bangkokDateOf, shiftDay } from '@/features/tracking-history/historyRange';
@@ -41,8 +42,8 @@ export function RecordingDatePicker({ value, now, onChange, disabled = false }: 
           <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent role="dialog" aria-label={t('evidence.day')} align="end" collisionPadding={8}
-        className="flex w-auto flex-col overflow-hidden rounded-md p-0">
+      <PopoverContent role="dialog" aria-label={t('evidence.day')} align="start"
+        className={cn(calendarPanelWidth, 'flex flex-col sm:w-[27.5rem] sm:[@media(pointer:coarse)]:w-[31rem] md:w-[45rem] md:[@media(pointer:coarse)]:w-[52rem]')}>
         <RecordingDateRangeForm key={value ? `${value.fromDay}|${value.toDay}` : ''} now={now}
           onApply={(range) => { onChange(range); setOpen(false); }} />
       </PopoverContent>
@@ -76,46 +77,38 @@ function RecordingDateRangeForm({ now, onApply }: { now: Date; onApply(range: Re
   ];
 
   return (
-    <div className="flex min-h-0 flex-col md:flex-row">
-      <aside aria-label={t('evidence.day.presets')}
-        className="grid shrink-0 grid-cols-2 gap-1 border-b border-border p-2 md:flex md:w-40 md:flex-col md:border-b-0 md:border-r">
-        {presets.map(({ days, label }) => {
-          const presetStart = shiftDay(today, -(days - 1));
-          return (
-            <Button key={days} type="button" variant="ghost" aria-pressed={fromDay === presetStart && toDay === today}
-              className="h-9 min-h-9 w-full justify-start rounded px-3 py-1 text-control font-normal aria-[pressed=true]:bg-muted aria-[pressed=true]:text-primary aria-[pressed=true]:ring-0"
-              onClick={() => setDates({ from: parseISO(presetStart), to: lastDay })}>{label}</Button>
-          );
-        })}
-      </aside>
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
-          <TremorCalendar mode="range" numberOfMonths={wide ? 2 : 1} selected={dates} defaultMonth={wide ? firstDay : lastDay}
-            showOutsideDays={!wide}
-            startMonth={firstDay} endMonth={lastDay} disabled={[{ before: firstDay }, { after: lastDay }]} excludeDisabled
-            onSelect={(next, clicked) => {
-              setDates(!dates?.from || dates.to ? { from: clicked, to: undefined } : next);
-            }}
-            className="p-0"
-            classNames={{
-              months: 'relative flex flex-col divide-y divide-border md:flex-row md:divide-x md:divide-y-0',
-              month: 'w-[17.5rem] shrink-0 space-y-4 p-3',
-              nav: 'absolute left-3 right-3 top-3 flex h-8 items-center justify-between',
-            }} />
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border p-3">
-          <p aria-live="polite" className="min-w-0 grow text-caption tabular-nums">
-            {selection ? rangeLabel(selection, language) : t('evidence.day.chooseRange')}
-          </p>
-          <div className="flex shrink-0 gap-2">
-            <PopoverClose asChild>
-              <Button type="button" variant="outline" className="h-8 min-h-8 rounded px-3 py-1 text-control font-normal">{t('common.cancel')}</Button>
-            </PopoverClose>
-            <Button type="button" disabled={!applicable} className="h-8 min-h-8 rounded px-3 py-1 text-control font-medium"
-              onClick={applicable ? () => onApply(applicable) : undefined}>{t('common.dateTime.apply')}</Button>
-          </div>
+    <>
+      <div className="grid min-h-32 overflow-y-auto overscroll-contain sm:grid-cols-[10rem_minmax(0,1fr)]">
+        <aside aria-label={t('evidence.day.presets')}
+          className="grid shrink-0 grid-cols-2 gap-1 border-b border-border bg-muted/30 p-2 sm:flex sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
+          {presets.map(({ days, label }) => {
+            const presetStart = shiftDay(today, -(days - 1));
+            return (
+              <Button key={days} type="button" variant="ghost" aria-pressed={fromDay === presetStart && toDay === today}
+                className="w-full justify-start px-3 font-medium aria-[pressed=true]:bg-accent aria-[pressed=true]:font-semibold aria-[pressed=true]:text-ink aria-[pressed=true]:ring-0"
+                onClick={() => setDates({ from: parseISO(presetStart), to: lastDay })}>{label}</Button>
+            );
+          })}
+        </aside>
+        <TremorCalendar mode="range" numberOfMonths={wide ? 2 : 1} selected={dates} defaultMonth={wide ? firstDay : lastDay}
+          showOutsideDays={!wide}
+          startMonth={firstDay} endMonth={lastDay} disabled={[{ before: firstDay }, { after: lastDay }]} excludeDisabled
+          onSelect={(next, clicked) => {
+            setDates(!dates?.from || dates.to ? { from: clicked, to: undefined } : next);
+          }} />
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/30 p-3">
+        <p aria-live="polite" className="min-w-0 grow text-caption tabular-nums">
+          {selection ? rangeLabel(selection, language) : t('evidence.day.chooseRange')}
+        </p>
+        <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+          <PopoverClose asChild>
+            <Button type="button" variant="outline">{t('common.cancel')}</Button>
+          </PopoverClose>
+          <Button type="button" disabled={!applicable}
+            onClick={applicable ? () => onApply(applicable) : undefined}>{t('common.dateTime.apply')}</Button>
         </div>
       </div>
-    </div>
+    </>
   );
 }

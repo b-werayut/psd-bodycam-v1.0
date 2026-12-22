@@ -1,7 +1,7 @@
 import type { ComponentPropsWithoutRef } from 'react';
 
-import psdDarkLogo from '@/assets/logo/psd-dark-login.png';
-import psdLightLogo from '@/assets/logo/psd-light-login.png';
+import psdDarkLogo from '@/assets/logo/psd-bwc-logo-dark.webp';
+import psdLightLogo from '@/assets/logo/psd-bwc-logo-light.webp';
 import { useTheme } from '@/theme/useTheme';
 
 type ThemeLogoProps = Omit<ComponentPropsWithoutRef<'img'>, 'src'>;
@@ -9,5 +9,5 @@ type ThemeLogoProps = Omit<ComponentPropsWithoutRef<'img'>, 'src'>;
 export function ThemeLogo(props: ThemeLogoProps) {
   const { theme } = useTheme();
 
-  return <img {...props} src={theme === 'dark' ? psdDarkLogo : psdLightLogo} />;
+  return <img width={960} height={336} {...props} src={theme === 'dark' ? psdDarkLogo : psdLightLogo} />;
 }

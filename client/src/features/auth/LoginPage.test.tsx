@@ -4,8 +4,8 @@ import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import psdDarkLogo from '@/assets/logo/psd-dark-login.png';
-import psdLightLogo from '@/assets/logo/psd-light-login.png';
+import psdDarkLogo from '@/assets/logo/psd-bwc-logo-dark.webp';
+import psdLightLogo from '@/assets/logo/psd-bwc-logo-light.webp';
 import { actionToast } from '@/components/ui/action-toast';
 import { refreshSession } from '@/lib/apiClient';
 import { th } from '@/i18n/locales/th';
@@ -275,7 +275,7 @@ describe('LoginPage', () => {
       level: 1,
       name: 'Body Worn Camera',
     });
-    expect(productDescriptor).toHaveClass('auth-login-title');
+    expect(productDescriptor).toHaveClass('sr-only');
     expect(
       screen.getByText('ระบบบริหารกล้องติดตัวสำหรับใช้งานภายในองค์กร'),
     ).toHaveClass('auth-login-description', 'text-balance');
@@ -297,14 +297,10 @@ describe('LoginPage', () => {
 
     const logo = screen.getByRole('img', { name: 'PSD' });
     expect(logo).toHaveAttribute('src', psdLightLogo);
-    expect(logo.parentElement).toHaveClass(
-      'h-16',
-      'w-40',
-      'p-3',
-    );
+    expect(logo.parentElement).toHaveClass('w-44', 'max-sm:w-40', 'max-w-full');
     expect(logo.parentElement?.className).not.toMatch(/ring|border|bg-/);
-    expect(logo).toHaveAttribute('width', '932');
-    expect(logo).toHaveAttribute('height', '235');
+    expect(logo).toHaveAttribute('width', '960');
+    expect(logo).toHaveAttribute('height', '336');
     expect(logo).toHaveClass('h-auto', 'w-full', 'object-contain');
   });
 
@@ -317,11 +313,7 @@ describe('LoginPage', () => {
 
     const logo = screen.getByRole('img', { name: 'PSD' });
     expect(logo).toHaveAttribute('src', psdDarkLogo);
-    expect(logo.parentElement).toHaveClass(
-      'h-16',
-      'w-40',
-      'p-3',
-    );
+    expect(logo.parentElement).toHaveClass('w-44', 'max-sm:w-40', 'max-w-full');
     expect(logo.parentElement?.className).not.toMatch(/ring|border|bg-/);
   });
 

@@ -21,6 +21,7 @@ function SetupCodeRequestNoticeList() {
 
   return (
     <DataPanel
+      className="rounded-none border-0"
       title={t('users.setupRequest.noticeTitle', { count: requests.length })}
       description={t('users.setupRequest.noticeDescription')}
       contentClassName="p-0"
@@ -34,7 +35,7 @@ function SetupCodeRequestNoticeList() {
     >
       <ul className="divide-y divide-border">
         {requests.map((request) => (
-          <li key={request.userId} className="flex min-w-0 flex-col gap-1 px-4 py-3">
+          <li key={request.userId} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
             <span className="font-medium">{request.displayName || request.username}</span>
             <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
               <span className="nwl-mono">{request.username}</span>

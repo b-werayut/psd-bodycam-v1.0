@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usersApi, type ActivationRequest } from '@/features/users/users.api';
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
 import { AlertsPage } from './AlertsPage';
 import { alertsApi, type AlertListParams, type AlertRow } from './alerts.api';
@@ -10,6 +11,8 @@ import { alertsApi, type AlertListParams, type AlertRow } from './alerts.api';
 vi.mock('./alerts.api', () => ({
   alertsApi: { list: vi.fn(), counts: vi.fn(), acknowledge: vi.fn(), resolve: vi.fn() },
 }));
+
+vi.mock('@/features/users/users.api', () => ({ usersApi: { activationRequests: vi.fn(), setupCodeRequests: vi.fn() } }));
 
 const alertRow = (over: Partial<AlertRow> = {}): AlertRow => ({
   id: '7',
@@ -82,6 +85,9 @@ describe('AlertsPage', () => {
     expect(screen.getByText('ตรวจรอบล่าสุดไม่พบกล้องนี้')).toBeInTheDocument();
     expect(screen.getByText('กล้อง SIM-0007 · Body Cam 7')).toBeInTheDocument();
     expect(screen.getByText('คำเตือน')).toBeInTheDocument();
+    expect(screen.getByText('แสดง 1–1 จาก 1 รายการ')).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'กล้อง SIM-0007 หายจากรายการอุปกรณ์' });
+    expect(within(group).getByRole('button', { name: 'รับทราบ' })).toBeEnabled();
 
     const newTab = screen.getByRole('tab', { name: /ใหม่/ });
     expect(newTab).toHaveAttribute('aria-selected', 'true');
@@ -148,6 +154,7 @@ describe('AlertsPage', () => {
 
     expect(alertsApi.acknowledge).toHaveBeenCalledWith('7');
     await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+    expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     expect(alertsApi.acknowledge).toHaveBeenCalledTimes(1);
 
@@ -302,5 +309,103 @@ describe('AlertsPage', () => {
 
     expect(alertsApi.acknowledge).toHaveBeenCalledTimes(1);
     expect(alertsApi.resolve).not.toHaveBeenCalled();
+  });
+
+  describe('requests tab', () => {
+    const activation = (id: string, displayName: string): ActivationRequest => ({
+      id,
+      userId: '9',
+      displayName,
+      employeeCode: 'EMP-0002',
+      phoneMasked: '081xxxx678',
+      deviceName: 'Pixel 8',
+      platform: 1,
+      createdAt: '2026-12-17T03:00:00.000Z',
+    });
+
+    beforeEach(() => {
+      signIn(['alerts:view', 'alerts:manage', 'users:manage']);
+      vi.mocked(usersApi.activationRequests).mockResolvedValue({
+        data: [activation('1', 'สมชาย ใจดี')],
+        awaitingCode: [activation('2', 'สมหญิง ดีใจ')],
+      });
+      vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([
+        { userId: '7', username: 'op9', displayName: 'Op Nine', roleName: 'เจ้าหน้าที่', requestedAt: '2026-12-17T03:00:00.000Z' },
+      ]);
+    });
+
+    it('is hidden without users:manage and its URL falls back to new', async () => {
+      signIn(['alerts:view']);
+      renderAt('/notifications?status=requests');
+
+      await screen.findByText('กล้อง SIM-0007 หายจากรายการอุปกรณ์');
+      expect(screen.queryByRole('tab', { name: /คำขอ/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /ใหม่/ })).toHaveAttribute('aria-selected', 'true');
+      expect(usersApi.activationRequests).not.toHaveBeenCalled();
+    });
+
+    it('comes last with the count of every open request, and leaves the alert tabs free of requests', async () => {
+      renderAt('/notifications');
+
+      await screen.findByText('กล้อง SIM-0007 หายจากรายการอุปกรณ์');
+      const tab = screen.getAllByRole('tab').at(-1);
+      await waitFor(() => expect(tab).toHaveTextContent('คำขอ 3'));
+      expect(screen.queryByText('สมชาย ใจดี')).not.toBeInTheDocument();
+    });
+
+    it('shows the three kinds of requests in place of the alert list', async () => {
+      renderAt('/notifications?status=1&page=2');
+      await userEvent.click(await screen.findByRole('tab', { name: /คำขอ/ }));
+
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\?status=requests$/);
+      expect(await screen.findByRole('region', { name: 'คำขอเปิดใช้งานแอปมือถือรออนุมัติ (1)' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'หัวหน้าทีมขอรหัสเปิดใช้งานใหม่ รอยืนยันรหัส (1)' })).toBeInTheDocument();
+      expect(await screen.findByRole('region', { name: 'คำขอรหัสตั้งค่ารหัสผ่านรอผู้ดูแล (1)' })).toBeInTheDocument();
+      expect(screen.queryByText('กล้อง SIM-0007 หายจากรายการอุปกรณ์')).not.toBeInTheDocument();
+      expect(screen.queryByText(/^แสดง /)).not.toBeInTheDocument();
+    });
+
+    it('does not load alerts when opened directly', async () => {
+      renderAt('/notifications?status=requests');
+
+      await screen.findByText('สมชาย ใจดี');
+      expect(alertsApi.list).not.toHaveBeenCalled();
+    });
+
+    it('shows a loading placeholder, then the empty message without a count', async () => {
+      vi.mocked(usersApi.activationRequests).mockResolvedValue({ data: [], awaitingCode: [] });
+      vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([]);
+      renderAt('/notifications?status=requests');
+
+      expect(screen.getByRole('status', { name: 'กำลังโหลดคำขอ' })).toBeInTheDocument();
+      expect(await screen.findByRole('status', { name: 'ไม่มีคำขอที่รอดำเนินการ' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /คำขอ/ })).not.toHaveTextContent(/\d/);
+    });
+
+    it('keeps the requests that loaded beside the error of the others and retries only the failed ones', async () => {
+      vi.mocked(usersApi.setupCodeRequests).mockRejectedValue(apiError(500, { message: 'ระบบขัดข้อง' }));
+      renderAt('/notifications?status=requests');
+
+      expect(await screen.findByText('โหลดคำขอไม่สำเร็จ')).toBeInTheDocument();
+      expect(await screen.findByText('สมชาย ใจดี')).toBeInTheDocument();
+      const activationCalls = vi.mocked(usersApi.activationRequests).mock.calls.length;
+      vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([
+        { userId: '7', username: 'op9', displayName: 'Op Nine', roleName: 'เจ้าหน้าที่', requestedAt: '2026-12-17T03:00:00.000Z' },
+      ]);
+      await userEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
+
+      expect(await screen.findByText('Op Nine')).toBeInTheDocument();
+      expect(screen.queryByText('โหลดคำขอไม่สำเร็จ')).not.toBeInTheDocument();
+      expect(usersApi.activationRequests).toHaveBeenCalledTimes(activationCalls);
+    });
+
+    it('shows only the error when nothing loaded', async () => {
+      vi.mocked(usersApi.activationRequests).mockRejectedValue(apiError(500, { message: 'ระบบขัดข้อง' }));
+      vi.mocked(usersApi.setupCodeRequests).mockResolvedValue([]);
+      renderAt('/notifications?status=requests');
+
+      expect(await screen.findByText('โหลดคำขอไม่สำเร็จ')).toBeInTheDocument();
+      expect(screen.queryByText('ไม่มีคำขอที่รอดำเนินการ')).not.toBeInTheDocument();
+    });
   });
 });

@@ -8,13 +8,13 @@ const Tabs = TabsPrimitive.Root
 export type TabsVariant = 'segmented' | 'underline'
 
 const LIST_VARIANT: Record<TabsVariant, string> = {
-  segmented: 'inline-flex items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
+  segmented: 'inline-flex items-center justify-center rounded-lg bg-muted p-0.5 text-muted-foreground',
   underline: 'flex items-center gap-5 border-b border-border text-muted-foreground',
 }
 
 const TRIGGER_VARIANT: Record<TabsVariant, string> = {
   segmented:
-    'rounded-md px-3 py-1.5 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+    'rounded-md px-2 py-1 hover:text-ink focus-visible:ring-inset focus-visible:ring-offset-0 sm:px-3 [@media(pointer:fine)]:min-h-8 data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-sm',
   underline:
     'relative rounded-none px-0.5 py-1.5 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-primary after:opacity-0 data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:after:opacity-100',
 }

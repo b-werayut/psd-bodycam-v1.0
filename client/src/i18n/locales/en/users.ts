@@ -32,6 +32,7 @@ export const users = {
   'users.column.azure': 'Microsoft',
   'users.column.sso': 'SSO',
   'users.column.statusLastLogin': 'Account status / last sign-in',
+  'users.lastLogin': 'Last sign-in',
   'users.column.actions': 'Tools',
   'users.status.active': 'Active',
   'users.status.inactive': 'Suspended',
@@ -234,7 +235,7 @@ export const users = {
     'Entra cannot tell people from other accounts. Distribution lists and device accounts may be listed, so pick by hand before creating accounts',
   'users.entraSync.toolbar': 'Search and filter the Entra directory',
   'users.entraSync.search': 'Search the Entra directory',
-  'users.entraSync.searchPlaceholder': 's@psd.co.th / Somchai / EMP001',
+  'users.entraSync.searchPlaceholder': 'Search UPN, name or employee ID',
   'users.entraSync.onlyMissing': 'Only those without an account',
   'users.entraSync.matchByUsername': 'Match by username',
   'users.entraSync.matchByUsernameHint':

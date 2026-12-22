@@ -32,6 +32,7 @@ export const users = {
   'users.column.azure': 'Microsoft',
   'users.column.sso': 'SSO',
   'users.column.statusLastLogin': 'สถานะบัญชี / เข้าใช้ล่าสุด',
+  'users.lastLogin': 'เข้าใช้ล่าสุด',
   'users.column.actions': 'เครื่องมือ',
   'users.status.active': 'ใช้งานอยู่',
   'users.status.inactive': 'ถูกระงับ',
@@ -234,7 +235,7 @@ export const users = {
     'Entra แยกบัญชีที่ไม่ใช่คนไม่ได้ อาจมี distribution list และบัญชีอุปกรณ์ปนอยู่ ต้องคัดเองก่อนสร้างบัญชี',
   'users.entraSync.toolbar': 'ค้นหาและตัวกรองรายชื่อจาก Entra',
   'users.entraSync.search': 'ค้นหาในรายชื่อจาก Entra',
-  'users.entraSync.searchPlaceholder': 's@psd.co.th / สมชาย / EMP001',
+  'users.entraSync.searchPlaceholder': 'ค้นหา UPN ชื่อ หรือรหัสพนักงาน',
   'users.entraSync.onlyMissing': 'เฉพาะที่ยังไม่มีในระบบ',
   'users.entraSync.matchByUsername': 'จับคู่ด้วยชื่อผู้ใช้',
   'users.entraSync.matchByUsernameHint':

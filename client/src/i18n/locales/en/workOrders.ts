@@ -1,6 +1,6 @@
 export const workOrders = {
   'workOrders.title': 'Work orders',
-  'workOrders.description': 'All work orders and the cameras tied to each job. Refreshes automatically when job data changes',
+  'workOrders.description': 'Track work order status, assigned teams and linked cameras',
   'workOrders.toolbar': 'Work order filters',
   'workOrders.tabs': 'Work order status',
   'workOrders.cameraStatus': 'Camera status',
@@ -11,7 +11,7 @@ export const workOrders = {
   'workOrders.status.closed': 'Closed',
   'workOrders.status.cancelled': 'Cancelled',
   'workOrders.search': 'Search work orders',
-  'workOrders.searchPlaceholder': 'WO-202611 / BK-1 / DO-1 / SH-1',
+  'workOrders.searchPlaceholder': 'Search WO / BK / DO / SH',
   'workOrders.tableCaption': 'Work order list',
   'workOrders.summary': 'Showing {shown} of {total} · page {page}/{pages}',
   'workOrders.empty': 'No work orders yet',

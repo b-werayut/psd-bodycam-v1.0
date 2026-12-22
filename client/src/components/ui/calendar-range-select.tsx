@@ -5,7 +5,7 @@ import type { DateRange, Matcher } from 'react-day-picker';
 import { enUS, th } from 'react-day-picker/locale';
 
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
+import { Calendar, calendarPanelWidth } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
@@ -77,20 +77,21 @@ export function DateRangePicker({
           type="button"
           variant="outline"
           aria-label={ariaLabel}
+          title={label}
           className={cn(
-            'min-h-11 w-full justify-start text-left text-control font-normal tabular-nums [@media(pointer:coarse)]:text-field sm:w-auto sm:min-w-64',
+            'group w-full justify-start text-left text-control font-normal tabular-nums [@media(pointer:coarse)]:text-field sm:w-auto sm:min-w-64',
             className,
           )}
         >
-          <CalendarDays data-icon="inline-start" aria-hidden="true" />
-          <span className={cn('truncate', !value?.from && 'text-placeholder')}>{label}</span>
+          <CalendarDays data-icon="inline-start" aria-hidden="true" className="text-muted-foreground" />
+          <span className={cn('min-w-0 truncate', !value?.from && 'text-placeholder group-hover:text-muted-foreground')}>{label}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         role="dialog"
         aria-label={ariaLabel}
         align="start"
-        className="w-auto p-0"
+        className={cn(calendarPanelWidth, 'scroll-pb-16')}
       >
         <Calendar
           mode="range"
@@ -112,7 +113,7 @@ export function DateRangePicker({
           autoFocus
         />
         {value?.from || value?.to ? (
-          <div className="flex justify-end border-t border-border p-2">
+          <div className="sticky bottom-0 z-10 flex justify-end border-t border-border bg-popover p-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => onChange(undefined)}>
               <X data-icon="inline-start" aria-hidden="true" />
               {clearLabel}

@@ -25,6 +25,7 @@ describe('dashboardApi', () => {
       }],
       workOrders: { planned: 0, open: 1, closedToday: 0, cancelledToday: 0 },
       usage: {
+        totalSessions: 1,
         days: [{ date: '2026-12-02', usageSeconds: 1800, camerasUsed: 1, sessions: 1 }],
         topCameras: [{ ...camera, usageSeconds: 1800, sessions: 1 }],
       },

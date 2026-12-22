@@ -7,6 +7,7 @@ import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
 import { api, resetRefreshState } from '@/lib/apiClient';
 import { useAuthStore, type AuthUser } from '@/stores/authStore';
+import { ThemeProvider } from '@/theme/ThemeProvider';
 import { RequireAuth } from './RequireAuth';
 
 const USER: AuthUser = {
@@ -40,21 +41,23 @@ function LoginProbe() {
 
 function renderApp() {
   return render(
-    <LanguageProvider>
-      <MemoryRouter initialEntries={['/users']}>
-        <Routes>
-          <Route path="/login" element={<LoginProbe />} />
-          <Route
-            path="/*"
-            element={
-              <RequireAuth>
-                <p>protected content</p>
-              </RequireAuth>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
-    </LanguageProvider>,
+    <ThemeProvider>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/users']}>
+          <Routes>
+            <Route path="/login" element={<LoginProbe />} />
+            <Route
+              path="/*"
+              element={
+                <RequireAuth>
+                  <p>protected content</p>
+                </RequireAuth>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </LanguageProvider>
+    </ThemeProvider>,
   );
 }
 

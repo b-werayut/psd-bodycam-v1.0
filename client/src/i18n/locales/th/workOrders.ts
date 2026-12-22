@@ -1,6 +1,6 @@
 export const workOrders = {
   'workOrders.title': 'ใบงาน',
-  'workOrders.description': 'ใบงานทั้งหมดและกล้องที่ผูกกับงาน อัปเดตเองเมื่อข้อมูลงานเปลี่ยน',
+  'workOrders.description': 'ติดตามสถานะใบงาน ทีมปฏิบัติงาน และกล้องที่ผูกกับแต่ละงาน',
   'workOrders.toolbar': 'ตัวกรองใบงาน',
   'workOrders.tabs': 'สถานะใบงาน',
   'workOrders.cameraStatus': 'สถานะกล้อง',
@@ -11,7 +11,7 @@ export const workOrders = {
   'workOrders.status.closed': 'ปิดแล้ว',
   'workOrders.status.cancelled': 'ยกเลิก',
   'workOrders.search': 'ค้นหาใบงาน',
-  'workOrders.searchPlaceholder': 'WO-202611 / BK-1 / DO-1 / SH-1',
+  'workOrders.searchPlaceholder': 'ค้นหา WO / BK / DO / SH',
   'workOrders.tableCaption': 'รายการใบงาน',
   'workOrders.summary': 'แสดง {shown} จาก {total} รายการ · หน้า {page}/{pages}',
   'workOrders.empty': 'ยังไม่มีใบงาน',

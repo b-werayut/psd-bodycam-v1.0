@@ -1,0 +1,191 @@
+.users-directory {
+  container-type: inline-size;
+}
+
+.users-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) auto 1fr;
+  align-items: center;
+}
+
+.users-add {
+  justify-self: end;
+}
+
+.users-table :is(th, td) {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+@container (width > 70rem) {
+  .users-table :is(th, td):first-child {
+    padding-left: 1rem;
+  }
+
+  .users-table :is(th, td):last-child {
+    padding-right: 0.75rem;
+  }
+}
+
+.users-table td {
+  padding-block: 0.5rem;
+}
+
+.users-table [data-tone] {
+  white-space: normal;
+}
+
+:root:not(.dark) .users-table [data-tone="success"] {
+  color: oklch(0.44 0.12 148);
+}
+
+.users-table .users-access [data-tone="neutral"] {
+  font-weight: 400;
+}
+
+@container (max-width: 42rem) {
+  .users-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .users-search {
+    grid-column: 1 / -1;
+  }
+
+  .users-filter [role="tab"] {
+    padding-inline: 0.5rem;
+  }
+}
+
+@container (max-width: 21rem) {
+  .users-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .users-add {
+    justify-self: stretch;
+  }
+}
+
+/* Keep a single set of account controls even when a row spans several lines. */
+@container (max-width: 70rem) {
+  .users-table,
+  .users-table tbody {
+    display: block;
+  }
+
+  .users-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .users-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.35fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "account email status actions"
+      "name phone status actions"
+      "role access microsoft sso";
+    align-items: center;
+    gap: 0.2rem 1rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .users-table tbody tr td {
+    display: block;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .users-account { grid-area: account; }
+  .users-name { grid-area: name; }
+  .users-role { grid-area: role; }
+  .users-access { grid-area: access; }
+  .users-email { grid-area: email; }
+  .users-phone { grid-area: phone; }
+  .users-ms { grid-area: microsoft; }
+  .users-sso { grid-area: sso; }
+  .users-status { grid-area: status; }
+  .users-actions { grid-area: actions; }
+
+  .users-role,
+  .users-phone {
+    font-size: 0.8125rem;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .users-table tbody tr :is(.users-ms, .users-sso) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .users-table [data-label]::before {
+    content: attr(data-label);
+    color: oklch(var(--muted-foreground));
+    font-size: 0.75rem;
+  }
+
+  .users-status [data-label]::before {
+    margin-right: 0.3rem;
+  }
+}
+
+@container (max-width: 42rem) {
+  .users-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "account actions"
+      "name actions"
+      "role role"
+      "status status"
+      "access access"
+      "email email"
+      "phone phone"
+      "microsoft sso";
+    gap: 0.125rem 0.5rem;
+    padding: 0.75rem 0.75rem 0.5rem;
+  }
+
+  .users-table tr:not(:has(.users-actions button)) :is(.users-account, .users-name) {
+    grid-column: 1 / -1;
+  }
+
+  .users-table tbody tr .users-access[data-empty="true"] {
+    display: none;
+  }
+
+  .users-status > div {
+    margin-block: 0.2rem;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .users-table tbody tr :is(.users-ms, .users-sso) {
+    min-height: 2.25rem;
+  }
+}
+
+@container (21rem < width <= 42rem) {
+  .users-table tbody tr {
+    grid-template-areas:
+      "account actions"
+      "name actions"
+      "role role"
+      "status status"
+      "access access"
+      "email phone"
+      "microsoft sso";
+  }
+
+  .users-phone {
+    justify-self: end;
+    max-width: 8rem;
+  }
+}

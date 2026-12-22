@@ -424,7 +424,7 @@ describe('HistoryPage', () => {
     expect(screen.getByLabelText('เริ่มต้น')).toHaveValue(`${d40}T06:00`);
     expect(screen.getByLabelText('สิ้นสุด')).toHaveValue(`${d1}T23:00`);
     expect(screen.getByRole('alert')).toHaveTextContent(/^ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน$/);
-    expect(screen.queryByRole('button', { name: 'Export ช่วงนี้เป็น Excel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export ประวัติเส้นทาง' })).toBeNull();
     expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
     expect(historyApi.history).not.toHaveBeenCalled();
     setField('เริ่มต้น', `${d1}T00:00`);
@@ -460,6 +460,25 @@ describe('HistoryPage', () => {
     expect(summary.getByText('ระยะทางรวม')).toBeInTheDocument();
     expect(summary.getByText(/^12\.4\sกม\.$/)).toBeInTheDocument();
     expect(screen.queryByText('ช่วงไม่มีสัญญาณนับเป็นระยะเส้นตรง')).not.toBeInTheDocument();
+    expect(historyApi.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the route and selected event when the panel is hidden and reframes without a new request', async () => {
+    const user = userEvent.setup();
+    renderAt(q(today));
+    const mapRoute = await screen.findByTestId('route');
+    const stop = screen.getByRole('button', { name: /^จุดแวะที่ 1/ });
+    await user.click(stop);
+    expect(stop).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'ซ่อนแผงประวัติเส้นทาง' }));
+    const toggle = screen.getByRole('button', { name: 'แสดงแผงประวัติเส้นทาง' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(stop).toHaveAttribute('aria-pressed', 'true');
+    expect(mapRoute).toHaveAttribute('data-focus', '[13.75,100.5]');
+    await user.click(screen.getByRole('button', { name: 'ดูทั้งเส้นทาง' }));
+    expect(stop).toHaveAttribute('aria-pressed', 'false');
+    expect(mapRoute).toHaveAttribute('data-focus', 'null');
     expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
@@ -763,24 +782,36 @@ describe('HistoryPage', () => {
     expect(await screen.findByText(/ข้อมูลมากเกินไป/)).toBeInTheDocument();
   });
 
-  it('hides both export buttons without tracking:export', async () => {
+  it('hides the export button without tracking:export', async () => {
     renderAt(q(yesterday));
     await screen.findByTestId('route');
-    expect(screen.queryByRole('button', { name: 'Export ข้อมูลประวัติเส้นทาง' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Export ช่วงนี้เป็น Excel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /export|excel/i })).toBeNull();
   });
 
-  it('shows Export this range always, enabled only while the typed range is complete and not reversed', async () => {
+  it('shows one export button that stays enabled whatever the typed range is', async () => {
     signIn(['tracking:history', 'devices:read', 'tracking:export']);
     renderAt('?deviceId=1');
-    const exportRange = screen.getByRole('button', { name: 'Export ช่วงนี้เป็น Excel' });
-    expect(exportRange).toBeDisabled();
+    const exportButton = screen.getByRole('button', { name: /export|excel/i });
+    expect(exportButton).toHaveAccessibleName('Export ประวัติเส้นทาง');
+    expect(exportButton).toBeEnabled();
     setField('เริ่มต้น', `${d1}T08:00`);
-    expect(exportRange).toBeDisabled();
+    expect(exportButton).toBeEnabled();
     setField('สิ้นสุด', `${d1}T06:00`);
-    expect(exportRange).toBeDisabled();
+    expect(exportButton).toBeEnabled();
     setField('สิ้นสุด', `${d1}T17:00`);
-    expect(exportRange).toBeEnabled();
+    expect(exportButton).toBeEnabled();
+  });
+
+  it('opens an empty export form before a camera or time range is chosen', async () => {
+    const user = userEvent.setup();
+    signIn(['tracking:history', 'devices:read', 'tracking:export']);
+    vi.mocked(gpsExportsApi.list).mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 });
+    renderAt('');
+    await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
+    expect(await within(dialog).findByRole('checkbox', { name: /SIM-0001/ })).not.toBeChecked();
+    expect(within(dialog).getByRole('button', { name: 'สร้างไฟล์' })).toBeDisabled();
+    expect(historyApi.history).not.toHaveBeenCalled();
   });
 
   it('exports exact Bangkok times selected through both date pickers', async () => {
@@ -796,7 +827,7 @@ describe('HistoryPage', () => {
       });
       renderAt(q(yesterday));
       await screen.findByTestId('route');
-      await user.click(screen.getByRole('button', { name: 'Export ข้อมูลประวัติเส้นทาง' }));
+      await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
       const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
       expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked();
       expect(within(dialog).getByRole('heading', { name: 'Export ประวัติเส้นทาง (Excel)' })).toHaveFocus();
@@ -839,7 +870,7 @@ describe('HistoryPage', () => {
         return button;
       };
 
-      await user.click(screen.getByRole('button', { name: 'Export ข้อมูลประวัติเส้นทาง' }));
+      await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
       const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
       const create = within(dialog).getByRole('button', { name: 'สร้างไฟล์' });
       expect(within(dialog).getByRole('button', { name: 'วันและเวลาเริ่มต้น' })).toHaveTextContent('เลือกวันและเวลา');
@@ -949,7 +980,7 @@ describe('HistoryPage edge cases', () => {
     renderAt('?deviceId=1');
     setField('เริ่มต้น', `${d2}T08:15:20`);
     setField('สิ้นสุด', `${d1}T17:40:05`);
-    await user.click(screen.getByRole('button', { name: 'Export ข้อมูลประวัติเส้นทาง' }));
+    await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
@@ -971,7 +1002,7 @@ describe('HistoryPage edge cases', () => {
     await screen.findByTestId('route');
     setField('เริ่มต้น', `${d1}T20:00`);
     setField('สิ้นสุด', `${d1}T06:00`);
-    await user.click(screen.getByRole('button', { name: 'Export ข้อมูลประวัติเส้นทาง' }));
+    await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));
@@ -997,7 +1028,7 @@ describe('HistoryPage edge cases', () => {
     await user.click(screen.getByRole('option', { name: /WO-LONG/ }));
     expect(screen.getByRole('alert')).toHaveTextContent('ช่วงเวลาบนแผนที่ต้องไม่เกิน 35 วัน ช่วงที่ยาวกว่านี้ใช้ Export Excel');
     expect(screen.getByRole('button', { name: 'ดูเส้นทาง' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Export ช่วงนี้เป็น Excel' }));
+    await user.click(screen.getByRole('button', { name: 'Export ประวัติเส้นทาง' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export ประวัติเส้นทาง (Excel)' });
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /SIM-0001/ })).toBeChecked());
     await user.click(within(dialog).getByRole('button', { name: 'สร้างไฟล์' }));

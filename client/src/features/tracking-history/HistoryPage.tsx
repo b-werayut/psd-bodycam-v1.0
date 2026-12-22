@@ -1,6 +1,6 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, ListFilter, RotateCcw, TriangleAlert } from 'lucide-react';
+import { ListFilter, MapPinned, PanelLeftClose, PanelLeftOpen, RotateCcw, Route, Scan, TriangleAlert, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -70,9 +70,21 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
   const earliest = earliestExportStart(now);
   const minimumDateTime = exportWallTime(earliest);
   const maximumDateTime = exportWallTime(now);
-  const [focus, setFocus] = useState<[number, number] | null>(null);
+  const [focus, setFocus] = useState<{ point: [number, number]; key: string } | null>(null);
+  const [fitRequest, setFitRequest] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const panelLabel = t(collapsed ? 'tracking.history.expand' : 'tracking.history.collapse');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const canExport = usePermission('tracking:export');
+  const focusPoint = (point: [number, number], key: string) => {
+    setFocus({ point, key });
+    setMobilePanelOpen(false);
+  };
+  const fitRoute = () => {
+    setFocus(null);
+    setFitRequest((request) => request + 1);
+    setMobilePanelOpen(false);
+  };
   const [exportOpen, setExportOpen] = useState(false);
   const [draft, setDraft] = useState<RangeFields>(() => hasLoadedRange ? rangeFieldsOf(query) : EMPTY_RANGE);
   const context = query.deviceId;
@@ -205,21 +217,15 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
 
   const renderPanel = (idPrefix: string) => (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
-        <div data-slot="history-heading" className="flex flex-col gap-1">
-          <p aria-hidden="true" className="text-title font-semibold">{t('navigation.trackingHistory')}</p>
-          <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-background px-4 py-3 lg:gap-2.5 lg:py-4">
+        <div data-slot="history-heading" className="flex items-center">
+          <p aria-hidden="true" className="text-subheading font-semibold text-ink lg:text-heading">{t('navigation.trackingHistory')}</p>
         </div>
-        {canExport ? (
-          <Button type="button" size="sm" className="self-start gap-1.5 bg-[#217346] px-2.5 text-white shadow-none hover:bg-[#185c37] active:bg-[#134b2c] focus-visible:ring-[#217346] [@media(pointer:fine)]:min-h-8" onClick={() => setExportOpen(true)}>
-            <FileSpreadsheet data-icon="inline-start" aria-hidden="true" />{t('tracking.export.button')}
-          </Button>
-        ) : null}
+        <p className="text-caption leading-5 text-muted-foreground">{t('tracking.history.description')}</p>
         {viewSwitch ? <TrackingViewSwitch current="history" /> : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-      <div className="flex shrink-0 flex-col gap-2">
-        <FieldGroup className="gap-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="flex flex-col gap-2 border-b border-border bg-background px-4 py-3 [&_input]:bg-card [&_button[aria-haspopup=dialog]]:bg-card">
           <Field className="min-w-0 gap-1">
             <FieldLabel htmlFor={`${idPrefix}-camera`}>{t('tracking.history.camera')}</FieldLabel>
             <SearchSelect id={`${idPrefix}-camera`} value={query.deviceId ?? ''}
@@ -233,136 +239,150 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
               clearLabel={t('common.pickerClear')} disabled={devices.isPending}
               className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
           </Field>
-        </FieldGroup>
-        <Field className="min-w-0 gap-1">
-          <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
-          <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
-            options={availableWorkOrders}
-            wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
-            emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
-            disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
-            aria-describedby={canReadWorkOrders ? undefined : `${idPrefix}-work-order-hint`}
-            className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
-        </Field>
-        {canReadWorkOrders ? null : (
-          <p id={`${idPrefix}-work-order-hint`} className="text-caption text-muted-foreground">
-            {t('evidence.workOrder.noPermission')}
-          </p>
-        )}
-        {canReadWorkOrders && cameraWorkOrders.isError ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
-            <p>{t('evidence.workOrder.loadFailed')}</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => void cameraWorkOrders.refetch()}>
-              {t('evidence.workOrder.retry')}
-            </Button>
-          </div>
-        ) : null}
-        <div className="flex flex-col gap-2">
-          <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-2">
-            <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
-              <FieldLabel htmlFor={`${idPrefix}-from`} className="text-caption">{t('tracking.history.rangeStart')}</FieldLabel>
-              <DateTimePicker
-                id={`${idPrefix}-from`}
-                label={t('tracking.history.rangeStart')}
-                disabled={!hasCamera}
-                value={startDateTime}
-                min={minimumDateTime}
-                max={maximumDateTime}
-                aria-invalid={fieldError === 'start' ? true : undefined}
-                aria-describedby={fieldError === 'start' ? `${idPrefix}-start-error` : undefined}
-                onChange={edit('start')}
-              />
-              {rangeError(idPrefix, 'start')}
-            </Field>
-            <Field data-disabled={!hasCamera} className="min-w-0 gap-1">
-              <FieldLabel htmlFor={`${idPrefix}-to`} className="text-caption">{t('tracking.history.rangeEnd')}</FieldLabel>
-              <DateTimePicker
-                id={`${idPrefix}-to`}
-                label={t('tracking.history.rangeEnd')}
-                disabled={!hasCamera}
-                value={endDateTime}
-                min={minimumEndDateTime}
-                max={maximumEndDateTime}
-                aria-invalid={fieldError === 'end' ? true : undefined}
-                aria-describedby={fieldError === 'end' ? `${idPrefix}-end-error` : undefined}
-                onChange={edit('end')}
-              />
-              {rangeError(idPrefix, 'end')}
-            </Field>
-          </FieldGroup>
-          {canExport ? (
-            <Button type="button" variant="secondary" className="w-full min-h-11 gap-2.5 border-0 text-foreground shadow-none hover:bg-muted/80 active:bg-muted/65 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1"
-              disabled={!typedExportRange} onClick={() => setExportOpen(true)}>
-              <img src={excelFileIcon} alt="" aria-hidden="true" width={20} height={20} className="size-5 shrink-0" />{t('tracking.history.exportThisRange')}
-            </Button>
+          {devices.isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-caption text-destructive">
+              <p>{t('liveWall.devicesFailed')}</p>
+              <Button type="button" size="sm" variant="outline" disabled={devices.isFetching} onClick={() => void devices.refetch()}>
+                {t('common.retry')}
+              </Button>
+            </div>
           ) : null}
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!hasCamera || problem !== null} onClick={show}>
-              {t('tracking.history.show')}
-            </Button>
-            <Button type="button" variant="outline" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!canClear} onClick={clear}>
-              <RotateCcw data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
-            </Button>
+          <Field className="min-w-0 gap-1">
+            <FieldLabel htmlFor={`${idPrefix}-work-order`}>{t('evidence.workOrder.label')}</FieldLabel>
+            <SearchSelect id={`${idPrefix}-work-order`} value={workOrderId} onChange={chooseWorkOrder}
+              options={availableWorkOrders}
+              wrapOptions placeholder={t(!device ? 'evidence.workOrder.pickCamera' : cameraWorkOrders.isPending ? 'evidence.workOrder.loading' : 'evidence.workOrder.searchPlaceholder')}
+              emptyText={t('tracking.history.workOrderEmpty')} clearLabel={t('evidence.workOrder.clear')}
+              disabled={!device || !canReadWorkOrders || cameraWorkOrders.isPending}
+              aria-describedby={canReadWorkOrders ? undefined : `${idPrefix}-work-order-hint`}
+              className="[@media(pointer:fine)]:[&_input]:h-9 [@media(pointer:fine)]:[&_input]:min-h-9" />
+          </Field>
+          {canReadWorkOrders ? null : (
+            <p id={`${idPrefix}-work-order-hint`} className="text-caption text-muted-foreground">
+              {t('evidence.workOrder.noPermission')}
+            </p>
+          )}
+          {canReadWorkOrders && cameraWorkOrders.isError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
+              <p>{t('evidence.workOrder.loadFailed')}</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => void cameraWorkOrders.refetch()}>
+                {t('evidence.workOrder.retry')}
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            <FieldGroup role="group" aria-label={t('tracking.history.rangeTitle')} className="grid grid-cols-1 gap-2">
+              <Field data-disabled={!hasCamera} className="grid min-w-0 grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 [&>p]:col-span-2">
+                <FieldLabel htmlFor={`${idPrefix}-from`} className="text-caption">{t('tracking.history.rangeStart')}</FieldLabel>
+                <DateTimePicker
+                  id={`${idPrefix}-from`}
+                  label={t('tracking.history.rangeStart')}
+                  disabled={!hasCamera}
+                  value={startDateTime}
+                  min={minimumDateTime}
+                  max={maximumDateTime}
+                  aria-invalid={fieldError === 'start' ? true : undefined}
+                  aria-describedby={fieldError === 'start' ? `${idPrefix}-start-error` : undefined}
+                  onChange={edit('start')}
+                />
+                {rangeError(idPrefix, 'start')}
+              </Field>
+              <Field data-disabled={!hasCamera} className="grid min-w-0 grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 [&>p]:col-span-2">
+                <FieldLabel htmlFor={`${idPrefix}-to`} className="text-caption">{t('tracking.history.rangeEnd')}</FieldLabel>
+                <DateTimePicker
+                  id={`${idPrefix}-to`}
+                  label={t('tracking.history.rangeEnd')}
+                  disabled={!hasCamera}
+                  value={endDateTime}
+                  min={minimumEndDateTime}
+                  max={maximumEndDateTime}
+                  aria-invalid={fieldError === 'end' ? true : undefined}
+                  aria-describedby={fieldError === 'end' ? `${idPrefix}-end-error` : undefined}
+                  onChange={edit('end')}
+                />
+                {rangeError(idPrefix, 'end')}
+              </Field>
+            </FieldGroup>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Button type="button" className="min-h-11 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!hasCamera || problem !== null} onClick={show}>
+                <Route aria-hidden="true" />{t('tracking.history.show')}
+              </Button>
+              <Button type="button" variant="outline" className="min-h-11 bg-card px-3 text-ink [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!canClear} onClick={clear}>
+                <RotateCcw data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
+              </Button>
+            </div>
+            {canExport ? (
+              <Button type="button" variant="outline" size="sm"
+                className="w-full border-success/75 bg-card text-ink hover:border-success hover:bg-success/10 hover:text-ink"
+                onClick={() => setExportOpen(true)}>
+                <img src={excelFileIcon} alt="" aria-hidden="true" width={20} height={20} className="size-4 shrink-0" />{t('tracking.history.export')}
+              </Button>
+            ) : null}
           </div>
+          {pending ? <p className="rounded-md bg-warning/10 px-2.5 py-2 text-caption font-medium text-warning-foreground">{t('tracking.history.notLoaded')}</p> : null}
+          {query.deviceId && hasLoadedRange && route ? (
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <p className="text-caption tabular-nums text-muted-foreground">
+                {t('tracking.history.loadedRange', { from: clockOf(query.from), to: clockOf(query.to) })}
+              </p>
+              {idPrefix === 'history-mobile' && route.pointCount > 0 ? (
+                <Button type="button" variant="ghost" size="sm" className="px-1 text-caption text-link" onClick={fitRoute}>
+                  <Scan aria-hidden="true" />{t('tracking.history.fit')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-        {pending ? <p className="text-sm font-medium text-warning-foreground">{t('tracking.history.notLoaded')}</p> : null}
-        {query.deviceId && hasLoadedRange ? (
-          <p className={pending ? 'text-caption text-muted-foreground' : 'sr-only'}>
-            {t('tracking.history.loadedRange', { from: clockOf(query.from), to: clockOf(query.to) })}
-          </p>
+
+        {error ? (
+          <Alert variant="destructive" className="shrink-0">
+            <TriangleAlert aria-hidden="true" />
+            <div>
+              <AlertTitle>{t('tracking.history.loadFailed')}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </div>
+          </Alert>
         ) : null}
-      </div>
+        {route?.truncated ? (
+          <Alert className="shrink-0">
+            <TriangleAlert aria-hidden="true" />
+            <div>
+              <AlertTitle>{t('tracking.history.truncatedTitle')}</AlertTitle>
+              <AlertDescription>{t('tracking.history.truncatedBody')}</AlertDescription>
+            </div>
+          </Alert>
+        ) : null}
 
-      {error ? (
-        <Alert variant="destructive" className="shrink-0">
-          <TriangleAlert aria-hidden="true" />
-          <div>
-            <AlertTitle>{t('tracking.history.loadFailed')}</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </div>
-        </Alert>
-      ) : null}
-      {route?.truncated ? (
-        <Alert className="shrink-0">
-          <TriangleAlert aria-hidden="true" />
-          <div>
-            <AlertTitle>{t('tracking.history.truncatedTitle')}</AlertTitle>
-            <AlertDescription>{t('tracking.history.truncatedBody')}</AlertDescription>
-          </div>
-        </Alert>
-      ) : null}
-
-        <div className="flex shrink-0 flex-col gap-3 border-t border-border pt-3" aria-busy={history.isFetching}>
-          {devices.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} className="p-0" /> : !query.deviceId ? (
-            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-              {t('tracking.history.pickCamera')}
-            </p>
-          ) : !hasLoadedRange ? (
-            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-              {t('tracking.history.pickRange')}
-            </p>
-          ) : history.isFetching && !route ? (
-            <LoadingSkeleton loadingLabel={t('common.loading')} />
-          ) : route && route.pointCount === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-              {t('tracking.history.empty')}
+        <div className="flex flex-col gap-3 px-4 py-3" aria-busy={history.isFetching}>
+          {devices.isPending || (history.isFetching && !route) ? (
+            <LoadingSkeleton loadingLabel={t('common.loading')} className="p-0" />
+          ) : !query.deviceId || !hasLoadedRange || route?.pointCount === 0 ? (
+            <p role="status" className="flex items-center gap-2 py-2 text-control text-muted-foreground">
+              <MapPinned aria-hidden="true" className="size-4 shrink-0" />
+              {t(!query.deviceId ? 'tracking.history.pickCamera' : !hasLoadedRange ? 'tracking.history.pickRange' : 'tracking.history.empty')}
             </p>
           ) : route ? (
             <>
-              <RouteSummary route={route} stops={stops}
-                onFocus={(point) => { setFocus(point); setMobilePanelOpen(false); }} />
-              <h2 id={`${idPrefix}-timeline`} className="shrink-0 text-sm font-semibold">{t('tracking.history.timeline')}</h2>
-              <ol aria-labelledby={`${idPrefix}-timeline`} className="flex flex-col gap-1">
+              <RouteSummary route={route} stops={stops} selected={focus?.key ?? null} onFocus={focusPoint} />
+              <h2 id={`${idPrefix}-timeline`} className="text-sm font-semibold text-ink">{t('tracking.history.timeline')}</h2>
+              <ol aria-labelledby={`${idPrefix}-timeline`} className="border-t border-border">
                 {route.timeline.map((item) => {
                   const view = timelineView(item, language, timelineDates);
                   return (
-                    <li key={view.key} className="rounded-lg hover:bg-muted">
+                    <li key={view.key} className={cn(
+                      'relative border-b border-l-[3px] border-b-border pl-7 transition-colors last:border-b-0 motion-reduce:transition-none',
+                      focus?.key === view.key ? 'border-l-[oklch(var(--brand-navy))] bg-accent dark:shadow-[inset_2px_0_var(--heading-ink)]' : 'border-l-transparent hover:bg-muted/60',
+                    )}>
+                      <span aria-hidden="true" className="pointer-events-none absolute left-1.5 top-2 grid size-5 place-items-center rounded-full bg-warning/20 text-xs font-semibold text-foreground">
+                        {item.kind === 'stop' ? item.index : <WifiOff className="size-3.5" />}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => { setFocus(view.focus); setMobilePanelOpen(false); }}
-                        className={cn('w-full rounded-lg px-3 pt-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', view.point ? 'pb-1' : 'pb-2')}
+                        aria-pressed={focus?.key === view.key}
+                        onClick={() => focusPoint(view.focus, view.key)}
+                        className={cn('w-full rounded-md px-2 pt-2 text-left text-control tabular-nums focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring', view.point ? 'pb-1' : 'pb-2')}
                       >
-                        <span className={view.kind === 'gap' ? 'text-muted-foreground' : undefined}>
+                        <span className={view.kind === 'gap' ? 'text-muted-foreground' : 'font-semibold text-ink'}>
                           {t(view.labelKey, view.params)}
                         </span>
                         {view.distance ? (
@@ -374,7 +394,7 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                       </button>
                       {view.point ? (
                         <CoordinatesCopy lat={view.point.lat} lng={view.point.lng} label={t(view.point.key, view.point.params)}
-                          className="px-3 pb-2 text-muted-foreground" />
+                          className="px-2 pb-1.5 text-muted-foreground" />
                       ) : null}
                     </li>
                   );
@@ -391,16 +411,28 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     <Dialog open={mobilePanelOpen} onOpenChange={setMobilePanelOpen}>
       <section aria-labelledby="tracking-history-title" aria-busy={devices.isPending || history.isFetching} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
         <h1 id="tracking-history-title" className="sr-only">{t('navigation.trackingHistory')}</h1>
-        <aside aria-label={t('tracking.history.openPanel')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">
+        <aside id="history-panel" aria-label={t('tracking.history.openPanel')}
+          className={cn('hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card xl:w-[356px]', !collapsed && 'lg:flex')}>
           {renderPanel('history')}
         </aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
           {devices.isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
           <div className="absolute inset-0 z-0">
             <MapCanvas zoomControlPosition="topright" className="tracking-live-map">
-              {route && route.pointCount > 0 ? <RouteLayers route={route} focus={focus} /> : null}
+              {route && route.pointCount > 0 ? <RouteLayers route={route} focus={focus?.point ?? null} fitRequest={fitRequest} /> : null}
             </MapCanvas>
           </div>
+          <Button type="button" variant="outline" size="icon" aria-label={panelLabel} title={panelLabel}
+            aria-controls="history-panel" aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}
+            className="absolute left-3 top-3 z-[500] hidden border-border bg-card text-ink shadow-sm lg:inline-flex">
+            {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+          </Button>
+          {route && route.pointCount > 0 ? (
+            <Button type="button" variant="outline" size="sm" className="absolute bottom-7 right-3 z-[500] border-border bg-card text-ink shadow-sm"
+              onClick={fitRoute}>
+              <Scan aria-hidden="true" />{t('tracking.history.fit')}
+            </Button>
+          ) : null}
           <div className="absolute left-3 top-3 z-[500] lg:hidden">
             <DialogTrigger asChild>
               <Button type="button" variant="outline" className="bg-card shadow-sm"><ListFilter aria-hidden="true" />{t('tracking.history.openPanel')}</Button>

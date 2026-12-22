@@ -1,10 +1,12 @@
 export const audit = {
   'audit.title': 'ประวัติการใช้งาน',
   'audit.description':
-    'บันทึกทุกการกระทำที่เปลี่ยนข้อมูลและทุกครั้งที่ถูกปฏิเสธสิทธิ์ อ่านได้อย่างเดียว แก้หรือลบไม่ได้',
+    'ตรวจสอบการเปลี่ยนข้อมูลและการปฏิเสธสิทธิ์ ประวัตินี้อ่านได้อย่างเดียว',
   'audit.toolbar': 'ตัวกรองประวัติการใช้งาน',
   'audit.search': 'ค้นหาประวัติการใช้งาน',
-  'audit.searchPlaceholder': 'somchai / /api/users / users',
+  'audit.searchPlaceholder': 'ชื่อผู้ใช้ คำขอ รหัสอ้างอิง',
+  'audit.dateRange': 'ช่วงวันที่',
+  'audit.clearFilters': 'ล้างตัวกรอง',
   'audit.empty': 'ยังไม่มีประวัติการใช้งาน',
   'audit.filteredEmpty': 'ไม่พบประวัติที่ตรงกับเงื่อนไข',
   'audit.filteredEmptyHint': 'ลองขยายช่วงวันที่หรือล้างตัวกรองบางตัว',
@@ -22,7 +24,6 @@ export const audit = {
   'audit.unknownActor': 'ไม่ทราบผู้ลงมือ',
   'audit.filter.action': 'กรองตามการกระทำ',
   'audit.filter.allActions': 'ทุกการกระทำ',
-  'audit.filter.actionPlaceholder': 'LOGIN',
   'audit.filter.result': 'กรองตามผล',
   'audit.filter.allResults': 'ทุกผล',
   'audit.copyCorrelation': 'คัดลอกรหัสอ้างอิง {id}',

@@ -1,0 +1,228 @@
+.audit-directory {
+  container-type: inline-size;
+}
+
+.audit-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 9rem 16rem auto;
+  align-items: end;
+}
+
+.audit-action-filter input {
+  text-overflow: ellipsis;
+}
+
+.audit-action-filter:not(:has(button)) input {
+  padding-right: 2rem;
+}
+
+.audit-filters > div > label,
+.audit-dates > span {
+  display: block;
+  min-height: 0;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.audit-table :is(th, td) {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.audit-table td {
+  padding-block: 0.5rem;
+}
+
+:root:not(.dark) .audit-result [data-tone="success"] {
+  color: oklch(0.44 0.12 148);
+}
+
+:root:not(.dark) .audit-result [data-tone="destructive"] {
+  color: oklch(0.48 0.18 27);
+}
+
+@container (width > 65rem) {
+  .audit-table .audit-occurredAt { width: 13%; padding-left: 1rem; }
+  .audit-table .audit-actor { width: 13%; }
+  .audit-table .audit-action { width: 17%; }
+  .audit-table .audit-result { width: 6.5rem; }
+  .audit-table .audit-ip { width: 11%; }
+  .audit-table .audit-correlationId { width: 21%; padding-right: 0.75rem; }
+}
+
+@container (max-width: 65rem) {
+  .audit-filters {
+    grid-template-columns: minmax(9rem, 0.7fr) minmax(16rem, 1fr) minmax(14rem, 1fr);
+  }
+
+  .audit-search {
+    grid-column: span 2;
+  }
+
+  .audit-reset {
+    justify-self: end;
+  }
+
+  .audit-table,
+  .audit-table tbody {
+    display: block;
+  }
+
+  .audit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .audit-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr) auto;
+    grid-template-areas:
+      "actor action request result"
+      "time ip id id";
+    gap: 0.375rem 1rem;
+    align-items: center;
+    padding: 0.75rem 1rem;
+  }
+
+  .audit-table tbody td {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .audit-occurredAt { grid-area: time; color: oklch(var(--muted-foreground)); }
+  .audit-actor { grid-area: actor; }
+  .audit-action { grid-area: action; }
+  .audit-request { grid-area: request; }
+  .audit-result { grid-area: result; justify-self: end; }
+  .audit-ip { grid-area: ip; }
+  .audit-correlationId { grid-area: id; }
+
+  .audit-table td[data-label] {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+
+  .audit-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .audit-correlationId > div {
+    min-width: 0;
+    flex: 1;
+  }
+}
+
+@container (max-width: 44rem) {
+  .audit-filters {
+    grid-template-columns: minmax(0, 1fr) 9rem;
+  }
+}
+
+@container (max-width: 39rem) {
+  .audit-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(6rem, 30%);
+    grid-template-areas:
+      "action action result"
+      "actor time time"
+      "request request ip"
+      "id id id";
+    gap: 0.5rem;
+    padding-inline: 0.875rem;
+  }
+
+  .audit-occurredAt,
+  .audit-ip {
+    justify-self: end;
+  }
+
+  .audit-table .audit-request span {
+    display: inline;
+  }
+}
+
+@container (max-width: 35rem) {
+  .audit-filters {
+    grid-template-columns: minmax(0, 1fr) 7.75rem;
+  }
+
+  .audit-action-filter:has(button) input {
+    padding-right: 3.5rem;
+  }
+
+  .audit-action-filter button + svg {
+    display: none;
+  }
+
+  .audit-dates {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-right: 3.25rem;
+  }
+
+  .audit-reset {
+    grid-column: 2;
+    grid-row: 3;
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+
+  .audit-reset span {
+    display: none;
+  }
+
+  .audit-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "action result"
+      "actor time"
+      "request request"
+      "ip ip"
+      "id id";
+    row-gap: 0.375rem;
+  }
+
+  .audit-ip {
+    justify-self: start;
+  }
+}
+
+@container (max-width: 21rem) {
+  .audit-action-filter {
+    grid-column: 1 / -1;
+  }
+
+  .audit-dates {
+    margin-right: 0;
+    grid-row: 4;
+  }
+
+  .audit-reset {
+    width: auto;
+    padding-inline: 0.5rem;
+  }
+
+  .audit-reset span {
+    display: inline;
+  }
+
+  .audit-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 44%);
+  }
+}

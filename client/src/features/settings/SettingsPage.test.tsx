@@ -86,6 +86,24 @@ describe('SettingsPage', () => {
     expect(api.get).toHaveBeenCalledWith('/settings');
   });
 
+  it('preserves unsaved values when switching categories and returning to all settings', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SettingsPage />);
+    await authPanel();
+    const field = input('auth.max-failed-logins');
+    await user.clear(field);
+    await user.type(field, '8');
+    await user.click(screen.getByRole('tab', { name: /matching/ }));
+    expect(screen.queryByRole('region', { name: t('settings.category.auth') })).toBeNull();
+    expect(await matchingPanel()).toBeVisible();
+    expect(screen.getByText(t('settings.autoSave'))).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: t('settings.categories') }), '');
+    expect(await authPanel()).toBeVisible();
+    expect(input('auth.max-failed-logins')).toHaveValue('8');
+    expect(saveBtn('auth.max-failed-logins')).toBeEnabled();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it('shows an inline error and disables save with the reason when out of range', async () => {
     renderWithProviders(<SettingsPage />);
     await authPanel();

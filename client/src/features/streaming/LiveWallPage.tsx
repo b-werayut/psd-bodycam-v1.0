@@ -1,7 +1,7 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, LazyMotion, domMax, m } from 'motion/react';
-import { Eye, Maximize2, Minimize2 } from 'lucide-react';
+import { Eye, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -82,8 +82,54 @@ export function LiveWallPage() {
 
   const wallRef = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [smallScreen] = useState(() => window.matchMedia('(max-width: 1023px)'));
+  const [compact, setCompact] = useState(smallScreen.matches);
+  const [panelOpen, setPanelOpen] = useState(!compact);
+  const [fullscreenPanelOpen, setFullscreenPanelOpen] = useState(false);
+  const showList = fullscreen ? fullscreenPanelOpen : panelOpen;
+  const setShowList = fullscreen ? setFullscreenPanelOpen : setPanelOpen;
+  const panelId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const sync = () => setFullscreen(document.fullscreenElement === wallRef.current);
+    const resize = () => {
+      setCompact(smallScreen.matches);
+      setPanelOpen(!smallScreen.matches);
+    };
+    smallScreen.addEventListener('change', resize);
+    return () => smallScreen.removeEventListener('change', resize);
+  }, [smallScreen]);
+
+  const chooseForSlot = (index: number) => {
+    setSelected(index);
+    setShowList(true);
+    requestAnimationFrame(() => {
+      if (compact) panelRef.current?.focus();
+      else panelRef.current?.querySelector('input')?.focus();
+    });
+  };
+
+  const handlePick = (code: string) => {
+    pickCamera(code);
+    if (!compact) return;
+    setShowList(false);
+    const existing = slots.indexOf(code);
+    const index = existing === -1 ? selectedIndex : existing;
+    requestAnimationFrame(() => {
+      const target = gridRef.current?.children[index]?.querySelector('h2 button');
+      if (target instanceof HTMLElement) {
+        target.focus({ preventScroll: true });
+        gridRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+  useEffect(() => {
+    const sync = () => {
+      setFullscreen(document.fullscreenElement === wallRef.current);
+      setFullscreenPanelOpen(false);
+    };
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
@@ -97,61 +143,102 @@ export function LiveWallPage() {
     '--wall-rows': rows,
   };
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <LiveWallCameraList devices={devices.data} isLoading={devices.isPending}
-        error={devices.isError ? apiErrorOf(devices.error, t).message : null}
-        onRetry={() => void devices.refetch()} slots={slots} onPick={pickCamera}>
-        {canTalk ? (
-        <div data-slot="live-wall-talk" className="shrink-0 border-t border-border px-3 py-3">
-          <h2 className="text-sm font-semibold text-foreground">{t('liveWall.talk.title')}</h2>
-          {talkCode && talkSlotNo > 0 ? (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {t('liveWall.talk.target', { n: talkSlotNo, camera: normalizedDeviceName(talkDevice?.name) ?? talkCode })}
-            </p>
-          ) : null}
-          <div className="mt-2"><TalkControl talk={talk} blocker={talkBlocker} /></div>
-        </div>
+  const listLabel = t(showList ? 'liveWall.list.hide' : 'liveWall.list.show');
+  const fullscreenLabel = t(fullscreen ? 'liveWall.fullscreen.exit' : 'liveWall.fullscreen.enter');
+  const talkPanel = canTalk ? (
+    <div data-slot="live-wall-talk" className={cn(
+      'shrink-0 border-t border-border bg-card px-4 py-2.5 short-panel:sticky short-panel:bottom-0 short-panel:mt-auto',
+      !talkBusy && !selectedSession && 'short-panel:hidden',
+    )}>
+      <div className="flex items-baseline gap-2">
+        <h2 className="shrink-0 text-sm font-semibold text-ink">{t('liveWall.talk.title')}</h2>
+        {talkCode && talkSlotNo > 0 ? (
+          <p className="truncate text-xs text-muted-foreground">
+            {t('liveWall.talk.target', { n: talkSlotNo, camera: normalizedDeviceName(talkDevice?.name) ?? talkCode })}
+          </p>
         ) : null}
-      </LiveWallCameraList>
-      <section ref={wallRef} aria-labelledby={titleId} className="flex min-w-0 flex-1 flex-col bg-background lg:min-h-0">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-4 py-2">
-          <h1 id={titleId} className="text-title font-semibold">{t('liveWall.title')}</h1>
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Eye aria-hidden="true" className="size-4" />{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <div role="group" aria-label={t('liveWall.layout.label')} className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
-              {LIVE_WALL_LAYOUTS.map((count) => {
-                const blocker = layoutBlocker(count, limit);
-                const label = t('liveWall.layout.option', { n: count });
-                return <button key={count} type="button" aria-label={label} aria-pressed={slots.length === count}
+      </div>
+      <div className="mt-1.5"><TalkControl talk={talk} blocker={talkBlocker} /></div>
+    </div>
+  ) : null;
+
+  return (
+    <section ref={wallRef} aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-card px-3 py-2 short-landscape:flex-nowrap short-landscape:py-1 sm:px-4">
+        <Button ref={toggleRef} type="button" variant="ghost" size="icon" aria-label={listLabel} title={listLabel}
+          aria-controls={panelId} aria-expanded={showList} onClick={() => setShowList(!showList)}
+          className="shrink-0 text-ink hover:bg-muted">
+          {showList ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+        </Button>
+        <div className="mr-auto flex min-w-0 flex-col short-landscape:whitespace-nowrap sm:flex-row sm:items-center sm:gap-3 short-landscape:max-md:!flex-col short-landscape:max-md:!items-start short-landscape:max-md:!gap-0">
+          <h1 id={titleId} className="text-subheading font-semibold text-ink lg:text-heading">{t('liveWall.title')}</h1>
+          <span className="flex min-w-0 max-w-full items-center gap-1.5 text-caption tabular-nums text-muted-foreground" aria-live="polite">
+            <Eye aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 truncate">{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
+          </span>
+        </div>
+        <div className="flex items-center gap-2 max-md:order-last max-md:w-full short-landscape:!order-none short-landscape:!w-auto">
+          <div role="group" aria-label={t('liveWall.layout.label')} className="flex min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 max-md:flex-1">
+            {LIVE_WALL_LAYOUTS.map((count) => {
+              const blocker = layoutBlocker(count, limit);
+              const label = t('liveWall.layout.option', { n: count });
+              return (
+                <button key={count} type="button" aria-label={label} aria-pressed={slots.length === count}
                   title={blocker ? t(blocker.key, blocker.params) : label} disabled={Boolean(blocker)}
                   onClick={() => { updateSlots((previous) => withLayout(previous, count)); setSelected((current) => Math.min(current, count - 1)); }}
-                  className={cn('grid size-11 place-items-center rounded text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 [@media(pointer:fine)]:size-9', slots.length === count && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground')}><LayoutGlyph count={count} /></button>;
-              })}
-            </div>
-            <Button type="button" variant="outline" size="sm" disabled={!slots.some(Boolean)} onClick={() => updateSlots((previous) => previous.map(() => null))}>{t('liveWall.closeAll')}</Button>
-            {document.fullscreenEnabled ? <Button type="button" variant="ghost" size="icon" aria-label={t(fullscreen ? 'liveWall.fullscreen.exit' : 'liveWall.fullscreen.enter')} onClick={toggleFullscreen}>{fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</Button> : null}
+                  className={cn(
+                    'flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-control font-semibold tabular-nums text-muted-foreground enabled:hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 max-md:flex-1 md:min-w-11 [@media(pointer:fine)]:min-h-8',
+                    slots.length === count && 'bg-primary text-primary-foreground enabled:hover:bg-primary',
+                  )}>
+                  <LayoutGlyph count={count} /><span aria-hidden="true" className="hidden short-landscape:!hidden sm:inline md:hidden xl:inline">{count}</span>
+                </button>
+              );
+            })}
           </div>
+          <Button type="button" variant="outline" size="sm" className="border-border bg-card px-2.5 text-control hover:text-destructive"
+            disabled={!slots.some(Boolean)} onClick={() => updateSlots((previous) => previous.map(() => null))}>
+            {t('liveWall.closeAll')}
+          </Button>
         </div>
-        {sessions.isError ? <Alert variant="destructive" className="m-2 w-auto"><AlertDescription>{apiErrorOf(sessions.error, t).message}</AlertDescription></Alert> : null}
-        {limit !== undefined && slots.length > limit ? <Alert className="m-2 w-auto"><AlertDescription>{t('liveWall.quotaLimited', { limit })}</AlertDescription></Alert> : null}
+        {document.fullscreenEnabled ? (
+          <Button type="button" variant="ghost" size="icon" aria-label={fullscreenLabel} title={fullscreenLabel} onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+          </Button>
+        ) : null}
+      </header>
+      {sessions.isError ? <Alert variant="destructive" className="m-2 w-auto"><AlertDescription>{apiErrorOf(sessions.error, t).message}</AlertDescription></Alert> : null}
+      {limit !== undefined && slots.length > limit ? <Alert className="m-2 w-auto short-panel:m-1 short-panel:px-3 short-panel:py-1.5"><AlertDescription className="short-panel:text-caption">{t('liveWall.quotaLimited', { limit })}</AlertDescription></Alert> : null}
+      <div className="relative flex min-h-0 flex-1">
+        <div ref={panelRef} id={panelId} tabIndex={-1} hidden={!showList}
+          className="shrink-0 outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 lg:w-[288px] xl:w-[312px] 2xl:w-80"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && compact) {
+              setShowList(false);
+              toggleRef.current?.focus();
+            }
+          }}>
+          <LiveWallCameraList devices={devices.data} isLoading={devices.isPending}
+            error={devices.isError ? apiErrorOf(devices.error, t).message : null}
+            onRetry={() => void devices.refetch()} slots={slots} onPick={handlePick} selectedIndex={selectedIndex}>
+            {showList ? talkPanel : null}
+          </LiveWallCameraList>
+        </div>
         <LazyMotion features={domMax}>
-          <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-gutter:stable]">
-            {}
-            <div role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
-              className={cn('relative grid grid-cols-1 gap-1.5 p-1.5', slots.length > 1 && 'md:grid-cols-2', 'lg:h-full lg:[grid-template-columns:repeat(var(--wall-cols),minmax(0,1fr))] lg:[grid-template-rows:repeat(var(--wall-rows),minmax(0,1fr))]', slots.length === 9 && 'lg:min-h-[150%]')}>
+          <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', compact && showList && 'invisible')}>
+            <div ref={gridRef} role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
+              className={cn('live-wall-grid relative grid grid-cols-1 gap-1.5 p-2', slots.length > 1 && 'sm:grid-cols-2')}>
               <AnimatePresence initial={false} mode="popLayout">
                 {slots.map((code, index) => <m.div key={index} layout variants={tileVariants} initial="hidden" animate="visible" exit="exit" transition={{ layout: LAYOUT_TRANSITION }} className="min-h-0 min-w-0 self-start lg:self-stretch">
                   <LiveWallTile slotNo={index + 1} state={wallSlotState(code, devices.data)} selected={index === selectedIndex}
                     talking={talkBusy && code !== null && code === callCode} muteAll={talkBusy} onLiveSessionChange={onLiveSessionChange}
-                    onSelect={() => setSelected(index)} onClear={() => updateSlots((previous) => withSlot(previous, index, null))}
+                    onChoose={() => chooseForSlot(index)} onSelect={() => setSelected(index)} onClear={() => updateSlots((previous) => withSlot(previous, index, null))}
                     onDropCamera={(dropped) => { if (!placeable(dropped)) return; updateSlots((previous) => withCameraPlaced(previous, index, dropped)); setSelected(index); }} />
                 </m.div>)}
               </AnimatePresence>
             </div>
           </div>
         </LazyMotion>
-      </section>
-    </div>
+      </div>
+      {!showList && (talkBusy || (compact && selectedSession)) ? talkPanel : null}
+    </section>
   );
 }

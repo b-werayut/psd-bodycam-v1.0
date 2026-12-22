@@ -30,12 +30,12 @@ function Detail({ workOrder, headingRef, onClose, onWatch }: {
   };
 
   return <>
-    <DialogHeader className="shrink-0 gap-2 border-b border-border bg-muted/30 px-5 py-5 sm:px-6">
-      <DialogTitle ref={headingRef} tabIndex={-1} className="text-pretty pr-2 text-heading outline-none [overflow-wrap:anywhere]">
+    <DialogHeader className="shrink-0 gap-2 border-b border-border bg-muted/40 px-4 py-4 sm:px-5">
+      <DialogTitle ref={headingRef} tabIndex={-1} className="text-pretty pr-10 text-heading text-ink outline-none [overflow-wrap:anywhere]">
         {wo?.title ?? workOrder.title}
       </DialogTitle>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <DialogDescription className="work-order-id font-semibold">{wo?.workOrderNo ?? workOrder.workOrderNo}</DialogDescription>
+        <DialogDescription className="work-order-id font-semibold text-ink [overflow-wrap:anywhere]">{wo?.workOrderNo ?? workOrder.workOrderNo}</DialogDescription>
         {wo ? <div className="border-l border-border pl-3"><WorkOrderDetailStatus workOrder={wo} /></div> : null}
         {window ? <span className="border-l border-border pl-3 text-xs text-muted-foreground">{t(window.key, window.params)}</span> : null}
       </div>

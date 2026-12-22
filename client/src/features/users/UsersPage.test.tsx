@@ -986,6 +986,22 @@ describe('requests tab', () => {
     expect(await screen.findByText('field1')).toBeInTheDocument();
   });
 
+  it('does not announce an empty queue while a request source is loading or failed', async () => {
+    signIn(['users:read', 'users:manage']);
+    const pending = deferred<{ data: never[] }>();
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/users') return Promise.resolve({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
+      if (url === '/users/activation-requests') return Promise.resolve({ data: { data: [], awaitingCode: [] } });
+      if (url === '/users/setup-code-requests') return pending.promise;
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+    renderUsersPage('/users?tab=requests');
+    expect(screen.queryByText(t('users.requests.empty'))).toBeNull();
+    pending.reject(new Error('Offline'));
+    expect(await screen.findByRole('button', { name: t('common.retry') })).toBeInTheDocument();
+    expect(screen.queryByText(t('users.requests.empty'))).toBeNull();
+  });
+
   it('counts activation and setup code requests on the tab', async () => {
     signIn(['users:read', 'users:manage']);
     const activation = {

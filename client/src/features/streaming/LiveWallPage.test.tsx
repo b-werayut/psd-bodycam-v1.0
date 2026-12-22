@@ -56,6 +56,24 @@ beforeEach(() => {
 });
 
 describe('LiveWallPage', () => {
+  it('reopens the camera list for a chosen slot without changing the stream or filters', async () => {
+    const user = userEvent.setup();
+    renderWall('?c=CAM-1&c=&c=&c=');
+    const player = await screen.findByText('Playing CAM-1');
+    await user.type(screen.getByRole('searchbox'), 'CAM-2');
+    await user.click(screen.getByRole('button', { name: 'ซ่อนรายชื่อกล้อง' }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'แสดงรายชื่อกล้อง' })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: 'เลือกกล้องสำหรับจอ 4' }));
+    const search = screen.getByRole('searchbox');
+    await waitFor(() => expect(search).toHaveFocus());
+    expect(search).toHaveValue('CAM-2');
+    await user.click(screen.getByRole('button', { name: /Camera 2.*CAM-2/ }));
+    const fourth = screen.getByRole('region', { name: 'จอ 4 · Camera 2' });
+    expect(within(fourth).getByText('Playing CAM-2')).toBeInTheDocument();
+    expect(screen.getByText('Playing CAM-1')).toBe(player);
+  });
+
   it('shows a distinct connectivity badge while an offline camera stays unavailable', async () => {
     renderWall();
     const row = await screen.findByRole('button', { name: /Camera 3.*CAM-3/ });
@@ -171,6 +189,14 @@ describe('LiveWallPage — talk through the camera', () => {
     expect(within(talkPanel()).getByText('เลือกจอที่มีภาพสดก่อน')).toBeInTheDocument();
   });
 
+  it('gives the talk panel space to the camera list on short screens until a live picture can be talked to', async () => {
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    await waitFor(() => expect(talkPanel()).not.toHaveClass('short-panel:hidden'));
+    fireEvent.click(selectButton(2));
+    expect(talkPanel()).toHaveClass('short-panel:hidden');
+  });
+
   it('hides the talk panel without streaming:talk while tiles still render', async () => {
     signIn([]);
     renderWall('?c=CAM-1&c=');
@@ -188,6 +214,9 @@ describe('LiveWallPage — talk through the camera', () => {
     await waitFor(() => expect(talk.lastToken).toBe('tok-CAM-1'));
     expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeInTheDocument();
     expect(within(tile(1)).getByText('กำลังคุย')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ซ่อนรายชื่อกล้อง' }));
+    expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeVisible();
+    expect(talk.lastToken).toBe('tok-CAM-1');
   });
 
   it('hands null to the hook when the talking tile is closed', async () => {

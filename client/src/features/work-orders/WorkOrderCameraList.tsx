@@ -58,11 +58,11 @@ export function WorkOrderCameraList({ cameras, detailed = false, onWatch }: {
   return (
     <ul className="flex flex-col gap-1">
       {cameras.map((camera) => (
-        <li key={camera.deviceRef} className="flex items-center gap-2 text-sm">
+        <li key={camera.deviceRef} className="flex h-11 min-w-0 items-center gap-2 text-sm">
           {camera.deviceId ? (
             <>
-              <div data-slot="camera-identity" className="flex min-w-0 flex-col items-start gap-1">
-                <span className="break-words text-sm [overflow-wrap:anywhere]">
+              <div data-slot="camera-identity" className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="max-w-full truncate text-control font-medium" title={camera.name?.trim() || camera.deviceCode || camera.deviceRef}>
                   {camera.name?.trim() || camera.deviceCode || camera.deviceRef}
                 </span>
                 <DeviceStateBadge state={camera.platformState} />
@@ -77,7 +77,7 @@ export function WorkOrderCameraList({ cameras, detailed = false, onWatch }: {
               ) : null}
             </>
           ) : (
-            <span className="text-xs text-muted-foreground">
+            <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={camera.deviceRef}>
               {camera.deviceRef} · {t('workOrders.camera.notFound')}
             </span>
           )}

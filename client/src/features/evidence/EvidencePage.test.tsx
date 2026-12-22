@@ -118,6 +118,17 @@ describe('EvidencePage daily segments', () => {
   });
   afterEach(() => { signOut(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
+  it.each(['', '?deviceId=1'])('shows the empty day scale before a date is chosen (%s)', async (search) => {
+    renderAt(search);
+    const timeline = await screen.findByRole('region', { name: 'แถบเวลาวิดีโอ' });
+    expect(await within(timeline).findByText(search ? 'เลือกช่วงวันที่เพื่อดูรายการวิดีโอ' : 'เลือกกล้องเพื่อค้นหาวิดีโอ')).toBeInTheDocument();
+    expect(timeline).toHaveTextContent('00:00');
+    expect(timeline).toHaveTextContent('24:00');
+    expect(within(timeline).queryByRole('button')).toBeNull();
+    expect(streamingApi.recordings).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+  });
+
   it('automatically loads the selected full day without a work-order filter', async () => {
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
     await readyList();
@@ -460,6 +471,21 @@ describe('EvidencePage daily segments', () => {
     await watch();
     expect(await screen.findByTestId('player')).toHaveAttribute('data-start', at('00:00'));
     expect(screen.getByTestId('player')).toHaveAttribute('data-end', at('00:45'));
+  });
+
+  it('keeps the active video and selection while hiding and restoring filters', async () => {
+    renderAt(`?deviceId=1&date=${NOW_DAY}`);
+    await readyList();
+    await userEvent.click(fileButtons()[0]!);
+    await watch();
+    const player = await screen.findByTestId('player');
+    await userEvent.click(screen.getByRole('button', { name: 'ซ่อนตัวกรองและรายการวิดีโอ' }));
+    expect(screen.getByTestId('player')).toBe(player);
+    expect(screen.getByRole('button', { name: 'ดูย้อนหลัง' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'แสดงตัวกรองและรายการวิดีโอ' }));
+    expect(screen.getByTestId('player')).toBe(player);
+    expect(fileButtons()[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(streamingApi.recordings).toHaveBeenCalledTimes(1);
   });
 
   it('resets playback and loads the new day immediately on selection', async () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ThemeProvider } from '@/theme/ThemeProvider';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
 import { refreshSession, type RefreshOutcome } from '@/lib/apiClient';
@@ -19,21 +20,23 @@ function LoginProbe() {
 
 function renderAt(entry: string) {
   return render(
-    <LanguageProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route path="/login" element={<LoginProbe />} />
-          <Route
-            path="/*"
-            element={
-              <RequireAuth>
-                <p>protected content</p>
-              </RequireAuth>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
-    </LanguageProvider>,
+    <ThemeProvider>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/login" element={<LoginProbe />} />
+            <Route
+              path="/*"
+              element={
+                <RequireAuth>
+                  <p>protected content</p>
+                </RequireAuth>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </LanguageProvider>
+    </ThemeProvider>,
   );
 }
 

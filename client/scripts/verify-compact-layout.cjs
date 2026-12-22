@@ -49,8 +49,8 @@ const entra = { dryRun: true, entraTotal: 2, entraFetched: 2, entraDroppedByDoma
 const routes = [
   ['dashboard', '/'], ['live-wall', '/live-wall'], ['work-orders', '/work-orders'],
   ['work-order-detail', '/work-orders/1'], ['tracking', '/tracking'],
-  ['history', '/tracking/history?deviceId=1'], ['evidence', '/evidence?deviceId=1'],
-  ['users', '/users'], ['entra-users', '/entra-users'], ['notifications', '/notifications'],
+  ['history', '/tracking/history?deviceId=1'], ['evidence', `/evidence?deviceId=1&date=${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}`],
+  ['users', '/users'], ['entra-users', '/entra-users'], ['devices', '/devices'], ['notifications', '/notifications'],
   ['audit-logs', '/audit-logs'], ['settings', '/settings'], ['login', '/login'],
 ];
 
@@ -58,7 +58,14 @@ function response(url) {
   const endpoint = url.pathname.replace(/^\/api(?:\/v1)?/, '');
   if (endpoint === '/auth/refresh') return { accessToken: 'layout-qa', user };
   if (endpoint === '/auth/config') return { sso: { enabled: false }, passwordLogin: { enabled: true } };
-  if (endpoint === '/devices') return paged(devices);
+  if (endpoint === '/devices') return paged(devices.map((device, index) => ({
+    ...device, vendorDeviceId: device.deviceCode, model: 'Bodycam', serialNo: `BWC-000${index + 1}`,
+    vendorSeenAt: at, vendorMissingSince: index === 5 ? at : null, lastFixAt: index % 2 ? null : at,
+  })));
+  if (endpoint === '/devices/sync') return {
+    vendorTotal: devices.length - 1, complete: true, created: 0, updated: 0, missing: 0,
+    reappeared: 0, skipped: 0, createdCodes: [], missingCodes: [], reappearedCodes: [], skippedItems: [],
+  };
   if (endpoint === '/streams/sessions') return { data: [], limit: 9 };
   if (endpoint === '/streams/recordings') {
     const from = url.searchParams.get('from');
@@ -82,6 +89,8 @@ function response(url) {
   if (/^\/work-orders\/\d+\/cameras$/.test(endpoint)) return { data: cameras };
   if (/^\/work-orders\/\d+$/.test(endpoint)) return { ...workOrders[0], closeReason: null, reviewReasons: [], note: null, availableActions: [] };
   if (endpoint === '/users') return paged(users);
+  if (endpoint === '/users/activation-requests') return { data: [], awaitingCode: [] };
+  if (endpoint === '/users/setup-code-requests') return [];
   if (endpoint === '/roles') return { data: [{ id: '1', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true }], total: 1, reservedPermissions: [] };
   if (/^\/roles\/\d+\/permissions$/.test(endpoint)) return { data: [], total: 0 };
   if (endpoint === '/users/entra-directory') return entra;
@@ -117,16 +126,30 @@ async function verifyInteractions(page, name, touch) {
     return 'Mobile navigation opens and reaches work orders';
   }
   if (name === 'live-wall') {
+    if (touch) await page.getByRole('button', { name: 'เลือกกล้องสำหรับจอ 1', exact: true }).click();
     const search = page.locator('main aside').getByRole('searchbox');
     await search.fill('1000027');
     await page.waitForFunction(() => document.querySelectorAll('main aside ul li').length === 1);
     await search.fill('');
+    await page.getByRole('button', { name: 'ซ่อนรายชื่อกล้อง' }).click();
+    await search.waitFor({ state: 'hidden' });
     const layout = page.getByRole('button', { name: 'แบ่ง 4 จอ', exact: true });
     await layout.click();
+    await page.getByRole('button', { name: 'แบ่ง 4 จอ', exact: true, pressed: true }).waitFor();
     assert.equal(await layout.getAttribute('aria-pressed'), 'true');
+    await page.waitForFunction(() => document.querySelectorAll('[data-slot="live-wall-tile"]').length === 4);
     return 'Camera search filters the list; wall switches to four screens';
   }
   if (name === 'work-orders') {
+    const main = page.locator('main');
+    const search = main.getByRole('searchbox');
+    const tabs = main.getByRole('tablist', { name: 'สถานะใบงาน' });
+    assert.ok((await search.boundingBox()).x <= (await tabs.boundingBox()).x);
+    assert.ok(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await page.locator('.app-shell').evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return parseFloat(getComputedStyle(el).borderRadius) > 0 && rect.bottom <= innerHeight;
+    }), 'Rounded application frame should fit the viewport');
     await page.getByRole('button', { name: 'ดูข้อมูลใบงาน WO-2026-0001', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.waitFor();
@@ -189,6 +212,28 @@ async function verifyInteractions(page, name, touch) {
     await search.fill('');
     await page.waitForFunction(() => document.querySelectorAll('main tbody tr').length === 1);
     return 'Entra search shows no matches and restores the directory';
+  }
+  if (name === 'devices') {
+    const search = page.getByRole('searchbox', { name: 'ค้นหากล้อง' });
+    const table = page.getByRole('table');
+    await table.waitFor();
+    assert.equal(await table.evaluate(el => el.scrollWidth > el.parentElement.clientWidth), false);
+    const codeLines = await table.getByText('1000027', { exact: true }).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+    assert.equal(codeLines, 1, 'Camera code should fit on one line');
+    await page.getByRole('tab', { name: /ออฟไลน์/ }).click();
+    await search.fill('BWC-0002');
+    await page.waitForFunction(() => document.querySelectorAll('main tbody tr').length === 1);
+    assert.equal(await table.getByRole('button').getAttribute('aria-disabled'), 'true');
+    await search.fill('');
+    await page.getByRole('tab', { name: /หายจาก DSS/ }).click();
+    await table.getByText('1000032').waitFor();
+    await page.getByRole('tab', { name: /ทั้งหมด/ }).click();
+    assert.equal(await table.locator('tbody tr').count(), devices.length);
+    return 'Camera status, serial search, unavailable live action and missing DSS filter';
   }
   if (name === 'notifications') {
     const tab = page.getByRole('tab', { name: /รับทราบแล้ว/ });

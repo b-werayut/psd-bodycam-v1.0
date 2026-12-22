@@ -56,8 +56,8 @@ function ActivationRequestsList() {
         <ul className="divide-y divide-border">
           {requests.map((request) => (
             <li key={request.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium">{request.displayName}</span>
+              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+                <span className="font-semibold text-ink">{request.displayName}</span>
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
                   <span>
                     {t('users.activation.employeeCode')}{' '}
@@ -73,10 +73,10 @@ function ActivationRequestsList() {
                   <span>{formatDateTime(request.createdAt, language)}</span>
                 </span>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 flex-wrap gap-2 max-sm:[&>button]:flex-1">
                 <Button
                   variant="outline"
-                  className="min-h-11"
+                  className="whitespace-normal px-3"
                   disabled={decide.isPending}
                   aria-label={t('users.activation.reject', { name: request.displayName })}
                   onClick={() =>
@@ -92,7 +92,7 @@ function ActivationRequestsList() {
                   {t('users.activation.rejectShort')}
                 </Button>
                 <Button
-                  className="min-h-11"
+                  className="whitespace-normal px-3"
                   disabled={decide.isPending}
                   aria-label={t('users.activation.approve', { name: request.displayName })}
                   onClick={() => decide.mutate({ request, decision: 'approve' })}

@@ -144,6 +144,30 @@ describe('AuditLogsPage', () => {
     expect(await screen.findByText(t('audit.filteredEmpty'))).toBeInTheDocument();
   });
 
+  it('clears combined filters, resets the page and returns focus to search', async () => {
+    mockGets([row({})], 120);
+    renderWithProviders(<AuditLogsPage />);
+    const user = userEvent.setup();
+    const search = await screen.findByRole('searchbox', { name: t('audit.search') });
+    await user.type(search, 'somchai');
+    await waitFor(() => expect(lastParams().search).toBe('somchai'));
+    const action = screen.getByLabelText(t('audit.filter.action'));
+    await user.click(action);
+    await user.click(screen.getByRole('option', { name: 'CREATE_USER' }));
+    const result = screen.getByLabelText(t('audit.filter.result'));
+    await user.selectOptions(result, '1');
+    await user.click(await screen.findByRole('button', { name: /^ไปหน้า 2 / }));
+    await waitFor(() => expect(lastParams()).toMatchObject({
+      page: 2, search: 'somchai', action: 'CREATE_USER', result: 1,
+    }));
+    await user.click(screen.getByRole('button', { name: t('audit.clearFilters') }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+    expect(screen.getByLabelText(t('audit.filter.action'))).toHaveValue('');
+    expect(result).toHaveValue('');
+    await waitFor(() => expect(lastParams()).toEqual({ page: 1, pageSize: 50 }));
+  });
+
   it('shows the correlation id and copies it with a success toast', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

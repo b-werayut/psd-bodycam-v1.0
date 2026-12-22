@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
+  Columns3,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -49,6 +50,7 @@ import {
 } from './entraSync';
 import { userFormFromEntra, type UserFormValues } from './userForm';
 import { usersApi, type EntraSyncResult } from './users.api';
+import './entra.css';
 
 const PAGE_SIZE = BULK_MAX;
 
@@ -174,8 +176,111 @@ export function EntraUsersPage() {
       onConfirm: () => apply.mutate(),
     });
 
+  const toolbar = (
+    <>
+      <DataToolbar className="entra-filters" label={t('users.entraSync.toolbar')}>
+        <div className="relative min-w-0">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            value={term}
+            onChange={(event) => {
+              setTerm(event.target.value);
+              setPage(1);
+            }}
+            aria-label={t('users.entraSync.search')}
+            placeholder={t('users.entraSync.searchPlaceholder')}
+            className="min-h-11 pl-9"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="entra-only-missing"
+            checked={onlyMissing}
+            onCheckedChange={(next) => {
+              setOnlyMissing(next === true);
+              setPage(1);
+            }}
+          />
+          <Label htmlFor="entra-only-missing" className="flex min-h-11 cursor-pointer items-center">
+            {t('users.entraSync.onlyMissing')}
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="entra-match-username"
+            checked={matchByUsername}
+            onCheckedChange={(next) => {
+              setMatchByUsername(next === true);
+              setApplied(null);
+            }}
+            disabled={apply.isPending}
+          />
+          <Label htmlFor="entra-match-username" className="flex min-h-11 cursor-pointer items-center">
+            {t('users.entraSync.matchByUsername')}
+          </Label>
+        </div>
+        {isSuperAdmin ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAllFields((prev) => !prev)}
+            aria-pressed={showAllFields}
+            className="min-h-11 gap-2 aria-pressed:bg-accent"
+          >
+            <Columns3 data-icon="inline-start" aria-hidden="true" />
+            {showAllFields
+              ? t('users.entraSync.coreFields')
+              : t('users.entraSync.allFields', { count: DIRECTORY_COLUMNS.length })}
+          </Button>
+        ) : null}
+      </DataToolbar>
+
+      {matchByUsername ? (
+        <p className="mt-2 rounded-md bg-muted px-3 py-2 text-caption leading-5 text-ink">
+          {t('users.entraSync.matchByUsernameHint')}
+        </p>
+      ) : null}
+
+      <DataToolbar
+        label={t('users.entraSync.selectionToolbar')}
+        className={`entra-selection -mx-3 -mb-3 mt-3 border-t border-border px-3 py-2 sm:-mx-4 sm:px-4 ${selectedRows.length ? 'bg-accent' : ''}`}
+      >
+        <p aria-live="polite" className="text-control font-medium tabular-nums text-ink">
+          {t('users.entraSync.bulk.selectedCount', { count: selectedRows.length })}
+        </p>
+        {selectedRows.length > BULK_MAX ? (
+          <p className="w-full text-caption text-destructive">
+            {t('users.entraSync.bulk.tooMany', { max: BULK_MAX })}
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={selectedRows.length === 0}
+          onClick={() => setSelected(new Set())}
+          className="min-h-11"
+        >
+          {t('users.entraSync.bulk.clearSelection')}
+        </Button>
+        <Button
+          type="button"
+          disabled={selectedRows.length === 0 || selectedRows.length > BULK_MAX}
+          onClick={() => setBulkRows(selectedRows)}
+          className="min-h-11 gap-2 sm:ml-auto"
+        >
+          <UserPlus data-icon="inline-start" aria-hidden="true" />
+          {t('users.entraSync.bulk.open', { count: selectedRows.length })}
+        </Button>
+      </DataToolbar>
+    </>
+  );
+
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
       <PageHeader
         title={t('users.entraSync.title')}
         description={t('users.entraSync.description')}
@@ -186,7 +291,7 @@ export function EntraUsersPage() {
             onClick={confirmApply}
             disabled={writes === 0 || apply.isPending}
             title={writes === 0 ? t('users.entraSync.noChanges') : undefined}
-            className="min-h-11 gap-2"
+            className="min-h-11 gap-2 [@media(pointer:fine)]:min-h-9"
           >
             <RefreshCw
               data-icon="inline-start"
@@ -198,11 +303,11 @@ export function EntraUsersPage() {
         }
       />
 
-      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card [&>*:nth-child(2n)]:border-l [&>*:nth-child(n+3)]:border-t xl:grid-cols-4 xl:[&>*:nth-child(n+2)]:border-l xl:[&>*:nth-child(n+3)]:border-t-0">
+      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card [&>*:nth-child(2n)]:border-l [&>*:nth-child(n+3)]:border-t md:grid-cols-4 md:[&>*:nth-child(n+2)]:border-l md:[&>*:nth-child(n+3)]:border-t-0">
         {METRICS.map(({ key, labelKey, icon: Icon, tone }) => (
           <MetricSummary
             key={key}
-            className="rounded-none border-0 border-border bg-transparent"
+            className="gap-2 rounded-none border-0 border-border bg-transparent p-3 md:gap-3 md:px-4 max-sm:[&_[data-slot=metric-icon]]:hidden"
             label={t(labelKey)}
             tone={tone}
             icon={<Icon aria-hidden="true" strokeWidth={1.5} />}
@@ -252,104 +357,11 @@ export function EntraUsersPage() {
         </Alert>
       ) : null}
 
-      <DataToolbar label={t('users.entraSync.toolbar')}>
-        <div className="relative w-full min-w-0 sm:max-w-sm">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={term}
-            onChange={(event) => {
-              setTerm(event.target.value);
-              setPage(1);
-            }}
-            aria-label={t('users.entraSync.search')}
-            placeholder={t('users.entraSync.searchPlaceholder')}
-            className="min-h-11 pl-9"
-          />
-        </div>
-        <div className="flex min-h-11 items-center gap-2">
-          <Checkbox
-            id="entra-only-missing"
-            checked={onlyMissing}
-            onCheckedChange={(next) => {
-              setOnlyMissing(next === true);
-              setPage(1);
-            }}
-          />
-          <Label htmlFor="entra-only-missing" className="flex min-h-11 items-center">
-            {t('users.entraSync.onlyMissing')}
-          </Label>
-        </div>
-        <div className="flex min-h-11 items-center gap-2">
-          <Checkbox
-            id="entra-match-username"
-            checked={matchByUsername}
-            onCheckedChange={(next) => {
-              setMatchByUsername(next === true);
-              setApplied(null);
-            }}
-            disabled={apply.isPending}
-          />
-          <Label htmlFor="entra-match-username" className="flex min-h-11 items-center">
-            {t('users.entraSync.matchByUsername')}
-          </Label>
-        </div>
-        {isSuperAdmin ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setAllFields((prev) => !prev)}
-            className="min-h-11 sm:ml-auto"
-          >
-            {showAllFields
-              ? t('users.entraSync.coreFields')
-              : t('users.entraSync.allFields', { count: DIRECTORY_COLUMNS.length })}
-          </Button>
-        ) : null}
-      </DataToolbar>
-
-      {matchByUsername ? (
-        <p className="max-w-[75ch] text-caption text-muted-foreground">
-          {t('users.entraSync.matchByUsernameHint')}
-        </p>
-      ) : null}
-
-      <DataToolbar label={t('users.entraSync.selectionToolbar')}>
-        <p aria-live="polite" className="text-control font-medium tabular-nums">
-          {t('users.entraSync.bulk.selectedCount', { count: selectedRows.length })}
-        </p>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          {selectedRows.length > BULK_MAX ? (
-            <p className="text-caption text-destructive">
-              {t('users.entraSync.bulk.tooMany', { max: BULK_MAX })}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={selectedRows.length === 0}
-            onClick={() => setSelected(new Set())}
-            className="min-h-11"
-          >
-            {t('users.entraSync.bulk.clearSelection')}
-          </Button>
-          <Button
-            type="button"
-            disabled={selectedRows.length === 0 || selectedRows.length > BULK_MAX}
-            onClick={() => setBulkRows(selectedRows)}
-            className="min-h-11 gap-2"
-          >
-            <UserPlus data-icon="inline-start" aria-hidden="true" />
-            {t('users.entraSync.bulk.open', { count: selectedRows.length })}
-          </Button>
-        </div>
-      </DataToolbar>
-
       <DataTableFrame
-        stickyEnd
+        className="entra-directory"
+        toolbar={toolbar}
+        stickyEnd={showAllFields}
+        viewportClassName="[@media(pointer:fine)_and_(min-width:72rem)]:max-h-[clamp(22rem,calc(100dvh-24rem),54rem)]"
         label={t('users.entraSync.tableCaption')}
         footer={
           result && filtered.length > 0 ? (
@@ -357,12 +369,14 @@ export function EntraUsersPage() {
               <p aria-live="polite">
                 {t('users.entraSync.summary', { from: view.from, to: view.to, total: view.total })}
               </p>
-              <DataPagination
-                page={view.page}
-                pageCount={view.pageCount}
-                label={t('users.entraSync.tableCaption')}
-                onPageChange={setPage}
-              />
+              {view.pageCount > 1 ? (
+                <DataPagination
+                  page={view.page}
+                  pageCount={view.pageCount}
+                  label={t('users.entraSync.tableCaption')}
+                  onPageChange={setPage}
+                />
+              ) : null}
             </>
           ) : undefined
         }

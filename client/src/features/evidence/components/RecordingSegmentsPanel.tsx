@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/useLanguage';
 import { cn } from '@/lib/utils';
 import { bangkokDateOf } from '@/features/tracking-history/historyRange';
@@ -14,14 +17,16 @@ export type SegmentsState =
 
 const TICKS = Array.from({ length: 9 }, (_, index) => index);
 
-export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange, onSelect }: {
+export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, selectedRange, onSelect }: {
   state: SegmentsState;
   range: EvidenceRange;
+  idleHint?: string;
   activeKey: string | null;
   selectedRange: RecordingFile | null;
   onSelect: (file: RecordingFile) => void;
 }) {
   const { t, language } = useLanguage();
+  const title = t(state.kind === 'idle' ? 'evidence.timeline.idle' : 'evidence.timeline.title');
   const files = state.kind === 'ready' ? state.files : [];
   const includeDate = bangkokDateOf(new Date(range.from)) !== bangkokDateOf(new Date(Date.parse(range.to) - 1));
   const fromMs = Date.parse(range.from), toMs = Date.parse(range.to);
@@ -36,6 +41,22 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
   const clock = (file: RecordingFile) => recordingClock(file, language, { includeDate });
   const selected = selectedRange;
   const position = selected ? recordingRangePosition(selected, range) : null;
+  const timeline = useRef<HTMLDivElement>(null);
+  const selectionStart = position?.left;
+  useEffect(() => {
+    const el = timeline.current;
+    if (!el || !scrollable || selectionStart == null) return;
+    const offset = el.scrollWidth * selectionStart / 100;
+    if (offset < el.scrollLeft || offset > el.scrollLeft + el.clientWidth - 16) {
+      el.scrollLeft = Math.max(0, offset - el.clientWidth / 3);
+    }
+  }, [selectionStart, scrollable]);
+
+  function scrollTimeline(direction: number) {
+    const el = timeline.current;
+    if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
   const tickLabel = (timestamp: number, index: number) => {
     const at = new Date(timestamp);
     if (!includeDate && index === 8 && bangkokDateOf(at) !== bangkokDateOf(new Date(range.from))) return '24:00';
@@ -45,36 +66,43 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
   };
 
   return (
-    <section aria-label={t('evidence.timeline.title')} className="evidence-recordings flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-title font-semibold">{t('evidence.timeline.title')}</h2>
-          {scrollable ? <p className="mt-1 text-caption text-muted-foreground">{t('evidence.timeline.scrollHint')}</p> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-caption text-muted-foreground">
-          <span className="flex items-center gap-2">
-            <span aria-hidden="true" className="size-3 rounded-sm bg-primary" />
-            {t('evidence.timeline.available')}
+    <section aria-label={title} className="evidence-recordings flex min-w-0 shrink-0 flex-col gap-1 border-t border-border bg-card px-3 py-2 lg:px-4">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        {selected && position ? (
+          <span className="order-last rounded-md bg-accent px-2 py-1 text-caption font-medium tabular-nums text-accent-foreground xl:order-none">
+            {t('evidence.selected')} · {clock(selected)} · {formatDuration(selected.durationSeconds)}
           </span>
-        </div>
-      </header>
-      <div className="mx-4 min-w-0">
-        <div className="evidence-timeline-selection relative h-6" aria-hidden="true">
-          {selected && position ? (
-            <span className="absolute bottom-0 left-1/2 w-max max-w-full -translate-x-1/2 truncate rounded-md bg-primary px-2 py-1 text-caption font-medium tabular-nums text-primary-foreground"
-              title={`${clock(selected)} · ${formatDuration(selected.durationSeconds)}`}>
-              {clock(selected)} · {formatDuration(selected.durationSeconds)}
-            </span>
+        ) : null}
+        <div className="ml-auto flex items-center gap-2 text-caption text-muted-foreground">
+          {state.kind === 'idle' ? idleHint : (
+            <>
+              <span aria-hidden="true" className="size-3 rounded-sm bg-primary/65 dark:bg-link/60" />
+              {t('evidence.timeline.available')}
+            </>
+          )}
+          {scrollable ? (
+            <>
+              <Button type="button" size="icon" variant="outline" aria-label={t('evidence.before')} onClick={() => scrollTimeline(-1)}>
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button type="button" size="icon" variant="outline" aria-label={t('evidence.after')} onClick={() => scrollTimeline(1)}>
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </>
           ) : null}
         </div>
-        <div className="evidence-timeline-scroll overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={scrollable ? 0 : undefined} role={scrollable ? 'region' : undefined} aria-label={scrollable ? t('evidence.timeline.scrollHint') : undefined}>
+      </header>
+      <div className="min-w-0">
+        <div ref={timeline} className="evidence-timeline-scroll overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={scrollable ? 0 : undefined} role={scrollable ? 'region' : undefined} aria-label={scrollable ? t('evidence.timeline.scrollHint') : undefined}>
           <div style={scrollable ? { minWidth: `${Math.ceil(durationMs / 86_400_000) * 720}px` } : undefined}>
             <div className={cn('relative', includeDate ? 'h-12' : 'h-8')} aria-hidden="true">
               {ticks.map((at, index) => (
                 <div key={index} className="absolute inset-y-0" style={{ left: `${durationMs > 0 ? (at - fromMs) / durationMs * 100 : 0}%` }}>
                   <span className={cn('absolute top-1 whitespace-nowrap text-caption tabular-nums text-muted-foreground',
                     index === 0 ? 'left-0' : index === ticks.length - 1 ? 'right-0' : '-translate-x-1/2',
-                    !includeDate && index % 4 !== 0 && 'hidden md:block')}>
+                    !includeDate && index % 4 !== 0 && 'hidden md:block',
+                    !includeDate && preciseTicks && index % 2 !== 0 && 'lg:max-xl:hidden')}>
                     {tickLabel(at, index)}
                   </span>
                   <span className="absolute bottom-0 h-3 border-l border-border" />
@@ -92,12 +120,12 @@ export function RecordingSegmentsPanel({ state, range, activeKey, selectedRange,
                   <button key={key} type="button" aria-label={t('evidence.timeline.open', { range: clock(file) })}
                     aria-pressed={selectedFullSegment} title={`${clock(file)} · ${formatDuration(file.durationSeconds)}`}
                     onClick={() => onSelect(file)} style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
-                    className="group absolute inset-y-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                    <span aria-hidden="true" className={cn('absolute inset-x-0 top-2 h-3 rounded-sm bg-primary/45 transition-colors group-hover:bg-primary motion-reduce:transition-none', selectedFullSegment && 'bg-primary')} />
+                    className="group absolute inset-y-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                    <span aria-hidden="true" className={cn('absolute inset-x-0 top-2 h-3 rounded-sm bg-primary/65 dark:bg-link/60 transition-colors group-hover:bg-primary dark:group-hover:bg-link motion-reduce:transition-none', selectedFullSegment && 'bg-primary dark:bg-link')} />
                   </button>
                 );
               })}
-              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 rounded-sm bg-primary" style={{ left: `${position.left}%`, width: `${position.width}%` }} /> : null}
+              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 rounded-sm bg-primary dark:bg-link" style={{ left: `${position.left}%`, width: `${position.width}%` }} /> : null}
             </div>
           </div>
         </div>

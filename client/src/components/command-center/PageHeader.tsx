@@ -27,7 +27,7 @@ export function PageHeader({
     <header
       aria-labelledby={titleId}
       className={cn(
-        'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4',
+        'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4',
         className,
       )}
     >
@@ -39,7 +39,7 @@ export function PageHeader({
         ) : null}
         <h1
           id={titleId}
-          className="text-balance text-heading font-semibold text-foreground"
+          className="text-balance text-heading font-semibold text-ink [overflow-wrap:anywhere]"
         >
           {title}
         </h1>
@@ -54,7 +54,7 @@ export function PageHeader({
       </div>
 
       {actions ? (
-        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1 sm:w-auto sm:[&>*]:flex-none">
+        <div className="flex w-full max-w-full flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1 [&>button]:whitespace-normal sm:w-auto sm:[&>*]:flex-none">
           {actions}
         </div>
       ) : null}

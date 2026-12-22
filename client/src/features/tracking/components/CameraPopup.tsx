@@ -54,15 +54,17 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
 
   return (
     <div ref={observeContent} data-slot="map-device-popup" className="flex w-56 max-w-full flex-col gap-2.5 text-sm">
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-foreground">{name ?? device.deviceCode}</div>
-          <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</div>
-        </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <DeviceStateBadge state={device.platformState} />
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start justify-between gap-2">
+          <div className="line-clamp-2 break-words font-semibold text-ink" title={name ?? device.deviceCode}>
+            {name ?? device.deviceCode}
+          </div>
           {onClose ? <Button type="button" variant="ghost" size="icon" className="-mr-1.5 size-6 text-muted-foreground"
             aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" className="size-3.5" /></Button> : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <span className="break-all text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</span>
+          <DeviceStateBadge state={device.platformState} />
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

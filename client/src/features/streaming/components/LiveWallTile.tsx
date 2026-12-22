@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
-import { Loader2, Mic, MonitorPlay, TriangleAlert, VideoOff, X } from 'lucide-react';
+import { Loader2, Mic, TriangleAlert, Video, VideoOff, X } from 'lucide-react';
 
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { useLanguage } from '@/i18n/useLanguage';
@@ -60,6 +60,7 @@ export function LiveWallTile({
   talking,
   muteAll,
   onSelect,
+  onChoose,
   onClear,
   onDropCamera,
   onLiveSessionChange,
@@ -70,6 +71,7 @@ export function LiveWallTile({
   talking: boolean;
   muteAll: boolean;
   onSelect: () => void;
+  onChoose?: () => void;
   onClear: () => void;
   onDropCamera: (deviceCode: string) => void;
   onLiveSessionChange: (deviceCode: string, session: LiveSession | null) => void;
@@ -106,35 +108,38 @@ export function LiveWallTile({
         if (dropped) onDropCamera(dropped);
       }}
       className={cn(
-        'live-wall-tile flex h-full min-h-0 flex-col overflow-hidden rounded-md border-2 bg-card transition-colors motion-reduce:transition-none',
-        selected ? 'border-primary' : 'border-border',
-        dragOver && 'border-info',
+        'live-wall-tile relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-[#0c1522] text-slate-100 transition-colors motion-reduce:transition-none',
+        selected ? 'border-primary ring-1 ring-primary' : 'border-slate-700',
+        dragOver && 'border-info ring-1 ring-info',
       )}
     >
-      <header className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-1.5">
+      <header className={cn(
+        'flex h-9 shrink-0 items-center gap-1.5 px-1.5 [@media(pointer:coarse)]:h-11',
+        state.kind === 'empty' ? 'absolute inset-x-0 top-0 z-10' : 'bg-slate-800/70',
+      )}>
         <h2 id={headingId} className="min-w-0 flex-1">
           <button
             type="button"
             aria-pressed={selected}
             onClick={onSelect}
-            className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="shrink-0">{t('liveWall.slot', { n: slotNo })}</span>
+            <span className={cn('shrink-0 rounded px-1.5 py-0.5 tabular-nums', selected ? 'bg-blue-100 text-blue-950' : 'text-slate-300')}>{t('liveWall.slot', { n: slotNo })}</span>
             {name ? (
-              <span className="min-w-0 truncate font-normal text-muted-foreground">· {name}</span>
+              <span title={name} className="min-w-0 truncate font-medium text-slate-100">· {name}</span>
             ) : null}
           </button>
         </h2>
         {talking ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-info/10 px-2 py-0.5 text-xs font-semibold text-info">
+          <span title={t('liveWall.talking')} className="wall-indicator flex shrink-0 items-center gap-1 rounded bg-sky-400/15 px-1.5 py-0.5 text-xs font-semibold text-sky-200">
             <Mic aria-hidden="true" className="size-3" />
-            {t('liveWall.talking')}
+            <span>{t('liveWall.talking')}</span>
           </span>
         ) : null}
         {live && state.kind === 'ready' ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold tracking-[0.06em] text-destructive">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-destructive" />
-            {t('liveWall.live')}
+          <span title={t('liveWall.live')} className="wall-indicator flex shrink-0 items-center gap-1 rounded bg-red-400/15 px-1.5 py-0.5 text-xs font-semibold text-red-200">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-red-400" />
+            <span>{t('liveWall.live')}</span>
           </span>
         ) : null}
         <button
@@ -147,7 +152,7 @@ export function LiveWallTile({
             event.stopPropagation();
             onClear();
           }}
-          className="grid size-11 shrink-0 place-items-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 lg:size-7"
+          className="grid size-11 shrink-0 place-items-center rounded text-slate-300 hover:bg-red-400/15 hover:text-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:sr-only [@media(pointer:fine)]:size-8"
         >
           <X aria-hidden="true" className="size-4" />
         </button>
@@ -163,12 +168,26 @@ export function LiveWallTile({
               onLiveChange={setLive}
               onLiveSessionChange={onLiveSessionChange}
             />
+          ) : state.kind === 'empty' ? (
+            <button type="button" onClick={onChoose ?? onSelect}
+              aria-label={t('liveWall.pick', { n: slotNo })}
+              className={cn(
+                'flex size-full flex-col items-center justify-center gap-2 px-3 pt-4 text-center transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 motion-reduce:transition-none',
+                selected ? 'bg-[#12243b] text-sky-100' : 'text-slate-400',
+              )}>
+              <Video aria-hidden="true" strokeWidth={1.5} className="size-7" />
+              <span className="text-control font-medium">{t('liveWall.choose')}</span>
+              <span className="sr-only">{t('liveWall.empty')}</span>
+              <span className={cn('stream-stage__hint text-caption', !selected && 'sr-only', 'max-lg:hidden')}>
+                {t('liveWall.emptyHint')}
+              </span>
+            </button>
           ) : (
             <div className="stream-stage grid h-full w-full place-items-center">
               <div className="flex flex-col items-center px-4 text-center">
                 {state.kind === 'loading' ? (
                   <>
-                    <Loader2 aria-hidden="true" className="size-8 animate-spin" />
+                    <Loader2 aria-hidden="true" className="size-8 animate-spin motion-reduce:animate-none" />
                     <p className="mt-3 text-caption">{t('common.loading')}</p>
                   </>
                 ) : state.kind === 'offline' ? (
@@ -184,21 +203,6 @@ export function LiveWallTile({
                     </p>
                     <p className="stream-stage__hint mt-1 text-caption">
                       {t(state.status === 'unknown' ? 'liveWall.unknownHint' : 'liveWall.offlineHint')}
-                    </p>
-                  </>
-                ) : state.kind === 'empty' ? (
-                  <>
-                    <MonitorPlay
-                      aria-hidden="true"
-                      size={40}
-                      strokeWidth={1.5}
-                      className="stream-stage__icon"
-                    />
-                    <p className="stream-stage__title mt-3 text-sm font-medium">
-                      {t('liveWall.empty')}
-                    </p>
-                    <p className="stream-stage__hint mt-1 text-caption">
-                      {t('liveWall.emptyHint')}
                     </p>
                   </>
                 ) : (
@@ -226,7 +230,7 @@ export function LiveWallTile({
           )}
         </div>
         {dragOver ? (
-          <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-info/15 text-sm font-semibold text-foreground">
+          <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-slate-950/85 text-sm font-semibold text-white">
             {t('liveWall.dropHere')}
           </div>
         ) : null}

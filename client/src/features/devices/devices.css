@@ -1,0 +1,155 @@
+.device-directory {
+  container-type: inline-size;
+}
+
+.device-toolbar {
+  display: grid;
+  grid-template-columns: minmax(15rem, 24rem) minmax(0, auto);
+  justify-content: space-between;
+  align-items: center;
+}
+
+.device-filters {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.device-filters [role="tab"] {
+  flex: 1 1 auto;
+}
+
+.device-table :is(th, td) {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.device-table td {
+  height: 3.25rem;
+  padding-block: 0.5rem;
+}
+
+.device-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+@container (width > 60rem) {
+  .device-table .device-code { width: 13%; padding-left: 1rem; }
+  .device-table .device-status { width: 16%; }
+  .device-table .device-dss { width: 12%; }
+  .device-table .device-gps { width: 16%; }
+  .device-table .device-model { width: 15%; }
+  .device-table .device-live { width: 6.5rem; padding-right: 1rem; }
+}
+
+:root:not(.dark) .device-table [data-connectivity="online"] {
+  color: oklch(0.44 0.12 148);
+}
+
+:root:not(.dark) .device-table [data-connectivity="offline"] {
+  color: oklch(0.5 0.19 27);
+}
+
+@container (max-width: 60rem) {
+  .device-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device-table,
+  .device-table tbody {
+    display: block;
+  }
+
+  .device-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .device-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name status gps model live"
+      "code dss gps model live";
+    align-items: start;
+    gap: 0.125rem 0.75rem;
+    padding: 0.625rem 1rem;
+  }
+
+  .device-table tbody td {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .device-table .device-name { grid-area: name; }
+  .device-table .device-code { grid-area: code; }
+  .device-table .device-status { grid-area: status; }
+  .device-table .device-dss { grid-area: dss; }
+  .device-table .device-model { grid-area: model; }
+  .device-table .device-gps { grid-area: gps; }
+  .device-table .device-live { grid-area: live; align-self: center; }
+
+  .device-table .device-id {
+    font-size: 0.8125rem;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .device-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: oklch(var(--muted-foreground));
+  }
+
+  .device-table td.device-dss::before {
+    display: inline-block;
+    margin-right: 0.375rem;
+  }
+}
+
+@container (max-width: 40rem) {
+  .device-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .device-filters [role="tab"] {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+    white-space: normal;
+  }
+
+  .device-filters [role="tab"]:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .device-table tbody tr {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      "name live"
+      "code live"
+      "status dss"
+      "gps model";
+    gap: 0.5rem 0.75rem;
+    padding: 0.875rem;
+  }
+
+  .device-table td.device-name {
+    margin-bottom: -0.375rem;
+  }
+
+  .device-table td.device-dss::before {
+    display: block;
+  }
+
+  .device-table tr:not(:has(.device-live)) :is(.device-name, .device-code),
+  .device-table tr:not(:has(.device-dss)) .device-status {
+    grid-column: 1 / -1;
+  }
+}

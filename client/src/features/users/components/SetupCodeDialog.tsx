@@ -52,7 +52,7 @@ export function SetupCodeDialog({
           <DialogDescription>{t('users.setup.dialogBody', { name: username })}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-2 rounded-md border bg-muted/40 px-4 py-5">
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-5">
           <output aria-live="polite" className="nwl-mono text-3xl font-semibold tracking-[0.2em] tabular-nums">
             {code}
           </output>

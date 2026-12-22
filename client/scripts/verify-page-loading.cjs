@@ -157,7 +157,7 @@ async function verifyMotion() {
       }, { fallback: mode === 'fallback' });
       await page.goto(origin + '/', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
-      const brand = page.locator('img[alt="PSD Body worn camera"]:visible');
+      const brand = page.locator('img[alt="PSD Body Worn Camera"]:visible');
       const loadedBrandBounds = await brand.boundingBox();
       let restoreSession;
       const sessionPending = new Promise(resolve => { restoreSession = resolve; });

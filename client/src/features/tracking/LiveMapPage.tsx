@@ -106,7 +106,7 @@ export function LiveMapPage() {
     <>
     <Dialog open={directoryOpen} onOpenChange={setDirectoryOpen}>
       <section aria-label={t('navigation.tracking')} aria-busy={isPending} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
-        <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex">{directory}</aside>
+        <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex xl:w-[356px]">{directory}</aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
         {isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
         <div className="absolute inset-0 z-0" aria-label={t('tracking.list.mapTitle')}>
@@ -135,7 +135,7 @@ export function LiveMapPage() {
         ) : null}
         </div>
       </section>
-      <DialogContent closeLabel={t('tracking.list.close')} className="flex h-[80dvh] max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 [&_[data-slot=directory-heading]]:min-h-10 [&_[data-slot=directory-heading]]:items-center [&_[data-slot=directory-heading]]:pr-12">
+      <DialogContent closeLabel={t('tracking.list.close')} className="flex h-[clamp(80dvh,38rem,92dvh)] flex-col gap-0 overflow-hidden p-0 [&_[data-slot=directory-heading]]:pr-12">
         <DialogHeader className="sr-only"><DialogTitle>{t('tracking.list.open')}</DialogTitle><DialogDescription>{t('tracking.live.description')}</DialogDescription></DialogHeader>
         {directory}
       </DialogContent>

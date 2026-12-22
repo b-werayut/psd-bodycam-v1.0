@@ -46,6 +46,7 @@ describe('usageByDay', () => {
     const d30 = r.days.find((d) => d.date === '2026-11-30')!;
     expect(d29).toMatchObject({ usageSeconds: 1800, sessions: 1, camerasUsed: 1 });
     expect(d30).toMatchObject({ usageSeconds: 1800, sessions: 1, camerasUsed: 1 });
+    expect(r.totalSessions).toBe(1);
     expect(r.perDevice).toEqual([{ deviceId: 1n, usageSeconds: 3600, sessions: 1 }]);
   });
 
@@ -71,6 +72,7 @@ describe('usageByDay', () => {
   it('idle-or-charging sessions are ignored', () => {
     const r = usageByDay([session(1, '2026-12-01T08:00:00Z', '2026-12-01T09:00:00Z', true)], NOW, 7);
     expect(r.days.every((d) => d.usageSeconds === 0 && d.sessions === 0)).toBe(true);
+    expect(r.totalSessions).toBe(0);
     expect(r.perDevice).toEqual([]);
   });
 
@@ -96,6 +98,7 @@ describe('usageByDay', () => {
       7,
     );
     expect(r.days[6]).toMatchObject({ camerasUsed: 2, sessions: 3, usageSeconds: 9000 });
+    expect(r.totalSessions).toBe(3);
   });
 
   it('perDevice sums the 7 days and sorts desc, ties by deviceId', () => {

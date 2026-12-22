@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAlertStatus, parsePage, severityTone } from './alertView';
+import { parseAlertStatus, parseAlertView, parsePage, severityTone } from './alertView';
 
 describe('parseAlertStatus', () => {
   it('accepts the three known statuses', () => {
@@ -15,6 +15,17 @@ describe('parseAlertStatus', () => {
     expect(parseAlertStatus('')).toBe(1);
     expect(parseAlertStatus(null)).toBe(1);
     expect(parseAlertStatus('toString')).toBe(1);
+  });
+});
+
+describe('parseAlertView', () => {
+  it('opens the requests only for those who may see them', () => {
+    expect(parseAlertView('requests', true)).toBe('requests');
+    expect(parseAlertView('requests', false)).toBe(1);
+  });
+
+  it('reads a status as before', () => {
+    expect(parseAlertView('2', true)).toBe(2);
   });
 });
 

@@ -131,30 +131,33 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {readOnly || hasSuperAdmin ? (
-          <div className="space-y-1 text-sm text-muted-foreground">
-            {readOnly ? <p>{t('users.permissions.readOnlyHint')}</p> : null}
-            {hasSuperAdmin ? <p id={superAdminHintId}>{t('users.roles.adminReadOnly')}</p> : null}
-          </div>
-        ) : null}
-        {!readOnly ? (
-          <Button
-            type="button"
-            className="ml-auto min-h-11 gap-2"
-            disabled={dirtyRoles.length === 0 || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? (
-              <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
-            ) : null}
-            {t('users.roles.save')}
-          </Button>
-        ) : null}
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-[1_1_10rem] space-y-1">
+        <h2 className="text-control font-semibold text-ink">{t('users.roles.matrix')}</h2>
+        <div className="text-caption text-muted-foreground">
+          {readOnly ? <p>{t('users.permissions.readOnlyHint')}</p> : null}
+          {hasSuperAdmin ? <p id={superAdminHintId}>{t('users.roles.adminReadOnly')}</p> : null}
+        </div>
       </div>
+      {!readOnly ? (
+        <Button
+          type="button"
+          className="ml-auto shrink-0 px-3"
+          disabled={dirtyRoles.length === 0 || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {save.isPending ? (
+            <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
+          ) : null}
+          {t('users.roles.save')}
+        </Button>
+      ) : null}
+    </div>
+  );
 
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
       {error ? (
         <Alert variant="destructive" feedbackScope="page">
           <AlertTitle>{t('users.roles.saveFailed')}</AlertTitle>
@@ -162,7 +165,8 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
         </Alert>
       ) : null}
 
-      <DataTableFrame label={t('users.roles.matrix')} viewportClassName="max-h-[min(65dvh,42rem)] [scrollbar-gutter:stable]">
+      <DataTableFrame label={t('users.roles.matrix')} toolbar={toolbar}
+        viewportClassName="max-h-[clamp(18rem,calc(100dvh-19rem),48rem)] [scrollbar-gutter:stable] scroll-pt-16">
         <Table
           className="table-fixed [--permission-column-width:8.5rem] [--role-column-width:6.5rem] sm:[--permission-column-width:clamp(13rem,18vw,20rem)] sm:[--role-column-width:8rem]"
           style={{ minWidth: `calc(var(--permission-column-width) + ${roleList.length} * var(--role-column-width))` }}
@@ -191,7 +195,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
             {GROUPS.map((group) => (
               <Fragment key={group.resource}>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableCell colSpan={roleList.length + 1} className="px-3 py-2 font-semibold sm:px-4">
+                  <TableCell colSpan={roleList.length + 1} className="px-3 py-1.5 text-caption font-semibold text-ink sm:px-4 [@media(pointer:fine)]:h-8">
                     <span className="sticky left-3 inline-block sm:left-4">
                       {translateDynamicKey(language, `users.resource.${group.resource}`)}
                     </span>
@@ -224,7 +228,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                             save.isPending
                           }
                           onCheckedChange={(next) => toggle(role, code, next === true)}
-                          className="size-5 [@media(pointer:coarse)]:size-6"
+                          className="relative size-5 border-input data-[state=checked]:border-primary [@media(pointer:coarse)]:size-6 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-2.5"
                         />
                       </TableCell>
                     ))}

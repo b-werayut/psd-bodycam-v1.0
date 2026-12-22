@@ -17,6 +17,8 @@
     --structural: 0.2 0.03 258;
     --brand-primary: 0.44 0.115 249;
     --brand-accent: 0.676 0.194 43;
+    --brand-navy: 0.34 0.089 258.29;
+    --heading-ink: oklch(var(--brand-navy));
     --auth-action: #16466a;
     --auth-action-hover: #103a5a;
     --auth-action-active: #0d304d;
@@ -29,16 +31,9 @@
     --status-danger: 0.54 0.2 27;
     --status-unknown: 0.58 0.03 255;
 
-    --sidebar: 0.21 0.042 249;
-    --sidebar-foreground: 0.82 0.02 255;
-    --sidebar-group: 0.7 0.025 255;
-    --sidebar-icon: 0.68 0.025 255;
-    --sidebar-hover: 0.23 0.045 258;
-    --sidebar-hover-foreground: 0.96 0.01 255;
-    --sidebar-active: 0.3 0.02 258;
-    --sidebar-active-foreground: 0.99 0 0;
-    --sidebar-indicator: 0.99 0 0;
-    --sidebar-disabled: 0.48 0.025 255;
+    --sidebar-active: 0.95 0.025 249;
+    --sidebar-active-foreground: 0.34 0.089 258.29;
+    --sidebar-disabled: 0.54 0.025 255;
 
     --background: var(--canvas);
     --foreground: var(--text-primary);
@@ -92,6 +87,12 @@
     --font-sans: 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
   }
 
+  /* Include portalled dialogs in the signed-in colour scheme. */
+  :root:not(.dark) body:has(.app-shell) {
+    --primary: var(--brand-navy);
+    --chart-1: var(--brand-navy);
+  }
+
   .operations-theme {
     font-family: var(--font-sans);
   }
@@ -109,6 +110,7 @@
     --control-border: 0.54 0.03 258;
     --structural: 0.13 0.025 258;
     --brand-primary: 0.54 0.12 249;
+    --heading-ink: oklch(var(--text-primary));
     --brand-accent: 0.676 0.194 43;
     --brand-link: 0.76 0.095 249;
     --focus-ring: 0.74 0.12 249;
@@ -122,16 +124,9 @@
     --status-danger: 0.69 0.18 27;
     --status-unknown: 0.68 0.035 255;
 
-    --sidebar: 0.15 0.03 249;
-    --sidebar-foreground: 0.82 0.02 255;
-    --sidebar-group: 0.68 0.025 255;
-    --sidebar-icon: 0.66 0.025 255;
-    --sidebar-hover: 0.17 0.04 258;
-    --sidebar-hover-foreground: 0.96 0.01 255;
-    --sidebar-active: 0.26 0.02 258;
-    --sidebar-active-foreground: 0.99 0 0;
-    --sidebar-indicator: 0.99 0 0;
-    --sidebar-disabled: 0.45 0.027 258;
+    --sidebar-active: 0.25 0.04 249;
+    --sidebar-active-foreground: 0.94 0.012 255;
+    --sidebar-disabled: 0.6 0.025 255;
 
     --secondary: var(--surface-raised);
     --muted: var(--surface-raised);

@@ -77,6 +77,16 @@ describe('LiveWallCameraList', () => {
     expect(screen.getByText('1 จาก 5 กล้อง')).toBeInTheDocument();
   });
 
+  it('heads the rows with the system cameras title and the number of rows shown', async () => {
+    renderList({ devices: [camera('1'), camera('2', { platformState: 'offline' })] });
+    const heading = screen.getByRole('heading', { level: 3, name: 'กล้องในระบบ' });
+    expect(heading.parentElement).toHaveTextContent('2 รายการ');
+    await userEvent.type(screen.getByRole('searchbox'), 'cam-2');
+    expect(heading.parentElement).toHaveTextContent('1 รายการ');
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz');
+    expect(screen.queryByRole('heading', { name: 'กล้องในระบบ' })).toBeNull();
+  });
+
   it('says nothing matches when the filter excludes every camera', async () => {
     renderList({ devices: [camera('1')] });
     await userEvent.type(screen.getByRole('searchbox'), 'zzz');

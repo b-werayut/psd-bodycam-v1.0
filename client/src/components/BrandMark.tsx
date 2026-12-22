@@ -1,15 +1,9 @@
-import psdDarkLogo from '@/assets/logo/psd-dark-sidebar.webp';
+import { ThemeLogo } from './ThemeLogo';
 
 export function BrandMark() {
   return (
-    <div className="flex min-h-14 shrink-0 items-center justify-center border-b border-sidebar-hover px-3">
-      <img
-        src={psdDarkLogo}
-        alt="PSD Body worn camera"
-        width={512}
-        height={124}
-        className="h-auto max-h-9 w-32 shrink-0 object-contain"
-      />
+    <div className="mx-4 flex h-20 shrink-0 items-center justify-center border-b border-border">
+      <ThemeLogo alt="PSD Body Worn Camera" className="h-10 w-auto max-w-full object-contain" />
     </div>
   );
 }

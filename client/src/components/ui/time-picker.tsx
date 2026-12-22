@@ -37,7 +37,7 @@ export function TimePicker({ value, onChange, disabled, min, max, invalid, error
             <FieldLabel htmlFor={controlId} className="sr-only">{label}</FieldLabel>
             <Select id={controlId} disabled={disabled} value={value.slice(start, start + 2)}
               aria-invalid={invalid ? true : undefined} aria-describedby={errorId}
-              className="h-8 rounded px-2 pr-6 tabular-nums [@media(pointer:coarse)]:h-9" onChange={(event) => {
+              className="px-2 pr-6 tabular-nums" onChange={(event) => {
                 const next = event.target.value;
                 onChange(value.slice(0, start) + next + value.slice(start + 2));
               }}>

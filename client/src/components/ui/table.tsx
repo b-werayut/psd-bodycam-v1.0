@@ -9,7 +9,7 @@ const Table = React.forwardRef<
   <div className="relative w-full overflow-auto">
     <table
       ref={ref}
-      className={cn("w-full caption-bottom text-control", className)}
+      className={cn("w-full caption-bottom text-control tabular-nums", className)}
       {...props}
     />
   </div>
@@ -58,7 +58,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+      "border-b border-border transition-colors hover:bg-muted/60 focus-within:bg-muted/60 data-[state=selected]:bg-accent motion-reduce:transition-none",
       className
     )}
     {...props}
@@ -74,7 +74,7 @@ const TableHead = React.forwardRef<
     ref={ref}
     scope={scope}
     className={cn(
-      "h-11 border-b border-border bg-muted/40 px-4 text-left align-middle text-caption font-semibold text-muted-foreground [&:has([role=checkbox])]:pr-0 [@media(pointer:fine)]:h-9",
+      "h-11 border-b border-border bg-muted px-4 text-left align-middle text-caption font-semibold text-ink [&:has([role=checkbox])]:pr-0 [@media(pointer:fine)]:h-9",
       className
     )}
     {...props}
@@ -88,7 +88,7 @@ const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("h-12 px-4 py-3 align-middle [&:has([role=checkbox])]:pr-0 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:py-2", className)}
+    className={cn("h-12 px-4 py-3 align-middle [&:has([role=checkbox])]:pr-0 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:py-1.5", className)}
     {...props}
   />
 ))

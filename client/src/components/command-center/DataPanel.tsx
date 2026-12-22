@@ -36,13 +36,13 @@ export function DataPanel({
       aria-labelledby={titleId}
       className={cn('overflow-hidden rounded-xl border border-border', className)}
     >
-      <CardHeader className="min-h-11 flex-row items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+      <CardHeader className="min-h-11 flex-row flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
         <div className="min-w-0">
           <CardTitle
             ref={titleRef}
             id={titleId}
             tabIndex={titleRef ? -1 : undefined}
-            className={cn('text-subheading', titleRef && 'scroll-mt-24')}
+            className={cn('text-subheading text-ink', titleRef && 'scroll-mt-24')}
           >
             {title}
           </CardTitle>
@@ -51,7 +51,7 @@ export function DataPanel({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
             {actions}
           </div>
         ) : null}

@@ -24,6 +24,7 @@ export type DashboardOverview = {
   }[];
   workOrders: { planned: number; open: number; closedToday: number; cancelledToday: number };
   usage: {
+    totalSessions: number;
     days: { date: string; usageSeconds: number; camerasUsed: number; sessions: number }[];
     topCameras: { deviceId: string; deviceCode: string; deviceName: string | null; usageSeconds: number; sessions: number }[];
   };
@@ -146,6 +147,7 @@ export class DashboardService {
       activeSessions,
       workOrders,
       usage: {
+        totalSessions: usage.totalSessions,
         days: usage.days,
         topCameras: topEntries.map((entry) => {
           const device = byId.get(String(entry.deviceId)) ?? extra.get(String(entry.deviceId));

@@ -50,6 +50,7 @@ import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserAccountType, type UserRow } from './users.api';
 import { USERS_REFETCH_MS } from './userRefresh';
+import './users.css';
 
 const PAGE_SIZE = 50;
 const ACCOUNT_FILTERS = ['all', 'mobile', 'web'] as const;
@@ -231,69 +232,84 @@ export function UsersPage() {
   const addButton = (
     <Button
       onClick={() => setEditing('new')}
-      className="min-h-11 w-full gap-2 sm:w-auto"
+      className="w-full px-3 sm:w-auto"
     >
-      <Plus data-icon="inline-start" aria-hidden="true" className="size-3.5" />
+      <Plus data-icon="inline-start" aria-hidden="true" className="size-4" />
       {t('users.newButton')}
     </Button>
   );
 
   const requestCount = (activationRequests.data?.data.length ?? 0) + (setupCodeRequests.data?.length ?? 0);
 
-  const requestsList =
-    requestCount > 0 ? (
-      <div className="flex flex-col gap-4">
-        <ActivationRequestsPanel />
-        <SetupCodeRequestsPanel
-          issuing={issueSetupCode.isPending}
-          onIssue={(target) =>
-            ask({
-              title: t('users.setup.issueConfirmTitle'),
-              description: t('users.setup.issueConfirmBody', { name: target.username }),
-              confirmLabel: t('users.setup.issueConfirmLabel'),
-              onConfirm: () => issueSetupCode.mutate(target),
-            })
-          }
+  const requestsPending = activationRequests.isPending || setupCodeRequests.isPending;
+  const requestsFailed = activationRequests.isError || setupCodeRequests.isError;
+  const requestsList = (
+    <div className="flex min-w-0 flex-col gap-4">
+      {requestsFailed ? (
+        <AsyncState state="error" {...asyncCopy}
+          errorDescription={queryErrorDescription(activationRequests.error ?? setupCodeRequests.error, t)}
+          onRetry={() => {
+            if (activationRequests.isError) void activationRequests.refetch();
+            if (setupCodeRequests.isError) void setupCodeRequests.refetch();
+          }} />
+      ) : null}
+      {requestCount > 0 ? (
+        <>
+          <ActivationRequestsPanel />
+          <SetupCodeRequestsPanel
+            issuing={issueSetupCode.isPending}
+            onIssue={(target) =>
+              ask({
+                title: t('users.setup.issueConfirmTitle'),
+                description: t('users.setup.issueConfirmBody', { name: target.username }),
+                confirmLabel: t('users.setup.issueConfirmLabel'),
+                onConfirm: () => issueSetupCode.mutate(target),
+              })
+            }
+          />
+        </>
+      ) : !requestsFailed ? (
+        <AsyncState state={requestsPending ? 'loading' : 'empty'} {...asyncCopy}
+          emptyTitle={t('users.requests.empty')} className="rounded-xl border border-solid border-border bg-card" />
+      ) : null}
+    </div>
+  );
+
+  const toolbar = (
+    <DataToolbar label={t('users.toolbar')} className="users-toolbar">
+      <div className="users-search relative min-w-0">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label={t('users.search')}
+          placeholder={t('users.searchPlaceholder')}
+          title={t('users.searchPlaceholder')}
+          className="min-h-11 pl-9"
         />
       </div>
-    ) : (
-      <p className="rounded-lg border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
-        {t('users.requests.empty')}
-      </p>
-    );
+      <Tabs value={accountType} onValueChange={(value) => {
+        setAccountType(value === 'mobile' || value === 'web' ? value : 'all');
+        setPage(1);
+      }} className="users-filter">
+        <TabsList aria-label={t('users.filter.label')} className="w-full sm:w-auto">
+          {ACCOUNT_FILTERS.map((value) => (
+            <TabsTrigger key={value} value={value} className="flex-1 sm:flex-none">
+              {t(`users.filter.${value}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {canManage ? <div className="users-add">{addButton}</div> : null}
+    </DataToolbar>
+  );
 
   const usersList = (
-    <div className="flex flex-col gap-4">
-      <DataToolbar label={t('users.toolbar')}>
-        <div className="relative w-full min-w-0 sm:max-w-sm">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label={t('users.search')}
-            placeholder={t('users.searchPlaceholder')}
-            className="min-h-11 pl-9"
-          />
-        </div>
-        <Tabs value={accountType} onValueChange={(value) => {
-          setAccountType(value === 'mobile' || value === 'web' ? value : 'all');
-          setPage(1);
-        }} className="w-full sm:w-auto">
-          <TabsList aria-label={t('users.filter.label')} className="w-full sm:w-auto">
-            {ACCOUNT_FILTERS.map((value) => (
-              <TabsTrigger key={value} value={value} className="flex-1 sm:flex-none">
-                {t(`users.filter.${value}`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        {canManage ? <div className="sm:ml-auto">{addButton}</div> : null}
-      </DataToolbar>
-
+    <div className="flex min-w-0 flex-col gap-3">
       {error ? (
         <Alert variant="destructive" feedbackScope="page">
           <AlertTitle>{t(error.titleKey)}</AlertTitle>
@@ -302,12 +318,13 @@ export function UsersPage() {
       ) : null}
 
       <DataTableFrame
-        stickyEnd
+        toolbar={toolbar}
+        className="users-directory"
         label={t('users.tableCaption')}
         footer={
           <>
             <p aria-live="polite">{t('users.summary', { shown: rows.length, total })}</p>
-            {!query.isPending && !query.isError && total > 0 ? (
+            {!query.isPending && !query.isError && pageCount > 1 ? (
               <DataPagination
                 page={page}
                 pageCount={pageCount}
@@ -329,21 +346,21 @@ export function UsersPage() {
             {...asyncCopy}
           />
         ) : (
-          <Table className="min-w-[1320px]">
+          <Table className="users-table table-fixed">
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
             <TableHeader className="[&_th]:bg-muted">
               <TableRow>
-                <TableHead className="z-20 w-40 min-w-32 bg-muted sm:sticky sm:left-0">{t('users.column.username')}</TableHead>
-                <TableHead>{t('users.column.name')}</TableHead>
-                <TableHead>{t('users.column.role')}</TableHead>
+                <TableHead className="w-[10%]">{t('users.column.username')}</TableHead>
+                <TableHead className="w-[12%]">{t('users.column.name')}</TableHead>
+                <TableHead className="w-[8%]">{t('users.column.role')}</TableHead>
                 <TableHead>{t('users.column.accessStatus')}</TableHead>
-                <TableHead>{t('users.column.email')}</TableHead>
-                <TableHead>{t('users.column.phone')}</TableHead>
-                <TableHead>{t('users.column.azure')}</TableHead>
-                <TableHead className="w-28 whitespace-nowrap">{t('users.column.sso')}</TableHead>
-                <TableHead>{t('users.column.statusLastLogin')}</TableHead>
+                <TableHead className="w-[14%]">{t('users.column.email')}</TableHead>
+                <TableHead className="w-[5.5rem]">{t('users.column.phone')}</TableHead>
+                <TableHead className="w-[5.5rem]">{t('users.column.azure')}</TableHead>
+                <TableHead className="w-20">{t('users.column.sso')}</TableHead>
+                <TableHead className="w-[13%]">{t('users.column.statusLastLogin')}</TableHead>
                 {canManage ? (
-                  <TableHead className="sticky right-0 z-20 w-px whitespace-nowrap bg-muted text-right">
+                  <TableHead className="w-[6.25rem] text-right [@media(pointer:coarse)]:w-[7.5rem]">
                     {t('users.column.actions')}
                   </TableHead>
                 ) : null}
@@ -375,20 +392,20 @@ export function UsersPage() {
                 const setupRequested = !isMobileUser && Boolean(user.passwordSetup?.requestedAt);
                 const hasAccessStatus = user.mobileAccess || setupRequested || setupBadge;
                 return (
-                  <TableRow key={user.id} className="group/user-row hover:bg-muted">
-                    <TableCell className="z-10 w-40 min-w-32 max-w-40 bg-card transition-colors group-hover/user-row:bg-muted nwl-mono text-control font-medium [overflow-wrap:anywhere] sm:sticky sm:left-0">{user.username}</TableCell>
-                    <TableCell>
-                      <span className="flex flex-col items-start gap-0.5">
+                  <TableRow key={user.id} className="hover:bg-muted/50 focus-within:bg-accent/50">
+                    <TableCell className="users-account font-semibold text-ink">{user.username}</TableCell>
+                    <TableCell className="users-name">
+                      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
                         {user.employeeCode ? (
                           <span className="nwl-mono text-caption text-muted-foreground">{user.employeeCode}</span>
                         ) : null}
                       </span>
                     </TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell className="users-role">
                       {user.roleName}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="users-access" data-empty={!hasAccessStatus}>
                       <span className="flex flex-col items-start gap-1">
                         {!hasAccessStatus ? <span className="text-muted-foreground">—</span> : null}
                         <MobileAccessBadges view={user.mobileAccess} />
@@ -405,14 +422,14 @@ export function UsersPage() {
                         ) : null}
                       </span>
                     </TableCell>
-                    <TableCell className="nwl-mono text-caption text-muted-foreground">{user.email ?? '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap nwl-mono text-xs">{user.phone || '—'}</TableCell>
-                    <TableCell>
+                    <TableCell className="users-email text-caption">{user.email ?? '—'}</TableCell>
+                    <TableCell className="users-phone text-caption">{user.phone || '—'}</TableCell>
+                    <TableCell className="users-ms" data-label={t('users.column.azure')}>
                       <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
                         {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className="users-sso" data-label={t('users.column.sso')}>
                       {canManage && actions.has('edit') ? (
                         <button
                           type="button"
@@ -460,12 +477,12 @@ export function UsersPage() {
                         </StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="users-status">
                       <div className="flex flex-col items-start gap-1">
-                        <StatusBadge tone={STATUS_TONE[user.status] ?? 'neutral'}>
+                        <StatusBadge tone={STATUS_TONE[user.status] ?? 'neutral'} className="font-semibold">
                           {statusKey ? t(statusKey) : String(user.status)}
                         </StatusBadge>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-caption text-muted-foreground" data-label={t('users.lastLogin')}>
                           {user.lastLoginAt
                             ? formatDateTime(user.lastLoginAt, language)
                             : t('users.neverLoggedIn')}
@@ -473,8 +490,8 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                     {canManage ? (
-                      <TableCell className="sticky right-0 z-10 w-px whitespace-nowrap bg-card text-right transition-colors group-hover/user-row:bg-muted">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <TableCell className="users-actions text-right">
+                        <div className="flex items-center justify-end gap-1">
                           {actions.has('edit') ? (
                             <ToolButton
                               tone="edit"
@@ -614,11 +631,11 @@ export function UsersPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
-      <PageHeader title={t('users.title')} />
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+      <PageHeader title={t('users.title')} description={t('users.description')} />
 
       <Tabs value={tab} onValueChange={(value) => setTab(usersTabOf(value, tabAccess))}>
-        <TabsList variant="underline" aria-label={t('users.tabs.label')}>
+        <TabsList variant="underline" aria-label={t('users.tabs.label')} className="flex-wrap gap-x-5 gap-y-1 max-sm:gap-x-3 max-sm:[&>button]:whitespace-normal">
           <TabsTrigger variant="underline" value="users">
             {t('users.tab.users')}
           </TabsTrigger>
@@ -626,7 +643,7 @@ export function UsersPage() {
             <TabsTrigger variant="underline" value="requests" className="gap-2">
               <span>{t('users.tab.requests')}</span>
               {requestCount > 0 ? (
-                <span className="min-w-5 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-destructive-foreground">
+                <span className="min-w-5 rounded-md bg-accent px-1.5 text-center text-xs font-semibold tabular-nums text-accent-foreground">
                   {requestCount}
                 </span>
               ) : null}

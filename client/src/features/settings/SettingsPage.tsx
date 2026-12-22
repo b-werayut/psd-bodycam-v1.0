@@ -8,11 +8,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLanguage } from '@/i18n/useLanguage';
+import { cn } from '@/lib/utils';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { CATEGORY_LABEL_KEY, boundHint, isTruthySetting, validateSettingInput } from './settingForm';
-import { SETTINGS_KEY, VALUE_TYPE, settingsApi, type SettingItem } from './settings.api';
+import { SETTINGS_KEY, VALUE_TYPE, settingsApi, type SettingGroup, type SettingItem } from './settings.api';
 
 function SettingRow({ item }: { item: SettingItem }) {
   const { t } = useLanguage();
@@ -45,43 +48,63 @@ function SettingRow({ item }: { item: SettingItem }) {
     },
   });
 
+  const changed = !isBool && dirty;
   const describedBy =
-    [errorKey || hintKey ? messageId : null, serverError ? serverErrorId : null]
+    [
+      isBool ? `${baseId}-auto` : null,
+      errorKey || hintKey ? messageId : null,
+      serverError ? serverErrorId : null,
+    ]
       .filter(Boolean)
       .join(' ') || undefined;
 
   return (
-    <div className="grid gap-3 border-b border-border px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-4">
+    <div
+      className={cn(
+        'grid min-w-0 gap-2 border-b border-border px-3 py-2.5 last:border-b-0 focus-within:bg-accent/30 sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-center sm:gap-4 sm:px-4 [overflow-wrap:anywhere]',
+        changed && 'bg-accent/30',
+      )}
+    >
       <div className="min-w-0">
-        <label htmlFor={`${baseId}-value`} className="block text-sm font-medium text-foreground">
+        <label htmlFor={`${baseId}-value`} className="block text-control font-medium leading-5 text-foreground">
           {item.description || item.key}
         </label>
         {item.description ? (
-          <p className="mt-1 break-all nwl-mono text-caption text-muted-foreground">{item.key}</p>
+          <p className="mt-0.5 nwl-mono text-caption text-muted-foreground">{item.key}</p>
         ) : null}
       </div>
 
-      <div className="flex w-full flex-col gap-1.5 md:w-auto md:min-w-[280px]">
+      <div className="flex min-w-0 flex-col gap-1">
         {isBool ? (
-          <label className="flex min-h-11 items-center gap-3">
-            <Checkbox
-              id={`${baseId}-value`}
-              checked={isTruthySetting(draft)}
-              disabled={save.isPending}
-              onCheckedChange={(checked) => {
-                const next = checked === true ? 'true' : 'false';
-                setDraft(next);
-                setServerError(null);
-                save.mutate(next);
-              }}
-              aria-label={t('settings.toggle', { key: item.key })}
-            />
-            <span className="text-sm">
-              {t(isTruthySetting(draft) ? 'settings.enabled' : 'settings.disabled')}
+          <div className="flex flex-wrap items-center gap-x-3">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 [@media(pointer:fine)]:min-h-9">
+              <Checkbox
+                id={`${baseId}-value`}
+                checked={isTruthySetting(draft)}
+                disabled={save.isPending}
+                onCheckedChange={(checked) => {
+                  const next = checked === true ? 'true' : 'false';
+                  setDraft(next);
+                  setServerError(null);
+                  save.mutate(next);
+                }}
+                aria-describedby={describedBy}
+                aria-invalid={Boolean(serverError)}
+                aria-label={t('settings.toggle', { key: item.key })}
+              />
+              <span className="text-sm">
+                {t(isTruthySetting(draft) ? 'settings.enabled' : 'settings.disabled')}
+              </span>
+            </label>
+            <span id={`${baseId}-auto`} className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
+              {save.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+              ) : null}
+              {t(save.isPending ? 'settings.saving' : 'settings.autoSave')}
             </span>
-          </label>
+          </div>
         ) : (
-          <div className="flex min-w-0 gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Input
               id={`${baseId}-value`}
               placeholder={item.value ? t('settings.valuePlaceholder', { value: item.value }) : undefined}
@@ -95,7 +118,7 @@ function SettingRow({ item }: { item: SettingItem }) {
               aria-invalid={Boolean(errorKey || serverError)}
               aria-describedby={describedBy}
               disabled={save.isPending}
-              className="min-h-11 min-w-0 flex-1"
+              className={cn('min-w-0 flex-1 tabular-nums', hintKey && 'sm:max-w-36')}
             />
             {dirty ? (
               <>
@@ -106,17 +129,19 @@ function SettingRow({ item }: { item: SettingItem }) {
                   aria-describedby={errorKey ? messageId : undefined}
                   disabled={save.isPending || errorKey !== null}
                   onClick={() => save.mutate(draft.trim())}
-                  className="min-h-11 shrink-0"
+                  className="shrink-0 gap-1.5 px-2.5"
                 >
                   {save.isPending ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
+                    <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Check aria-hidden="true" />
                   )}
+                  {t('settings.saveAction')}
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
+                  size="icon"
+                  title={t('settings.reset', { key: item.key })}
                   variant="ghost"
                   aria-label={t('settings.reset', { key: item.key })}
                   disabled={save.isPending}
@@ -124,31 +149,91 @@ function SettingRow({ item }: { item: SettingItem }) {
                     setDraft(item.value);
                     setServerError(null);
                   }}
-                  className="min-h-11 shrink-0"
+                  className="shrink-0 text-muted-foreground"
                 >
                   <RotateCcw aria-hidden="true" />
                 </Button>
               </>
+            ) : hintKey && !errorKey ? (
+              <span id={messageId} className="flex-1 pl-1 text-caption tabular-nums text-muted-foreground">
+                {t(hintKey, params)}
+              </span>
             ) : null}
           </div>
         )}
 
         {errorKey ? (
-          <p id={messageId} className="text-xs text-destructive">
+          <p id={messageId} aria-live="polite" className="text-caption text-destructive">
             {t(errorKey, params)}
           </p>
-        ) : hintKey ? (
-          <p id={messageId} className="text-xs text-muted-foreground">
+        ) : dirty && hintKey ? (
+          <p id={messageId} className="text-caption text-muted-foreground">
             {t(hintKey, params)}
           </p>
         ) : null}
         {serverError ? (
-          <p id={serverErrorId} role="alert" className="text-xs text-destructive">
+          <p id={serverErrorId} role="alert" className="text-caption text-destructive">
             {serverError}
           </p>
         ) : null}
       </div>
     </div>
+  );
+}
+
+function SettingsGroups({ groups }: { groups: SettingGroup[] }) {
+  const { t } = useLanguage();
+  const [category, setCategory] = useState('');
+  const active = groups.some((group) => group.category === category) ? category : '';
+  const categories = groups.map(({ category, items }) => {
+    const labelKey = CATEGORY_LABEL_KEY[category];
+    return { value: category, title: labelKey ? t(labelKey) : category, count: items.length, items };
+  });
+  const filters = [
+    { value: '', title: t('settings.all'), count: categories.reduce((sum, item) => sum + item.count, 0) },
+    ...categories,
+  ];
+
+  return (
+    <>
+      {groups.length > 1 ? (
+        <>
+          <Tabs value={active} onValueChange={setCategory} className="hidden lg:block">
+            <TabsList aria-label={t('settings.categories')} className="max-w-full flex-wrap justify-start">
+              {filters.map(({ value, title, count }) => (
+                <TabsTrigger key={value} value={value} className="group gap-1.5 whitespace-normal [overflow-wrap:anywhere]">
+                  {title}
+                  <span className="min-w-5 rounded-full bg-card/60 px-1.5 text-xs font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink">
+                    {count}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <label className="flex min-w-0 items-center gap-3 text-control font-medium lg:hidden [&>div]:min-w-0 [&>div]:flex-1">
+            <span className="shrink-0">{t('settings.categories')}</span>
+            <Select value={active} onChange={(event) => setCategory(event.target.value)}>
+              {filters.map(({ value, title, count }) => (
+                <option key={value} value={value}>{title} ({count})</option>
+              ))}
+            </Select>
+          </label>
+        </>
+      ) : null}
+      {categories.map(({ value, title, items }) => (
+        <div key={value} hidden={Boolean(active && active !== value)}>
+          <DataPanel
+            title={title}
+            className="[overflow-wrap:anywhere]"
+            contentClassName="p-0"
+          >
+            {items.map((item) => (
+              <SettingRow key={item.key} item={item} />
+            ))}
+          </DataPanel>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -167,13 +252,13 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4">
-      <PageHeader title={t('settings.title')} />
+    <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-4">
+      <PageHeader title={t('settings.title')} description={t('settings.description')} />
 
-      <Alert feedbackScope="page">
-        <TriangleAlert aria-hidden="true" />
-        <AlertTitle>{t('settings.warnTitle')}</AlertTitle>
-        <AlertDescription>{t('settings.warnBody')}</AlertDescription>
+      <Alert feedbackScope="page" className="border-warning/40 bg-warning/[0.07] py-3 [&>svg]:top-3.5 [&>svg]:text-warning-foreground">
+        <TriangleAlert aria-hidden="true" className="size-4" />
+        <AlertTitle className="mb-0.5 text-sm font-semibold leading-5">{t('settings.warnTitle')}</AlertTitle>
+        <AlertDescription className="leading-5 text-muted-foreground">{t('settings.warnBody')}</AlertDescription>
       </Alert>
 
       {query.isPending ? (
@@ -183,20 +268,7 @@ export function SettingsPage() {
       ) : groups.length === 0 ? (
         <AsyncState state="empty" {...asyncCopy} />
       ) : (
-        groups.map((group) => {
-          const labelKey = CATEGORY_LABEL_KEY[group.category];
-          return (
-            <DataPanel
-              key={group.category}
-              title={labelKey ? t(labelKey) : group.category}
-              contentClassName="p-0"
-            >
-              {group.items.map((item) => (
-                <SettingRow key={item.key} item={item} />
-              ))}
-            </DataPanel>
-          );
-        })
+        <SettingsGroups groups={groups} />
       )}
     </div>
   );

@@ -4,7 +4,7 @@ import { Button, type ButtonProps } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const TOOL_TONE = {
-  neutral: 'text-muted-foreground hover:bg-primary/10 hover:text-primary',
+  neutral: 'text-muted-foreground hover:bg-accent hover:text-link',
   view: 'text-link hover:bg-accent hover:text-link',
   link: 'text-link hover:bg-accent hover:text-link',
   edit: 'text-link hover:bg-accent hover:text-link',

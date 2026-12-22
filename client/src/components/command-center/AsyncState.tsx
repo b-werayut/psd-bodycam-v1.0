@@ -56,7 +56,7 @@ export function AsyncState({
       <Alert
         variant="destructive"
         feedbackScope="page"
-        className={cn('border-destructive/40 bg-destructive/5', className)}
+        className={cn('rounded-xl border-destructive/40 bg-destructive/5 [&_h5]:font-semibold [&_h5]:leading-5 [&>svg]:size-5', className)}
       >
         <AlertCircle aria-hidden="true" />
         <div>
@@ -69,7 +69,7 @@ export function AsyncState({
               type="button"
               variant="outline"
               size="sm"
-              className="mt-3 min-h-11"
+              className="mt-3 text-foreground"
               onClick={onRetry}
             >
               {retryLabel}
@@ -90,13 +90,13 @@ export function AsyncState({
     <Empty
       role="status"
       aria-label={title}
-      className={cn('min-h-56', className)}
+      className={cn('min-h-48 gap-4 md:p-8', className)}
     >
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Icon aria-hidden="true" />
         </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyTitle className="font-semibold text-ink">{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}

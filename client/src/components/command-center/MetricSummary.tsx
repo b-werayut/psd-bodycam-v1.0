@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 interface MetricSummaryProps {
+  emphasis?: boolean;
   label: string;
   value: ReactNode;
   detail?: ReactNode;
@@ -22,6 +23,7 @@ const toneClasses = {
 } as const;
 
 export function MetricSummary({
+  emphasis = false,
   label,
   value,
   detail,
@@ -35,7 +37,7 @@ export function MetricSummary({
       aria-label={label}
       data-tone={tone}
       className={cn(
-        'flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-4 py-3',
+        'flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-3 sm:gap-3 sm:px-4',
         className,
       )}
     >
@@ -44,6 +46,7 @@ export function MetricSummary({
           data-slot="metric-icon"
           className={cn(
             'flex size-10 shrink-0 items-center justify-center rounded-md [&_svg]:size-5',
+            emphasis && 'max-xl:size-8 max-xl:[&_svg]:size-4',
             toneClasses[tone],
           )}
         >
@@ -51,10 +54,10 @@ export function MetricSummary({
         </div>
       ) : null}
       <div className="min-w-0">
-        <p className="text-caption font-medium leading-5 text-muted-foreground">
+        <p className={cn('text-caption font-medium leading-5 text-muted-foreground', emphasis && 'xl:text-control')}>
           {label}
         </p>
-        <div className="mt-0.5 text-heading font-semibold tabular-nums tracking-[-0.02em] text-foreground">
+        <div className={cn('mt-0.5 text-heading font-semibold tabular-nums tracking-[-0.02em] text-ink', emphasis && 'md:text-display')}>
           {value}
         </div>
         {detail ? (

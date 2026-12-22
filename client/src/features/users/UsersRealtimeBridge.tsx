@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/LanguageProvider';
 import { useLanguage } from '@/i18n/useLanguage';
 import { useAppNavigate } from '@/lib/useAppNavigate';
 import { usePermission } from '@/lib/usePermission';
+import { ALERT_REQUESTS_PATH } from '@/features/alerts/alertQueries';
 import { useRealtime } from '@/providers/RealtimeProvider';
 import { ACTIVATION_REQUESTS_KEY } from './activationQueries';
 import { SETUP_CODE_REQUESTS_KEY } from './setupCodeRequestQueries';
@@ -36,7 +37,7 @@ export function UsersRealtimeBridge(): null {
   const { t } = useLanguage();
   const canViewAlerts = usePermission('alerts:view');
   const canManage = usePermission('users:manage');
-  const resendTarget = canViewAlerts ? '/notifications' : USERS_REQUESTS_PATH;
+  const resendTarget = canViewAlerts ? ALERT_REQUESTS_PATH : USERS_REQUESTS_PATH;
   const wasConnected = useRef(connected);
 
   useEffect(() => {

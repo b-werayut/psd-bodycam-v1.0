@@ -73,20 +73,20 @@ export function AppHeader() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-header flex min-h-14 items-center gap-3 border-b border-border bg-card px-3 sm:px-5">
+    <header className="sticky top-0 z-header flex min-h-14 items-center gap-1 border-b border-border bg-card px-2 sm:gap-3 sm:px-5 xl:px-6">
       <DialogTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           aria-label={t('header.openMenu')}
-          className="size-10 lg:hidden [@media(pointer:coarse)]:size-11"
+          className="size-10 shrink-0 lg:hidden [@media(pointer:coarse)]:size-11"
         >
           <Menu data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
         </Button>
       </DialogTrigger>
       <Breadcrumb />
       <div className="flex-1" />
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <AlertBell />
         <HeaderClock />
         <LanguageSwitcher />
@@ -98,7 +98,7 @@ export function AppHeader() {
           <button
             type="button"
             aria-label={t('header.userMenu', { username: user?.username ?? '' })}
-            className="group flex min-h-10 items-center gap-2.5 rounded-lg py-0.5 pl-1.5 pr-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-1 [@media(pointer:coarse)]:min-h-11"
+            className="group flex min-h-10 shrink-0 items-center justify-center gap-2.5 rounded-lg p-1 lg:pl-1.5 lg:pr-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-1 [@media(pointer:coarse)]:min-h-11"
           >
             <Avatar className="size-8 [@media(pointer:coarse)]:size-9">
               <AvatarFallback className="bg-primary text-sm font-semibold text-primary-foreground">

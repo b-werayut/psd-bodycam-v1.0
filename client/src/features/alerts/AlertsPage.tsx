@@ -11,16 +11,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
-import { ActivationNotices } from '@/features/users/components/ActivationNotices';
-import { SetupCodeRequestNotices } from '@/features/users/components/SetupCodeRequestNotices';
+import { useOpenUserRequests } from '@/features/users/useOpenUserRequests';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
+import { usePermission } from '@/lib/usePermission';
 import { AlertListItem } from './AlertListItem';
-import { ALERTS_KEY, alertListKey, useAlertCounts } from './alertQueries';
+import { AlertRequests } from './AlertRequests';
+import { ALERT_PAGE_SIZE, ALERTS_KEY, alertListKey, useAlertCounts } from './alertQueries';
 import { alertsApi, type AlertAction, type AlertCounts, type AlertRow, type AlertStatus } from './alerts.api';
-import { parseAlertStatus, parsePage } from './alertView';
-
-const PAGE_SIZE = 20;
+import { parseAlertView, parsePage } from './alertView';
+import './alerts.css';
 
 type AlertTab = {
   status: AlertStatus;
@@ -50,23 +50,29 @@ export function AlertsPage() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
-  const status = parseAlertStatus(params.get('status'));
+  const canManageUsers = usePermission('users:manage');
+  const view = parseAlertView(params.get('status'), canManageUsers);
+  const showRequests = view === 'requests';
+  const status = showRequests ? 1 : view;
   const page = parsePage(params.get('page'));
   const tab = TABS[status];
   const counts = useAlertCounts();
+  const requests = useOpenUserRequests();
 
   const query = useQuery({
     queryKey: alertListKey(status, page),
-    queryFn: () => alertsApi.list({ status, page, pageSize: PAGE_SIZE }),
+    queryFn: () => alertsApi.list({ status, page, pageSize: ALERT_PAGE_SIZE }),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === status ? previous : undefined,
+    enabled: !showRequests,
   });
 
-  const rows = query.data?.data ?? [];
-  const total = query.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const listed = showRequests ? undefined : query.data;
+  const rows = listed?.data ?? [];
+  const total = listed?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / ALERT_PAGE_SIZE));
   const beyondLastPage =
-    Boolean(query.data) && !query.isPlaceholderData && total > 0 && page > pageCount;
+    !query.isPlaceholderData && total > 0 && page > pageCount;
 
   useEffect(() => {
     if (!beyondLastPage) return;
@@ -146,70 +152,97 @@ export function AlertsPage() {
     retryLabel: t('alerts.retry'),
   };
 
+  const hasActions = rows.some((alert) => alert.availableActions.length > 0);
+  const showSummary = rows.length > 0 && !query.isPlaceholderData && !beyondLastPage;
+  const offset = (page - 1) * ALERT_PAGE_SIZE;
+
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
-      <PageHeader title={t('alerts.title')} />
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+      <PageHeader title={t('alerts.title')} description={t('alerts.description')} />
 
-      <ActivationNotices />
-      <SetupCodeRequestNotices />
-
-      <Tabs value={String(status)} onValueChange={setStatus} className="max-w-full">
-        <div className="max-w-full overflow-x-auto">
-          <TabsList aria-label={t('alerts.tabs')}>
-            {Object.values(TABS).map((item) => {
-              const count = item.count && counts.data ? counts.data[item.count] : undefined;
-              return (
-                <TabsTrigger key={item.status} value={String(item.status)} className="gap-2">
-                  <span>{t(item.labelKey)}</span>{' '}
-                  {count !== undefined ? (
-                    <span className="min-w-5 rounded-full bg-muted px-1.5 text-center text-xs font-semibold tabular-nums text-muted-foreground">
-                      {count}
+      <section
+        aria-label={t(showRequests ? 'alerts.tab.requests' : tab.labelKey)}
+        aria-busy={showRequests ? requests.isFetching : query.isFetching}
+        className="alert-directory overflow-hidden rounded-xl border border-border bg-card"
+        data-has-actions={hasActions}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3 sm:px-4">
+          <Tabs value={String(view)} onValueChange={setStatus} className="min-w-0 max-sm:w-full">
+            <TabsList aria-label={t('alerts.tabs')} className="flex flex-wrap">
+              {Object.values(TABS).map((item) => {
+                const count = item.count && counts.data ? counts.data[item.count] : undefined;
+                return (
+                  <TabsTrigger key={item.status} value={String(item.status)} className="group flex-auto gap-1.5">
+                    <span>{t(item.labelKey)}</span>{' '}
+                    {count !== undefined ? (
+                      <span className="min-w-5 rounded-full bg-card/60 px-1.5 text-center text-xs font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink">
+                        {count}
+                      </span>
+                    ) : null}
+                  </TabsTrigger>
+                );
+              })}
+              {canManageUsers ? (
+                <TabsTrigger value="requests" className="flex-auto gap-1.5">
+                  <span>{t('alerts.tab.requests')}</span>{' '}
+                  {requests.count > 0 ? (
+                    <span className="min-w-5 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-destructive-foreground">
+                      {requests.count}
                     </span>
                   ) : null}
                 </TabsTrigger>
-              );
-            })}
-          </TabsList>
+              ) : null}
+            </TabsList>
+          </Tabs>
+          {showSummary ? (
+            <p className="text-caption tabular-nums text-muted-foreground" aria-live="polite">
+              {t('alerts.summary', { from: offset + 1, to: offset + rows.length, total })}
+            </p>
+          ) : null}
         </div>
-      </Tabs>
 
-      <section
-        aria-label={t(tab.labelKey)}
-        aria-busy={query.isFetching}
-        className="overflow-hidden rounded-xl border border-border bg-card"
-      >
-        {query.isPending || beyondLastPage ? (
+        {showRequests ? (
+          <AlertRequests />
+        ) : query.isPending || beyondLastPage ? (
           <AlertListSkeleton label={t('alerts.loading')} />
         ) : query.isLoadingError ? (
           <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
           <AsyncState state="empty" {...asyncCopy} />
         ) : (
-          <ul className="divide-y divide-border">
-            {rows.map((alert) => (
-              <AlertListItem
-                key={alert.id}
-                alert={alert}
-                busy={busy[alert.id] ?? null}
-                onAcknowledge={() => void run(alert, 'acknowledge')}
-                onResolve={() => askResolve(alert)}
-              />
-            ))}
-          </ul>
+          <>
+            <div aria-hidden="true" className="alert-columns border-b border-border bg-muted text-caption font-semibold text-ink">
+              <span>{t('alerts.column.severity')}</span>
+              <span>{t('alerts.column.event')}</span>
+              <span>{t('alerts.column.source')}</span>
+              {hasActions ? <span className="text-right">{t('alerts.column.actions')}</span> : null}
+            </div>
+            <ul className="divide-y divide-border">
+              {rows.map((alert) => (
+                <AlertListItem
+                  key={alert.id}
+                  alert={alert}
+                  busy={busy[alert.id] ?? null}
+                  onAcknowledge={() => void run(alert, 'acknowledge')}
+                  onResolve={() => askResolve(alert)}
+                />
+              ))}
+            </ul>
+          </>
         )}
-      </section>
 
-      {!query.isPending && !query.isLoadingError && pageCount > 1 ? (
-        <div className="flex justify-end">
-          <DataPagination
-            page={page}
-            pageCount={pageCount}
-            label={t('alerts.pagination')}
-            onPageChange={setPage}
-            disabled={query.isFetching}
-          />
-        </div>
-      ) : null}
+        {!query.isLoadingError && pageCount > 1 ? (
+          <footer className="flex justify-end border-t border-border bg-muted/20 px-4 py-2.5">
+            <DataPagination
+              page={page}
+              pageCount={pageCount}
+              label={t('alerts.pagination')}
+              onPageChange={setPage}
+              disabled={query.isFetching}
+            />
+          </footer>
+        ) : null}
+      </section>
 
       {confirm.dialog}
     </div>
@@ -221,14 +254,13 @@ function AlertListSkeleton({ label }: { label: string }) {
     <div role="status" aria-label={label} className="divide-y divide-border">
       <span className="sr-only">{label}</span>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex gap-3 px-4 py-3">
-          <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3 w-16" />
+        <div key={row} className="alert-row">
+          <Skeleton className="h-6 w-20 rounded-md" />
+          <div className="alert-event flex flex-col gap-2">
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-1/3" />
           </div>
+          <Skeleton className="alert-source h-4 w-2/3" />
         </div>
       ))}
     </div>

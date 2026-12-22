@@ -5,7 +5,7 @@ import { actionToast } from '@/components/ui/action-toast';
 import { useLanguage } from '@/i18n/useLanguage';
 import { useAppNavigate } from '@/lib/useAppNavigate';
 import { useRealtime } from '@/providers/RealtimeProvider';
-import { ALERTS_KEY } from './alertQueries';
+import { ALERTS_KEY, NEW_ALERTS_PATH } from './alertQueries';
 
 const CHANGED_DEBOUNCE_MS = 500;
 
@@ -26,7 +26,7 @@ export function AlertRealtimeBridge(): null {
     const offNew = subscribe('alert:new', ({ title, message }) => {
       actionToast.alert(title, message || undefined, {
         label: t('alerts.toast.view'),
-        onClick: () => navigate('/notifications?status=1'),
+        onClick: () => navigate(NEW_ALERTS_PATH),
       });
       void queryClient.invalidateQueries({ queryKey: ALERTS_KEY });
     });

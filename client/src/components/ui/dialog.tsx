@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react';
 
 import { cn } from '@/lib/utils';
+import { overlayFade } from './overlay-styles';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -10,23 +11,19 @@ export const DialogClose = DialogPrimitive.Close;
 
 const DIALOG_LAYOUT = {
   modal: cn(
-    'fixed inset-x-0 bottom-0 z-drawer flex max-h-[92dvh] flex-col gap-4 overflow-y-auto rounded-t-xl border border-border bg-background p-5 shadow-lg',
-    'sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl',
+    'fixed inset-x-0 bottom-0 z-drawer flex max-h-[92dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-xl border border-border bg-card p-5 text-card-foreground shadow-lg',
+    'sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl',
   ),
   drawer: cn(
-    'fixed inset-y-0 left-0 right-auto top-0 z-drawer flex h-dvh w-[min(18rem,88vw)] max-h-none translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none border border-y-0 border-l-0 border-border bg-background p-0 shadow-lg',
+    'fixed inset-y-0 left-0 right-auto top-0 z-drawer flex h-dvh w-[min(18rem,88vw)] max-h-none translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto overscroll-contain rounded-none border-r border-border bg-card p-0 text-card-foreground shadow-lg',
     'sm:left-0 sm:top-0 sm:max-w-[18rem] sm:translate-x-0 sm:translate-y-0 sm:rounded-none',
   ),
 } as const;
 
 const DIALOG_MOTION = {
-  base: cn(
-    'data-[state=open]:animate-in data-[state=closed]:animate-out',
-    'data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
-  ),
   modal: cn(
     'data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:slide-out-to-bottom-2',
-    'sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:zoom-out-95',
+    'sm:data-[state=open]:zoom-in-[0.98] sm:data-[state=closed]:zoom-out-[0.98]',
     'sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=closed]:slide-out-to-left-1/2',
     'sm:data-[state=open]:slide-in-from-top-[48%] sm:data-[state=closed]:slide-out-to-top-[48%]',
   ),
@@ -47,12 +44,12 @@ export const DialogContent = forwardRef<
   DialogContentProps
 >(({ className, children, closeLabel, variant = 'modal', hideClose = false, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-drawer-backdrop bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+    <DialogPrimitive.Overlay className={cn('fixed inset-0 z-drawer-backdrop bg-structural/45 dark:bg-black/60', overlayFade)} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
         DIALOG_LAYOUT[variant],
-        DIALOG_MOTION.base,
+        overlayFade,
         DIALOG_MOTION[variant],
         className,
       )}
@@ -61,7 +58,7 @@ export const DialogContent = forwardRef<
       {children}
       {hideClose ? null : <DialogPrimitive.Close
         aria-label={closeLabel}
-        className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:fine)]:right-3 [@media(pointer:fine)]:top-3 [@media(pointer:fine)]:size-9"
       >
         <X aria-hidden="true" className="size-4" />
       </DialogPrimitive.Close>}
@@ -80,7 +77,7 @@ export const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-lg font-semibold tracking-[-0.01em]', className)}
+    className={cn('text-subheading font-semibold text-ink [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ));
@@ -92,7 +89,7 @@ export const DialogDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-sm text-muted-foreground', className)}
+    className={cn('text-control text-muted-foreground [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ));
@@ -101,7 +98,7 @@ DialogDescription.displayName = 'DialogDescription';
 export function DialogFooter({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
   return (
     <div
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn('flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end', className)}
       {...props}
     />
   );

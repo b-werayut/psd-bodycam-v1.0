@@ -94,13 +94,14 @@ describe('LiveMapPage', () => {
   });
   afterEach(() => signOut());
 
-  it('opens an offline camera without a position from the card details action', async () => {
+  it('opens an offline camera without a position from its row', async () => {
     const user = userEvent.setup();
     renderPage();
     const card = within(screen.getByRole('list', { name: 'รายการกล้อง' })).getByRole('button', { name: 'แสดง SIM-0002 บนแผนที่' });
     expect(within(card).getByText('ออฟไลน์')).toBeInTheDocument();
     expect(screen.queryByText('กล้องออฟไลน์ ตำแหน่งอาจไม่เป็นปัจจุบัน')).not.toBeInTheDocument();
-    await user.click(within(card).getByText('คลิก เพื่อดูข้อมูลกล้อง'));
+    await user.click(card);
+    expect(card).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
   });
 

@@ -116,6 +116,22 @@ describe('DateRangePicker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('moves day focus with the keyboard and returns focus to the trigger after selection', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const from = new Date(2026, 8, 9);
+    const to = new Date(2026, 8, 10);
+    render(<Harness initial={{ from, to }} onChange={onChange} />);
+    const trigger = screen.getByRole('button', { name: 'Date range' });
+    await user.click(trigger);
+    await user.click(dayButton(from));
+    await user.keyboard('{ArrowRight}');
+    expect(dayButton(to)).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith({ from, to });
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it('keeps every day and month reachable without limits', async () => {
     render(<Harness initial={{ from: new Date(2026, 8, 9), to: new Date(2026, 8, 10) }} onChange={vi.fn()} />);
 

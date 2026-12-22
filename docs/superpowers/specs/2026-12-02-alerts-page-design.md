@@ -116,7 +116,7 @@ feature ใหม่ `client/src/features/alerts/` (ชื่อตามข้�
 - จอแคบ (375 px): ปุ่มลงบรรทัดใหม่ ไม่มี scroll แนวนอน · target ≥ 44 px
 
 ### 6.3 ระฆังบน header
-- `AppHeader` เพิ่มปุ่มระฆัง (ผู้มี `alerts:view`) ลิงก์ไป `/notifications?status=1` · ตัวเลข = `counts.new` (แสดง `99+` เมื่อเกิน) · 0 ⇒ ไม่มีจุดตัวเลข · `aria-label` "แจ้งเตือน มี N รายการใหม่"
+- `AppHeader` เพิ่มปุ่มระฆัง (ผู้มี `alerts:view`) กดแล้วเปิด dropdown รายการใหม่ (`AlertInbox` · 2026-12-22 เดิมเป็นลิงก์) ที่มีลิงก์ "ดูการแจ้งเตือนทั้งหมด" ไป `/notifications?status=1` · ตัวเลข = `counts.new` (แสดง `99+` เมื่อเกิน) · 0 ⇒ ไม่มีจุดตัวเลข · `aria-label` "แจ้งเตือน มี N รายการใหม่"
 - sidebar ไม่มีตัวเลข (ผู้ออกแบบ: ระฆังเห็นทุกขนาดจออยู่แล้ว)
 
 ### 6.4 Realtime + การ refetch

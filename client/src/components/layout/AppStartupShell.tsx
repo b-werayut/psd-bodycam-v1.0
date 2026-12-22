@@ -2,8 +2,8 @@ import { BrandMark } from '@/components/BrandMark';
 
 export function AppStartupShell({ label }: { label: string }) {
   return (
-    <div className="flex min-h-dvh bg-background">
-      <div aria-hidden="true" className="hidden w-[232px] shrink-0 border-r border-sidebar-hover bg-sidebar lg:block">
+    <div className="app-shell flex bg-background">
+      <div aria-hidden="true" className="hidden w-[232px] shrink-0 border-r border-border bg-card lg:block">
         <BrandMark />
       </div>
       <div className="min-w-0 flex-1">

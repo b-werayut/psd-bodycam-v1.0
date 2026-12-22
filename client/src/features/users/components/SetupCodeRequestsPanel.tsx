@@ -54,18 +54,18 @@ function SetupCodeRequestsList({ issuing, onIssue }: Props) {
         <ul className="divide-y divide-border">
           {requests.map((request) => (
             <li key={request.userId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium">{request.displayName || request.username}</span>
+              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+                <span className="font-semibold text-ink">{request.displayName || request.username}</span>
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
                   <span className="nwl-mono">{request.username}</span>
                   <span>{request.roleName}</span>
                   <span>{formatDateTime(request.requestedAt, language)}</span>
                 </span>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 flex-wrap gap-2 max-sm:[&>button]:flex-1">
                 <Button
                   variant="outline"
-                  className="min-h-11"
+                  className="whitespace-normal px-3"
                   disabled={dismiss.isPending || issuing}
                   aria-label={t('users.setupRequest.dismiss', { name: request.username })}
                   onClick={() =>
@@ -80,7 +80,7 @@ function SetupCodeRequestsList({ issuing, onIssue }: Props) {
                   {t('users.setupRequest.dismissShort')}
                 </Button>
                 <Button
-                  className="min-h-11"
+                  className="whitespace-normal px-3"
                   disabled={dismiss.isPending || issuing}
                   aria-label={t('users.setup.issue', { name: request.username })}
                   onClick={() => onIssue({ id: request.userId, username: request.username })}

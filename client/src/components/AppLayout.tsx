@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from './ui/dialog';
 
-const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall']);
+const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall', '/evidence']);
 
 function AppLayoutContent() {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
@@ -31,7 +31,11 @@ function AppLayoutContent() {
 
   useEffect(() => {
     setMobileNavigationOpen(false);
-    mainRef.current?.focus({ preventScroll: true });
+    const main = mainRef.current;
+    if (main) {
+      main.scrollTop = 0;
+      main.focus({ preventScroll: true });
+    }
   }, [location.pathname]);
 
   const notice = useAuthStore((state) => state.notice);
@@ -44,10 +48,7 @@ function AppLayoutContent() {
   }, [notice, signedIn, consumeNotice, t]);
 
   return (
-    <div className={cn(
-      'operations-theme flex flex-col bg-background text-foreground lg:flex-row',
-      isFullBleedRoute ? 'h-dvh overflow-hidden' : 'min-h-dvh',
-    )}>
+    <div className="operations-theme app-shell flex flex-col bg-background text-foreground lg:flex-row">
       <a
         href="#main-content"
         className="fixed left-3 top-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:translate-y-0"
@@ -65,13 +66,13 @@ function AppLayoutContent() {
             ref={mainRef}
             tabIndex={-1}
             className={cn(
-              'app-page-content min-w-0 flex-1 outline-none',
+              'app-page-content min-h-0 min-w-0 flex-1 outline-none',
               isFullBleedRoute
-                ? 'flex min-h-0 flex-col overflow-hidden p-0 [&>*]:flex-1'
-                : 'px-4 py-4 sm:px-5 xl:px-6',
+                ? 'flex flex-col overflow-hidden p-0 [&>*]:flex-1'
+                : 'overflow-y-auto px-4 py-4 sm:px-5 xl:px-6 xl:py-5',
             )}
           >
-            <PageTransition transitionKey={location.pathname} className={isFullBleedRoute ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+            <PageTransition transitionKey={location.pathname} className={isFullBleedRoute ? 'flex min-h-0 flex-1 flex-col' : 'h-auto min-h-full'}>
               <Outlet />
             </PageTransition>
           </main>

@@ -13,10 +13,11 @@ const ENDPOINT_KIND = {
   end: { labelKey: 'tracking.history.end', dot: 'bg-destructive' },
 } as const;
 
-export function RouteSummary({ route, stops, onFocus }: {
+export function RouteSummary({ route, stops, onFocus, selected }: {
   route: RouteHistory;
   stops: number;
-  onFocus: (point: [number, number]) => void;
+  selected?: string | null;
+  onFocus: (point: [number, number], kind: keyof typeof ENDPOINT_KIND) => void;
 }) {
   const { t, language } = useLanguage();
   const endpoints = (['start', 'end'] as const).flatMap((kind) => {
@@ -28,39 +29,39 @@ export function RouteSummary({ route, stops, onFocus }: {
 
   return (
     <section data-slot="route-summary" aria-label={t('tracking.history.routeSummary')}
-      className="overflow-hidden rounded-lg border border-border bg-muted/40">
+      className="overflow-hidden rounded-lg border border-border bg-card">
       {endpoints.length ? (
-        <ol className="flex flex-col px-1 py-1.5">
+        <ol className="flex flex-col divide-y divide-border">
           {endpoints.map(({ kind, point }, index) => {
             const label = t(ENDPOINT_KIND[kind].labelKey);
             return (
-              <li key={kind} data-kind={kind} className="relative pl-6">
+              <li key={kind} data-kind={kind} className={cn('relative pl-6 transition-colors motion-reduce:transition-none', selected === kind ? 'bg-accent' : 'hover:bg-muted/60')}>
                 <span aria-hidden="true"
-                  className={cn('absolute left-2 top-3.5 size-2.5 rounded-full ring-2 ring-card', ENDPOINT_KIND[kind].dot)} />
+                  className={cn('absolute left-3 top-3 size-2.5 rounded-full ring-2 ring-card', ENDPOINT_KIND[kind].dot)} />
                 {index < endpoints.length - 1 ? (
-                  <span aria-hidden="true" className="absolute bottom-0 left-[0.8125rem] top-7 w-px bg-border" />
+                  <span aria-hidden="true" className="absolute bottom-0 left-4 top-6 w-px bg-border" />
                 ) : null}
-                <button type="button" onClick={() => onFocus([point.lat, point.lng])}
-                  className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 pt-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <span className="font-medium">{label}</span>
+                <button type="button" aria-pressed={selected === kind} onClick={() => onFocus([point.lat, point.lng], kind)}
+                  className="flex w-full items-baseline justify-between gap-2 rounded-md px-2 pt-1.5 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring">
+                  <span className="shrink-0 font-medium">{label}</span>
                   <time dateTime={point.at} className="text-xs tabular-nums text-muted-foreground">{clock(point)}</time>
                 </button>
-                <CoordinatesCopy lat={point.lat} lng={point.lng} label={label} className="px-2 pb-1.5 text-muted-foreground" />
+                <CoordinatesCopy lat={point.lat} lng={point.lng} label={label} className="px-2 pb-1 text-muted-foreground" />
               </li>
             );
           })}
         </ol>
       ) : null}
-      <dl className={cn('grid grid-cols-2', endpoints.length && 'border-t border-border')}>
-        <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+      <dl className={cn('grid grid-cols-2 bg-muted/40', endpoints.length && 'border-t border-border')}>
+        <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
           <dt className="text-caption text-muted-foreground">{t('tracking.history.totalDistanceLabel')}</dt>
-          <dd className="text-base font-semibold tabular-nums">
+          <dd className="text-base font-semibold tabular-nums text-ink">
             {distanceText(route.totalDistanceM, route.totalDistanceApprox, language)}
           </dd>
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5 border-l border-border px-3 py-2.5">
+        <div className="flex min-w-0 flex-col gap-0.5 border-l border-border px-3 py-2">
           <dt className="text-caption text-muted-foreground">{t('tracking.history.stopCountLabel')}</dt>
-          <dd className="text-base font-semibold tabular-nums">{t('tracking.history.stopCount', { stops })}</dd>
+          <dd className="text-base font-semibold tabular-nums text-ink">{t('tracking.history.stopCount', { stops })}</dd>
         </div>
       </dl>
     </section>

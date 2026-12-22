@@ -44,7 +44,7 @@ function DetailSection({ title, children, className, actions, headingLevel }: {
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return <section role="region" aria-labelledby={id} className={cn('min-w-0', className)}>
     <div className="flex items-baseline justify-between gap-3">
-      <Heading id={id} className="text-subheading font-semibold">{title}</Heading>
+      <Heading id={id} className="text-subheading font-semibold text-ink">{title}</Heading>
       {actions}
     </div>
     <div className="mt-3">{children}</div>
@@ -110,8 +110,8 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
     : none;
 
   return (
-    <div className={cn('grid min-h-0 min-w-0', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog && 'lg:h-full')}>
-      <div className={cn('min-w-0 space-y-4 p-4', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
+    <div className={cn('grid min-h-0 min-w-0 bg-card', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog ? 'lg:h-full' : 'overflow-hidden rounded-xl border border-border')}>
+      <div className={cn('min-w-0 space-y-4 p-4 sm:p-5', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
           <dl className="space-y-1.5">
             <Field label={t('workOrders.detail.field.site')}>{(booking.detail ? booking.site.name : booking.siteName) ?? none}</Field>
@@ -126,7 +126,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
               <Field label={t('workOrders.detail.field.checkOut')}>{dt(full.checkOutAt)}</Field>
             </> : null}
           </dl>
-          <dl className="mt-4 space-y-1.5">
+          <dl className="mt-4 space-y-1.5 border-t border-border pt-4 tabular-nums">
             <Field label={t('workOrders.detail.field.bookingNo')}>{booking.externalJobNo ?? none}</Field>
             <Field label={t('workOrders.detail.field.doNo')}>{booking.doNo ?? none}</Field>
             <Field label={t('workOrders.detail.field.shNo')}>{booking.shNo ?? none}</Field>

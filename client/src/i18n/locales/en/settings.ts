@@ -1,6 +1,11 @@
 export const settings = {
   'settings.title': 'System settings',
   'settings.description': 'Shared settings for sign-in, camera tracking and live video',
+  'settings.categories': 'Category',
+  'settings.all': 'All',
+  'settings.saveAction': 'Save',
+  'settings.saving': 'Saving',
+  'settings.autoSave': 'Changes save immediately',
   'settings.warnTitle': 'Changes affect the whole system',
   'settings.warnBody':
     'Check values before saving. Changes apply to subsequent operations. The system records who made each change and when.',

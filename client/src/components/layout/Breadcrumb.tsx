@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { useLanguage } from '@/i18n/useLanguage';
-import { NAV_ITEMS, type NavItem } from '@/app/nav';
+import { isNavItemActive, NAV_ITEMS, type NavItem } from '@/app/nav';
 
 export function Breadcrumb() {
   const { pathname } = useLocation();
@@ -10,7 +10,7 @@ export function Breadcrumb() {
   const home = { label: t('breadcrumb.home'), to: '/' };
   const match = NAV_ITEMS.filter(
     (item): item is NavItem & { to: string } =>
-      !!item.to && item.to !== '/' && pathname.startsWith(item.to),
+      !!item.to && item.to !== '/' && isNavItemActive(item, pathname),
   ).sort((a, b) => b.to.length - a.to.length)[0];
 
   const trail = match
@@ -18,7 +18,7 @@ export function Breadcrumb() {
     : [home];
 
   return (
-    <nav aria-label={t('breadcrumb.label')} className="min-w-0">
+    <nav aria-label={t('breadcrumb.label')} className="min-w-0 max-[439px]:sr-only">
       <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
         {trail.map((crumb, index) => {
           const isCurrent = index === trail.length - 1;
@@ -30,7 +30,7 @@ export function Breadcrumb() {
                 </span>
               ) : null}
               {isCurrent ? (
-                <span aria-current="page" className="truncate font-medium text-foreground">
+                <span aria-current="page" className="truncate font-semibold text-ink">
                   {crumb.label}
                 </span>
               ) : (

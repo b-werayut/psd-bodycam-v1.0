@@ -24,16 +24,20 @@ export function CameraStatusSummary({
   ];
 
   return (
-    <section aria-label={t('dashboard.metrics')} className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <section
+      aria-label={t('dashboard.metrics')}
+      className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-5 md:py-3"
+    >
       {items.map((item) => (
-        <div key={item.key} className="min-w-0">
-          <MetricSummary
-            label={item.label}
-            value={item.value}
-            icon={item.icon}
-            tone={item.tone}
-          />
-        </div>
+        <MetricSummary
+          key={item.key}
+          emphasis
+          label={item.label}
+          value={item.value}
+          icon={item.icon}
+          tone={item.tone}
+          className="rounded-none border-0 px-3 py-2 max-md:first:col-span-2 max-md:[&:not(:first-child)]:border-t max-md:odd:border-l max-md:first:border-l-0 sm:gap-2 sm:px-3 md:border-l md:py-0.5 md:first:border-l-0 xl:gap-3 xl:px-6"
+        />
       ))}
     </section>
   );

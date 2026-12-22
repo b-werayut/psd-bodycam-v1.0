@@ -8,7 +8,7 @@ const result = (tag: string): DashboardOverview => ({
   cameras: { total: 0, online: 0, offline: 0, unknown: 0 },
   activeSessions: [],
   workOrders: { planned: 0, open: 0, closedToday: 0, cancelledToday: 0 },
-  usage: { days: [], topCameras: [] },
+  usage: { days: [], topCameras: [], totalSessions: 0 },
 });
 
 describe('DashboardService overview memo', () => {
@@ -111,6 +111,7 @@ describe('DashboardService overview data', () => {
     const overview = await new DashboardService(db as never, display as never).overview();
 
     expect(overview.cameras).toEqual({ total: 1, online: 0, offline: 0, unknown: 1 });
+    expect(overview.usage.totalSessions).toBe(1);
     expect(overview.usage.topCameras).toEqual([
       { deviceId: '77', deviceCode: '77', deviceName: null, usageSeconds: 3600, sessions: 1 },
     ]);

@@ -1,10 +1,11 @@
 import { Bell } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { AlertInbox } from '@/features/alerts/AlertInbox';
 import { useAlertCounts } from '@/features/alerts/alertQueries';
-import { useActivationRequests } from '@/features/users/activationQueries';
-import { useSetupCodeRequests } from '@/features/users/setupCodeRequestQueries';
+import { useOpenUserRequests } from '@/features/users/useOpenUserRequests';
 import { useLanguage } from '@/i18n/useLanguage';
 import { usePermission } from '@/lib/usePermission';
 
@@ -18,34 +19,41 @@ export function AlertBell() {
 
 function AlertBellButton() {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
   const counts = useAlertCounts();
-  const activation = useActivationRequests();
-  const setupCode = useSetupCodeRequests();
-  const count =
-    (counts.data?.new ?? 0) +
-    (activation.data?.data.length ?? 0) +
-    (activation.data?.awaitingCode.length ?? 0) +
-    (setupCode.data?.length ?? 0);
+  const requests = useOpenUserRequests();
+  const count = (counts.data?.new ?? 0) + requests.count;
   const label = count > 0 ? t('alerts.bellWithCount', { count }) : t('alerts.bell');
 
   return (
-    <Button
-      asChild
-      variant="ghost"
-      size="icon"
-      className="relative size-10 [@media(pointer:coarse)]:size-11"
-    >
-      <Link viewTransition to="/notifications?status=1" aria-label={label}>
-        <Bell aria-hidden="true" size={18} strokeWidth={1.5} />
-        {count > 0 ? (
-          <span
-            aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none tabular-nums text-destructive-foreground ring-2 ring-card"
-          >
-            {count > BADGE_CAP ? `${BADGE_CAP}+` : count}
-          </span>
-        ) : null}
-      </Link>
-    </Button>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          className="relative size-10 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [@media(pointer:coarse)]:size-11"
+        >
+          <Bell aria-hidden="true" className="size-[18px]" strokeWidth={1.5} />
+          {count > 0 ? (
+            <span
+              aria-hidden="true"
+              className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none tabular-nums text-destructive-foreground ring-2 ring-card"
+            >
+              {count > BADGE_CAP ? `${BADGE_CAP}+` : count}
+            </span>
+          ) : null}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-labelledby={titleId}
+        className="operations-theme flex max-h-[min(34rem,var(--radix-popover-content-available-height))] w-[26rem] flex-col overflow-hidden"
+      >
+        <AlertInbox titleId={titleId} onClose={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
   );
 }

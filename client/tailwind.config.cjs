@@ -83,16 +83,10 @@ module.exports = {
           DEFAULT: oklch('--card'),
           foreground: oklch('--card-foreground'),
         },
+        ink: 'var(--heading-ink)',
         sidebar: {
-          DEFAULT: oklch('--sidebar'),
-          foreground: oklch('--sidebar-foreground'),
-          group: oklch('--sidebar-group'),
-          icon: oklch('--sidebar-icon'),
-          hover: oklch('--sidebar-hover'),
-          'hover-foreground': oklch('--sidebar-hover-foreground'),
           active: oklch('--sidebar-active'),
           'active-foreground': oklch('--sidebar-active-foreground'),
-          indicator: oklch('--sidebar-indicator'),
           disabled: oklch('--sidebar-disabled'),
         },
       },
@@ -163,5 +157,11 @@ module.exports = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [
+    require('tailwindcss-animate'),
+    ({ addVariant }) => {
+      addVariant('short-panel', '@media (max-width: 1023px) and (max-height: 700px)');
+      addVariant('short-landscape', '@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px)');
+    },
+  ],
 };

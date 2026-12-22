@@ -102,7 +102,7 @@ describe('UsersRealtimeBridge', () => {
     expect(alert.mock.calls.map((call) => call[1])).toEqual(['สมชาย', undefined]);
   });
 
-  it('toasts a new code request and opens the notifications page for alert viewers', () => {
+  it('toasts a new code request and opens the requests tab of the notifications page for alert viewers', () => {
     signIn(['users:manage', 'alerts:view']);
     setup();
 
@@ -114,7 +114,7 @@ describe('UsersRealtimeBridge', () => {
       { label: 'ดูรายการ', onClick: expect.any(Function) },
     );
     alert.mock.calls[0][2].onClick();
-    expect(navigate).toHaveBeenCalledWith('/notifications');
+    expect(navigate).toHaveBeenCalledWith('/notifications?status=requests');
   });
 
   it('opens the users page for a new code request when alerts are hidden', () => {

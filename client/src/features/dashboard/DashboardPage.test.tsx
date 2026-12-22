@@ -24,7 +24,7 @@ vi.mock('./dashboard.api', async (importOriginal) => {
 });
 
 const day = (n: number, usageSeconds: number, camerasUsed = 0) => ({
-  date: `2026-11-${String(25 + n).padStart(2, '0')}`,
+  date: new Date(Date.UTC(2026, 10, 25 + n)).toISOString().slice(0, 10),
   usageSeconds,
   camerasUsed,
   sessions: camerasUsed,
@@ -46,6 +46,7 @@ const overview = (over: Partial<DashboardOverview> = {}): DashboardOverview => (
   ],
   workOrders: { planned: 2, open: 1, closedToday: 3, cancelledToday: 4 },
   usage: {
+    totalSessions: 6,
     days: [day(0, 3600, 1), day(1, 7200, 2), day(2, 0), day(3, 1800, 1), day(4, 0), day(5, 0), day(6, 36000, 3)],
     topCameras: [
       { deviceId: '10', deviceCode: '1000027', deviceName: 'Bodytest', usageSeconds: 51120, sessions: 9 },
@@ -59,7 +60,7 @@ const emptyOverview = (): DashboardOverview =>
     cameras: { total: 0, online: 0, offline: 0, unknown: 0 },
     activeSessions: [],
     workOrders: { planned: 0, open: 0, closedToday: 0, cancelledToday: 0 },
-    usage: { days: [0, 1, 2, 3, 4, 5, 6].map((n) => day(n, 0)), topCameras: [] },
+    usage: { days: [0, 1, 2, 3, 4, 5, 6].map((n) => day(n, 0)), topCameras: [], totalSessions: 0 },
   });
 
 const ALL = ['dashboard:view', 'tracking:view', 'work-orders:read', 'streaming:view-live'];
@@ -136,6 +137,12 @@ describe('DashboardPage', () => {
     const top = screen.getByRole('region', { name: 'กล้องที่ใช้งานมากสุด (7 วัน)' });
     expect(within(top).getByText(/1000027/)).toBeInTheDocument();
     expect(within(top).getByText('14 ชม. 12 นาที · 9 ครั้ง')).toBeInTheDocument();
+
+    const summary = within(screen.getByLabelText('สรุปการใช้งานกล้อง 7 วัน'));
+    expect(summary.getByText('13 ชม. 30 นาที')).toBeInTheDocument();
+    expect(summary.getByText('1 ชม. 56 นาที')).toBeInTheDocument();
+    expect(summary.getByText(/1 ธ.ค. · 10 ชม./)).toBeInTheDocument();
+    expect(summary.getByText('6 ครั้ง')).toBeInTheDocument();
   });
 
   it('Review Focus 2: empty overview renders every panel\'s empty state ("ยังไม่มีกล้องที่กำลังใช้งาน" and zero bars)', async () => {
@@ -148,6 +155,9 @@ describe('DashboardPage', () => {
     expect(bars).toHaveLength(7);
     bars.forEach((bar) => expect(bar.getAttribute('aria-label')).toContain('0 นาที'));
     expect(screen.getByText('ยังไม่มีการใช้งานกล้องใน 7 วันที่ผ่านมา')).toBeInTheDocument();
+    const summary = within(screen.getByLabelText('สรุปการใช้งานกล้อง 7 วัน'));
+    expect(summary.getByText('—')).toBeInTheDocument();
+    expect(summary.getByText('0 ครั้ง')).toBeInTheDocument();
   });
 
   it('automatically recovers from an initial loading error without a retry button', async () => {

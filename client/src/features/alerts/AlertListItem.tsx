@@ -1,32 +1,15 @@
-import { Info, Loader2, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
+import { useId } from 'react';
 
-import { StatusBadge } from '@/components/command-center/StatusBadge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { Translate } from '@/i18n/LanguageProvider';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatDateTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import type { AlertAction, AlertRow } from './alerts.api';
-import { severityTone, type SeverityTone } from './alertView';
-
-const SEVERITY_LABEL: Readonly<Record<SeverityTone, TranslationKey>> = {
-  destructive: 'alerts.severity.3',
-  warning: 'alerts.severity.2',
-  info: 'alerts.severity.1',
-};
-
-const SEVERITY_ICON: Readonly<Record<SeverityTone, LucideIcon>> = {
-  destructive: OctagonAlert,
-  warning: TriangleAlert,
-  info: Info,
-};
-
-const ICON_TONE: Readonly<Record<SeverityTone, string>> = {
-  destructive: 'bg-destructive/10 text-destructive',
-  warning: 'bg-warning/15 text-warning-foreground',
-  info: 'bg-info/10 text-info',
-};
+import { SEVERITY_ICON, SEVERITY_LABEL, SEVERITY_SURFACE } from './alertSeverity';
+import { alertCameraText, severityTone } from './alertView';
 
 const ACTION_LABEL: Readonly<Record<AlertAction, TranslationKey>> = {
   acknowledge: 'alerts.action.acknowledge',
@@ -49,56 +32,68 @@ export function AlertListItem({ alert, busy, onAcknowledge, onResolve }: AlertLi
   const when = (value: string) => formatDateTime(value, language);
   const actions = ACTION_ORDER.filter((action) => alert.availableActions.includes(action));
   const handlers: Record<AlertAction, () => void> = { acknowledge: onAcknowledge, resolve: onResolve };
-  const camera = alert.device ? cameraText(alert.device, t) : null;
+  const camera = alert.device ? alertCameraText(alert.device, t) : null;
+
+  const titleId = useId();
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 gap-3">
-        <span
-          aria-hidden="true"
-          className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg', ICON_TONE[tone])}
-        >
-          <Icon size={16} strokeWidth={1.75} />
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <StatusBadge tone={tone}>{t(SEVERITY_LABEL[tone])}</StatusBadge>
-          <h2 className="break-words text-control font-semibold text-foreground">{alert.title}</h2>
-          {alert.message ? (
-            <p className="max-w-[80ch] break-words text-sm leading-6 text-muted-foreground">{alert.message}</p>
-          ) : null}
-          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-            {camera ? <span>{camera}</span> : null}
-            <span>{t('alerts.meta.occurred', { time: when(alert.occurredAt) })}</span>
+    <li className="alert-row transition-colors hover:bg-muted/40 focus-within:bg-muted/40 motion-reduce:transition-none">
+      <Badge
+        variant="outline"
+        data-severity={tone}
+        className={cn('w-fit gap-1.5 rounded-md border-transparent px-2 py-1 font-medium leading-4', SEVERITY_SURFACE[tone])}
+      >
+        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+        {t(SEVERITY_LABEL[tone])}
+      </Badge>
+
+      <div className="alert-event min-w-0 space-y-0.5">
+        <h2 id={titleId} className="text-control font-semibold text-ink">{alert.title}</h2>
+        {alert.message ? (
+          <p className="max-w-[80ch] text-control leading-5 text-muted-foreground">{alert.message}</p>
+        ) : null}
+        {alert.acknowledgedAt ? (
+          <p className="text-xs text-muted-foreground">
+            {t('alerts.meta.acknowledged', {
+              name: alert.acknowledgedBy?.name ?? '-',
+              time: when(alert.acknowledgedAt),
+            })}
           </p>
-          {alert.acknowledgedAt ? (
-            <p className="text-xs text-muted-foreground">
-              {t('alerts.meta.acknowledged', {
-                name: alert.acknowledgedBy?.name ?? '-',
-                time: when(alert.acknowledgedAt),
-              })}
-            </p>
-          ) : null}
-          {alert.resolvedAt ? (
-            <p className="text-xs text-muted-foreground">
-              {alert.resolvedBySystem
-                ? t('alerts.meta.resolvedBySystem', { time: when(alert.resolvedAt) })
-                : t('alerts.meta.resolved', {
-                    name: alert.resolvedBy?.name ?? '-',
-                    time: when(alert.resolvedAt),
-                  })}
-            </p>
-          ) : null}
-        </div>
+        ) : null}
+        {alert.resolvedAt ? (
+          <p className="text-xs text-muted-foreground">
+            {alert.resolvedBySystem
+              ? t('alerts.meta.resolvedBySystem', { time: when(alert.resolvedAt) })
+              : t('alerts.meta.resolved', {
+                  name: alert.resolvedBy?.name ?? '-',
+                  time: when(alert.resolvedAt),
+                })}
+          </p>
+        ) : null}
       </div>
 
+      <p className="alert-source min-w-0 space-y-0.5">
+        {camera ? <span className="block text-control font-medium">{camera}</span> : null}
+        <time dateTime={alert.occurredAt} className="block text-caption tabular-nums text-muted-foreground">
+          {t('alerts.meta.occurred', { time: when(alert.occurredAt) })}
+        </time>
+      </p>
+
       {actions.length > 0 ? (
-        <div className="flex flex-wrap gap-2 pl-11 sm:shrink-0 sm:justify-end sm:pl-0">
+        <div role="group" aria-labelledby={titleId} className="alert-actions flex flex-wrap justify-end gap-2">
           {actions.map((action) => (
             <Button
               key={action}
               type="button"
-              variant="outline"
-              className="min-h-11"
+              variant={action === 'acknowledge' ? 'secondary' : 'outline'}
+              size="sm"
+              className={cn(
+                'gap-1.5 px-3 aria-disabled:cursor-wait aria-disabled:opacity-60',
+                action === 'acknowledge'
+                  ? 'bg-accent text-accent-foreground hover:bg-primary hover:text-primary-foreground'
+                  : 'border-border bg-card font-medium',
+              )}
+              aria-busy={busy === action || undefined}
               aria-disabled={busy !== null || undefined}
               onClick={() => {
                 if (busy === null) handlers[action]();
@@ -106,6 +101,8 @@ export function AlertListItem({ alert, busy, onAcknowledge, onResolve }: AlertLi
             >
               {busy === action ? (
                 <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+              ) : action === 'acknowledge' ? (
+                <Check aria-hidden="true" />
               ) : null}
               {t(ACTION_LABEL[action])}
             </Button>
@@ -114,15 +111,4 @@ export function AlertListItem({ alert, busy, onAcknowledge, onResolve }: AlertLi
       ) : null}
     </li>
   );
-}
-
-function cameraText(
-  device: NonNullable<AlertRow['device']>,
-  t: Translate,
-): string {
-  const code = device.code ?? device.name ?? device.id;
-  if (device.name && device.code && device.name !== device.code) {
-    return t('alerts.meta.camera', { code: device.code, name: device.name });
-  }
-  return t('alerts.meta.cameraCode', { code });
 }
