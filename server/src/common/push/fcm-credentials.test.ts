@@ -63,7 +63,7 @@ describe('resolveFcmCredentials', () => {
     const creds = resolveFcmCredentials({
       FCM_PROJECT_ID: 'p',
       FCM_CLIENT_EMAIL: 'e@x.iam.gserviceaccount.com',
-      FCM_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----\\n',
+      FCM_PRIVATE_KEY: SA.private_key.replaceAll('\n', '\\n'),
     });
     expect(creds.privateKey.split('\n').length).toBeGreaterThan(2);
     expect(creds.privateKey).not.toContain('\\n');

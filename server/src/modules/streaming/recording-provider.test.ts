@@ -7,7 +7,7 @@ import { RecordingProvider, parseRecordings } from './recording-provider';
 
 type Recorded = { url: string; headers: IncomingMessage['headers']; body: string };
 
-const KEY = 'test-dss-api-key-0123456789abcdef';
+const KEY = 'test-key-test-key-test-key-test-key';
 const calls: Recorded[] = [];
 let server: Server;
 let baseUrl: string;

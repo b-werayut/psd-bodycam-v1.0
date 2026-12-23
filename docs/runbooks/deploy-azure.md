@@ -15,6 +15,9 @@
 - pipeline รัน `npm run coverage`
   - backend = `scripts/ci-coverage.ts`: เปิด postgres + redis เป็น container ชั่วคราว (agent ต้องมี Docker) → `db:prepare:test` → unit + integration → รวม coverage เป็น `coverage/lcov.info`, junit อยู่ที่ `test-results/`; coverage รวมต่ำกว่า 100% (statements / branches / functions / lines) ⇒ ล้ม พร้อมรายชื่อไฟล์ที่ไม่ถึง
   - frontend = `vitest run --coverage` + junit; threshold 100% ทั้ง 4 ตัวใน `vite.config.ts`
+- pipeline สแกนหา secret ด้วย gitleaks ทั้งประวัติ commit และรายงานแต่ละจุดเป็น test ที่ไม่ผ่านในแท็บ Tests (`<rule> has detected a secret in file …`)
+  - `server/.gitleaksignore` ยกเว้นเฉพาะจุดที่ตรวจแล้วว่าเป็นค่าปลอมใน test หรือสแกนผิด บรรทัดละ 1 จุด รูปแบบ `<commit ของ repo บน Azure>:<ไฟล์>:<rule>:<บรรทัด>` · จุดใหม่ยังถูกจับตามปกติ
+  - เจอจุดใหม่: ถ้าเป็น secret จริง ให้เปลี่ยน secret นั้นทันที ห้ามใส่ในไฟล์ยกเว้น · ถ้าเป็นค่าปลอม ให้เปลี่ยนค่าใน test ไม่ให้เหมือน key จริง (เช่น `test-key-test-key-…`) แล้วเพิ่ม fingerprint ของ commit เดิม
 
 ## 2. เตรียมก่อน deploy ครั้งแรก (ทำครั้งเดียว)
 

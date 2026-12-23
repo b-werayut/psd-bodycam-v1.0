@@ -172,7 +172,7 @@ describe('parseDssDeviceList', () => {
 });
 
 type Recorded = { method: string; url: string; headers: IncomingMessage['headers']; body: string };
-const KEY = 'test-dss-api-key-0123456789abcdef';
+const KEY = 'test-key-test-key-test-key-test-key';
 const calls: Recorded[] = [];
 let handler: (req: IncomingMessage, res: ServerResponse) => void;
 let server: Server;

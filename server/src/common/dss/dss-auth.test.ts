@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyDssBearer } from '../../test/dss-token';
 import { dssAuthorizationHeader, dssRequest } from './dss-auth';
 
-const KEY = 'test-dss-api-key-0123456789abcdef';
+const KEY = 'test-key-test-key-test-key-test-key';
 const OTHER_KEY = 'another-key-of-at-least-32-characters!';
 
 describe('dssAuthorizationHeader', () => {

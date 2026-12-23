@@ -20,7 +20,7 @@ const TALK_ID = '0123456789abcdef0123456789abcdef';
 let server: Server;
 let baseUrl: string;
 const wss = new WebSocketServer({ noServer: true });
-const KEY = 'test-dss-api-key-0123456789abcdef';
+const KEY = 'test-key-test-key-test-key-test-key';
 const calls: { start: Recorded[]; stop: Recorded[] } = { start: [], stop: [] };
 const upgrades: { url: string; authorization: string | undefined }[] = [];
 let rejectUpgrade = false;

@@ -21,7 +21,7 @@ describe('recording search startup timeout', () => {
     vi.useFakeTimers();
     vi.stubEnv('DSS_DRIVER', 'dss');
     vi.stubEnv('DSS_BASE_URL', 'http://dss.test');
-    vi.stubEnv('DSS_API_KEY', 'test-dss-api-key-0123456789abcdef');
+    vi.stubEnv('DSS_API_KEY', 'test-key-test-key-test-key-test-key');
     vi.stubEnv('DSS_TIMEOUT_MS', '10000');
   });
 
