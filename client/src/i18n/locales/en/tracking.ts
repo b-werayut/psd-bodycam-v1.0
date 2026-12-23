@@ -142,5 +142,7 @@ export const tracking = {
   'tracking.export.status.failed': 'Failed',
   'tracking.export.status.expired': 'Expired',
   'tracking.export.download': 'Download',
+  'map.zoomIn': 'Zoom in',
+  'map.zoomOut': 'Zoom out',
   'map.tileError': 'Map tiles failed to load, but camera positions still show',
 } as const;

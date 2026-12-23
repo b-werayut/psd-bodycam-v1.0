@@ -60,7 +60,7 @@
     --success: var(--status-success);
     --success-foreground: 0.99 0 0;
     --warning: var(--status-warning);
-    --warning-foreground: 0.52 0.13 78;
+    --warning-foreground: 0.46 0.10 78;
     --chart-1: var(--brand-primary);
     --chart-2: var(--status-success);
     --chart-3: var(--status-warning);
@@ -134,7 +134,7 @@
     --accent: 0.25 0.04 249;
     --accent-foreground: 0.82 0.09 249;
     --primary-foreground: 0.99 0 0;
-    --destructive-foreground: 0.99 0 0;
+    --destructive-foreground: 0.13 0.025 258;
     --warning-foreground: 0.8 0.15 82;
     --chart-1: var(--brand-link);
   }
@@ -678,6 +678,7 @@
   }
 
   .auth-glass-panel .auth-glass-field[aria-invalid='true'] {
+    --text-placeholder: var(--auth-muted-copy);
     background: oklch(var(--destructive) / 0.08);
     border-color: oklch(var(--destructive) / 0.64);
   }

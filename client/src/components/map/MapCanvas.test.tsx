@@ -1,10 +1,11 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import L from 'leaflet';
 import { useLayoutEffect } from 'react';
 import { useMap } from 'react-leaflet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { useLanguage } from '@/i18n/useLanguage';
 import { LiveMapViewport } from '@/features/tracking/components/LiveMapViewport';
 import { MapCanvas } from './MapCanvas';
 
@@ -64,11 +65,35 @@ describe('MapCanvas container resizing', () => {
     expect(observers.size).toBe(0);
   });
 
-  it('shows a notice while the base tiles fail to load and hides it after a tile loads', () => {
+  it('updates the zoom controls in place when switching languages without resetting the map', () => {
+    function LanguageSwitch() {
+      const { toggleLanguage } = useLanguage();
+      return <button onClick={toggleLanguage}>Language</button>;
+    }
+    const { container } = render(
+      <LanguageProvider>
+        <LanguageSwitch />
+        <MapCanvas zoomControlPosition="topright" />
+      </LanguageProvider>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Language' });
+    const map = container.querySelector('.leaflet-container');
+    expect(screen.getByRole('button', { name: 'ขยายแผนที่' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ย่อแผนที่' })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeInTheDocument();
+    expect(container.querySelectorAll('.leaflet-control-zoom')).toHaveLength(1);
+    expect(container.querySelector('.leaflet-container')).toBe(map);
+    fireEvent.click(toggle);
+  });
+
+  it.each(['topleft', 'topright'] as const)('keeps tile errors clear of %s zoom controls and clears them on recovery', (position) => {
     let map: L.Map | undefined;
     render(
       <LanguageProvider>
-        <MapCanvas><CaptureMap onMap={(instance) => { map = instance; }} /></MapCanvas>
+        <MapCanvas zoomControlPosition={position}><CaptureMap onMap={(instance) => { map = instance; }} /></MapCanvas>
       </LanguageProvider>,
     );
     let tiles: L.TileLayer | undefined;
@@ -77,6 +102,7 @@ describe('MapCanvas container resizing', () => {
 
     act(() => { tiles!.fire('tileerror'); });
     expect(screen.getByRole('status')).toHaveTextContent('โหลดแผนที่พื้นหลังไม่ได้');
+    expect(screen.getByRole('status')).toHaveClass(position === 'topright' ? 'right-16' : 'left-16');
 
     act(() => { tiles!.fire('tileload'); });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

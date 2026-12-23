@@ -142,5 +142,7 @@ export const tracking = {
   'tracking.export.status.failed': 'ไม่สำเร็จ',
   'tracking.export.status.expired': 'หมดอายุ',
   'tracking.export.download': 'ดาวน์โหลด',
+  'map.zoomIn': 'ขยายแผนที่',
+  'map.zoomOut': 'ย่อแผนที่',
   'map.tileError': 'โหลดแผนที่พื้นหลังไม่ได้ แต่ตำแหน่งกล้องยังแสดงตามปกติ',
 } as const;

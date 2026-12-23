@@ -31,7 +31,7 @@ export function AppSidebar({
         'overflow-hidden border-border bg-card text-foreground',
         isDrawer
           ? 'flex h-full w-full flex-col'
-          : 'hidden min-h-0 shrink-0 flex-col border-r lg:flex lg:w-[232px]',
+          : 'desktop-sidebar hidden min-h-0 shrink-0 flex-col border-r lg:flex lg:w-[232px]',
       )}
     >
       <BrandMark />

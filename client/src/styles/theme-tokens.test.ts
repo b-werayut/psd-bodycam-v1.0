@@ -120,6 +120,16 @@ describe('operations semantic theme', () => {
   );
 
   it.each([':root', '.dark'])(
+    'keeps small notification counts readable on solid danger badges in %s',
+    (selector) => {
+      const block = themeBlock(selector);
+      expect(
+        contrastRatio(oklchToken(block, 'destructive-foreground'), oklchToken(block, 'status-danger')),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each([':root', '.dark'])(
     'keeps primary and secondary copy readable on canvas and working surfaces in %s',
     (selector) => {
       const block = themeBlock(selector);

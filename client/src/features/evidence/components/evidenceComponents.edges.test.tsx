@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -80,6 +80,47 @@ describe('RecordingFileList', () => {
 });
 
 describe('RecordingSegmentsPanel', () => {
+  it('offers adjacent clips separately on touch and restores direct buttons when the track expands', async () => {
+    let resize: ResizeObserverCallback;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(element: Element) {
+        if (element.getAttribute('role') === 'group') resize = this.callback;
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    const measure = (width: number, height: number) => act(() => {
+      resize([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+    });
+    try {
+      const next = { ...segment, startAt: segment.endAt, endAt: '2026-11-25T05:00:00.000Z' };
+      const select = vi.fn();
+      const { unmount } = withLanguage(
+        <RecordingSegmentsPanel state={{ kind: 'ready', files: [segment, next] }}
+          range={{ from: '2026-11-25T00:00:00Z', to: '2026-11-26T00:00:00Z' }}
+          activeKey={`${segment.startAt}|${segment.endAt}`} selectedRange={segment} onSelect={select} />,
+      );
+      const track = within(screen.getByRole('group'));
+      measure(320, 44);
+      fireEvent.click(track.getByRole('button', { name: /เลือกจากวิดีโอ 2 ช่วง/ }));
+      const options = within(await screen.findByRole('dialog')).getAllByRole('button');
+      expect(options[0]).toHaveAttribute('aria-pressed', 'true');
+      expect(options[1]).toHaveAttribute('aria-pressed', 'false');
+      expect(select).not.toHaveBeenCalled();
+      fireEvent.click(options[1]!);
+      expect(select).toHaveBeenCalledWith(next);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      measure(1200, 44);
+      expect(track.getAllByRole('button')).toHaveLength(2);
+      measure(320, 32);
+      expect(track.getAllByRole('button')).toHaveLength(2);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('draws no bars for an empty time window and keeps ticks at the start', () => {
     const at = '2026-11-25T05:00:00.000Z';
     withLanguage(

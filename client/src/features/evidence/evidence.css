@@ -82,6 +82,17 @@
   scrollbar-color: oklch(var(--input)) transparent;
 }
 
+@media (any-pointer: coarse), (max-width: 639px) {
+  .evidence-track {
+    height: 44px;
+  }
+
+  .evidence-recordings header button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .evidence-action-footer {
   grid-area: actions;
   padding: 12px 16px;

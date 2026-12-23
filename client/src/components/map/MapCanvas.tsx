@@ -1,5 +1,6 @@
 import 'leaflet/dist/leaflet.css';
 import type { ControlPosition } from 'leaflet';
+import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 
@@ -33,15 +34,15 @@ export function MapCanvas({
   zoomControlPosition?: ControlPosition;
   children?: ReactNode;
 }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [tileFailed, setTileFailed] = useState(false);
   const tiles = tileLayerConfig();
 
   return (
     <div className={cn('relative isolate h-full min-h-[320px] w-full', className)}>
-      <MapContainer center={center} zoom={zoom} className="h-full w-full" zoomControl={false} preferCanvas>
+      <MapContainer center={center} zoom={zoom} className="map-canvas h-full w-full" zoomControl={false} preferCanvas>
         <SyncMapSize />
-        <ZoomControl position={zoomControlPosition} />
+        <ZoomControl key={language} position={zoomControlPosition} zoomInTitle={t('map.zoomIn')} zoomOutTitle={t('map.zoomOut')} />
         <TileLayer
           className="map-base-tiles"
           url={tiles.url}
@@ -53,9 +54,14 @@ export function MapCanvas({
       {tileFailed ? (
         <p
           role="status"
-          className="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm"
+          className={cn(
+            'map-tile-notice pointer-events-none absolute inset-x-3 top-3 z-[500] mx-auto flex max-w-fit items-start gap-2 rounded-lg border border-warning/40 bg-card px-3 py-2 text-caption text-card-foreground shadow-sm',
+            zoomControlPosition === 'topleft' && 'left-16',
+            zoomControlPosition === 'topright' && 'right-16 top-16 lg:left-16 lg:top-3',
+          )}
         >
-          {t('map.tileError')}
+          <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning-foreground" />
+          <span className="text-balance">{t('map.tileError')}</span>
         </p>
       ) : null}
     </div>

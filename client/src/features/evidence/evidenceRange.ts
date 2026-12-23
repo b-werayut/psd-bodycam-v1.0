@@ -53,6 +53,34 @@ export function recordingRangePosition(
   return { left: ((start - origin) / duration) * 100, width: ((end - start) / duration) * 100 };
 }
 
+type TimelineClip = { file: RecordingFile; left: number; width: number };
+
+type TimelineTarget = {
+  left: number;
+  right: number;
+  clips: [TimelineClip, ...TimelineClip[]];
+};
+
+export function timelineTargets(files: readonly RecordingFile[], range: EvidenceRange, minPercent: number): TimelineTarget[] {
+  const targets: TimelineTarget[] = [];
+  for (const file of files) {
+    const bar = recordingRangePosition(file, range);
+    if (!bar) continue;
+    const clip = { file, ...bar };
+    const previous = targets[targets.length - 1];
+    const width = Math.max(bar.width, minPercent);
+    const left = Math.min(100 - width, Math.max(previous?.right ?? 0, bar.left - (width - bar.width) / 2));
+    if (minPercent && previous && Math.min(left, bar.left) < previous.right) {
+      previous.right = Math.max(previous.right, bar.left + bar.width);
+      previous.clips.push(clip);
+    } else {
+      const start = minPercent ? left : bar.left;
+      targets.push({ left: start, right: start + width, clips: [clip] });
+    }
+  }
+  return targets;
+}
+
 export function recordingDatesFromParams(params: URLSearchParams, now: Date): RecordingDateRange | null {
   let fromDay = params.get('fromDate') ?? '', toDay = params.get('toDate') ?? '';
   if (!params.has('fromDate') && !params.has('toDate')) {

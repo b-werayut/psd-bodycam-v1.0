@@ -1,13 +1,16 @@
-import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Close as PopoverClose } from '@radix-ui/react-popover';
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useLanguage } from '@/i18n/useLanguage';
 import { cn } from '@/lib/utils';
 import { bangkokDateOf } from '@/features/tracking-history/historyRange';
 import { formatDayMonth, formatTime } from '@/lib/time';
 import type { RecordingFile } from '../../streaming/streaming.api';
-import { formatDuration, recordingRangePosition, type EvidenceRange } from '../evidenceRange';
+import { formatDuration, recordingRangePosition, timelineTargets, type EvidenceRange } from '../evidenceRange';
 import { recordingClock } from '../recordingPresentation';
+import { RecordingInterval } from './RecordingInterval';
 
 export type SegmentsState =
   | { kind: 'idle' }
@@ -16,6 +19,7 @@ export type SegmentsState =
   | { kind: 'ready'; files: RecordingFile[] };
 
 const TICKS = Array.from({ length: 9 }, (_, index) => index);
+const fileKey = (file: RecordingFile) => `${file.startAt}|${file.endAt}`;
 
 export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, selectedRange, onSelect }: {
   state: SegmentsState;
@@ -42,6 +46,22 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
   const selected = selectedRange;
   const position = selected ? recordingRangePosition(selected, range) : null;
   const timeline = useRef<HTMLDivElement>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const [minPercent, setMinPercent] = useState(0);
+  const measureTrack = useCallback((track: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    if (!track) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const { contentRect: { width, height } } of entries) {
+        setMinPercent(height >= 44 && width > 0 ? Math.min(100, height / width * 100) : 0);
+      }
+    });
+    observer.observe(track);
+    observerRef.current = observer;
+  }, []);
+
+  const isSelected = (file: RecordingFile) => activeKey === fileKey(file) &&
+    selectedRange !== null && selectedRange.startAt === file.startAt && selectedRange.endAt === file.endAt;
   const selectionStart = position?.left;
   useEffect(() => {
     const el = timeline.current;
@@ -111,23 +131,56 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
                 </div>
               ))}
             </div>
-            <div role="group" aria-label={t('evidence.timeline.label')} className="relative h-8">
+            <div ref={measureTrack} role="group" aria-label={t('evidence.timeline.label')} className="evidence-track relative h-8">
               <div aria-hidden="true" className="absolute inset-x-0 top-2 h-3 rounded-sm bg-muted" />
-              {files.map((file) => {
-                const key = `${file.startAt}|${file.endAt}`;
-                const bar = recordingRangePosition(file, range);
-                if (!bar) return null;
-                const selectedFullSegment = activeKey === key && selectedRange !== null && selectedRange.startAt === file.startAt && selectedRange.endAt === file.endAt;
-                return (
-                  <button key={key} type="button" aria-label={t('evidence.timeline.open', { range: clock(file) })}
-                    aria-pressed={selectedFullSegment} title={`${clock(file)} · ${formatDuration(file.durationSeconds)}`}
-                    onClick={() => onSelect(file)} style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
-                    className="group absolute inset-y-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                    <span aria-hidden="true" className={cn('absolute inset-x-0 top-2 h-3 rounded-sm bg-primary/65 dark:bg-link/60 transition-colors group-hover:bg-primary dark:group-hover:bg-link motion-reduce:transition-none', selectedFullSegment && 'bg-primary dark:bg-link')} />
+              {timelineTargets(files, range, minPercent).map(({ left, right, clips }) => {
+                const first = clips[0].file;
+                const key = fileKey(first);
+                const width = right - left;
+                const target = {
+                  style: { left: `${left}%`, width: `${width}%` },
+                  className: 'group absolute inset-y-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                };
+                const bars = clips.map((bar) => (
+                  <span key={fileKey(bar.file)} aria-hidden="true"
+                    style={{ left: `min(${(bar.left - left) / width * 100}%, 100% - 2px)`, width: `${bar.width / width * 100}%` }}
+                    className="absolute top-2 h-3 min-w-[2px] rounded-sm bg-primary/65 transition-colors group-hover:bg-primary motion-reduce:transition-none dark:bg-link/60 dark:group-hover:bg-link" />
+                ));
+                if (clips.length === 1) return (
+                  <button key={key} type="button" {...target} aria-label={t('evidence.timeline.open', { range: clock(first) })}
+                    aria-pressed={isSelected(first)} title={`${clock(first)} · ${formatDuration(first.durationSeconds)}`}
+                    onClick={() => onSelect(first)}>
+                    {bars}
                   </button>
                 );
+                const label = t('evidence.timeline.choose', { count: clips.length, range: clock(first) });
+                return (
+                  <Popover key={key}>
+                    <PopoverTrigger asChild>
+                      <button type="button" {...target} aria-label={label}>
+                        {bars}
+                        <span className="absolute bottom-0 left-1/2 inline-flex -translate-x-1/2 items-center rounded-md bg-accent px-1 text-caption font-semibold text-accent-foreground">
+                          {clips.length}<ChevronDown className="size-3.5" aria-hidden="true" />
+                        </span>
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent side="top" aria-label={label} className="w-72 p-1">
+                      <div className="max-h-[45dvh] overflow-y-auto overscroll-contain">
+                        {clips.map(({ file }) => (
+                          <PopoverClose key={fileKey(file)} asChild>
+                            <Button type="button" variant="ghost" aria-pressed={isSelected(file)} onClick={() => onSelect(file)}
+                              className="min-h-11 w-full justify-between whitespace-normal px-3 text-left focus-visible:ring-inset focus-visible:ring-offset-0 aria-pressed:bg-accent aria-pressed:ring-inset">
+                              <RecordingInterval range={file} durationSeconds={file.durationSeconds} />
+                              {isSelected(file) ? <Check className="size-4 text-link" aria-hidden="true" /> : null}
+                            </Button>
+                          </PopoverClose>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                );
               })}
-              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 rounded-sm bg-primary dark:bg-link" style={{ left: `${position.left}%`, width: `${position.width}%` }} /> : null}
+              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 min-w-[2px] rounded-sm bg-primary dark:bg-link" style={{ left: `min(${position.left}%, 100% - 2px)`, width: `${position.width}%` }} /> : null}
             </div>
           </div>
         </div>

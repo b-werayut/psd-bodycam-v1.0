@@ -52,6 +52,7 @@ export const evidence = {
   'evidence.timeline.available': 'มีวิดีโอ',
   'evidence.timeline.label': 'ช่วงไฟล์บนแถบเวลา',
   'evidence.timeline.open': 'เลือกวิดีโอ {range}',
+  'evidence.timeline.choose': 'เลือกจากวิดีโอ {count} ช่วง เริ่มจาก {range}',
   'evidence.selection.title': 'ช่วงวิดีโอที่เลือก',
   'evidence.selection.range': 'ช่วงเวลา',
   'evidence.selection.duration': 'ระยะเวลา',

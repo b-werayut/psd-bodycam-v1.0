@@ -94,7 +94,7 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
         </Button>
       ) : null}
       {canSeeHistory ? (
-        <Button asChild variant="outline" size="sm" className="w-full text-xs text-primary">
+        <Button asChild variant="outline" size="sm" className="w-full text-xs text-link">
           <Link viewTransition to={historyViewHref(device.id)} aria-label={t('tracking.popup.viewTodayOf', { code: device.deviceCode })}>
             <Route aria-hidden="true" />{t('tracking.popup.viewToday')}
           </Link>

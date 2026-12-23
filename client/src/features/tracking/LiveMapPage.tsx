@@ -123,7 +123,7 @@ export function LiveMapPage() {
           <DialogTrigger asChild><Button type="button" variant="outline" className="bg-card shadow-sm"><ListFilter aria-hidden="true" />{t('tracking.list.label')}</Button></DialogTrigger>
         </div>
         {isError ? (
-          <Alert variant="destructive" className="absolute right-3 top-16 lg:top-4 z-[500] w-[calc(100%-1.5rem)] bg-card sm:max-w-sm">
+          <Alert variant="destructive" className="absolute bottom-7 right-3 z-[500] w-[calc(100%-1.5rem)] bg-card sm:max-w-sm">
             <TriangleAlert aria-hidden="true" />
             <div>
               <AlertTitle>{t('tracking.loadFailed')}</AlertTitle>

@@ -52,6 +52,7 @@ export const evidence = {
   'evidence.timeline.available': 'Recorded video',
   'evidence.timeline.label': 'Recording intervals on the timeline',
   'evidence.timeline.open': 'Select recording {range}',
+  'evidence.timeline.choose': 'Choose from {count} recordings, starting with {range}',
   'evidence.selection.title': 'Selected recording',
   'evidence.selection.range': 'Time range',
   'evidence.selection.duration': 'Duration',

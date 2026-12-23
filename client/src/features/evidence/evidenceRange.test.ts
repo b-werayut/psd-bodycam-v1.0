@@ -46,6 +46,29 @@ describe('recording search windows', () => {
   });
 });
 
+describe('timelineTargets', () => {
+  const range = { from: '2026-11-25T00:00:00Z', to: '2026-11-25T01:40:00Z' };
+  const clip = (minute: number, duration = 1) => ({
+    startAt: new Date(Date.parse(range.from) + minute * 60000).toISOString(),
+    endAt: new Date(Date.parse(range.from) + (minute + duration) * 60000).toISOString(),
+    durationSeconds: duration * 60, workOrder: null,
+  });
+
+  it('keeps the time scale while expanding targets at both edges and separating nearby clips', () => {
+    const files = [clip(0), clip(2), clip(3), clip(12), clip(40, 20), clip(99)];
+    const targets = ranges.timelineTargets(files, range, 10);
+    expect(targets.map(({ left, right }) => [left, right])).toEqual([[0, 10], [10, 20], [40, 60], [90, 100]]);
+    expect(targets[0]!.clips.map(({ left, width }) => [left, width])).toEqual([[0, 1], [2, 1], [3, 1]]);
+    expect(targets.flatMap(target => target.clips.map(item => item.file))).toEqual(files);
+  });
+
+  it('includes clips that cannot fit near the end, skips out-of-range files and preserves precise mouse targets', () => {
+    const files = [clip(-5), clip(90, 5), clip(99), clip(120)];
+    expect(ranges.timelineTargets(files, range, 12)).toMatchObject([{ left: 86.5, right: 100 }]);
+    expect(ranges.timelineTargets(files, range, 0)).toMatchObject([{ left: 90, right: 95 }, { left: 99, right: 100 }]);
+  });
+});
+
 describe('recordingRangePosition', () => {
   it('positions recordings against the full Bangkok day, including today', () => {
     expect(recordingRangePosition({

@@ -21,7 +21,7 @@ export function SidebarNav({ groups, drawer, onNavigate }: SidebarNavProps) {
   );
 
   return (
-    <div className="space-y-4 pb-3 [@media(max-height:810px)]:space-y-2">
+    <div className="sidebar-groups flex shrink-0 flex-col gap-4 pb-3 [@media(max-height:810px)]:gap-2">
       {groups.map(group => (
         <div key={group.id}>
           <h2 className="px-2.5 pb-1.5 pt-2 text-control font-semibold text-ink [@media(max-height:810px)]:pt-1">{t(group.labelKey)}</h2>

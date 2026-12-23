@@ -14,6 +14,10 @@
 
 .entra-directory [role="checkbox"] {
   position: relative;
+  vertical-align: middle;
+}
+
+.entra-directory [role="checkbox"]:enabled {
   cursor: pointer;
 }
 
@@ -272,5 +276,74 @@
     max-width: 100%;
     height: auto;
     white-space: normal;
+  }
+}
+
+@media (any-pointer: coarse), (max-width: 639px) {
+  .entra-directory [role="checkbox"] {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    background: transparent;
+    color: oklch(var(--primary-foreground));
+  }
+
+  .entra-directory [role="checkbox"]::after {
+    inset: 0.8125rem;
+    border: 1px solid oklch(var(--input));
+    border-radius: 0.25rem;
+  }
+
+  .entra-directory [role="checkbox"]:is([aria-checked="true"], [aria-checked="mixed"])::after {
+    background: oklch(var(--primary));
+    border-color: transparent;
+  }
+
+  .entra-directory [role="checkbox"] > span {
+    z-index: 1;
+  }
+
+  .entra-directory [role="checkbox"]:focus-visible {
+    --tw-ring-offset-width: 0px;
+    --tw-ring-inset: inset;
+  }
+
+  .entra-filters {
+    column-gap: 1rem;
+  }
+
+  .entra-filters [role="checkbox"] {
+    margin-left: -0.75rem;
+    margin-right: -0.5rem;
+  }
+
+  .entra-filters label {
+    padding-block: 0.25rem;
+    line-height: 1.35;
+  }
+
+  .entra-table td.entra-select {
+    padding-block: 0;
+  }
+
+  @container (max-width: 54rem) {
+    .entra-table th.entra-select {
+      gap: 0;
+      height: auto;
+      padding-inline: 0.25rem 1rem;
+    }
+
+    .entra-table td.entra-select {
+      top: 0.25rem;
+      right: 0.25rem;
+    }
+  }
+
+  @container (37rem < width <= 54rem) {
+    .entra-table:not(.entra-table-wide) td.entra-select {
+      margin-inline: -0.75rem;
+    }
   }
 }

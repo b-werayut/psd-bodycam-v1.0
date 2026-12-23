@@ -7,6 +7,13 @@ import { useLanguage } from '@/i18n/useLanguage';
 import type { RouteHistory } from '../history.api';
 import { RoutePointDetails } from './RoutePointDetails';
 
+const routePopupOptions = {
+  className: 'route-point-popup',
+  maxWidth: 320,
+  autoPanPaddingTopLeft: [12, 128],
+  autoPanPaddingBottomRight: [12, 80],
+} satisfies L.PopupOptions;
+
 const pin = (kind: 'start' | 'end' | 'stop', text = '') =>
   L.divIcon({
     className: 'route-pin-icon',
@@ -70,7 +77,7 @@ export function RouteLayers({ route, focus, fitRequest = 0 }: { route: RouteHist
       ))}
       {stops.map((stop) => (
         <Marker key={`stop-${stop.index}`} position={[stop.lat, stop.lng]} title={t('tracking.history.stopTitle', { index: stop.index })} icon={pin('stop', String(stop.index))}>
-          <Popup className="route-point-popup" maxWidth={320}>
+          <Popup {...routePopupOptions}>
             <RoutePointDetails kind="stop" point={stop} />
           </Popup>
         </Marker>
@@ -78,7 +85,7 @@ export function RouteLayers({ route, focus, fitRequest = 0 }: { route: RouteHist
       {route.start ? (
         <Marker position={[route.start.lat, route.start.lng]} title={t('tracking.history.start')} icon={pin('start')}>
           <Tooltip>{t('tracking.history.start')}</Tooltip>
-          <Popup className="route-point-popup" maxWidth={320}>
+          <Popup {...routePopupOptions}>
             <RoutePointDetails kind="start" point={route.start} />
           </Popup>
         </Marker>
@@ -86,7 +93,7 @@ export function RouteLayers({ route, focus, fitRequest = 0 }: { route: RouteHist
       {route.end ? (
         <Marker position={[route.end.lat, route.end.lng]} title={t('tracking.history.end')} icon={pin('end')}>
           <Tooltip>{t('tracking.history.end')}</Tooltip>
-          <Popup className="route-point-popup" maxWidth={320}>
+          <Popup {...routePopupOptions}>
             <RoutePointDetails kind="end" point={route.end} />
           </Popup>
         </Marker>

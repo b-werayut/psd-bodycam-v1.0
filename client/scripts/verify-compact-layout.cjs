@@ -10,7 +10,7 @@ const base = process.env.LAYOUT_QA_URL || 'http://127.0.0.1:5190';
 const output = process.env.LAYOUT_QA_OUTPUT || path.join(os.tmpdir(), 'bodycam-layout-qa');
 const compact = process.argv.includes('--compact');
 const selectedPages = process.env.LAYOUT_QA_PAGES?.split(',');
-const widths = process.env.LAYOUT_QA_WIDTHS?.split(',').map(Number) || [1440, 1024, 390];
+const widths = process.env.LAYOUT_QA_WIDTHS?.split(',').map(Number) || [1440, 1366, 1280, 1024, 390];
 const at = '2026-12-07T02:00:00.000Z';
 const until = '2026-12-07T05:00:00.000Z';
 const paged = data => ({ data, total: data.length, page: 1, pageSize: 100 });
@@ -187,6 +187,17 @@ async function verifyInteractions(page, name, touch) {
     return 'History camera selection updates the URL; clear resets it';
   }
   if (name === 'evidence') {
+    if (touch) {
+      const cluster = page.getByRole('button', { name: /เลือกจากวิดีโอ 3 ช่วง/ });
+      await cluster.scrollIntoViewIfNeeded();
+      const box = await cluster.boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44, 'Timeline clips need a touch target');
+      await cluster.tap({ position: { x: 3, y: 3 } });
+      const choices = page.getByRole('dialog').getByRole('button');
+      await choices.nth(1).tap();
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('.evidence-file-list > li > button').nth(1).getAttribute('aria-pressed'), 'true');
+    }
     await page.locator('.evidence-file-list > li > button').first().click();
     assert.equal(await page.getByRole('button', { name: 'ดูย้อนหลัง', exact: true }).isEnabled(), true);
     return 'Selecting a recording enables playback confirmation';
@@ -206,6 +217,17 @@ async function verifyInteractions(page, name, touch) {
     return 'Add-user dialog opens and closes without saving';
   }
   if (name === 'entra-users') {
+    if (touch) {
+      const checkboxes = page.locator('.entra-directory [role="checkbox"]');
+      const row = page.locator('.entra-table tbody [role="checkbox"]').first();
+      await row.waitFor();
+      assert.ok(await checkboxes.evaluateAll(items => items.every(item => item.offsetWidth >= 44 && item.offsetHeight >= 44)));
+      await row.tap({ position: { x: 3, y: 3 } });
+      const all = page.locator('#entra-select-page');
+      assert.equal(await all.getAttribute('aria-checked'), 'true');
+      await all.tap({ position: { x: 41, y: 41 } });
+      assert.equal(await row.getAttribute('aria-checked'), 'false');
+    }
     const search = page.getByRole('searchbox');
     await search.fill('no-matching-account');
     await page.waitForFunction(() => document.querySelectorAll('main tbody tr').length === 0);
@@ -217,6 +239,12 @@ async function verifyInteractions(page, name, touch) {
     const search = page.getByRole('searchbox', { name: 'ค้นหากล้อง' });
     const table = page.getByRole('table');
     await table.waitFor();
+    if (touch) {
+      const tabs = page.locator('.device-filters [role="tab"]');
+      assert.equal(await tabs.count(), 5);
+      assert.ok(await tabs.evaluateAll(items => items.every(item => item.offsetWidth >= 44 && item.offsetHeight >= 44)));
+      assert.ok(await tabs.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size <= 2));
+    }
     assert.equal(await table.evaluate(el => el.scrollWidth > el.parentElement.clientWidth), false);
     const codeLines = await table.getByText('1000027', { exact: true }).evaluate(el => {
       const range = document.createRange();
@@ -232,6 +260,7 @@ async function verifyInteractions(page, name, touch) {
     await page.getByRole('tab', { name: /หายจาก DSS/ }).click();
     await table.getByText('1000032').waitFor();
     await page.getByRole('tab', { name: /ทั้งหมด/ }).click();
+    await page.getByRole('tab', { name: /ทั้งหมด/, selected: true }).waitFor();
     assert.equal(await table.locator('tbody tr').count(), devices.length);
     return 'Camera status, serial search, unavailable live action and missing DSS filter';
   }
@@ -267,7 +296,7 @@ async function verifyInteractions(page, name, touch) {
   const failures = [];
   try {
     for (const width of widths) {
-      const viewport = { width, height: width < 768 ? 844 : width < 1440 ? 768 : 900 };
+      const viewport = { width, height: width === 1280 ? 720 : width < 768 ? 844 : width < 1440 ? 768 : 900 };
       const touch = width < 1024;
       const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch, locale: 'th-TH', reducedMotion: 'reduce' });
       const page = await context.newPage();
@@ -312,6 +341,13 @@ async function verifyInteractions(page, name, touch) {
             };
           });
           assert.equal(metrics.overflow, false, `${name}: horizontal page overflow`);
+          if (!touch && name !== 'login') {
+            const sidebar = page.locator('aside[data-variant="desktop"]');
+            const nav = sidebar.locator('nav');
+            assert.equal(await nav.getByRole('link').count(), 12, `${name}: incomplete admin menu`);
+            assert.ok(await nav.evaluate(el => el.scrollHeight <= el.clientHeight), `${name}: sidebar requires scrolling`);
+            assert.ok(await sidebar.locator('footer').isVisible(), `${name}: missing sidebar footer`);
+          }
           assert.ok(metrics.heading, `${name}: missing page heading`);
           assert.equal(metrics.errors.length, 0, `${name}: unexpected alert ${metrics.errors.join('; ')}`);
           if (compact && !touch && name !== 'login') for (const control of metrics.controls) {
