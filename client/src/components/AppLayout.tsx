@@ -32,10 +32,8 @@ function AppLayoutContent() {
   useEffect(() => {
     setMobileNavigationOpen(false);
     const main = mainRef.current;
-    if (main) {
-      main.scrollTop = 0;
-      main.focus({ preventScroll: true });
-    }
+    main?.scrollTo({ top: 0 });
+    main?.focus({ preventScroll: true });
   }, [location.pathname]);
 
   const notice = useAuthStore((state) => state.notice);

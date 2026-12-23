@@ -58,10 +58,10 @@ export function EvidencePage() {
   const panelLabel = t(collapsed ? 'evidence.expand' : 'evidence.collapse');
   const mediaRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
-  const previousPlayer = useRef<DOMRect | null>(null);
+  const previousPlayer = useRef<DOMRect | undefined>(undefined);
   const togglePanel = () => {
     if (window.matchMedia('(max-width: 1023px) and (prefers-reduced-motion: no-preference)').matches) {
-      previousPlayer.current = playerRef.current?.getBoundingClientRect() ?? null;
+      previousPlayer.current = playerRef.current?.getBoundingClientRect();
     }
     setCollapsed((value) => !value);
   };
@@ -70,7 +70,7 @@ export function EvidencePage() {
     const media = mediaRef.current;
     const player = playerRef.current;
     const before = previousPlayer.current;
-    previousPlayer.current = null;
+    previousPlayer.current = undefined;
     if (!media || !player || !before) return;
     const after = player.getBoundingClientRect();
     const timing = { duration: 280, easing: 'cubic-bezier(0.22, 0.8, 0.25, 1)' };

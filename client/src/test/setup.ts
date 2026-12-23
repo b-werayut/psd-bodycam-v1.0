@@ -23,6 +23,10 @@ for (const method of ['hasPointerCapture', 'setPointerCapture', 'releasePointerC
   }
 }
 
+if (!('scrollTo' in Element.prototype)) {
+  Object.defineProperty(Element.prototype, 'scrollTo', { value: () => {}, writable: true, configurable: true });
+}
+
 const requestTargets = new WeakMap<XMLHttpRequest, string>();
 const realOpen = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function open(

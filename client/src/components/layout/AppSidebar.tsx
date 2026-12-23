@@ -37,7 +37,7 @@ export function AppSidebar({
       <BrandMark />
       <nav
         aria-label={t('navigation.label')}
-        className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2 pt-4"
+        className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2 pt-3"
       >
         {visibleGroups.length > 0 ? (
           <SidebarNav

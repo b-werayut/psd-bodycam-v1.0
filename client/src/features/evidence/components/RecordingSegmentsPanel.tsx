@@ -53,8 +53,10 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
   }, [selectionStart, scrollable]);
 
   function scrollTimeline(direction: number) {
-    const el = timeline.current;
-    if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    timeline.current?.scrollBy({
+      left: direction * timeline.current.clientWidth * 0.8,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
   }
 
   const tickLabel = (timestamp: number, index: number) => {

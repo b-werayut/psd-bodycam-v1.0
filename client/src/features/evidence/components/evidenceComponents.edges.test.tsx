@@ -89,4 +89,48 @@ describe('RecordingSegmentsPanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByRole('group', { name: translate('th', 'evidence.timeline.label') })).toBeInTheDocument();
   });
+
+  describe('a range longer than a day', () => {
+    const range = { from: '2026-11-24T17:00:00.000Z', to: '2026-11-26T17:00:00.000Z' };
+    const hourAt = (startAt: string): RecordingFile => ({
+      ...segment, startAt, endAt: new Date(Date.parse(startAt) + 3_600_000).toISOString(),
+    });
+    const panel = (selectedRange: RecordingFile | null) => (
+      <LanguageProvider>
+        <RecordingSegmentsPanel state={{ kind: 'ready', files: [] }} range={range}
+          activeKey={null} selectedRange={selectedRange} onSelect={vi.fn()} />
+      </LanguageProvider>
+    );
+    const renderScrollable = () => {
+      const view = render(panel(null));
+      const timeline = screen.getByRole('region', { name: translate('th', 'evidence.timeline.scrollHint') });
+      const scrollBy = vi.fn();
+      Object.defineProperties(timeline, {
+        clientWidth: { value: 600 }, scrollWidth: { value: 1440 }, scrollBy: { value: scrollBy },
+      });
+      return { timeline, scrollBy, select: (file: RecordingFile) => view.rerender(panel(file)) };
+    };
+    const press = (key: 'evidence.before' | 'evidence.after') =>
+      fireEvent.click(screen.getByRole('button', { name: translate('th', key) }));
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('pages the timeline back and forth, jumping at once for reduced motion', () => {
+      const { scrollBy } = renderScrollable();
+      press('evidence.after');
+      expect(scrollBy).toHaveBeenLastCalledWith({ left: 480, behavior: 'instant' });
+      const base = window.matchMedia('');
+      vi.spyOn(window, 'matchMedia').mockReturnValue({ ...base, matches: false });
+      press('evidence.before');
+      expect(scrollBy).toHaveBeenLastCalledWith({ left: -480, behavior: 'smooth' });
+    });
+
+    it('scrolls to a selection only when it is out of view', () => {
+      const { timeline, select } = renderScrollable();
+      select(hourAt('2026-11-25T05:00:00.000Z'));
+      expect(timeline.scrollLeft).toBe(0);
+      select(hourAt('2026-11-26T05:00:00.000Z'));
+      expect(timeline.scrollLeft).toBe(880);
+    });
+  });
 });

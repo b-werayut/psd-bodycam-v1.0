@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -281,6 +281,111 @@ describe('LiveWallPage — edge cases', () => {
     await waitFor(() => expect(screen.queryByText('—')).not.toBeInTheDocument());
     expect(screen.getByText('เปิดดูอยู่ 0 จาก 6 จอ')).toBeInTheDocument();
     expect(screen.queryByText(/บัญชีของคุณเปิดดูพร้อมกันได้/)).toBeNull();
+  });
+});
+
+describe('LiveWallPage — small screen', () => {
+  const tile = (n: number) => screen.getByRole('region', { name: new RegExp(`^จอ ${n}(?![0-9])`) });
+  const heading = (n: number) => within(tile(n)).getByRole('button', { name: new RegExp(`^จอ ${n}(?![0-9])`) });
+  const list = () => screen.queryByRole('searchbox');
+  const openList = () => fireEvent.click(screen.getByRole('button', { name: 'แสดงรายชื่อกล้อง' }));
+  const cameraRow = (id: string) => within(list()!.closest<HTMLElement>('[tabindex="-1"]')!)
+    .getByRole('button', { name: new RegExp(`Camera ${id}.*CAM-${id}`) });
+  const nextFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+  const screenWidth = (small: boolean) => {
+    const base = window.matchMedia('');
+    const query = Object.assign(new EventTarget(), { ...base, matches: small }, {
+      addEventListener: EventTarget.prototype.addEventListener,
+      removeEventListener: EventTarget.prototype.removeEventListener,
+      dispatchEvent: EventTarget.prototype.dispatchEvent,
+    });
+    vi.spyOn(window, 'matchMedia').mockImplementation((media) => media === '(max-width: 1023px)' ? query : { ...base, media });
+    return (next: boolean) => act(() => { query.matches = next; query.dispatchEvent(new Event('change')); });
+  };
+  const scrollIntoView = vi.fn();
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scrollIntoView });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('opens the list over the wall for a screen and returns focus to that screen after picking', async () => {
+    screenWidth(true);
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    expect(list()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'เลือกกล้องสำหรับจอ 2' }));
+    await waitFor(() => expect(list()!.closest('[tabindex="-1"]')).toHaveFocus());
+    expect(screen.getByRole('group', { name: 'จอภาพสด' }).parentElement).toHaveClass('invisible');
+
+    fireEvent.click(cameraRow('2'));
+    expect(list()).toBeNull();
+    expect(await within(tile(2)).findByText('Playing CAM-2')).toBeInTheDocument();
+    await waitFor(() => expect(heading(2)).toHaveFocus());
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(tile(2));
+  });
+
+  it('goes to the screen that already shows the picked camera', async () => {
+    screenWidth(true);
+    renderWall('?c=CAM-1&c=CAM-2');
+    await screen.findByText('Playing CAM-2');
+    openList();
+    fireEvent.click(cameraRow('2'));
+    await waitFor(() => expect(heading(2)).toHaveFocus());
+    expect(tile(2)).toHaveAttribute('data-selected', 'true');
+    expect(screen.getAllByText('Playing CAM-2')).toHaveLength(1);
+  });
+
+  it('does nothing after picking when the page is left before the next frame', async () => {
+    screenWidth(true);
+    const { unmount } = renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    openList();
+    fireEvent.click(cameraRow('1'));
+    unmount();
+    await nextFrame();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('closes the list with Escape only while it covers the wall', async () => {
+    const resize = screenWidth(true);
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    openList();
+    fireEvent.keyDown(list()!, { key: 'Tab' });
+    expect(list()).toBeInTheDocument();
+    fireEvent.keyDown(list()!, { key: 'Escape' });
+    expect(list()).toBeNull();
+    expect(screen.getByRole('button', { name: 'แสดงรายชื่อกล้อง' })).toHaveFocus();
+
+    resize(false);
+    fireEvent.keyDown(list()!, { key: 'Escape' });
+    expect(list()).toBeInTheDocument();
+  });
+
+  it('hides the list when the window becomes narrow and shows it again when it widens', async () => {
+    const resize = screenWidth(false);
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    expect(list()).toBeInTheDocument();
+    resize(true);
+    expect(list()).toBeNull();
+    resize(false);
+    expect(list()).toBeInTheDocument();
+  });
+
+  it('keeps talk under the wall for a selected live camera while the list is hidden', async () => {
+    screenWidth(true);
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    expect(await screen.findByText('จอ 1 · Camera 1', { selector: 'p' })).toBeVisible();
+    fireEvent.click(heading(2));
+    expect(screen.queryByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeNull();
   });
 });
 

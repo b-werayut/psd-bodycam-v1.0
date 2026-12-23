@@ -324,7 +324,7 @@ export function LoginPage() {
                   <ThemeLogo alt="PSD" className="h-auto w-full object-contain" />
                 </span>
                 <h1 id="login-title" className="sr-only">Body Worn Camera</h1>
-                <p className="auth-login-description mx-auto mt-2 text-balance font-medium text-muted-foreground">
+                <p className="auth-login-description mx-auto mt-3 text-balance font-medium text-muted-foreground">
                   {t('auth.signInDescription')}
                 </p>
               </header>

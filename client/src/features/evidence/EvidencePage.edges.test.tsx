@@ -62,6 +62,81 @@ describe('EvidencePage edges', () => {
     expect(await screen.findByText('DSS ไม่ตอบสนอง')).toBeInTheDocument();
   });
 
+  it('loads the cameras again from the error message', async () => {
+    vi.mocked(streamingApi.devices).mockRejectedValueOnce(apiError(503, { message: 'DSS ไม่ตอบสนอง' }));
+    renderAt('');
+    const alert = (await screen.findByText('DSS ไม่ตอบสนอง')).closest<HTMLElement>('[role="alert"]')!;
+    await userEvent.click(within(alert).getByRole('button', { name: translate('th', 'evidence.error.retry') }));
+    await waitFor(() => expect(screen.queryByText('DSS ไม่ตอบสนอง')).not.toBeInTheDocument());
+    expect(streamingApi.devices).toHaveBeenCalledTimes(2);
+  });
+
+  describe('moving between the filters and the video', () => {
+    const matchQueries = (matches: (query: string) => boolean) => {
+      const base = window.matchMedia('');
+      vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ ...base, media: query, matches: matches(query) }));
+    };
+    const rect = (top: number, height: number) => ({ top, height }) as DOMRect;
+    const animated = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector)!;
+      const cancel = vi.fn();
+      const animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+      element.animate = animate;
+      return { element, animate, cancel };
+    };
+    const toggle = (key: 'evidence.collapse' | 'evidence.expand') =>
+      userEvent.click(screen.getByRole('button', { name: translate('th', key) }));
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('slides and resizes the video on a small screen and cancels the motion on the next toggle', async () => {
+      matchQueries((query) => query.includes('max-width: 1023px'));
+      renderAt('');
+      const media = animated('.evidence-media');
+      const player = animated('.evidence-player');
+      vi.spyOn(player.element, 'getBoundingClientRect')
+        .mockReturnValueOnce(rect(300, 200)).mockReturnValueOnce(rect(60, 440))
+        .mockReturnValueOnce(rect(60, 440)).mockReturnValueOnce(rect(300, 200));
+
+      await toggle('evidence.collapse');
+      expect(media.animate).toHaveBeenLastCalledWith(
+        [{ transform: 'translateY(240px)' }, { transform: 'translateY(0)' }], expect.objectContaining({ duration: 280 }),
+      );
+      expect(player.animate).toHaveBeenLastCalledWith(
+        [{ flexBasis: '200px', flexGrow: 0 }, { flexBasis: '440px', flexGrow: 0 }], expect.objectContaining({ duration: 280 }),
+      );
+      expect(media.cancel).not.toHaveBeenCalled();
+
+      await toggle('evidence.expand');
+      expect(media.cancel).toHaveBeenCalledOnce();
+      expect(player.cancel).toHaveBeenCalledOnce();
+      expect(media.animate).toHaveBeenCalledTimes(2);
+    });
+
+    it('switches the filters without motion on a wide screen', async () => {
+      matchQueries(() => false);
+      renderAt('');
+      const media = animated('.evidence-media');
+      await toggle('evidence.collapse');
+      expect(screen.getByRole('button', { name: translate('th', 'evidence.expand') })).toHaveAttribute('aria-expanded', 'false');
+      expect(media.animate).not.toHaveBeenCalled();
+    });
+
+    it('brings the video into view when it starts playing on a small screen', async () => {
+      matchQueries((query) => query.includes('max-width: 1023px'));
+      vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file('10:00', '10:30')], from: at('00:00'), to: at('23:59') });
+      renderAt(`?deviceId=1&date=${DAY}`);
+      const list = await screen.findByRole('list', { name: LIST_NAME });
+      const scrollIntoView = vi.fn();
+      document.querySelector('.evidence-media')!.scrollIntoView = scrollIntoView;
+      await userEvent.click(within(list).getAllByRole('button', { name: /^เลือกวิดีโอ/ })[0]!);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: translate('th', 'evidence.play') }));
+      expect(await screen.findByTestId('player')).toBeInTheDocument();
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start' });
+    });
+  });
+
   it('clearing the camera drops it from the address and returns to the idle list', async () => {
     vi.mocked(streamingApi.recordings).mockResolvedValue({ data: [file('10:00', '10:30')], from: at('00:00'), to: at('23:59') });
     renderAt(`?deviceId=1&date=${DAY}`);

@@ -20,6 +20,8 @@ export const common = {
   'common.dateRange.placeholder': 'Select date range',
   'common.dateRange.selectEnd': 'Select end date',
   'common.dateRange.clear': 'Clear date range',
+  'common.calendar.today': 'Today, {date}',
+  'common.calendar.selected': '{date}, selected',
   'common.dateTime.placeholder': 'Select date and time',
   'common.dateTime.time': 'Time',
   'common.dateTime.hour': 'Hour',

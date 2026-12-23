@@ -439,6 +439,18 @@ describe('HistoryPage', () => {
     expect(workOrdersApi.list).not.toHaveBeenCalled();
   });
 
+  it('reloads the camera list from its error without leaving the page', async () => {
+    const user = userEvent.setup();
+    vi.mocked(historyApi.devices).mockRejectedValueOnce(new Error('unavailable'));
+    renderAt();
+    const alert = (await screen.findByText('โหลดรายชื่อกล้องไม่สำเร็จ')).closest<HTMLElement>('[role="alert"]')!;
+    await user.click(within(alert).getByRole('button', { name: 'ลองใหม่' }));
+    await waitFor(() => expect(screen.queryByText('โหลดรายชื่อกล้องไม่สำเร็จ')).not.toBeInTheDocument());
+    expect(historyApi.devices).toHaveBeenCalledTimes(2);
+    await chooseCamera(user, 'SIM-0002');
+    expect(screen.getByTestId('location')).toHaveTextContent('deviceId=2');
+  });
+
   it('can retry work orders without fetching the route again', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);

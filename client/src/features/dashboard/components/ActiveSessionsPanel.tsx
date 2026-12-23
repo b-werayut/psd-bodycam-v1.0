@@ -55,7 +55,7 @@ export function ActiveSessionsPanel({ sessions }: { sessions: ActiveSession[] })
               const name = normalizedDeviceName(session.deviceName);
               const time = formatTime(session.startedAt, language);
               return (
-                <li key={session.sessionId} className={cn(columns, 'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] gap-y-1 px-4 py-2.5 md:only:h-full')}>
+                <li key={session.sessionId} className={cn(columns, 'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] gap-y-1 px-4 py-2.5')}>
                   <div className="min-w-0 [overflow-wrap:anywhere]">
                     <span title={name ?? undefined} className="line-clamp-2 text-control font-semibold">{name || session.deviceCode}</span>
                     {name && <span className="block text-caption tabular-nums text-muted-foreground">{session.deviceCode}</span>}

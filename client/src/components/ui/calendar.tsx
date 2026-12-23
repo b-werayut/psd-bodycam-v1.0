@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { DayButton, DayPicker, getDefaultClassNames } from 'react-day-picker';
+import { DayButton, DayPicker, getDefaultClassNames, type Modifiers } from 'react-day-picker';
 
 import { buttonVariants, type ButtonProps } from '@/components/ui/button';
+import { translate } from '@/i18n/translate';
 import { cn } from '@/lib/utils';
 
 const calendarPanelWidth = 'w-[17.5rem] [@media(pointer:coarse)]:w-[20.875rem]';
@@ -11,16 +12,41 @@ type CalendarProps = React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: ButtonProps['variant'];
 };
 
+function calendarText(locale: string) {
+  const language = locale.startsWith('th') ? 'th' : 'en';
+  const calendar = language === 'th' ? 'buddhist' : 'gregory';
+  const month = new Intl.DateTimeFormat(locale, { calendar, month: 'long', year: 'numeric' });
+  const year = new Intl.DateTimeFormat(locale, { calendar, year: 'numeric' });
+  const day = new Intl.DateTimeFormat(locale, {
+    calendar, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  });
+
+  function labelDay(date: Date, modifiers?: Modifiers) {
+    let label = day.format(date);
+    if (modifiers?.today) label = translate(language, 'common.calendar.today', { date: label });
+    if (modifiers?.selected) label = translate(language, 'common.calendar.selected', { date: label });
+    return label;
+  }
+
+  return {
+    formatters: { formatCaption: month.format, formatYearDropdown: year.format },
+    labels: { labelGrid: month.format, labelDayButton: labelDay, labelGridcell: labelDay },
+  };
+}
+
 function Calendar({
   className,
   classNames,
   locale,
+  formatters,
+  labels,
   showOutsideDays = true,
   buttonVariant = 'ghost',
   components,
   ...props
 }: CalendarProps) {
   const defaults = getDefaultClassNames();
+  const text = React.useMemo(() => calendarText(locale?.code ?? 'en-US'), [locale?.code]);
   const navigationButton = cn(
     buttonVariants({ variant: buttonVariant, size: 'icon' }),
     'select-none text-muted-foreground hover:text-ink focus-visible:ring-inset focus-visible:ring-offset-0 aria-disabled:pointer-events-none aria-disabled:opacity-40',
@@ -29,7 +55,8 @@ function Calendar({
   return (
     <DayPicker
       locale={locale}
-      formatters={{ formatCaption: (month) => new Intl.DateTimeFormat(locale?.code ?? 'en', { month: 'long', year: 'numeric' }).format(month) }}
+      formatters={{ ...text.formatters, ...formatters }}
+      labels={{ ...text.labels, ...labels }}
       showOutsideDays={showOutsideDays}
       className={cn('relative min-w-0 text-popover-foreground tabular-nums', className)}
       classNames={{

@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
+import { NAV_ITEMS } from '@/app/nav';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
 import { Breadcrumb } from './Breadcrumb';
@@ -32,6 +33,15 @@ describe('Breadcrumb', () => {
   });
 
   it('picks the longest matching menu path', () => {
+    const nav = renderAt('/tracking/history');
+    expect(within(nav).getByText(th['navigation.trackingHistory'])).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).queryByText(th['navigation.tracking'])).toBeNull();
+  });
+
+  it('prefers the longer menu path when a parent path also covers the page', () => {
+    const tracking = NAV_ITEMS.find((item) => item.to === '/tracking')!;
+    tracking.end = false;
+    onTestFinished(() => { tracking.end = true; });
     const nav = renderAt('/tracking/history');
     expect(within(nav).getByText(th['navigation.trackingHistory'])).toHaveAttribute('aria-current', 'page');
     expect(within(nav).queryByText(th['navigation.tracking'])).toBeNull();

@@ -112,8 +112,9 @@ describe('AuditLogsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('common.dateRange.label') }));
     const calendar = screen.getByRole('dialog', { name: t('common.dateRange.label') });
-    fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 1 ตุลาคม 2026$/ }));
-    fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 6 ตุลาคม 2026$/ }));
+    expect(within(calendar).getByRole('grid', { name: 'ตุลาคม 2569' })).toBeVisible();
+    fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 1 ตุลาคม 2569$/ }));
+    fireEvent.click(within(calendar).getByRole('button', { name: /^วัน.+ที่ 6 ตุลาคม 2569$/ }));
 
     await waitFor(() =>
       expect(lastParams()).toMatchObject({

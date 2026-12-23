@@ -20,6 +20,8 @@ export const common = {
   'common.dateRange.placeholder': 'เลือกช่วงวันที่',
   'common.dateRange.selectEnd': 'เลือกวันสิ้นสุด',
   'common.dateRange.clear': 'ล้างช่วงวันที่',
+  'common.calendar.today': 'วันนี้, {date}',
+  'common.calendar.selected': '{date}, เลือกแล้ว',
   'common.dateTime.placeholder': 'เลือกวันและเวลา',
   'common.dateTime.time': 'เวลา',
   'common.dateTime.hour': 'ชั่วโมง',

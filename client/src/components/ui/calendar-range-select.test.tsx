@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DateRange } from 'react-day-picker';
+import { enUS, th } from 'react-day-picker/locale';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Calendar } from './calendar';
@@ -168,6 +169,45 @@ describe('date range strings', () => {
 });
 
 describe('Calendar', () => {
+  it('keeps month names and day announcements in the displayed calendar across New Year and language changes', () => {
+    const from = new Date(2026, 11, 31);
+    const to = new Date(2027, 0, 1);
+    const range = { from, to };
+    const props = { defaultMonth: from, today: from, numberOfMonths: 2, showOutsideDays: false };
+    const { rerender } = render(<Calendar {...props} locale={th} mode="range" selected={range} />);
+
+    for (const name of ['ธันวาคม 2569', 'มกราคม 2570']) {
+      expect(screen.getByText(name)).toBeVisible();
+      expect(screen.getByRole('grid', { name })).toBeVisible();
+    }
+    expect(dayButton(from)).toHaveAccessibleName('วันนี้, วันพฤหัสบดีที่ 31 ธันวาคม 2569, เลือกแล้ว');
+    expect(dayButton(to)).toHaveAccessibleName('วันศุกร์ที่ 1 มกราคม 2570, เลือกแล้ว');
+
+    rerender(<Calendar {...props} locale={enUS} mode="range" selected={range} />);
+    for (const name of ['December 2026', 'January 2027']) {
+      expect(screen.getByText(name)).toBeVisible();
+      expect(screen.getByRole('grid', { name })).toBeVisible();
+    }
+    expect(dayButton(from)).toHaveAccessibleName(/^Today, Thursday, December 31.*2026, selected$/);
+    expect(dayButton(to)).toHaveAccessibleName(/^Friday, January 1.*2027, selected$/);
+  });
+
+  it('uses Buddhist years for read-only day cells and year options while retaining the actual year value', () => {
+    const today = new Date(2028, 1, 29);
+    render(
+      <Calendar
+        locale={th}
+        today={today}
+        defaultMonth={today}
+        captionLayout="dropdown"
+        startMonth={new Date(2027, 0, 1)}
+        endMonth={new Date(2029, 11, 1)}
+      />,
+    );
+    expect(screen.getByRole('gridcell', { name: 'วันนี้, วันอังคารที่ 29 กุมภาพันธ์ 2571' })).toBeVisible();
+    expect(screen.getByRole('option', { name: /2571/ })).toHaveValue('2028');
+  });
+
   it('draws a down chevron for the month and year dropdowns', () => {
     const { container } = render(
       <Calendar

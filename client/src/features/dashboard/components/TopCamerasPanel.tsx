@@ -17,7 +17,7 @@ export function TopCamerasPanel({ cameras }: { cameras: DashboardOverview['usage
           {cameras.map((camera) => {
             const name = normalizedDeviceName(camera.deviceName);
             return (
-              <li key={camera.deviceId} className="flex-1 content-center py-2">
+              <li key={camera.deviceId} className="py-2">
                 <div className="flex items-center justify-between gap-3 pl-1">
                   <div className="min-w-0 [overflow-wrap:anywhere]">
                     <span title={name ?? undefined} className="line-clamp-2 font-medium">{name || camera.deviceCode}</span>

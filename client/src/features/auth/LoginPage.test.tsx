@@ -4,8 +4,8 @@ import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import psdDarkLogo from '@/assets/logo/psd-bwc-logo-dark.webp';
-import psdLightLogo from '@/assets/logo/psd-bwc-logo-light.webp';
+import psdDarkLogo from '@/assets/logo/psd-bwc-sidebar-spaced-dark.png';
+import psdLightLogo from '@/assets/logo/psd-bwc-sidebar-spaced-light.png';
 import { actionToast } from '@/components/ui/action-toast';
 import { refreshSession } from '@/lib/apiClient';
 import { th } from '@/i18n/locales/th';
@@ -299,8 +299,8 @@ describe('LoginPage', () => {
     expect(logo).toHaveAttribute('src', psdLightLogo);
     expect(logo.parentElement).toHaveClass('w-44', 'max-sm:w-40', 'max-w-full');
     expect(logo.parentElement?.className).not.toMatch(/ring|border|bg-/);
-    expect(logo).toHaveAttribute('width', '960');
-    expect(logo).toHaveAttribute('height', '336');
+    expect(logo).toHaveAttribute('width', '1500');
+    expect(logo).toHaveAttribute('height', '572');
     expect(logo).toHaveClass('h-auto', 'w-full', 'object-contain');
   });
 

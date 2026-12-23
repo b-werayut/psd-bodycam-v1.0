@@ -1002,6 +1002,34 @@ describe('requests tab', () => {
     expect(screen.queryByText(t('users.requests.empty'))).toBeNull();
   });
 
+  it.each([
+    ['/users/activation-requests', '/users/setup-code-requests'],
+    ['/users/setup-code-requests', '/users/activation-requests'],
+  ])('retries only the request source that failed (%s)', async (failedUrl, healthyUrl) => {
+    signIn(['users:read', 'users:manage']);
+    let offline = true;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === failedUrl && offline) return Promise.reject(new Error('Offline'));
+      if (url === '/users') return Promise.resolve({ data: { data: ROWS, page: 1, pageSize: 50, total: 2 } });
+      if (url === '/users/activation-requests') return Promise.resolve({ data: { data: [], awaitingCode: [] } });
+      if (url === '/users/setup-code-requests') return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+    const callsTo = (target: string) => vi.mocked(api.get).mock.calls.filter(([url]) => url === target).length;
+    renderUsersPage('/users?tab=requests');
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    await waitFor(() => expect(callsTo(healthyUrl)).toBe(1));
+    const failedCalls = callsTo(failedUrl);
+
+    offline = false;
+    await userEvent.click(retry);
+
+    expect(await screen.findByText(t('users.requests.empty'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+    expect(callsTo(failedUrl)).toBe(failedCalls + 1);
+    expect(callsTo(healthyUrl)).toBe(1);
+  });
+
   it('counts activation and setup code requests on the tab', async () => {
     signIn(['users:read', 'users:manage']);
     const activation = {

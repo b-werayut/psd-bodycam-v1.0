@@ -231,6 +231,27 @@ describe('RouteLayers (review #1)', () => {
       expect(openPopups()[0].querySelector('p')).toBeNull();
     });
 
+    it('closes the open popup and frames the whole route again when asked to refit', () => {
+      const mapWith = (fitRequest: number) => (
+        <LanguageProvider>
+          <MapContainer center={[13.77, 100.55]} zoom={12} style={{ height: 400, width: 400 }}>
+            <RouteLayers route={route} focus={null} fitRequest={fitRequest} />
+            <CaptureMap />
+          </MapContainer>
+        </LanguageProvider>
+      );
+      const { rerender } = render(mapWith(0));
+      act(() => markerAt(13.75, 100.5).openPopup());
+      expect(openPopups()).toHaveLength(1);
+      const fitBounds = vi.spyOn(map!, 'fitBounds');
+
+      rerender(mapWith(1));
+
+      expect(openPopups()).toHaveLength(0);
+      expect(fitBounds).toHaveBeenCalledOnce();
+      expect((fitBounds.mock.calls[0]![0] as L.LatLngBounds).getNorth()).toBe(13.8);
+    });
+
     it('opens no popup for a click on the route or a no-signal line', () => {
       renderWithMap(route);
       act(() => {

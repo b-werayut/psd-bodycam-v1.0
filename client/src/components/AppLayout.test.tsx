@@ -372,6 +372,19 @@ describe('AppLayout', () => {
     expect(within(nav).getByRole('link', { name: t('navigation.dashboard') })).toBeVisible();
   });
 
+  it('returns the content to the top and focuses it when the page changes', () => {
+    render(<AppLayoutHarness />);
+    const main = screen.getByRole('main');
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo;
+
+    fireEvent.click(screen.getByRole('link', { name: 'go tracking' }));
+
+    expect(screen.getByText('Tracking content')).toBeInTheDocument();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+    expect(main).toHaveFocus();
+  });
+
   it('renders full-bleed routes edge to edge', () => {
     render(<AppLayoutHarness initialEntry="/tracking" />);
     expect(screen.getByRole('main')).toHaveClass('p-0');
