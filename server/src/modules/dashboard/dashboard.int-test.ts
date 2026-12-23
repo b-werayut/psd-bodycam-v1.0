@@ -41,11 +41,10 @@ const addSession = async (
   deviceId: bigint,
   startedAt: Date,
   endedAt: Date | null,
-  idle = false,
 ): Promise<bigint> => {
   const [row] = await ctx.sql`
-    insert into "TrackingSessions" ("DeviceId", "StartedAt", "EndedAt", "MatchState", "Classification")
-    values (${deviceId}, ${startedAt}, ${endedAt}, ${idle ? 4 : 2}, ${idle ? 1 : null})
+    insert into "TrackingSessions" ("DeviceId", "StartedAt", "EndedAt", "MatchState")
+    values (${deviceId}, ${startedAt}, ${endedAt}, 2)
     returning "Id"`;
   return row.Id as bigint;
 };
@@ -131,13 +130,13 @@ describe('GET /api/dashboard/overview', () => {
     expect(r.body.cameras).toEqual({ total: 3, online: 1, offline: 1, unknown: 1 });
   });
 
-  it('lists open sessions oldest first with device code, name, platform state and idleOrCharging', async () => {
+  it('lists open sessions oldest first with device code, name, and platform state', async () => {
     const now = await dbNow();
     const a = await addDevice(`${PREFIX}A`);
     const b = await addDevice(`${PREFIX}B`);
     const c = await addDevice(`${PREFIX}C`);
     const deleted = await addDevice(`${PREFIX}D`, 1, true);
-    const sb = await addSession(b, new Date(now.getTime() - 3 * 3600_000), null, true);
+    const sb = await addSession(b, new Date(now.getTime() - 3 * 3600_000), null);
     const sa = await addSession(a, new Date(now.getTime() - 1 * 3600_000), null);
     await addSession(c, new Date(now.getTime() - 5 * 3600_000), new Date(now.getTime() - 4 * 3600_000));
     await addSession(deleted, new Date(now.getTime() - 2 * 3600_000), null);
@@ -153,13 +152,11 @@ describe('GET /api/dashboard/overview', () => {
       deviceCode: `${PREFIX}B`,
       deviceName: `name ${PREFIX}B`,
       platformState: 'offline',
-      idleOrCharging: true,
     });
     expect(r.body.activeSessions[1]).toMatchObject({
       sessionId: String(sa),
       deviceCode: `${PREFIX}A`,
       platformState: 'online',
-      idleOrCharging: false,
     });
     expect(typeof r.body.activeSessions[0].startedAt).toBe('string');
   });
@@ -193,7 +190,7 @@ describe('GET /api/dashboard/overview', () => {
     });
   });
 
-  it('usage: 7 days oldest first, today last, excludes idle-or-charging, top cameras max 5', async () => {
+  it('usage: 7 days oldest first, today last, top cameras max 5', async () => {
     const now = await dbNow();
     const ids: bigint[] = [];
     for (let i = 1; i <= 6; i += 1) {
@@ -202,9 +199,6 @@ describe('GET /api/dashboard/overview', () => {
       const end = new Date(now.getTime() - 3 * DAY_MS);
       await addSession(id, new Date(end.getTime() - i * 3600_000), end);
     }
-    const idleDevice = await addDevice(`${PREFIX}IDLE`);
-    const idleEnd = new Date(now.getTime() - 2 * DAY_MS);
-    await addSession(idleDevice, new Date(idleEnd.getTime() - 10 * 3600_000), idleEnd, true);
 
     const r = await overview();
 
@@ -227,7 +221,6 @@ describe('GET /api/dashboard/overview', () => {
     ]);
     expect(topCameras[0]).toMatchObject({ deviceId: String(ids[5]), usageSeconds: 6 * 3600 });
     expect(topCameras[0].sessions).toBe(1);
-    expect(topCameras.some((t: { deviceCode: string }) => t.deviceCode === `${PREFIX}IDLE`)).toBe(false);
   });
 
   it('leaves cameras missing from DSS out of every count', async () => {

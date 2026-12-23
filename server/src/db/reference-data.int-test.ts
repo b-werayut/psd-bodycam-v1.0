@@ -14,7 +14,6 @@ const sql = postgres(process.env.DATABASE_URL as string, { max: 1, onnotice: () 
 const MIGRATION = join(__dirname, '..', '..', 'drizzle', '0011_standard_role_codes.sql');
 
 const P1_SETTINGS = new Map([
-  ['depot.fix-max-age-minutes', '30'],
   ['gps.poll-interval-seconds', '15'],
   ['status.display-cache-seconds', '10'],
   ['status.unknown-after-seconds', '120'],

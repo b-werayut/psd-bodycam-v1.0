@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atBaseOf, isActiveDevice, offlineSpansFrom } from './session-snapshot';
+import { isActiveDevice, offlineSpansFrom } from './session-snapshot';
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 const MINUTE = 60_000;
@@ -9,34 +9,6 @@ const OFFLINE = 2;
 function ago(ms: number): Date {
   return new Date(NOW.getTime() - ms);
 }
-
-describe('atBaseOf', () => {
-  const fresh = { lastFixAt: ago(5 * MINUTE), lastFixValid: true };
-
-  it('fresh valid fix ⇒ IsAtDepot', () => {
-    expect(atBaseOf({ ...fresh, isAtDepot: true }, NOW, 30)).toBe(true);
-    expect(atBaseOf({ ...fresh, isAtDepot: false }, NOW, 30)).toBe(false);
-  });
-
-  it('fresh valid fix with IsAtDepot null ⇒ false', () => {
-    expect(atBaseOf({ ...fresh, isAtDepot: null }, NOW, 30)).toBe(false);
-  });
-
-  it('a fix exactly depot.fix-max-age-minutes old is still fresh', () => {
-    expect(atBaseOf({ isAtDepot: true, lastFixAt: ago(30 * MINUTE), lastFixValid: true }, NOW, 30)).toBe(true);
-  });
-
-  it('stale fix ⇒ null', () => {
-    expect(atBaseOf({ isAtDepot: true, lastFixAt: ago(30 * MINUTE + 1), lastFixValid: true }, NOW, 30)).toBeNull();
-  });
-
-  it('invalid or missing fix ⇒ null', () => {
-    expect(atBaseOf({ ...fresh, isAtDepot: true, lastFixValid: false }, NOW, 30)).toBeNull();
-    expect(atBaseOf({ ...fresh, isAtDepot: true, lastFixValid: null }, NOW, 30)).toBeNull();
-    expect(atBaseOf({ isAtDepot: true, lastFixAt: null, lastFixValid: true }, NOW, 30)).toBeNull();
-    expect(atBaseOf({ isAtDepot: null, lastFixAt: null, lastFixValid: null }, NOW, 30)).toBeNull();
-  });
-});
 
 describe('offlineSpansFrom', () => {
   const since = ago(3 * 60 * MINUTE);

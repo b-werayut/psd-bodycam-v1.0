@@ -30,13 +30,6 @@ export const SEED_USERS: readonly SeedUser[] = [
   },
 ];
 
-export type SeedDepot = { code: string; name: string; lat: number; lng: number; radiusM: number };
-
-export const SEED_DEPOTS: readonly SeedDepot[] = [
-  { code: 'DEPOT-01', name: 'ฐานสำนักงาน (ทดสอบ)', lat: 13.7563, lng: 100.5018, radiusM: 150 },
-  { code: 'DEPOT-02', name: 'ฐานจตุจักร (ทดสอบ)', lat: 13.8, lng: 100.55, radiusM: 150 },
-];
-
 export const DEFAULT_ADMIN_PASSWORD = 'Admin@12345';
 export const DEFAULT_DEMO_PASSWORD = 'Demo@12345';
 
@@ -55,7 +48,7 @@ export function seedPassword(role: RoleCode, env: Env): string {
 export async function runDevSeed(
   sql: Sql,
   env: Env,
-): Promise<{ users: number; depots: number }> {
+): Promise<{ users: number }> {
   assertSeedAllowed(env);
 
   const users = await Promise.all(
@@ -94,23 +87,7 @@ export async function runDevSeed(
             ${u.phone ?? null}, ${roleId.get(u.role)}, ${u.passwordHash}, 1)`;
       }
     }
-
-    for (const d of SEED_DEPOTS) {
-      const [existing] = await tx`
-        select "Id" from "Depots" where "Code" = ${d.code} and "IsDeleted" = false`;
-      if (existing) {
-        await tx`
-          update "Depots" set
-            "Name" = ${d.name}, "Lat" = ${d.lat}, "Lng" = ${d.lng}, "RadiusM" = ${d.radiusM},
-            "IsActive" = true, "UpdatedAt" = now()
-          where "Id" = ${existing.Id}`;
-      } else {
-        await tx`
-          insert into "Depots" ("Code", "Name", "Lat", "Lng", "RadiusM")
-          values (${d.code}, ${d.name}, ${d.lat}, ${d.lng}, ${d.radiusM})`;
-      }
-    }
   });
 
-  return { users: users.length, depots: SEED_DEPOTS.length };
+  return { users: users.length };
 }

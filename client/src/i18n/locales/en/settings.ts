@@ -32,7 +32,6 @@ export const settings = {
   'settings.category.tracking': 'Camera tracking',
   'settings.category.gps': 'GPS and position updates',
   'settings.category.status': 'Camera status',
-  'settings.category.depot': 'Cameras at base',
   'settings.category.streaming': 'Live video',
   'settings.category.session': 'Camera usage sessions',
 } as const;

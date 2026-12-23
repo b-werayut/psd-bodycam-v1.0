@@ -15,8 +15,7 @@ import { displayStateOf } from '../device-status/observation';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM } from '../realtime/realtime-rooms';
 import { decide, type DecideInput, type SessionAction, type SessionSettings, type SessionShape } from './decide';
-import { CLASSIFICATION, MATCH_STATE } from './session-enums';
-import { atBaseOf, isActiveDevice, offlineSpansFrom } from './session-snapshot';
+import { isActiveDevice, offlineSpansFrom } from './session-snapshot';
 
 export type SweepResult = {
   devices: number;
@@ -30,16 +29,13 @@ export type SweepResult = {
 
 export type DeviceSweepOutcome = { opened: number; closed: number; split: number; discarded: number };
 
-type RoundSettings = { session: SessionSettings; unknownAfterSeconds: number; fixMaxAgeMinutes: number };
+type RoundSettings = { session: SessionSettings; unknownAfterSeconds: number };
 
 type LockedDevice = {
   platformState: number | null;
   stateSince: Date | null;
   lastObservedAt: Date | null;
   lastOnlineObservedAt: Date | null;
-  lastFixAt: Date | null;
-  lastFixValid: boolean | null;
-  isAtDepot: boolean | null;
   gapFrom: Date | null;
   gapUntil: Date | null;
   status: number;
@@ -163,19 +159,17 @@ export class SessionSweepService implements OnApplicationBootstrap, OnApplicatio
   }
 
   private async roundSettings(): Promise<RoundSettings> {
-    const [debounceMinutes, mergeGapMinutes, unknownMaxMinutes, maxSegmentHours, unknownAfterSeconds, fixMaxAgeMinutes] =
+    const [debounceMinutes, mergeGapMinutes, unknownMaxMinutes, maxSegmentHours, unknownAfterSeconds] =
       await Promise.all([
         this.settings.getInt('camera.activation-debounce-minutes'),
         this.settings.getInt('session.merge-gap-minutes'),
         this.settings.getInt('session.unknown-max-minutes'),
         this.settings.getInt('session.max-segment-hours'),
         this.settings.getInt('status.unknown-after-seconds'),
-        this.settings.getInt('depot.fix-max-age-minutes'),
       ]);
     return {
       session: { debounceMinutes, mergeGapMinutes, unknownMaxMinutes, maxSegmentHours },
       unknownAfterSeconds,
-      fixMaxAgeMinutes,
     };
   }
 
@@ -214,9 +208,6 @@ async function lockDevice(tx: DrizzleTx, deviceId: bigint): Promise<LockedDevice
       stateSince: DeviceState.StateSince,
       lastObservedAt: DeviceState.LastObservedAt,
       lastOnlineObservedAt: DeviceState.LastOnlineObservedAt,
-      lastFixAt: DeviceState.LastFixAt,
-      lastFixValid: DeviceState.LastFixValid,
-      isAtDepot: DeviceState.IsAtDepot,
       gapFrom: DeviceState.ObservationGapFrom,
       gapUntil: DeviceState.ObservationGapUntil,
       status: Devices.Status,
@@ -240,12 +231,11 @@ async function openSegmentOf(tx: DrizzleTx, deviceId: bigint): Promise<OpenSegme
       id: TrackingSessions.Id,
       startedAt: TrackingSessions.StartedAt,
       matchState: TrackingSessions.MatchState,
-      classification: TrackingSessions.Classification,
     })
     .from(TrackingSessions)
     .where(and(eq(TrackingSessions.DeviceId, deviceId), isNull(TrackingSessions.EndedAt)));
   if (!row) return null;
-  return { id: row.id, startedAt: row.startedAt, shape: { matchState: row.matchState, classification: row.classification } };
+  return { id: row.id, startedAt: row.startedAt, shape: { matchState: row.matchState } };
 }
 
 async function lastEndedAtOf(tx: DrizzleTx, deviceId: bigint): Promise<Date | null> {
@@ -287,11 +277,6 @@ function decideInputOf(facts: {
       stateSince: device.stateSince,
       lastObservedAt: device.lastObservedAt,
       lastOnlineObservedAt: device.lastOnlineObservedAt,
-      atBase: atBaseOf(
-        { isAtDepot: device.isAtDepot, lastFixAt: device.lastFixAt, lastFixValid: device.lastFixValid },
-        now,
-        settings.fixMaxAgeMinutes,
-      ),
       gap: device.gapFrom !== null && device.gapUntil !== null ? { from: device.gapFrom, until: device.gapUntil } : null,
     },
     open: open ? { startedAt: open.startedAt, shape: open.shape } : null,
@@ -313,7 +298,6 @@ async function applyActions(
       case 'open': {
         current = await insertSegment(tx, {
           deviceId,
-          now,
           startedAt: action.startedAt,
           startInferred: action.startInferred,
           shape: action.shape,
@@ -329,7 +313,6 @@ async function applyActions(
         events.push(closedEvent(ending, deviceId, action.at, action.endReason));
         current = await insertSegment(tx, {
           deviceId,
-          now,
           startedAt: action.at,
           startInferred: action.successor.startInferred,
           shape: action.successor.shape,
@@ -364,7 +347,6 @@ async function insertSegment(
   tx: DrizzleTx,
   segment: {
     deviceId: bigint;
-    now: Date;
     startedAt: Date;
     startInferred: number;
     shape: SessionShape;
@@ -378,8 +360,6 @@ async function insertSegment(
       StartedAt: segment.startedAt,
       StartInferred: segment.startInferred,
       MatchState: segment.shape.matchState,
-      Classification: segment.shape.classification,
-      ClassifiedAt: isIdleOrChargingShape(segment.shape) ? segment.now : null,
       PrevSessionId: segment.prevSessionId,
     })
     .returning({ id: TrackingSessions.Id });
@@ -391,10 +371,6 @@ async function endSegment(tx: DrizzleTx, segment: Segment, endedAt: Date, endRea
     .update(TrackingSessions)
     .set({ EndedAt: endedAt, EndReason: endReason, UpdatedAt: now })
     .where(eq(TrackingSessions.Id, segment.id));
-}
-
-function isIdleOrChargingShape(shape: SessionShape): boolean {
-  return shape.matchState === MATCH_STATE.CLASSIFIED && shape.classification === CLASSIFICATION.IDLE_OR_CHARGING;
 }
 
 function requireCurrent(current: Segment | null, kind: SessionAction['kind']): Segment {

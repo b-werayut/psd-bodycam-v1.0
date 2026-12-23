@@ -98,7 +98,7 @@ const renderPage = (url = '/devices', { strict = false } = {}) => {
 
 const afterAutoSync = async () => {
   await waitFor(() => expect(devicesApi.sync).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Sync กับ DSS' })).not.toHaveAttribute('aria-disabled'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sync รายการกล้อง' })).not.toHaveAttribute('aria-disabled'));
 };
 
 const tableRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
@@ -126,6 +126,8 @@ describe('DevicesPage', () => {
     expect(await screen.findByText('BC-001')).toBeInTheDocument();
     expect(screen.getByText('ทีมช่าง A')).toBeInTheDocument();
     expect(tableRows()).toHaveLength(3);
+    expect(screen.getByText('แสดง 3 จาก 3 ตัว')).toBeInTheDocument();
+    expect(screen.queryByText(/อัปเดต/)).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /ทั้งหมด/ })).toHaveTextContent('3');
     expect(screen.getByRole('tab', { name: /ออนไลน์/ })).toHaveTextContent('1');
     expect(screen.getByRole('tab', { name: /หายจาก DSS/ })).toHaveTextContent('1');
@@ -212,7 +214,7 @@ describe('DevicesPage', () => {
     renderPage();
     await screen.findByText('BC-001');
 
-    expect(screen.queryByRole('button', { name: 'Sync กับ DSS' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sync รายการกล้อง' })).not.toBeInTheDocument();
   });
 
   it('syncs once on open for org:manage and stays quiet when nothing changed', async () => {
@@ -266,7 +268,7 @@ describe('DevicesPage', () => {
     );
     renderPage();
 
-    expect((await screen.findAllByText('Sync กับ DSS ไม่สำเร็จ'))[0]).toBeInTheDocument();
+    expect((await screen.findAllByText('Sync รายการกล้องไม่สำเร็จ'))[0]).toBeInTheDocument();
     expect(screen.getAllByText('ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง').length).toBeGreaterThan(0);
   });
 
@@ -300,7 +302,7 @@ describe('DevicesPage', () => {
     let finish: (value: DeviceSyncResult) => void = () => undefined;
     vi.mocked(devicesApi.sync).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
 
-    await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
+    await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
     const running = screen.getByRole('button', { name: 'กำลัง sync…' });
     expect(running).toHaveAttribute('aria-disabled', 'true');
     expect(running).toHaveFocus();
@@ -321,7 +323,7 @@ describe('DevicesPage', () => {
     await screen.findByText('BC-001');
     await afterAutoSync();
 
-    await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
+    await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
     expect((await screen.findAllByText('ข้อมูลตรงกับ DSS แล้ว ไม่มีกล้องเปลี่ยนแปลง'))[0]).toBeInTheDocument();
     expect(devicesApi.sync).toHaveBeenCalledTimes(2);
@@ -335,7 +337,7 @@ describe('DevicesPage', () => {
     await afterAutoSync();
     vi.mocked(devicesApi.sync).mockResolvedValue({ ...result, complete: false });
 
-    await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
+    await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
     const title = (await screen.findAllByText('Sync เสร็จ · DSS ส่งมา 4 ตัว'))[0]!;
     expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
@@ -354,12 +356,12 @@ describe('DevicesPage', () => {
       apiError(409, { code: 'DEVICE_SYNC_BUSY', message: 'ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่' }),
     );
 
-    await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
+    await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
     const title = (await screen.findAllByText('มีรอบ sync ที่กำลังทำงานอยู่'))[0]!;
     expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
     expect(screen.getAllByText('ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Sync กับ DSS ไม่สำเร็จ')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sync รายการกล้องไม่สำเร็จ')).not.toBeInTheDocument();
   });
 
   it('shows the server message in an error toast when sync fails and lets the user try again', async () => {
@@ -372,11 +374,11 @@ describe('DevicesPage', () => {
       apiError(502, { code: 'DEVICE_SYNC_FAILED', message: 'ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง' }),
     );
 
-    await user.click(screen.getByRole('button', { name: 'Sync กับ DSS' }));
+    await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
-    expect((await screen.findAllByText('Sync กับ DSS ไม่สำเร็จ'))[0]).toBeInTheDocument();
+    expect((await screen.findAllByText('Sync รายการกล้องไม่สำเร็จ'))[0]).toBeInTheDocument();
     expect(screen.getAllByText('ดึงรายการกล้องจาก DSS ไม่สำเร็จ ลองอีกครั้ง').length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sync กับ DSS' })).not.toHaveAttribute('aria-disabled'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sync รายการกล้อง' })).not.toHaveAttribute('aria-disabled'));
   });
 
   it('opens live only for a watchable camera and says why the others cannot', async () => {
@@ -418,7 +420,7 @@ describe('DevicesPage', () => {
     renderPage();
 
     expect(await screen.findByText('ยังไม่มีกล้องในระบบ')).toBeInTheDocument();
-    expect(screen.getByText('กด Sync กับ DSS เพื่อดึงรายการกล้อง')).toBeInTheDocument();
+    expect(screen.getByText('กด Sync รายการกล้อง เพื่อดึงข้อมูลจาก DSS')).toBeInTheDocument();
   });
 
   it('says the list failed to load and loads it again on retry', async () => {

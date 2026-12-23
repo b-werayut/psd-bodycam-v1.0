@@ -37,7 +37,6 @@ const END_REASON_LABELS = new Map<number, string>([
   [END_REASON.MAX_SEGMENT, 'MaxSegment'],
   [END_REASON.DEVICE_REASSIGNED, 'DeviceReassigned'],
   [END_REASON.ADMIN_SPLIT, 'AdminSplit'],
-  [END_REASON.AT_BASE_CHANGED, 'AtBaseChanged'],
   [END_REASON.DEVICE_DEACTIVATED, 'DeviceDeactivated'],
 ]);
 

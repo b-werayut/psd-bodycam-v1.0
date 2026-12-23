@@ -399,16 +399,6 @@ describe('verifySessions', () => {
       expect(result).toEqual([]);
     });
 
-    it('accepts a chain that splits on an at-base change', () => {
-      const result = verifySessions(
-        input({
-          history: [online(0), offline(200)],
-          sessions: [session(1, 0, 100, { endReason: END_REASON.AT_BASE_CHANGED }), split(2, 100, 200)],
-        }),
-      );
-      expect(result).toEqual([]);
-    });
-
     it('reports a closed session over the cap', () => {
       expect(rulesOf(verifySessions(longInput(hours(13))))).toEqual(['V6']);
     });
@@ -573,7 +563,7 @@ describe('verifySessions', () => {
           sessions: [
             session(1, 0, 60, { endReason: END_REASON.STATUS_UNKNOWN }),
             session(2, 100, 120, { endReason: END_REASON.MAX_SEGMENT }),
-            split(3, 120, 130, { endReason: END_REASON.AT_BASE_CHANGED }),
+            split(3, 120, 130, { endReason: END_REASON.MAX_SEGMENT }),
             session(4, 170, null),
           ],
           gap: { from: at(180), until: at(185) },

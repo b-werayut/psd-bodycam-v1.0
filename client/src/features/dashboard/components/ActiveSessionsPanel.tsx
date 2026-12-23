@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import { DataPanel } from '@/components/command-center';
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
-import { Badge } from '@/components/ui/badge';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { formatTime } from '@/lib/time';
@@ -60,11 +59,8 @@ export function ActiveSessionsPanel({ sessions }: { sessions: ActiveSession[] })
                     <span title={name ?? undefined} className="line-clamp-2 text-control font-semibold">{name || session.deviceCode}</span>
                     {name && <span className="block text-caption tabular-nums text-muted-foreground">{session.deviceCode}</span>}
                   </div>
-                  <div className="flex flex-col items-end gap-1 md:items-start">
+                  <div className="flex flex-col items-end md:items-start">
                     <DeviceStateBadge state={session.platformState} />
-                    {session.idleOrCharging ? (
-                      <Badge variant="warning" className="rounded-md px-2 font-medium">{t('dashboard.active.charging')}</Badge>
-                    ) : null}
                   </div>
                   <span className="relative text-caption tabular-nums text-muted-foreground md:text-control">
                     <span className="md:sr-only">{t('dashboard.active.started', { time })}</span>

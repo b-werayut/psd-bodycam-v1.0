@@ -1,16 +1,13 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyPassword } from '../common/auth/password';
-import { runDevSeed, SEED_DEPOTS, SEED_USERS } from './dev-seed';
+import { runDevSeed, SEED_USERS } from './dev-seed';
 
 const sql = postgres(process.env.DATABASE_URL as string, { max: 1, onnotice: () => {} });
 
 const usernames = SEED_USERS.map((u) => u.username);
 
-const depotCodes = SEED_DEPOTS.map((d) => d.code);
-
 const cleanup = async () => {
-  await sql`delete from "Depots" where "Code" in ${sql(depotCodes)}`;
   await sql`delete from "Users" where lower("Username") in ${sql(usernames)}`;
 };
 
@@ -29,7 +26,7 @@ describe('dev seed', () => {
 
   it('creates five demo users with the Booking leader reference on the team leader', async () => {
     const result = await runDevSeed(sql, { SEED_ADMIN_PASSWORD: 'Adm-1st', SEED_DEMO_PASSWORD: 'Demo-1st' });
-    expect(result).toEqual({ users: 5, depots: 2 });
+    expect(result).toEqual({ users: 5 });
 
     const users = await seededUsers();
     expect(users.map((u) => [u.Username, u.RoleCode])).toEqual([
@@ -48,19 +45,6 @@ describe('dev seed', () => {
     const [leader] = await sql`
       select "BookingEmployeeRef", "EmployeeCode", "Phone" from "Users" where "Username" = 'teamleader1'`;
     expect({ ...leader }).toEqual({ BookingEmployeeRef: 'BK-EMP-0002', EmployeeCode: 'EMP-0002', Phone: '0812345678' });
-  });
-
-  it('creates 2 mock depots (DEPOT-01 / DEPOT-02, radius 150 m) and keeps them on a re-run', async () => {
-    await runDevSeed(sql, {});
-    await sql`update "Depots" set "RadiusM" = 500 where "Code" = 'DEPOT-01'`;
-    await runDevSeed(sql, {});
-    const depots = await sql`
-      select "Code", "Lat", "Lng", "RadiusM", "IsActive" from "Depots"
-      where "Code" in ${sql(depotCodes)} and "IsDeleted" = false order by "Code"`;
-    expect(depots.map((d) => ({ ...d }))).toEqual([
-      { Code: 'DEPOT-01', Lat: 13.7563, Lng: 100.5018, RadiusM: 150, IsActive: true },
-      { Code: 'DEPOT-02', Lat: 13.8, Lng: 100.55, RadiusM: 150, IsActive: true },
-    ]);
   });
 
   it('is idempotent and resets demo passwords on a re-run', async () => {

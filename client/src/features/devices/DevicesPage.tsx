@@ -32,7 +32,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
-import { formatDateTime, formatTime } from '@/lib/time';
+import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
 import { useRealtime } from '@/providers/RealtimeProvider';
@@ -131,7 +131,7 @@ function useCameraStatusHints(): void {
 }
 
 export function DevicesPage() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const canSync = usePermission('org:manage');
   const canViewLive = usePermission('streaming:view-live');
@@ -315,10 +315,8 @@ export function DevicesPage() {
         footer={
           query.data ? (
             <>
-              <p>
-                <span role="status" aria-atomic="true">{t('devices.summary', { shown: rows.length, total: all.length })}</span>
-                {' · '}
-                {t('devices.updatedAt', { time: formatTime(new Date(query.dataUpdatedAt), language, { seconds: true }) })}
+              <p role="status" aria-atomic="true">
+                {t('devices.summary', { shown: rows.length, total: all.length })}
               </p>
               {pageCount > 1 ? (
                 <DataPagination

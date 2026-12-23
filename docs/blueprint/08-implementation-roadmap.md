@@ -72,7 +72,7 @@ flowchart LR
 ### P1 — Devices & Real-time Tracking
 
 **Deliverables**
-- job `DeviceSync` ใน worker: sync กล้องจาก DSS device list ตอน start + รายชั่วโมง (`device-sync.plan.ts` ตัด dashcam · ไม่ลบเครื่องที่หาย ⇒ alert `DEVICE_VENDOR_MISSING`) · ไม่มีหน้าจัดการ / sync ด้วยมือ (DL53) · ตาราง `Teams` + `TeamMembers` (ข้อมูลมาจากใบงานใน P3a — DL53) · ตาราง `Depots` (หลายจุด · ไม่มีหน้าจัดการ ⇒ production ว่าง · dev seed พิกัด mock — Q22, DL53)
+- job `DeviceSync` ใน worker: sync กล้องจาก DSS device list ตอน start + รายชั่วโมง (`device-sync.plan.ts` ตัด dashcam · ไม่ลบเครื่องที่หาย ⇒ alert `DEVICE_VENDOR_MISSING`) · ไม่มีหน้าจัดการ / sync ด้วยมือ (DL53) · ตาราง `Teams` + `TeamMembers` (ข้อมูลมาจากใบงานใน P3a — DL53)
 - DSS client ตัวเดียว (`server/src/common/dss/*` · driver `dss` | `mock` · env `DSS_*` — DL75) · **simulator (DL56) = `DSS_DRIVER=mock`** (ค่าเริ่มต้น · กล้อง `SIM-0001`… จำนวน `DSS_MOCK_DEVICES` = 100 — DL68) · dev ต่อ DSS จริงผ่าน VPN ด้วย `DSS_DRIVER=dss` + `DSS_BASE_URL` + `DSS_API_KEY` (DL63)
 - `device-status` module: port GpsPoll + `ingestLocations` (`/location` ให้ทั้ง GPS และ online/offline — DL32) (ไม่ล้าง state เมื่อ restart) · `DeviceState` (แถวสร้างโดย `DeviceSync` — DL67) + `DeviceStatusHistory` · GpsPoll ทุกกล้องทุกรอบ ไม่ซ้อนรอบ ไม่มี cap (DL70)
 - `GpsLocations` partitioned + `PartitionMaintenance` job (สร้างล่วงหน้าทั้ง `GpsLocations` และ `AuditLogs` · การลบตาม retention ทำโดย job `Retention` — DL72, DL92)
@@ -81,7 +81,7 @@ flowchart LR
 - `GET /devices` + สถานะกล้องถาม DSS ตอน request (ไม่มี push `device:status` DL35 · DSS device list ครั้งเดียว + cache Redis `cache:{database}:device-status:{deviceId}` — DL45, DL69 · `currentTeam: null` จนถึง P3a — DL73) · `GET /tracking/positions` · `GET /tracking/devices/:id/history`
 - Client: แผนที่ติดตาม (cluster · ตำแหน่งสดผ่าน `gps:batch`), ประวัติเส้นทาง (Must — DL48) · สีสถานะกล้องตาม DL74 · ไม่มีหน้า Bodycam / ทีม / ฐาน (DL53)
 - **งานเพิ่มใต้ P1 (2026-12-03 · DL106, หลัง DL77)**: Export Excel พิกัด GPS ย้อนหลังไม่เกิน 3 เดือนจาก `/tracking/history` — ตาราง `GpsExports` (`0019_gps_exports`) · permission ใหม่ `tracking:export` (catalog 25 ตัว) · `POST/GET /tracking/exports*` 5 route · queue `gps-export` ใน worker `media` · ไฟล์ `.xlsx` บน PVC `gps-exports/` อยู่ 24 ชม. · ใช้โค้ด download / cleanup ร่วมกับ MP4 (DL88) · วัดเคสใหญ่สุด (30 กล้อง × 92 วัน) แล้ว ผลอยู่ท้าย `docs/superpowers/plans/2026-12-03-gps-history-export.md` · ต่อมาเพิ่มระยะทางรวมต่อกล้องใน tab สรุป + tab ระยะทางรายวัน (DL110 · วัดเคสใหญ่สุดซ้ำแล้ว ผลอยู่ท้ายแผนเดียวกัน) · ไม่ขยับ phase อื่น
-- **งานเพิ่มใต้ P1 (2026-12-10 · DL111, แก้ DL53)**: หน้า กล้องในระบบ `/devices` (รายการกล้อง + สถานะสดจาก DSS) + ปุ่ม Sync กับ DSS ทันที (`POST /devices/sync`, `org:manage`, ใช้ `DeviceSyncService` + lock `device:sync` เดิม) · `GET /devices` เพิ่ม `vendorSeenAt` · ไม่มี migration · เมนู web 12 รายการ · ไม่ขยับ phase อื่น
+- **งานเพิ่มใต้ P1 (2026-12-10 · DL111, แก้ DL53)**: หน้า กล้องในระบบ `/devices` (รายการกล้อง + สถานะสดจาก DSS) + ปุ่ม Sync รายการกล้อง (sync กับ DSS ทันที) (`POST /devices/sync`, `org:manage`, ใช้ `DeviceSyncService` + lock `device:sync` เดิม) · `GET /devices` เพิ่ม `vendorSeenAt` · ไม่มี migration · เมนู web 12 รายการ · ไม่ขยับ phase อื่น
 
 **Acceptance criteria** — ผ่านครบบน simulator (`DSS_DRIVER=mock`) แล้ว 2026-11-23 · **ทดสอบกับ DSS จริงผ่าน VPN แล้ว 2026-11-24** (`DSS_DRIVER=dss`): JWT ผ่าน · DSS มีกล้อง 1 ตัว (ชนิด `MPT` รุ่น `DH-MPT230` — เข้ากฎ bodycam) ⇒ `Devices` 1 แถว ไม่มีกล้องถูกตั้งหาย · `GET /api/v1/devices` 412 ms · `/location` ~300 ms ต่อกล้อง (รอบ GpsPoll 1 กล้อง 357 ms) · กล้องออฟไลน์แต่ `/location` คืนพิกัดล่าสุด (5 วันก่อน) ⇒ บันทึก 1 จุด หมุดสีเทาแบบจางบนแผนที่ · เวลาต่อรอบที่กล้องจำนวนมากยังวัดไม่ได้จนกว่า DSS มีกล้องมากขึ้น (R3)
 - simulator 100 อุปกรณ์ (DL56): ตำแหน่งบนแผนที่อัปเดตผ่าน `gps:batch` ทุกรอบ GpsPoll · `GET /devices` คืนสถานะที่ได้จาก DSS · เรียกซ้ำภายใน `status.display-cache-seconds` ไม่เรียก DSS ซ้ำ (DL45) · Redis ล่มยังได้สถานะจาก DSS ตรง · ไม่มีอุปกรณ์ถูกข้ามในรอบ poll/sweep
@@ -94,7 +94,6 @@ flowchart LR
 
 **Deliverables**
 - Session engine: pure `decide()` + sweep (ทุกอุปกรณ์, row lock, DB clock) + split rules ครบตาราง Part 3 §3.4.3 · ไม่มีการสร้างใบงานในเส้นทาง session (DL33)
-- กล้องชาร์จที่ฐาน (`Depots` + fix ล่าสุด) ⇒ ระบบตั้ง session เป็น `Classified` + `IdleOrCharging` เอง (logic + test ด้วย dev seed · production `Depots` ว่าง ⇒ ยังไม่ทำงาน — DL53)
 - WO read model: list/detail API + `WorkOrderEvents` timeline ทำแล้วใน **P3a** (DL84) · P2 เพิ่ม `availableActions`, `lastActivityAt`, `cameras` จาก session · pass ระดับ WO ใน `SessionSweep` (badge `NeedsReview` ไม่มี check-out 36 ชม. · ปิด `SafetyTimeout` 7 วัน) · ใบงานใน P2 มาจาก `booking-simulator` ที่ POST เข้า inbound endpoint ของ P3a
 - Recording index job (ใช้ DSS recording search) · alerts `CAMERA_ACTIVE_NO_TEAM`, `RECORDING_OUTSIDE_WORK` (alert เรื่องใบงานตัดออกแล้ว — DL58) · หน้า แจ้งเตือน (รับทราบ / ปิดเรื่อง — DL57) **ทำแล้ว (DL101)** · ตัวเขียน alert ของ P2 ส่ง `alert:new` ตามกลุ่มผู้รับ (Operator ⇒ room `alerts`) ผ่าน `AlertPublisher` แล้ว · ตาราง `Notifications` ย้ายไป P5 (DL101)
 - Client: หน้า ใบงาน `/work-orders` + `/work-orders/:id` สร้างแล้วใน **P3a** (อ่านอย่างเดียว · DL84) · P2 เติมคอลัมน์กล้องจาก session · ปุ่ม ดูสด / ดูย้อนหลัง เปิดใน P4 (DL53) · Booking panel เต็มใน P3b · ไม่มีหน้า Tracking sessions (DL53)
@@ -106,10 +105,9 @@ flowchart LR
 **สถานะแดชบอร์ด (2026-12-01 · DL90)**: ทำแล้ว — `GET /dashboard/overview` (`dashboard:view` · ไม่ audit) + หน้า `/` (สถานะกล้อง · กล้องที่กำลังใช้งาน · ใบงานวันนี้ · การใช้งาน 7 วัน + กล้องใช้มากสุด · รีเฟรช 60 วินาที + `session:*` / `workorder:changed`) · **รอ P3b (alert กล้อง — หน้า แจ้งเตือน ทำแล้ว DL101)**: session รอจับคู่ · match rate · สถานะรับข้อมูลใบงาน · แผง alert · **retention ทำแล้ว (DL92)**: `TrackingSessions` มี retention แล้ว · ยังเหลือ index สำหรับการสแกน `EndedAt` ของแดชบอร์ด (แคช server 5 วินาทีกันโหลดซ้ำแล้ว)
 
 **Acceptance criteria**
-- unit test ของ `decide()` ครอบทุกแถวใน decision table + scenario: battery swap < / ≥ merge gap, สลับกล้องสำรอง, Booking check-out ขณะกล้องเปิด (**ไม่เกิด loop**), กล้องชาร์จที่ฐาน, max segment, status flap, unknown ยาว, worker restart กลางคัน
+- unit test ของ `decide()` ครอบทุกแถวใน decision table + scenario: battery swap < / ≥ merge gap, สลับกล้องสำรอง, Booking check-out ขณะกล้องเปิด (**ไม่เกิด loop**), max segment, status flap, unknown ยาว, worker restart กลางคัน
 - รัน 2 worker พร้อมกัน 1,000 รอบ ⇒ ไม่มี session ซ้อน (constraint ไม่ถูกละเมิด, ไม่มี error ค้าง)
 - sweep ไม่สร้างแถว `WorkOrders` เลย — จำนวนใบงาน = จำนวน `BookingJobs` ที่รับมาเสมอ
-- กล้องชาร์จ/อยู่ฐาน (ทดสอบด้วย Depots) ⇒ session `IdleOrCharging` ไม่นับเป็นงาน
 - ใบงานจาก simulator ที่ไม่มี check-out ⇒ badge `NeedsReview` เมื่อครบ 36 ชม. (ไม่มี alert — DL58) และปิด `SafetyTimeout` เมื่อครบ 7 วัน (ใช้เวลา DB)
 
 ### P3a — Booking inbound endpoint, inbox, mapper v1, simulator, projection, WO upsert, หน้า ใบงาน (อ่านอย่างเดียว)

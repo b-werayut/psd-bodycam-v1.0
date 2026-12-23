@@ -368,6 +368,30 @@ describe('LiveWallPage — small screen', () => {
     expect(list()).toBeInTheDocument();
   });
 
+  it('slides the list beside the wall but covers and uncovers the wall at once on a small screen', async () => {
+    const resize = screenWidth(false);
+    renderWall('?c=CAM-1&c=');
+    await screen.findByText('Playing CAM-1');
+    const panel = list()!.closest<HTMLElement>('[tabindex="-1"]')!;
+    const talkButton = within(panel).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    expect(panel).toHaveClass('lg:w-[288px]');
+    expect(panel).not.toHaveClass('invisible');
+
+    fireEvent.click(screen.getByRole('button', { name: 'ซ่อนรายชื่อกล้อง' }));
+    expect(list()).toBeNull();
+    expect(panel).toHaveClass('invisible', 'lg:w-0');
+    expect(panel).not.toHaveAttribute('hidden');
+    expect(panel.firstElementChild).toHaveClass('lg:w-[288px]');
+    expect(panel).toContainElement(talkButton);
+
+    openList();
+    expect(list()).toBeInTheDocument();
+    expect(panel).not.toHaveClass('invisible');
+
+    resize(true);
+    expect(panel).toHaveAttribute('hidden');
+  });
+
   it('hides the list when the window becomes narrow and shows it again when it widens', async () => {
     const resize = screenWidth(false);
     renderWall('?c=CAM-1&c=');

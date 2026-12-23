@@ -21,7 +21,6 @@ describe('dashboardApi', () => {
       cameras: { total: 1, online: 1, offline: 0, unknown: 0 },
       activeSessions: [{
         ...camera, sessionId: '5', platformState: 'online', startedAt: '2026-12-02T09:30:00.000Z',
-        idleOrCharging: false,
       }],
       workOrders: { planned: 0, open: 1, closedToday: 0, cancelledToday: 0 },
       usage: {

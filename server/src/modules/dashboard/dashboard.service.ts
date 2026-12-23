@@ -5,7 +5,6 @@ import type { DrizzleDB } from '../../db/db.types';
 import { BookingJobs, Devices, TrackingSessions, WorkOrders } from '../../db/schema';
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
 import { notMissingDevice } from '../devices/device-visibility';
-import { CLASSIFICATION, MATCH_STATE } from '../sessions/session-enums';
 import { bangkokDayStart, lastBangkokDays, usageByDay } from './usage-by-day';
 
 type PlatformState = 'online' | 'offline' | 'unknown';
@@ -20,7 +19,6 @@ export type DashboardOverview = {
     deviceName: string | null;
     platformState: PlatformState;
     startedAt: string;
-    idleOrCharging: boolean;
   }[];
   workOrders: { planned: number; open: number; closedToday: number; cancelledToday: number };
   usage: {
@@ -83,8 +81,6 @@ export class DashboardService {
           deviceId: TrackingSessions.DeviceId,
           startedAt: TrackingSessions.StartedAt,
           endedAt: TrackingSessions.EndedAt,
-          matchState: TrackingSessions.MatchState,
-          classification: TrackingSessions.Classification,
         })
         .from(TrackingSessions)
         .innerJoin(Devices, eq(Devices.Id, TrackingSessions.DeviceId))
@@ -106,14 +102,7 @@ export class DashboardService {
     const cameras = { total: counted.length, online: 0, offline: 0, unknown: 0 };
     for (const device of counted) cameras[stateOf(device.id)] += 1;
 
-    const isIdle = (s: { matchState: number; classification: number | null }) =>
-      s.matchState === MATCH_STATE.CLASSIFIED && s.classification === CLASSIFICATION.IDLE_OR_CHARGING;
-
-    const usage = usageByDay(
-      sessions.map((s) => ({ deviceId: s.deviceId, startedAt: s.startedAt, endedAt: s.endedAt, idleOrCharging: isIdle(s) })),
-      now,
-      USAGE_DAYS,
-    );
+    const usage = usageByDay(sessions, now, USAGE_DAYS);
 
     const topEntries = usage.perDevice.slice(0, TOP_CAMERAS);
     const missing = topEntries.filter((e) => !byId.has(String(e.deviceId))).map((e) => e.deviceId);
@@ -137,7 +126,6 @@ export class DashboardService {
           deviceName: device.name,
           platformState: stateOf(s.deviceId),
           startedAt: s.startedAt.toISOString(),
-          idleOrCharging: isIdle(s),
         };
       });
 

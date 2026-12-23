@@ -1,8 +1,6 @@
 export const START_INFERRED = { OBSERVED: 1, SPLIT_BOUNDARY: 2, PLANNED_BOUNDARY: 3 } as const;
 
-export const MATCH_STATE = { ATTACHED: 1, AWAITING_MATCH: 2, NO_TEAM: 3, CLASSIFIED: 4 } as const;
-
-export const CLASSIFICATION = { IDLE_OR_CHARGING: 1 } as const;
+export const MATCH_STATE = { ATTACHED: 1, AWAITING_MATCH: 2, NO_TEAM: 3 } as const;
 
 export const END_REASON = {
   DEVICE_OFFLINE: 1,
@@ -12,6 +10,5 @@ export const END_REASON = {
   MAX_SEGMENT: 5,
   DEVICE_REASSIGNED: 6,
   ADMIN_SPLIT: 7,
-  AT_BASE_CHANGED: 9,
   DEVICE_DEACTIVATED: 10,
 } as const;

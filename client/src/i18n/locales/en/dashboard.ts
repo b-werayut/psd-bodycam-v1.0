@@ -19,7 +19,6 @@ export const dashboard = {
   'dashboard.active.duration': 'Duration',
   'dashboard.active.empty': 'No cameras in use right now',
   'dashboard.active.started': 'Started {time}',
-  'dashboard.active.charging': 'Charging at base',
   'dashboard.workOrders.title': "Today's work orders",
   'dashboard.workOrders.planned': 'Planned',
   'dashboard.workOrders.open': 'In progress',

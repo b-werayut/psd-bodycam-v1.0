@@ -1,7 +1,7 @@
 # Part 3 — Business Workflows
 
 > ชื่อตาราง/enum ตาม [04-database-design.md](04-database-design.md) · ค่าตัวเลขในวงเล็บคือ default ของ Settings (ดู §3.11)
-> กติกาในส่วนนี้ปรับตามคำตอบของผู้ใช้ 2026-11-04, DL33/DL35 (2026-11-09), DL46–DL49 (2026-11-12 — requirement ฉบับ 2026-11-12) และ DL53 (2026-11-18 — ไม่มีแผนก · ทีมจากใบงาน · กล้อง sync อัตโนมัติ · `Depots` ว่าง) · DL66–DL75 (2026-11-23 — ตาม code P1: observation, GpsPoll, GPS ingest, settings `tracking`) (Part 9 §9.5) — **อาจเปลี่ยนตามข้อมูลจากทีม Booking**
+> กติกาในส่วนนี้ปรับตามคำตอบของผู้ใช้ 2026-11-04, DL33/DL35 (2026-11-09), DL46–DL49 (2026-11-12 — requirement ฉบับ 2026-11-12) และ DL53 (2026-11-18 — ไม่มีแผนก · ทีมจากใบงาน · กล้อง sync อัตโนมัติ) · DL66–DL75 (2026-11-23 — ตาม code P1: observation, GpsPoll, GPS ingest, settings `tracking`) (Part 9 §9.5) — **อาจเปลี่ยนตามข้อมูลจากทีม Booking**
 > **DL33**: ใบงานมาจากข้อมูล Smart Booking เท่านั้น (1 ต่อ 1 กับ `BookingJobs`) · ระบบไม่สร้างใบงานเอง · ไม่มีใบรวม ไม่มีการผูก/void ด้วยมือ ไม่มีคิวตรวจสอบ
 > **DL46**: Smart Booking **POST** ใบงานเข้ามาที่ `POST /api/integration/booking/jobs` (process `api` → `IntegrationInbox` → inbox processor ของ worker `integration`) แทนการ pull ทุก 2 นาทีของ DL31 · read API ของ Booking (refresh ต่องาน / reconcile ตอนกลางคืน) เป็น **optional** · **DL47**: แอปมือถือสำหรับหัวหน้าทีม (`TEAM_LEADER`, scope `team`) — ดู live กล้องของตัวเอง + รายละเอียดใบงาน
 
@@ -13,9 +13,8 @@
 |---|---|---|---|
 | **Device Online** | กล้องต่อ platform อยู่ (`DeviceState.PlatformState = 1` และข้อมูลไม่เก่าเกิน `status.unknown-after-seconds`) | GpsPoll: DSS `/location` (`status`) — DL32 | เปิด/ปิด session (ใช้ภายใน session engine) · หน้าจอไม่ได้รับ push สถานะ — ดึงสถานะจาก DSS ตอนเปิดหน้า (DL35) |
 | **Device Unknown** | ไม่มี observation ใหม่นานเกินกำหนด (คำนวณ ไม่ได้เก็บ) | อายุของ `LastObservedAt` | **hold** — ไม่เปิดและไม่ปิด session จนกว่าจะเกิน `session.unknown-max-minutes` |
-| **GPS Active** | มี fix ที่ valid อายุ ≤ `status.unknown-after-seconds` + 2 × `gps.poll-interval-seconds` (= `fixActiveSeconds` 150 วินาทีตามค่าเริ่มต้น — `server/src/modules/tracking/fix-freshness.ts`) | GpsPoll | แสดงตำแหน่ง (เกินนี้ marker บนแผนที่จาง · เป็นเกณฑ์ gap ของประวัติเส้นทาง) · ตรวจว่าอยู่ฐาน (ถ้ามี fix) · ไม่ใช้เป็น trigger |
-| **At Base** | fix ล่าสุดอยู่ในรัศมีฐาน/จุดชาร์จ (`Depots` — รองรับหลายจุด) | `DeviceState.LastLat/LastLng` · vendor **ไม่มี** charging state (Q21) | **ไม่นับเป็นงาน** — session จัดเป็น `IdleOrCharging` (Q15) · ระยะแรกไม่มีหน้าจัดการฐาน ⇒ `Depots` ว่าง ⇒ ไม่มีกล้องใดเป็น At Base (DL53) |
-| **Camera Active (เริ่มใช้งาน)** | Online ต่อเนื่อง ≥ `camera.activation-debounce-minutes` (**15**) และไม่ได้อยู่ฐาน | คำนวณจาก `StateSince` | **trigger เปิด Tracking Session ที่นับเป็นงาน** |
+| **GPS Active** | มี fix ที่ valid อายุ ≤ `status.unknown-after-seconds` + 2 × `gps.poll-interval-seconds` (= `fixActiveSeconds` 150 วินาทีตามค่าเริ่มต้น — `server/src/modules/tracking/fix-freshness.ts`) | GpsPoll | แสดงตำแหน่ง (เกินนี้ marker บนแผนที่จาง · เป็นเกณฑ์ gap ของประวัติเส้นทาง) · ไม่ใช้เป็น trigger |
+| **Camera Active (เริ่มใช้งาน)** | Online ต่อเนื่อง ≥ `camera.activation-debounce-minutes` (**15**) | คำนวณจาก `StateSince` | **trigger เปิด Tracking Session ที่นับเป็นงาน** |
 | **Recording Started** | มีไฟล์บันทึกในช่วงเวลานั้นจริง | DSS recording search (หลังเกิดเหตุเท่านั้น) → `RecordingSegments` | แสดงหลักฐาน · **ไม่ใช้เป็น trigger และไม่สมมติว่าเปิดกล้อง = อัด** |
 | **Tracking Session** | ระเบียน `TrackingSessions` = ช่วงที่กล้อง 1 ตัวเปิดต่อเนื่องและสังกัด WO เดียวกัน (หรือยังไม่มี WO — `AwaitingMatch` / `NoTeam`) | Session engine | หน่วยของ "การใช้งานกล้อง" |
 | **Booking Check-in / Check-out** | หัวหน้าทีม (หรือแอดมิน) กดเริ่ม/จบงาน **ในระบบ Booking** | ใบงานที่ Smart Booking POST เข้ามา (`checkInAt` / `checkOutAt`) — มีเวลา check-in/out **[Confirmed — DL46]** · POST ซ้ำทุกครั้งที่งานเปลี่ยน และรูปแบบ field **[Assumption]** | **กำหนดสถานะใบงาน** — check-out = ปิดใบงาน (ผู้ใช้ยืนยัน) |
@@ -24,9 +23,7 @@
 ```mermaid
 flowchart LR
   BS["Smart Booking POST งาน<br/>ผ่าน IntegrationInbox"] -->|"สร้างและอัปเดต 1 ต่อ 1"| E["Work Order ของงาน Booking"]
-  A["Device Online"] -->|"ต่อเนื่อง ≥ 15 นาที"| B{"อยู่ในรัศมีฐาน?"}
-  B -->|"ใช่"| Z["Session จัดเป็น IdleOrCharging<br/>ไม่นับเป็นงาน"]
-  B -->|"ไม่"| C["Tracking Session"]
+  A["Device Online"] -->|"ต่อเนื่อง ≥ 15 นาที"| C["Tracking Session"]
   C --> D["Matching"]
   D -->|"HIGH"| E
   D -->|"อื่น ๆ"| F["Session รอ Booking<br/>AwaitingMatch หรือ NoTeam<br/>ไม่สร้างใบงาน"]
@@ -68,7 +65,7 @@ sequenceDiagram
 - `applyObservation` เป็น `UPDATE` เดียว ใช้ `IS DISTINCT FROM` ตรวจ transition · เวลาใช้ DB `now()` · แถว `DeviceState` มีอยู่แล้วตั้งแต่ `DeviceSync` สร้างกล้อง (DL67) จึงไม่ upsert · transaction สั้น 1 ต่อกล้อง เรียงตาม `DeviceId` (`server/src/modules/device-status/device-status.service.ts`)
 - **ช่วงที่ไม่ได้ข้อมูล (DL89)**: ใน `UPDATE` เดียวกัน ถ้า `LastObservedAt` เดิมเก่ากว่า `status.unknown-after-seconds` ระบบเขียน `ObservationGapFrom` = `LastObservedAt` เดิม และ `ObservationGapUntil` = DB `now()` (เก็บเฉพาะช่วงล่าสุด) · เป็นหลักฐานให้ session engine ปิด session ที่คร่อมช่วงที่ไม่เห็นกล้อง แม้ sweep หยุด / Redis ล่ม / worker restart (กฎ 5a ใน §3.4.3)
 - **ไม่ล้างสถานะเป็น null** เมื่อ DSS หลุด/worker restart (ต่างจาก `clearPlatformStatuses()` ของ reference) — ความเก่าของข้อมูลถูกตีความเป็น UNKNOWN เอง · DSS ตอบไม่ได้ / ตอบผิดรูป ⇒ ไม่มี observation ของกล้องนั้นในรอบนั้น (ไม่เดาสถานะ) และกล้องอื่นในรอบเดียวกันไม่กระทบ
-- GPS fix ที่สดถือเป็น ONLINE observation ด้วย (source = DssLocation) — fix ใหม่ที่ DSS ไม่ได้บอก status ⇒ นับเป็น online · fix ที่ valid ใช้คำนวณ `DeviceState.IsAtDepot`
+- GPS fix ที่สดถือเป็น ONLINE observation ด้วย (source = DssLocation) — fix ใหม่ที่ DSS ไม่ได้บอก status ⇒ นับเป็น online
 - **แหล่งสถานะเดียวคือ GpsPoll** (DL32): `/location` ให้ทั้ง GPS และ online/offline ในรอบเดียว · ไม่มี StatusPoll / BRMS MQ / device webhook จึงไม่ต้องตัดสินลำดับระหว่าง source · observation ซ้ำแค่ bump `LastObservedAt`
 - **GpsPoll ทุกกล้อง ทุกรอบ** (DL70 · `server/src/modules/tracking/gps-poll.service.ts`): กล้องที่ `IsDeleted = false` และ `Status ≠ 4` ทั้งหมด ไม่มี cap จำนวน · ส่งคำขอพร้อมกัน `GPS_POLL_CONCURRENCY` (default 8 · 1–32) · รอบไม่ซ้อนกัน — รอบถัดไปเริ่ม `gps.poll-interval-seconds` หลังรอบก่อนจบ · รอบนานกว่า interval ⇒ log warn ไม่ข้ามกล้อง · lock `gps:poll` (TTL 300 วินาที) · ปิดด้วย `GPS_POLL_ENABLED=false`
 - **สถานะกล้องบนหน้าจอ** มาจาก DSS device list ผ่าน API (cache Redis — DL45, DL69) · หน้าใบงานและแผนที่ติดตามอ่านสถานะใหม่เมื่อได้รับ `workorder:camera-status-changed` และ `tracking:camera-status-changed` ตามลำดับ · หมุดบนแผนที่ติดตามและในหน้าต่างดูสดอัปเดตพิกัดจาก `gps:batch` สำหรับผู้ใช้ที่มี `tracking:view`
@@ -77,7 +74,7 @@ sequenceDiagram
 1. ตัดจุดที่เวลาเกินอนาคต > 2 นาที (เทียบเวลา server) และจุดที่ `RecordedAt` ≤ `DeviceState.LastFixAt` (เก่า / ซ้ำ)
 2. drift: ความเร็วจากจุดก่อนหน้า > 200 km/h ⇒ `IsValidFix = false` (เก็บไว้ ไม่ทิ้ง) · ระยะ < 5 m ไม่ถือว่าน่าสงสัย
 3. stale-start revalidation ตามกฎ reference (250 m / 3 จุด / 300 วินาที / 30 km/h / factor 5 — `stale-start.ts`): กล้องที่เพิ่งต่อมักส่งพิกัดเก่าที่ค้างไว้ก่อนแล้วค่อยได้พิกัดจริง ⇒ จุดจริงจุดแรกดูเหมือนกระโดดและถูกตั้ง suspect · ถ้าจุดถัดไปยืนยันว่าเป็นตำแหน่งจริง ระบบคืน `IsValidFix = true` ให้จุดนั้นแล้วเทียบ drift ต่อจากจุดนั้น
-4. `INSERT … ON CONFLICT DO NOTHING` ลง `GpsLocations` · snapshot ใน `DeviceState` (`LastFixAt`, `LastLat` / `LastLng`, …) เดินหน้าอย่างเดียว · `IsAtDepot` = fix valid ที่อายุไม่เกิน `depot.fix-max-age-minutes` และอยู่ในรัศมี `Depots` ที่ active
+4. `INSERT … ON CONFLICT DO NOTHING` ลง `GpsLocations` · snapshot ใน `DeviceState` (`LastFixAt`, `LastLat` / `LastLng`, …) เดินหน้าอย่างเดียว
 5. หลังเขียนเสร็จ emit `gps:batch` `{ points: [{ deviceId, lat, lng, speedKph, heading, recordedAt, isValidFix: true }] }` เข้า room `tracking` (เฉพาะจุด valid)
 
 ---
@@ -117,21 +114,17 @@ sequenceDiagram
     alt Online ครบ 15 นาที และไม่มี open session
       SW->>DB: INSERT TrackingSessions ON CONFLICT DO NOTHING
       Note right of SW: StartedAt = onlineFrom ตาม §3.4.3 ข้อ 2 (StateSince, ปลาย gap, EndedAt ของ session ก่อนหน้า)
-      alt fix ล่าสุดอยู่ในรัศมีฐาน
-        SW->>DB: MatchState = Classified, Classification = IdleOrCharging
-      else ใช้งานนอกฐาน
-        SW->>M: matchAt(session)
-        M->>DB: อ่าน BookingJobs ที่ระบุกล้องตัวนี้ หรือทีมของกล้อง ณ StartedAt
-        alt HIGH หรือ MEDIUM ได้งานเดียว
-          M->>DB: lock WorkOrders ของงานนั้น แล้ว UPDATE session WorkOrderId, MatchState = Attached
-          M->>DB: INSERT WorkOrderEvents SessionAttached
-        else NONE หรือ AMBIGUOUS หรือ ProjectionStale
-          M->>DB: MatchState = AwaitingMatch ไม่สร้าง WO
-        else Booking ยังไม่ผูกกล้องนี้กับทีมหรืองานใด
-          M->>DB: MatchState = NoTeam ไม่สร้าง WO และ alert CAMERA_ACTIVE_NO_TEAM
-        end
-        M->>DB: INSERT MatchAttempts เมื่อ InputHash เปลี่ยน
+      SW->>M: matchAt(session)
+      M->>DB: อ่าน BookingJobs ที่ระบุกล้องตัวนี้ หรือทีมของกล้อง ณ StartedAt
+      alt HIGH หรือ MEDIUM ได้งานเดียว
+        M->>DB: lock WorkOrders ของงานนั้น แล้ว UPDATE session WorkOrderId, MatchState = Attached
+        M->>DB: INSERT WorkOrderEvents SessionAttached
+      else NONE หรือ AMBIGUOUS หรือ ProjectionStale
+        M->>DB: MatchState = AwaitingMatch ไม่สร้าง WO
+      else Booking ยังไม่ผูกกล้องนี้กับทีมหรืองานใด
+        M->>DB: MatchState = NoTeam ไม่สร้าง WO และ alert CAMERA_ACTIVE_NO_TEAM
       end
+      M->>DB: INSERT MatchAttempts เมื่อ InputHash เปลี่ยน
       SW->>DB: COMMIT
       SW->>RT: session:opened และ workorder:changed ถ้า attach หลัง commit
     else ไม่มีอะไรเปลี่ยน
@@ -143,7 +136,7 @@ sequenceDiagram
 ข้อกำหนดที่ flow นี้ตอบ:
 - **ไม่สร้าง WO ซ้ำ**: WO ต่อ Booking job ได้ใบเดียว (`UQ_WO_BookingJob`) — POST ซ้ำ (`ExternalEventId` เดิม ⇒ `UQ_Inbox_Event` ตอบ `200 duplicate`) / POST ใหม่ของงานเดิม = upsert ใบเดิม · session เปิดได้ตัวเดียวต่ออุปกรณ์ (`UQ_TS_OpenPerDevice` + `EX_TS_NoOverlap`) · sweep ซ้ำ/worker 2 ตัว/observation ซ้ำ → ผลเหมือนเดิม
 - **เปิดกล้องแต่ไม่พบ Booking**: session ค้าง `AwaitingMatch` (หรือ `NoTeam`) — **ไม่สร้างใบงาน รอ Booking อย่างเดียว** แล้ว re-match อัตโนมัติเมื่อข้อมูล Booking เปลี่ยน (§3.3.4 · DL33 แทน DL10)
-- **กล้องชาร์จที่ฐานไม่นับเป็นงาน [Confirmed — Q15]** · vendor ไม่ส่งสถานะชาร์จ **[Confirmed — Q21]** จึงตรวจตอนเปิด session: fix ล่าสุดที่ valid อายุ ≤ `depot.fix-max-age-minutes` (30) อยู่ในรัศมีของ `Depots` (หลายจุด — พิกัด mock ไว้ก่อน, Q22) ⇒ `Classified` + `IdleOrCharging` · กล้องในอาคารที่ไม่มี fix และไม่มีงาน Booking ⇒ ค้าง `AwaitingMatch` (ไม่มีใบงานให้ void แล้ว — DL33) · **ระยะแรกไม่มีหน้าจัดการฐาน ⇒ `Depots` ว่าง ⇒ กฎนี้ยังไม่ทำงาน** กล้องที่ชาร์จที่ฐานค้าง `AwaitingMatch` / `NoTeam` เหมือนกล้องที่ไม่มีงาน (DL53)
+- **ไม่แยกกล้องที่ชาร์จที่ฐาน (DL131 — แทน Q15)**: vendor ไม่ส่งสถานะชาร์จ **[Confirmed — Q21]** และระบบไม่เก็บพิกัดฐาน ⇒ กล้องที่ online ระหว่างชาร์จเปิด session และนับเป็นเวลาใช้งานเหมือนกล้องทั่วไป · ไม่มีงาน Booking ⇒ ค้าง `AwaitingMatch` / `NoTeam` (ไม่สร้างใบงาน — DL33)
 - **เลขใบงาน** `WO-YYYYMM-NNNNN` จาก `WorkOrderCounters` (atomic) ตอน inbox processor สร้าง WO
 - **Title**: ชื่องานจาก Booking
 - **DO / SH**: เลข DO และ SH ที่มากับใบงาน **[Confirmed — DL46]** เก็บใน `BookingJobs.DoNo` / `ShNo` ใช้**แสดงผลและค้นหาเท่านั้น ไม่ใช่ matching key** · ความหมาย (คาดว่า Delivery Order / Shipment) **[Assumption]**
@@ -246,7 +239,6 @@ stateDiagram-v2
   Open --> Split : เปลี่ยนงานอัตโนมัติ A ไป B
   Open --> Split : ครบ max segment 12 ชม.
   Open --> Split : อุปกรณ์ถูกย้ายทีม
-  Open --> Split : เข้า หรือ ออกจากรัศมีฐาน
   Split --> Open : เปิด session ถัดไปทันที ที่เวลาเดียวกัน
   Closed --> [*]
 ```
@@ -259,7 +251,6 @@ stateDiagram-v2
 | สลับงานอัตโนมัติ A→B (A ยังไม่ check-out) | `max(A.PlannedEndAt, B.BookingCheckInAt ?? B.PlannedStartAt)` | JobSwitched | attach B · WO A `NeedsReview` (AutoSwitched) **[Confirmed — Q5]** |
 | ครบ `session.max-segment-hours` (12) | เวลาครบ cap | MaxSegment | WO เดิม · `StartInferred = SplitBoundary` |
 | ย้ายทีม | เวลาที่ assignment เปลี่ยน | DeviceReassigned | match ใหม่ |
-| เข้าฐาน (หรือออกจากฐาน) | เวลาที่ตรวจพบ | AtBaseChanged | ฝั่งฐาน = Classified IdleOrCharging · ฝั่งนอกฐาน = match ปกติ |
 
 > max segment 12 ชม. ผูกกับข้อจำกัด playback ≤ 24 ชม. ของ DSS — **ไม่เป็น setting ที่ตั้งเกิน 24 ได้**
 > session ถัดไปเริ่ม **ที่เวลาจบของตัวก่อนหน้าพอดี** — กัน bug "เกิดใหม่พร้อมเวลาเกิน cap" ของ reference
@@ -297,19 +288,19 @@ sequenceDiagram
 
 ### 3.4.3 Decision table ของ `decide()` (ต่ออุปกรณ์ ต่อรอบ)
 
-**สถานะการทำ (DL89 · P2 ส่วนฝั่งกล้อง)**: ทำแล้วใน code (`server/src/modules/sessions/decide.ts`) — ข้อ **1, 2 (ส่วนเปิด + ฐาน), 3, 4, 4a, 5, 5a, 7, 9, 12** · **ยังไม่ทำ (รอ P3b / spec Booking)**: ข้อ **6, 8, 10, 11** (ต้องมีใบงาน / ทีม / matching) และ pass ระดับ WO (`NeedsReview` / `SafetyTimeout`) — รอบนี้ `TeamId` / `WorkOrderId` เป็น null และ session ที่เปิดเป็น `AwaitingMatch` (หรือ `Classified` + `IdleOrCharging` เมื่ออยู่ฐาน)
+**สถานะการทำ (DL89 · P2 ส่วนฝั่งกล้อง)**: ทำแล้วใน code (`server/src/modules/sessions/decide.ts`) — ข้อ **1, 2 (ส่วนเปิด), 3, 4, 4a, 5, 5a, 7, 12** · **ยังไม่ทำ (รอ P3b / spec Booking)**: ข้อ **6, 8, 10, 11** (ต้องมีใบงาน / ทีม / matching) และ pass ระดับ WO (`NeedsReview` / `SafetyTimeout`) — รอบนี้ `TeamId` / `WorkOrderId` เป็น null และ session ที่เปิดเป็น `AwaitingMatch`
 
 | # | เงื่อนไข | การกระทำ |
 |---|---|---|
 | 1 | อุปกรณ์ Retired / Inactive | ปิด open session (ถ้ามี) · ไม่เปิดใหม่ |
-| 2 | ไม่มี open session · effective = ONLINE · `now − onlineFrom ≥ debounce (15)` | เปิด session `StartedAt = onlineFrom` = `max(StateSince, ObservationGapUntil ถ้า gap ยาว ≥ unknown max, lastSession.EndedAt)` · **กฎ anchor (DL89)**: ถ้า `lastSession.EndedAt > StateSince` (กล้อง ONLINE ต่อเนื่องข้ามเวลาปิดล่าสุด เช่น ปิดแบบ `StatusUnknown` หรือ successor ถูก discard) และ `ObservationGapUntil > lastSession.EndedAt` ⇒ นับ `ObservationGapUntil` ด้วย **ไม่ว่า gap จะยาวเท่าไร** — กัน session ใหม่ย้อนไปครอบช่วงที่มองไม่เห็นกล้อง เมื่อ gap ยาวที่ทำให้ปิดถูก gap สั้นที่ตามมาเขียนทับ (แลกกับการเริ่มช้ากว่าความจริง: gap สั้นแต่ละครั้งเลื่อนจุดเริ่มไปที่ปลาย gap นั้นและนับ debounce ใหม่ ถ้า gap สั้นมาถี่กว่า debounce จะเลื่อนไปเรื่อย ๆ โดยไม่มีเพดาน · นับการใช้งานขาดได้ แต่ไม่นับช่วงที่มองไม่เห็นกล้อง) · อยู่ในรัศมีฐาน ⇒ Classified IdleOrCharging · ไม่งั้น match (§3.3 — HIGH ⇒ attach · อื่น ๆ ⇒ `AwaitingMatch` / `NoTeam`) |
+| 2 | ไม่มี open session · effective = ONLINE · `now − onlineFrom ≥ debounce (15)` | เปิด session `StartedAt = onlineFrom` = `max(StateSince, ObservationGapUntil ถ้า gap ยาว ≥ unknown max, lastSession.EndedAt)` · **กฎ anchor (DL89)**: ถ้า `lastSession.EndedAt > StateSince` (กล้อง ONLINE ต่อเนื่องข้ามเวลาปิดล่าสุด เช่น ปิดแบบ `StatusUnknown` หรือ successor ถูก discard) และ `ObservationGapUntil > lastSession.EndedAt` ⇒ นับ `ObservationGapUntil` ด้วย **ไม่ว่า gap จะยาวเท่าไร** — กัน session ใหม่ย้อนไปครอบช่วงที่มองไม่เห็นกล้อง เมื่อ gap ยาวที่ทำให้ปิดถูก gap สั้นที่ตามมาเขียนทับ (แลกกับการเริ่มช้ากว่าความจริง: gap สั้นแต่ละครั้งเลื่อนจุดเริ่มไปที่ปลาย gap นั้นและนับ debounce ใหม่ ถ้า gap สั้นมาถี่กว่า debounce จะเลื่อนไปเรื่อย ๆ โดยไม่มีเพดาน · นับการใช้งานขาดได้ แต่ไม่นับช่วงที่มองไม่เห็นกล้อง) · match (§3.3 — HIGH ⇒ attach · อื่น ๆ ⇒ `AwaitingMatch` / `NoTeam`) |
 | 3 | ไม่มี open session · อื่น ๆ | ไม่ทำอะไร |
 | 4 | มี open session · effective = OFFLINE · `now − StateSince ≥ merge gap` | ปิด `EndedAt = StateSince` |
 | 5 | มี open session · effective = UNKNOWN · `now − LastObservedAt ≥ unknown max` | ปิด `EndedAt = LastOnlineObservedAt` |
 | 6 | มี open session · WO ของ session ไม่ Open แล้ว (check-out / cancel) | split ที่เวลานั้น · successor `AwaitingMatch` |
 | 7 | มี open session · `now − StartedAt ≥ max segment` | split · successor WO เดิม |
 | 8 | มี open session · assignment ณ now ≠ `session.TeamId` | split · successor match ใหม่ |
-| 9 | มี open session · สถานะอยู่ในรัศมีฐานเปลี่ยน | split (`AtBaseChanged`) |
+| 9 | *(ยกเลิก — DL131 · เดิม: เข้า / ออกรัศมีฐาน ⇒ split)* | — |
 | 10 | มี open session `AwaitingMatch` / `NoTeam` · match ได้ HIGH | ถ้า session เริ่มก่อนช่วงงาน − window-before: split ที่จุดนั้น (`StartInferred = PlannedBoundary`) แล้ว attach successor · ไม่งั้น attach ทั้ง session |
 | 11 | มี open session ใน WO A (ยังไม่ check-out) · `now ≥ A.PlannedEndAt` และงาน B ของทีม/กล้องเดียวกันเป็น HIGH · `matching.auto-switch-enabled` | split ที่ `max(A.PlannedEndAt, B.BookingCheckInAt ?? B.PlannedStartAt)` |
 | 12 | อื่น ๆ | hold |
@@ -325,8 +316,7 @@ sequenceDiagram
 กติกาของการปิด (ข้อ 1, 4, 4a, 5, 5a):
 - เวลาปิดที่เป็นไปได้หลายข้อแข่งกัน **เวลาที่เร็วที่สุดชนะ** · เสมอกันให้ลำดับ 1, 4a, 5a, 4, 5
 - **ข้อ 7 (cap) บังคับกับทุกการปิด**: ถ้าเวลาปิดเลยขอบ cap ที่ `StartedAt + k × max-segment` ต้อง split ที่ขอบ cap ก่อน แล้วค่อยปิด segment สุดท้าย
-- **ข้อ 7 และ 9 ทำเฉพาะตอนกล้อง ONLINE** (กล้อง offline / unknown ไม่ split)
-- ข้อ 9 เมื่อกล้องอยู่ฐานแต่ไม่มี fix สด (`atBase` = null) ให้คงประเภทเดิม ไม่ split — กล้องที่ชาร์จในอาคารจึงไม่ถูกตัดเป็นท่อน
+- **ข้อ 7 ทำเฉพาะตอนกล้อง ONLINE** (กล้อง offline / unknown ไม่ split)
 - ถ้าเวลาปิด ≤ `StartedAt` ของ segment สุดท้าย (segment ว่างเปล่า) ⇒ **ลบ segment นั้นทิ้ง (discard)** แล้ว push `session:closed` ด้วย `endedAt` = `StartedAt` ของมัน
 - session ถัดไปเปิดได้เมื่อ online ต่อเนื่อง ≥ debounce นับจาก `max(StateSince, ปลาย gap ที่ยาว, EndedAt ล่าสุด)` และถ้า `EndedAt` ล่าสุด > `StateSince` ให้นับปลาย gap ที่จบหลัง `EndedAt` นั้นด้วยไม่ว่า gap ยาวเท่าไร (กฎ anchor ในข้อ 2)
 
@@ -556,7 +546,6 @@ User flow (DL47):
 | `session.merge-gap-minutes` | 15 | 0–240 | ตัด session เมื่อ offline (ไม่ใช่การปิดใบงาน) · **มีใน code แล้ว** |
 | `session.unknown-max-minutes` | 30 | 5–240 และ × 60 ≥ `status.unknown-after-seconds` (ไม่งั้นทุก gap ที่บันทึกได้จะนับเป็น gap ยาว และ session ถูกปิดทันทีที่กล้องเป็น UNKNOWN — PATCH ฝั่งใดที่ทำให้ผิด ⇒ 400 `SETTING_OUT_OF_RANGE`) | ปิด session เมื่อ unknown · **มีใน code แล้ว** |
 | `session.max-segment-hours` | 12 | 1–24 (**ผูกกับ playback 24 ชม.**) | split · **มีใน code แล้ว** |
-| `depot.fix-max-age-minutes` | 30 | 5–240 | ตรวจอยู่ฐาน (ไม่มีผลจนกว่า `Depots` มีข้อมูล — DL53) |
 | `tracking.stop-min-minutes` | 5 | 1–120 | ประวัติเส้นทาง: จอดนิ่งนานอย่างน้อยเท่านี้จึงแสดงเป็นจุดจอด |
 | `tracking.stop-radius-meters` | 50 | 10–500 | ประวัติเส้นทาง: รัศมีที่ถือว่ายังจอดอยู่ที่เดิม |
 | `matching.window-before-minutes` / `after` | 60 / 60 **[Confirmed — Q3]** | 0–240 | candidate window |
@@ -571,4 +560,4 @@ User flow (DL47):
 
 ไม่มี setting ของใบรวม / auto-void / SLA คิวตรวจสอบแล้ว (DL33) · ตัด `booking.sync-interval-seconds` (ไม่มี pull ทุก 2 นาทีแล้ว — DL46 · ยังไม่มีโค้ด จึงลบได้เลย)
 
-เพิ่ม key = แก้ `SETTING_DEFAULTS` + `SETTING_BOUNDS` (`setting-spec.ts`) + data migration (กติกาเดิมของ reference — ไม่พึ่ง seed) · `booking.inbound-silence-alert-hours` ต้องทำครบทั้ง 3 จุดนี้ · ที่มีใน code แล้ว: `auth.*` (`0003_reference_data`) และ 6 key ของ P1 — `gps.poll-interval-seconds`, `status.unknown-after-seconds`, `status.display-cache-seconds`, `depot.fix-max-age-minutes`, `tracking.stop-min-minutes`, `tracking.stop-radius-meters` (`0006_p1_tracking_custom`, Category `tracking`)
+เพิ่ม key = แก้ `SETTING_DEFAULTS` + `SETTING_BOUNDS` (`setting-spec.ts`) + data migration (กติกาเดิมของ reference — ไม่พึ่ง seed) · `booking.inbound-silence-alert-hours` ต้องทำครบทั้ง 3 จุดนี้ · ที่มีใน code แล้ว: `auth.*` (`0003_reference_data`) และ 5 key ของ P1 — `gps.poll-interval-seconds`, `status.unknown-after-seconds`, `status.display-cache-seconds`, `tracking.stop-min-minutes`, `tracking.stop-radius-meters` (`0006_p1_tracking_custom`, Category `tracking`)

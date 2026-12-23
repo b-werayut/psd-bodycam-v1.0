@@ -39,7 +39,7 @@ describe('db:seed', () => {
 
   it('opens one connection that discards server notices', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.mocked(runDevSeed).mockResolvedValueOnce({ users: 5, depots: 0 });
+    vi.mocked(runDevSeed).mockResolvedValueOnce({ users: 5 });
 
     await import('./seed');
     await vi.waitFor(() => expect(end).toHaveBeenCalledOnce());

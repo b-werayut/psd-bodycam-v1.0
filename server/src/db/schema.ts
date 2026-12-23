@@ -352,7 +352,6 @@ export const DeviceState = pgTable(
     LastHeading: smallint('LastHeading'),
     LastFixValid: boolean('LastFixValid'),
     LastBatteryPercent: smallint('LastBatteryPercent'),
-    IsAtDepot: boolean('IsAtDepot'),
     ObservationGapFrom: tstz('ObservationGapFrom'),
     ObservationGapUntil: tstz('ObservationGapUntil'),
     UpdatedAt: updatedAt(),
@@ -372,27 +371,6 @@ export const DeviceStatusHistory = pgTable(
     CreatedAt: createdAt(),
   },
   (t) => [index('IX_DeviceStatusHistory_Device').on(t.DeviceId, t.ObservedAt.desc())],
-);
-
-export const Depots = pgTable(
-  'Depots',
-  {
-    Id: pkId(),
-    Code: varchar('Code', { length: 30 }).notNull(),
-    Name: varchar('Name', { length: 200 }).notNull(),
-    Lat: doublePrecision('Lat').notNull(),
-    Lng: doublePrecision('Lng').notNull(),
-    RadiusM: integer('RadiusM').notNull().default(150),
-    IsActive: boolean('IsActive').notNull().default(true),
-    CreatedAt: createdAt(),
-    UpdatedAt: updatedAt(),
-    ...auditActor(),
-    ...softDelete(),
-  },
-  (t) => [
-    uniqueIndex('UQ_Depots_Code').on(t.Code).where(notDeleted(t)),
-    check('CK_Depots_Radius', sql`${t.RadiusM} between 20 and 2000`),
-  ],
 );
 
 export const Alerts = pgTable(

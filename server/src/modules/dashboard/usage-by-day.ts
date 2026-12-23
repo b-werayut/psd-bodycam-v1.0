@@ -2,7 +2,6 @@ export type UsageSession = {
   deviceId: bigint;
   startedAt: Date;
   endedAt: Date | null;
-  idleOrCharging: boolean;
 };
 
 export type UsageDay = { date: string; usageSeconds: number; camerasUsed: number; sessions: number };
@@ -46,7 +45,6 @@ export function usageByDay(
     let count = 0;
 
     for (const s of sessions) {
-      if (s.idleOrCharging) continue;
       const start = Math.max(s.startedAt.getTime(), fromMs);
       const end = Math.min(s.endedAt ? s.endedAt.getTime() : nowMs, toMs);
       const overlap = end - start;
@@ -70,7 +68,6 @@ export function usageByDay(
   // Each session overlaps the whole window once, even when it spans several days.
   let totalSessions = 0;
   for (const s of sessions) {
-    if (s.idleOrCharging) continue;
     const start = Math.max(s.startedAt.getTime(), windowStartMs);
     const end = Math.min(s.endedAt ? s.endedAt.getTime() : nowMs, windowEndMs);
     const overlap = end - start;

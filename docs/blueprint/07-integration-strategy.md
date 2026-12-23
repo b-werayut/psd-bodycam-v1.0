@@ -497,4 +497,4 @@ https://{host}/work-orders/by-booking/{externalJobId}
 3. dev / CI: `booking-simulator` ยิงทุก scenario (§7.3) เข้า endpoint จริง — งานใหม่, check-in, check-out, ยกเลิก, ซ้ำ, สลับลำดับ, ลายเซ็นผิด, burst
 4. Sandbox / staging ของ Booking POST เข้า staging ของเรา (เปิด firewall จาก egress IP + ตั้ง secret ของ staging) · ตรวจว่า POST มาทั้งตอนสร้าง **และ** ตอน check-in / check-out / ยกเลิก (ข้อแรกใน checklist)
 5. ถ้ามี read API ⇒ เขียน `http` adapter + fixture จาก response จริง แล้วเปิด `BOOKING_PROVIDER_DRIVER=http` ใน staging
-6. Pilot ใน staging: ดู match rate (session `Attached` / session ที่ไม่ใช่ `IdleOrCharging`) ≥ 90% และไม่มี alert 17 ผิดปกติ ก่อนเปิดใช้งานจริง
+6. Pilot ใน staging: ดู match rate (session `Attached` / session ทั้งหมด) ≥ 90% และไม่มี alert 17 ผิดปกติ ก่อนเปิดใช้งานจริง

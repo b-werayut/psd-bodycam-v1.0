@@ -1,4 +1,4 @@
-import { CLASSIFICATION, END_REASON, MATCH_STATE, START_INFERRED } from './session-enums';
+import { END_REASON, MATCH_STATE, START_INFERRED } from './session-enums';
 
 export type EffectiveState = 'online' | 'offline' | 'unknown';
 
@@ -9,7 +9,7 @@ export type SessionSettings = {
   maxSegmentHours: number;
 };
 
-export type SessionShape = { matchState: number; classification: number | null };
+export type SessionShape = { matchState: number };
 
 export type DecideInput = {
   now: Date;
@@ -19,7 +19,6 @@ export type DecideInput = {
     stateSince: Date | null;
     lastObservedAt: Date | null;
     lastOnlineObservedAt: Date | null;
-    atBase: boolean | null;
     gap: { from: Date; until: Date } | null;
   };
   open: { startedAt: Date; shape: SessionShape } | null;
@@ -51,7 +50,12 @@ function decideWithoutSession(input: DecideInput, settings: SessionSettings): Se
   if (onlineFrom === null) return [];
   if (elapsedMs(onlineFrom, input.now) < settings.debounceMinutes * MINUTE_MS) return [];
   return [
-    { kind: 'open', startedAt: onlineFrom, startInferred: START_INFERRED.OBSERVED, shape: shapeFor(input.device.atBase) },
+    {
+      kind: 'open',
+      startedAt: onlineFrom,
+      startInferred: START_INFERRED.OBSERVED,
+      shape: { matchState: MATCH_STATE.AWAITING_MATCH },
+    },
   ];
 }
 
@@ -73,7 +77,7 @@ function decideWithSession(input: DecideInput, open: OpenSession, settings: Sess
   const close = earliestOf(closeCandidates(input, open, settings));
   if (close !== null) return closeWithCaps(open, close, settings);
   if (input.device.effective !== 'online') return [];
-  return splitsWhileOnline(input, open, settings);
+  return capSplitsUntil(input.now, open, settings);
 }
 
 function closeCandidates(input: DecideInput, open: OpenSession, settings: SessionSettings): (CloseCandidate | null)[] {
@@ -132,24 +136,9 @@ function closeWithCaps(open: OpenSession, close: CloseCandidate, settings: Sessi
   return [...splits, ending];
 }
 
-function splitsWhileOnline(input: DecideInput, open: OpenSession, settings: SessionSettings): SessionAction[] {
-  const boundaries = capBoundaries(open.startedAt, settings, (atMs) => atMs <= input.now.getTime());
-  const splits = boundaries.map((at) => capSplit(at, open.shape));
-  const lastSegmentStart = lastOf(boundaries) ?? open.startedAt;
-  const baseSplit = atBaseSplit(input, open.shape, lastSegmentStart);
-  return baseSplit === null ? splits : [...splits, baseSplit];
-}
-
-function atBaseSplit(input: DecideInput, shape: SessionShape, lastSegmentStart: Date): SessionAction | null {
-  const { atBase } = input.device;
-  if (atBase === null || atBase === isAtBaseShape(shape)) return null;
-  if (!isAfter(input.now, lastSegmentStart)) return null;
-  return {
-    kind: 'split',
-    at: input.now,
-    endReason: END_REASON.AT_BASE_CHANGED,
-    successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape: shapeFor(atBase) },
-  };
+function capSplitsUntil(now: Date, open: OpenSession, settings: SessionSettings): SessionAction[] {
+  const boundaries = capBoundaries(open.startedAt, settings, (atMs) => atMs <= now.getTime());
+  return boundaries.map((at) => capSplit(at, open.shape));
 }
 
 function capBoundaries(startedAt: Date, settings: SessionSettings, includes: (atMs: number) => boolean): Date[] {
@@ -167,15 +156,6 @@ function capSplit(at: Date, shape: SessionShape): SessionAction {
     endReason: END_REASON.MAX_SEGMENT,
     successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape: { ...shape } },
   };
-}
-
-function shapeFor(atBase: boolean | null): SessionShape {
-  if (atBase === true) return { matchState: MATCH_STATE.CLASSIFIED, classification: CLASSIFICATION.IDLE_OR_CHARGING };
-  return { matchState: MATCH_STATE.AWAITING_MATCH, classification: null };
-}
-
-function isAtBaseShape(shape: SessionShape): boolean {
-  return shape.classification === CLASSIFICATION.IDLE_OR_CHARGING;
 }
 
 function isLongGap(gap: { from: Date; until: Date }, settings: SessionSettings): boolean {

@@ -18,7 +18,6 @@ const cleanup = async () => {
   await sql`delete from "DeviceStatusHistory" where "DeviceId" in (select "Id" from "Devices" where "VendorDeviceId" like 'P1T-%')`;
   await sql`delete from "DeviceState" where "DeviceId" in (select "Id" from "Devices" where "VendorDeviceId" like 'P1T-%')`;
   await sql`delete from "Devices" where "VendorDeviceId" like 'P1T-%'`;
-  await sql`delete from "Depots" where "Code" like 'P1T_%'`;
 };
 
 const insertDevice = async (code: string, vendorId: string) => {
@@ -155,22 +154,6 @@ describe('P1 schema', () => {
         values (${t2}, ${c}, 1, '2027-01-01T00:00:00Z')`).rejects.toMatchObject({
         constraint_name: expect.stringMatching(/^(UQ_TeamMembers_ActiveLeader|EX_TeamMembers_LeaderNoOverlap)$/),
       });
-    });
-  });
-
-  describe('Depots', () => {
-    it('defaults RadiusM to 150 and keeps it within 20–2000', async () => {
-      const [row] = await sql`
-        insert into "Depots" ("Code", "Name", "Lat", "Lng") values ('P1T_DP1', 'ฐาน', 13.75, 100.5)
-        returning "RadiusM", "IsActive"`;
-      expect(row.RadiusM).toBe(150);
-      expect(row.IsActive).toBe(true);
-      await expect(sql`
-        insert into "Depots" ("Code", "Name", "Lat", "Lng", "RadiusM") values ('P1T_DP2', 'ฐาน', 13.75, 100.5, 10)`,
-      ).rejects.toMatchObject({ constraint_name: 'CK_Depots_Radius' });
-      await expect(sql`
-        insert into "Depots" ("Code", "Name", "Lat", "Lng") values ('P1T_DP1', 'ซ้ำ', 13.75, 100.5)`,
-      ).rejects.toMatchObject({ constraint_name: 'UQ_Depots_Code' });
     });
   });
 

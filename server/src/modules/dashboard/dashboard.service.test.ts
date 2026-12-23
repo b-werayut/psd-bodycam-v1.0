@@ -95,8 +95,6 @@ describe('DashboardService overview data', () => {
           deviceId: 77n,
           startedAt: new Date('2026-12-08T03:00:00Z'),
           endedAt: new Date('2026-12-08T04:00:00Z'),
-          matchState: 2,
-          classification: null,
         }]],
       ],
       [WorkOrders, [[{ planned: 0, open: 0, closedToday: 0, cancelledToday: 0 }]]],

@@ -5,7 +5,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { GpsLocations } from '../../db/schema.partitioned';
-import { Depots, DeviceState } from '../../db/schema';
+import { DeviceState } from '../../db/schema';
 import { TeamGpsPublisher } from '../mobile/team-gps.publisher';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM } from '../realtime/realtime-rooms';
@@ -171,7 +171,7 @@ export class GpsIngestService {
       result.duplicate += chunk.length - inserted.length;
     }
     await this.markValid(revalidate);
-    await this.advanceSnapshots([...latest.values()], now);
+    await this.advanceSnapshots([...latest.values()]);
 
     result.freshDeviceIds = [...latest.values()].filter((l) => isFreshFix(l.at, now, maxAgeSeconds)).map((l) => l.deviceId);
 
@@ -254,17 +254,8 @@ export class GpsIngestService {
     }
   }
 
-  private async advanceSnapshots(latest: Latest[], now: Date): Promise<void> {
-    if (latest.length === 0) return;
-    const maxAgeMs = (await this.settings.getInt('depot.fix-max-age-minutes')) * 60_000;
-    const depots = await this.db
-      .select({ lat: Depots.Lat, lng: Depots.Lng, radiusM: Depots.RadiusM })
-      .from(Depots)
-      .where(and(eq(Depots.IsActive, true), eq(Depots.IsDeleted, false)));
-
+  private async advanceSnapshots(latest: Latest[]): Promise<void> {
     for (const l of latest) {
-      const atDepot =
-        now.getTime() - l.at.getTime() <= maxAgeMs && depots.some((d) => haversineMeters(d, l) <= d.radiusM);
       await this.db
         .update(DeviceState)
         .set({
@@ -274,7 +265,6 @@ export class GpsIngestService {
           LastSpeedKph: l.speedKph,
           LastHeading: l.heading,
           LastFixValid: true,
-          IsAtDepot: atDepot,
           UpdatedAt: sql`now()`,
         })
         .where(

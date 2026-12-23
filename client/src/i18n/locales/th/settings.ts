@@ -32,7 +32,6 @@ export const settings = {
   'settings.category.tracking': 'การติดตามกล้อง',
   'settings.category.gps': 'พิกัดและการอัปเดตตำแหน่ง',
   'settings.category.status': 'สถานะกล้อง',
-  'settings.category.depot': 'กล้องที่ฐาน',
   'settings.category.streaming': 'ภาพสด',
   'settings.category.session': 'เซสชันการใช้งานกล้อง',
 } as const;

@@ -16,7 +16,6 @@ const overviewSchema = z.object({
     sessionId: z.string(),
     platformState: platformStateSchema,
     startedAt: z.string(),
-    idleOrCharging: z.boolean(),
   })),
   workOrders: z.object({ planned: count, open: count, closedToday: count, cancelledToday: count }),
   usage: z.object({

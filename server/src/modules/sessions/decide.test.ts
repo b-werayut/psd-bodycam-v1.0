@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decide, type DecideInput, type SessionAction, type SessionSettings, type SessionShape } from './decide';
-import { CLASSIFICATION, END_REASON, MATCH_STATE, START_INFERRED } from './session-enums';
+import { END_REASON, MATCH_STATE, START_INFERRED } from './session-enums';
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 const SECOND = 1000;
@@ -14,8 +14,8 @@ const SETTINGS: SessionSettings = {
   maxSegmentHours: 12,
 };
 
-const AWAY: SessionShape = { matchState: MATCH_STATE.AWAITING_MATCH, classification: null };
-const AT_BASE: SessionShape = { matchState: MATCH_STATE.CLASSIFIED, classification: CLASSIFICATION.IDLE_OR_CHARGING };
+const AWAITING: SessionShape = { matchState: MATCH_STATE.AWAITING_MATCH };
+const NO_TEAM: SessionShape = { matchState: MATCH_STATE.NO_TEAM };
 
 type DeviceFacts = DecideInput['device'];
 type OpenSession = NonNullable<DecideInput['open']>;
@@ -36,7 +36,6 @@ function onlineDevice(overrides: Partial<DeviceFacts> = {}): DeviceFacts {
     stateSince: ago(2 * HOUR),
     lastObservedAt: ago(10 * SECOND),
     lastOnlineObservedAt: ago(10 * SECOND),
-    atBase: null,
     gap: null,
     ...overrides,
   };
@@ -67,11 +66,10 @@ const NEVER_OBSERVED: DeviceFacts = {
   stateSince: null,
   lastObservedAt: null,
   lastOnlineObservedAt: null,
-  atBase: null,
   gap: null,
 };
 
-function session(startedAt: Date, shape: SessionShape = AWAY): OpenSession {
+function session(startedAt: Date, shape: SessionShape = AWAITING): OpenSession {
   return { startedAt, shape };
 }
 
@@ -93,24 +91,15 @@ function input(
   };
 }
 
-function opened(startedAt: Date, shape: SessionShape = AWAY): SessionAction {
+function opened(startedAt: Date, shape: SessionShape = AWAITING): SessionAction {
   return { kind: 'open', startedAt, startInferred: START_INFERRED.OBSERVED, shape };
 }
 
-function capSplit(at: Date, shape: SessionShape = AWAY): SessionAction {
+function capSplit(at: Date, shape: SessionShape = AWAITING): SessionAction {
   return {
     kind: 'split',
     at,
     endReason: END_REASON.MAX_SEGMENT,
-    successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape },
-  };
-}
-
-function baseSplit(at: Date, shape: SessionShape): SessionAction {
-  return {
-    kind: 'split',
-    at,
-    endReason: END_REASON.AT_BASE_CHANGED,
     successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape },
   };
 }
@@ -217,14 +206,10 @@ describe('rule 2 — no open session, online past debounce', () => {
     expect(decide(input({ device, lastEndedAt: ago(10 * MINUTE) }), SETTINGS)).toEqual([]);
   });
 
-  it('opens Classified IdleOrCharging at base, AwaitingMatch elsewhere, AwaitingMatch when atBase is null', () => {
+  it('opens as AwaitingMatch', () => {
     const since = ago(20 * MINUTE);
-    const atBase = decide(input({ device: onlineDevice({ stateSince: since, atBase: true }) }), SETTINGS);
-    const away = decide(input({ device: onlineDevice({ stateSince: since, atBase: false }) }), SETTINGS);
-    const unknownFix = decide(input({ device: onlineDevice({ stateSince: since, atBase: null }) }), SETTINGS);
-    expect(atBase).toEqual([opened(since, { matchState: 4, classification: 1 })]);
-    expect(away).toEqual([opened(since, { matchState: 2, classification: null })]);
-    expect(unknownFix).toEqual([opened(since, { matchState: 2, classification: null })]);
+    const result = decide(input({ device: onlineDevice({ stateSince: since }) }), SETTINGS);
+    expect(result).toEqual([opened(since, { matchState: 2 })]);
   });
 
   it('opens at gap.until when the gap is at least unknown max', () => {
@@ -605,7 +590,7 @@ describe('earliest close wins', () => {
 describe('rule 7 — cap while online', () => {
   it('splits at the cap while online (MaxSegment, same shape, SplitBoundary)', () => {
     const result = decide(input({ open: session(ago(12 * HOUR + 5 * MINUTE)) }), SETTINGS);
-    expect(result).toEqual([capSplit(ago(5 * MINUTE), AWAY)]);
+    expect(result).toEqual([capSplit(ago(5 * MINUTE), AWAITING)]);
   });
 
   it('splits when the cap boundary is exactly now', () => {
@@ -623,12 +608,9 @@ describe('rule 7 — cap while online', () => {
     expect(result).toEqual([capSplit(ago(28 * HOUR)), capSplit(ago(16 * HOUR)), capSplit(ago(4 * HOUR))]);
   });
 
-  it('keeps the Classified shape across cap splits', () => {
-    const result = decide(
-      input({ device: onlineDevice({ atBase: true }), open: session(ago(13 * HOUR), AT_BASE) }),
-      SETTINGS,
-    );
-    expect(result).toEqual([capSplit(ago(HOUR), AT_BASE)]);
+  it('keeps the match state across cap splits', () => {
+    const result = decide(input({ open: session(ago(13 * HOUR), NO_TEAM) }), SETTINGS);
+    expect(result).toEqual([capSplit(ago(HOUR), NO_TEAM)]);
   });
 
   it('Review Focus 1: cap lowered 12 → 1 on a 5 h session gives 5 splits', () => {
@@ -659,63 +641,6 @@ describe('rule 7 — cap while online', () => {
   });
 });
 
-describe('rule 9 — at-base change while online', () => {
-  it('at-base change splits at now; stale fix (atBase null) never splits', () => {
-    const entering = decide(
-      input({ device: onlineDevice({ atBase: true }), open: session(ago(HOUR), AWAY) }),
-      SETTINGS,
-    );
-    expect(entering).toEqual([baseSplit(NOW, AT_BASE)]);
-
-    const staleAtBase = decide(
-      input({ device: onlineDevice({ atBase: null }), open: session(ago(HOUR), AT_BASE) }),
-      SETTINGS,
-    );
-    const staleAway = decide(input({ device: onlineDevice({ atBase: null }), open: session(ago(HOUR), AWAY) }), SETTINGS);
-    expect(staleAtBase).toEqual([]);
-    expect(staleAway).toEqual([]);
-  });
-
-  it('leaving base splits to AwaitingMatch', () => {
-    const result = decide(
-      input({ device: onlineDevice({ atBase: false }), open: session(ago(HOUR), AT_BASE) }),
-      SETTINGS,
-    );
-    expect(result).toEqual([baseSplit(NOW, AWAY)]);
-  });
-
-  it('an unchanged base status does not split', () => {
-    expect(decide(input({ device: onlineDevice({ atBase: false }), open: session(ago(HOUR), AWAY) }), SETTINGS)).toEqual(
-      [],
-    );
-    expect(
-      decide(input({ device: onlineDevice({ atBase: true }), open: session(ago(HOUR), AT_BASE) }), SETTINGS),
-    ).toEqual([]);
-  });
-
-  it('does not split for a base change while offline or unknown', () => {
-    const open = session(ago(HOUR), AWAY);
-    expect(decide(input({ device: offlineDevice(ago(5 * MINUTE), { atBase: true }), open }), SETTINGS)).toEqual([]);
-    expect(decide(input({ device: unknownDevice(ago(5 * MINUTE), { atBase: true }), open }), SETTINGS)).toEqual([]);
-  });
-
-  it('splits the caps first, then the base change at now', () => {
-    const result = decide(
-      input({ device: onlineDevice({ atBase: true }), open: session(ago(13 * HOUR), AWAY) }),
-      SETTINGS,
-    );
-    expect(result).toEqual([capSplit(ago(HOUR), AWAY), baseSplit(NOW, AT_BASE)]);
-  });
-
-  it('skips the base change when the last segment starts at now (no zero-length segment)', () => {
-    const result = decide(
-      input({ device: onlineDevice({ atBase: true }), open: session(ago(12 * HOUR), AWAY) }),
-      SETTINGS,
-    );
-    expect(result).toEqual([capSplit(NOW, AWAY)]);
-  });
-});
-
 describe('cap rule on every close', () => {
   it('splits caps before a late close (offline after cap)', () => {
     const result = decide(input({ device: offlineDevice(ago(HOUR)), open: session(ago(14 * HOUR)) }), SETTINGS);
@@ -734,15 +659,15 @@ describe('cap rule on every close', () => {
   it('splits caps before a 4a close and keeps the shape', () => {
     const result = decide(
       input({
-        device: onlineDevice({ stateSince: ago(30 * MINUTE), atBase: true }),
-        open: session(ago(26 * HOUR), AT_BASE),
+        device: onlineDevice({ stateSince: ago(30 * MINUTE) }),
+        open: session(ago(26 * HOUR), NO_TEAM),
         offlineSpans: [{ from: ago(HOUR), until: ago(30 * MINUTE) }],
       }),
       SETTINGS,
     );
     expect(result).toEqual([
-      capSplit(ago(14 * HOUR), AT_BASE),
-      capSplit(ago(2 * HOUR), AT_BASE),
+      capSplit(ago(14 * HOUR), NO_TEAM),
+      capSplit(ago(2 * HOUR), NO_TEAM),
       closed(ago(HOUR), END_REASON.DEVICE_OFFLINE),
     ]);
   });
@@ -869,19 +794,5 @@ describe('scenarios', () => {
       SETTINGS,
     );
     expect(result).toEqual([]);
-  });
-
-  it('enters base, leaves base, then a stale fix at base keeps the last classification', () => {
-    const enter = decide(input({ device: onlineDevice({ atBase: true }), open: session(ago(HOUR), AWAY) }), SETTINGS);
-    expect(enter).toEqual([baseSplit(NOW, AT_BASE)]);
-
-    const stale = decide(input({ device: onlineDevice({ atBase: null }), open: session(NOW, AT_BASE) }), SETTINGS);
-    expect(stale).toEqual([]);
-
-    const leave = decide(
-      input({ now: later(HOUR), device: onlineDevice({ atBase: false }), open: session(NOW, AT_BASE) }),
-      SETTINGS,
-    );
-    expect(leave).toEqual([baseSplit(later(HOUR), AWAY)]);
   });
 });

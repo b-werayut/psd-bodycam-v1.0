@@ -3,12 +3,11 @@ import { bangkokDayStart, lastBangkokDays, usageByDay, type UsageSession } from 
 
 const NOW = new Date('2026-12-01T10:00:00Z');
 
-function session(deviceId: number, start: string, end: string | null, idle = false): UsageSession {
+function session(deviceId: number, start: string, end: string | null): UsageSession {
   return {
     deviceId: BigInt(deviceId),
     startedAt: new Date(start),
     endedAt: end === null ? null : new Date(end),
-    idleOrCharging: idle,
   };
 }
 
@@ -67,13 +66,6 @@ describe('usageByDay', () => {
   it('an open session counts up to now', () => {
     const r = usageByDay([session(1, '2026-12-01T09:00:00Z', null)], NOW, 7);
     expect(r.days[6]).toMatchObject({ date: '2026-12-01', usageSeconds: 3600, sessions: 1 });
-  });
-
-  it('idle-or-charging sessions are ignored', () => {
-    const r = usageByDay([session(1, '2026-12-01T08:00:00Z', '2026-12-01T09:00:00Z', true)], NOW, 7);
-    expect(r.days.every((d) => d.usageSeconds === 0 && d.sessions === 0)).toBe(true);
-    expect(r.totalSessions).toBe(0);
-    expect(r.perDevice).toEqual([]);
   });
 
   it('a session entirely before the window is ignored; days with nothing are 0 / 0 / 0', () => {

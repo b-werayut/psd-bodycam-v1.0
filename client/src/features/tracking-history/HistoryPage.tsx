@@ -1,6 +1,6 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { ListFilter, MapPinned, PanelLeftClose, PanelLeftOpen, RotateCcw, Route, Scan, TriangleAlert, WifiOff } from 'lucide-react';
+import { Eraser, ListFilter, MapPinned, PanelLeftClose, PanelLeftOpen, Route, Scan, TriangleAlert, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -20,6 +20,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { deviceIdSchema } from '@/lib/deviceIdentity';
+import { sidePanelSlide } from '@/lib/motion';
 import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
@@ -308,14 +309,14 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
                 <Route aria-hidden="true" />{t('tracking.history.show')}
               </Button>
               <Button type="button" variant="outline" className="min-h-11 bg-card px-3 text-ink [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1" disabled={!canClear} onClick={clear}>
-                <RotateCcw data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
+                <Eraser data-icon="inline-start" aria-hidden="true" />{t('tracking.history.clear')}
               </Button>
             </div>
             {canExport ? (
-              <Button type="button" variant="outline" size="sm"
-                className="w-full border-success/75 bg-card text-ink hover:border-success hover:bg-success/10 hover:text-ink"
+              <Button type="button" variant="secondary"
+                className="w-full gap-2.5 text-foreground hover:bg-muted/80 active:bg-muted/65"
                 onClick={() => setExportOpen(true)}>
-                <img src={excelFileIcon} alt="" aria-hidden="true" width={20} height={20} className="size-4 shrink-0" />{t('tracking.history.export')}
+                <img src={excelFileIcon} alt="" aria-hidden="true" width={20} height={20} className="size-5 shrink-0" />{t('tracking.history.export')}
               </Button>
             ) : null}
           </div>
@@ -411,9 +412,15 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     <Dialog open={mobilePanelOpen} onOpenChange={setMobilePanelOpen}>
       <section aria-labelledby="tracking-history-title" aria-busy={devices.isPending || history.isFetching} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
         <h1 id="tracking-history-title" className="sr-only">{t('navigation.trackingHistory')}</h1>
-        <aside id="history-panel" aria-label={t('tracking.history.openPanel')}
-          className={cn('hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card xl:w-[356px]', !collapsed && 'lg:flex')}>
-          {renderPanel('history')}
+        <aside id="history-panel" aria-label={t('tracking.history.openPanel')} aria-hidden={collapsed}
+          className={cn(
+            'hidden min-h-0 shrink-0 justify-end overflow-hidden lg:flex',
+            collapsed ? 'w-0' : 'w-80 xl:w-[356px]',
+            sidePanelSlide(!collapsed),
+          )}>
+          <div className="flex min-h-0 w-80 shrink-0 flex-col border-r border-border bg-card xl:w-[356px]">
+            {renderPanel('history')}
+          </div>
         </aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
           {devices.isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}

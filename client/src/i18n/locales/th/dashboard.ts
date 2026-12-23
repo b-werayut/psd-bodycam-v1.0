@@ -19,7 +19,6 @@ export const dashboard = {
   'dashboard.active.duration': 'ระยะเวลา',
   'dashboard.active.empty': 'ยังไม่มีกล้องที่กำลังใช้งาน',
   'dashboard.active.started': 'เริ่ม {time}',
-  'dashboard.active.charging': 'ชาร์จที่ฐาน',
   'dashboard.workOrders.title': 'ใบงานวันนี้',
   'dashboard.workOrders.planned': 'รอเริ่ม',
   'dashboard.workOrders.open': 'กำลังดำเนินการ',

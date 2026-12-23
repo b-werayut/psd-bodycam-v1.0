@@ -8,6 +8,7 @@ import {
   STAGGER,
   itemVariants,
   pageVariants,
+  sidePanelSlide,
   staggerDelay,
   tileVariants,
 } from './motion';
@@ -18,6 +19,12 @@ describe('motion tokens', () => {
     expect(staggerDelay(0)).toBe(0);
     expect(staggerDelay(2)).toBeCloseTo(2 * STAGGER.step);
     expect(staggerDelay(50)).toBeCloseTo(STAGGER.maxSteps * STAGGER.step);
+  });
+
+  it('shows a side panel at once when opening and hides it only after the slide when closing', () => {
+    expect(sidePanelSlide(true)).not.toMatch(/invisible|visibility/);
+    expect(sidePanelSlide(false)).toMatch(/^invisible /);
+    expect(sidePanelSlide(false)).toContain('visibility_0s_320ms');
   });
 
   it('enters a page from below and settles in place', () => {

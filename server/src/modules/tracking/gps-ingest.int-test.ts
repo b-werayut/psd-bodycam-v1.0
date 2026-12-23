@@ -62,7 +62,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDevices(ctx.sql);
-  await ctx.sql`delete from "Depots" where "Code" like 'T5_%'`;
   dev = await addDevice('T5-A');
   other = await addDevice('T5-B');
 });
@@ -73,7 +72,6 @@ afterEach(() => {
 
 afterAll(async () => {
   await resetDevices(ctx.sql);
-  await ctx.sql`delete from "Depots" where "Code" like 'T5_%'`;
   await ctx.close();
 });
 
@@ -208,15 +206,6 @@ describe('GpsIngestService.ingest', () => {
     expect(result).toMatchObject({ revalidated: 1, suspect: 0, stored: 1 });
     expect((await pointsOf(dev)).map((p) => p.IsValidFix)).toEqual([true, true, true, true]);
     expect((await stateOf(dev)).LastLat).toBeCloseTo(NEAR_A.lat, 9);
-  });
-
-  it('IsAtDepot: inside an active depot radius ⇒ true; elsewhere ⇒ false', async () => {
-    await ctx.sql`insert into "Depots" ("Code", "Name", "Lat", "Lng", "RadiusM") values ('T5_DEPOT', 'ฐาน', ${A.lat}, ${A.lng}, 150)`;
-    const t = Date.now() - 30_000;
-    const { service } = build();
-    await service.ingest([fix(dev, shift(A, 50), new Date(t)), fix(other, B, new Date(t))]);
-    expect((await stateOf(dev)).IsAtDepot).toBe(true);
-    expect((await stateOf(other)).IsAtDepot).toBe(false);
   });
 
   it('freshDeviceIds lists only cameras whose newest valid fix is within 150 s', async () => {

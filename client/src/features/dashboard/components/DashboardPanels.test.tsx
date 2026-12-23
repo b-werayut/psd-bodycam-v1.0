@@ -18,7 +18,6 @@ describe('ActiveSessionsPanel', () => {
       deviceName: null,
       platformState: 'online' as const,
       startedAt: '2026-12-02T09:35:00.000Z',
-      idleOrCharging: false,
     }));
     const { rerender } = render(
       <LanguageProvider><ActiveSessionsPanel sessions={sessions} /></LanguageProvider>,
@@ -50,7 +49,6 @@ describe('ActiveSessionsPanel', () => {
               deviceName: null,
               platformState: 'online',
               startedAt: '2026-12-02T09:35:00.000Z',
-              idleOrCharging: false,
             },
           ]}
         />

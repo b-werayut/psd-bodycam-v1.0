@@ -52,6 +52,12 @@ export const tileVariants: Variants = {
 
 export const LAYOUT_TRANSITION: Transition = { duration: 0.38, ease: EASE.inOut };
 
+export function sidePanelSlide(open: boolean): string {
+  return open
+    ? 'motion-safe:[transition:width_320ms_cubic-bezier(0.22,0.8,0.25,1)]'
+    : 'invisible motion-safe:[transition:width_320ms_cubic-bezier(0.22,0.8,0.25,1),visibility_0s_320ms]';
+}
+
 export const itemVariants: Variants = {
   hidden: { opacity: 0, y: OFFSET.item },
   visible: (index: number) => ({

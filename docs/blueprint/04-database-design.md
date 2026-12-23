@@ -92,13 +92,6 @@ erDiagram
     timestamptz ValidFrom
     timestamptz ValidTo
   }
-  Depots {
-    bigint Id PK
-    varchar Code UK
-    float Lat
-    float Lng
-    int RadiusM
-  }
   DeviceStatusHistory {
     bigint Id PK
     bigint DeviceId FK
@@ -284,10 +277,10 @@ erDiagram
 | `DeviceState.PlatformState` | 1 Online · 2 Offline (UNKNOWN **ไม่เก็บ** — คำนวณจาก `LastObservedAt` เก่ากว่า `status.unknown-after-seconds`) |
 | `DeviceState.LastSource` / `StateSource` / `DeviceStatusHistory.Source` | 1 *(สงวน — เดิม DssDeviceList · เลิกใช้ DL32)* · 2 DssLocation · 3 *(สงวน — เดิม BrmsMq · เลิกใช้ DL30)* · 4 *(สงวน — เดิม Webhook · เลิกใช้ DL32)* · 5 Manual · ห้ามใช้เลขที่สงวนซ้ำ · แหล่งสถานะปกติคือ DssLocation อย่างเดียว (Part 3 §3.1) |
 | `DeviceAssignments.Kind` | 1 Primary · 2 Temporary (กล้องสำรอง) |
-| `TrackingSessions.MatchState` | 1 Attached (มี WO) · 2 AwaitingMatch (ยังไม่มี WO — รอข้อมูล Booking, re-match อัตโนมัติ) · 3 NoTeam (กล้องไม่ได้ผูกทีม) · 4 Classified (ไม่มี WO — **ระบบตั้งเองเท่านั้น** เมื่อชาร์จที่ฐาน, `Classification = 1`) · match ไม่ได้ ⇒ ไม่สร้าง WO · ไม่มีการตั้งค่าโดยคน (DL33) |
+| `TrackingSessions.MatchState` | 1 Attached (มี WO) · 2 AwaitingMatch (ยังไม่มี WO — รอข้อมูล Booking, re-match อัตโนมัติ) · 3 NoTeam (กล้องไม่ได้ผูกทีม) · 4 *(สงวน — เดิม Classified · เลิกใช้ DL131)* · match ไม่ได้ ⇒ ไม่สร้าง WO · ไม่มีการตั้งค่าโดยคน (DL33) |
 | `TrackingSessions.StartInferred` | 1 Observed (StateSince) · 2 SplitBoundary · 3 PlannedBoundary (สลับงานอัตโนมัติ) |
-| `TrackingSessions.EndReason` | 1 DeviceOffline · 2 StatusUnknown · 3 WorkOrderClosed (Booking check-out/cancel) · 4 JobSwitched · 5 MaxSegment · 6 DeviceReassigned · 7 AdminSplit · 8 *(สงวน — เดิม WorkOrderVoided · เลิกใช้ DL33)* · 9 AtBaseChanged · 10 DeviceDeactivated (กล้องถูกลบ `IsDeleted` / `Status` 2 Inactive / `Status` 4 Retired · `Status` 3 Maintenance นับว่ายัง active — DL89) · ห้ามใช้เลขที่สงวนซ้ำ |
-| `TrackingSessions.Classification` | 1 IdleOrCharging (ระบบตั้งเองเมื่ออยู่ในรัศมีฐาน) · 2 *(สงวน — เดิม Test · เลิกใช้ DL33)* · 3 *(สงวน — เดิม Training · เลิกใช้ DL33)* · 9 *(สงวน — เดิม Other · เลิกใช้ DL33)* · ห้ามใช้เลขที่สงวนซ้ำ |
+| `TrackingSessions.EndReason` | 1 DeviceOffline · 2 StatusUnknown · 3 WorkOrderClosed (Booking check-out/cancel) · 4 JobSwitched · 5 MaxSegment · 6 DeviceReassigned · 7 AdminSplit · 8 *(สงวน — เดิม WorkOrderVoided · เลิกใช้ DL33)* · 9 *(สงวน — เดิม AtBaseChanged · เลิกใช้ DL131)* · 10 DeviceDeactivated (กล้องถูกลบ `IsDeleted` / `Status` 2 Inactive / `Status` 4 Retired · `Status` 3 Maintenance นับว่ายัง active — DL89) · ห้ามใช้เลขที่สงวนซ้ำ |
+| `TrackingSessions.Classification` | ไม่มีค่าที่ใช้อยู่ (คอลัมน์เป็น null เสมอ — DL131) · 1 *(สงวน — เดิม IdleOrCharging · เลิกใช้ DL131)* · 2 *(สงวน — เดิม Test · เลิกใช้ DL33)* · 3 *(สงวน — เดิม Training · เลิกใช้ DL33)* · 9 *(สงวน — เดิม Other · เลิกใช้ DL33)* · ห้ามใช้เลขที่สงวนซ้ำ |
 | `WorkOrders.Status` | 1 Open (Booking check-in) · 2 Closed · 3 Cancelled (Booking ยกเลิก — ยังดูหลักฐานได้) · 4 *(สงวน — เดิม Voided · เลิกใช้ DL33)* · 5 *(สงวน — เดิม Merged · เลิกใช้ DL33)* · 6 Planned (รอเริ่ม — ได้รับงานแล้วแต่ยังไม่ check-in · DL37) · ห้ามใช้เลขที่สงวนซ้ำ · **สถานะตาม Booking เท่านั้น** |
 | `WorkOrders.CloseReason` | 1 BookingCheckout (check-out หรือ Completed จาก Booking — ทางปิดหลัก) · 2 *(สงวน — เดิม NoBookingData · เลิกใช้ DL33)* · 3 SafetyTimeout (ไม่ check-out ครบ 7 วัน — `workorder.force-close-after-hours`) · ห้ามใช้เลขที่สงวนซ้ำ · **ไม่มีการปิดโดยคนในระบบนี้** |
 | `MatchAttempts.Confidence` | 1 High · 2 Medium · 3 Low |
@@ -463,7 +456,6 @@ Constraints: `CK_TeamMembers_Window` (`ValidTo IS NULL OR ValidTo > ValidFrom`) 
 | LastFixValid | boolean | | |
 | LastBatteryPercent | smallint | | ถ้า vendor ส่ง (DSS `/location` ปัจจุบันไม่ส่ง) |
 | ObservationGapFrom / ObservationGapUntil | timestamptz | | ช่วงล่าสุดที่ระบบไม่ได้ observation ของกล้องเลย (เพิ่มใน `0016_p2_tracking_sessions` · DL89): `applyObservations` เขียนทั้งคู่ใน UPDATE เดียวกันเมื่อ `LastObservedAt` เดิมเก่ากว่า `status.unknown-after-seconds` (`From` = `LastObservedAt` เดิม · `Until` = DB `now()`) · เก็บเฉพาะช่วงล่าสุด · session engine ใช้ตรวจ session ที่คร่อมช่วงนี้ (กฎ 5a ใน §3.4.3) |
-| IsAtDepot | boolean | | คำนวณตอน observation: fix valid อายุ ≤ `depot.fix-max-age-minutes` อยู่ในรัศมี `Depots` · null = ไม่มี fix · (vendor ไม่มี charging state — Q21) |
 | UpdatedAt | timestamptz | NN | |
 
 IX `IX_DeviceState_PlatformState (PlatformState)`
@@ -486,17 +478,6 @@ IX `IX_DeviceState_PlatformState (PlatformState)`
 | CreatedAt | timestamptz | NN | |
 
 Constraints: `CK_DevAsg_Window` · `EX_DevAsg_NoOverlap` EXCLUDE gist (`DeviceId =`, `tstzrange(ValidFrom, ValidTo) &&`) · `UQ_DevAsg_DeviceActive (DeviceId) WHERE ValidTo IS NULL` (fallback ถ้าไม่มี gist) · `UQ_DevAsg_TeamActivePrimary (TeamId) WHERE Kind = 1 AND ValidTo IS NULL` · IX `(TeamId, ValidFrom DESC)`
-
-**Depots** — ฐาน/จุดชาร์จกล้อง (ใช้ตรวจ "อยู่ฐาน" ตาม Q15) — ใหม่ · รองรับหลายจุด · **ระยะแรกไม่มีหน้าจัดการ ⇒ ตารางว่างใน production ⇒ กฎ `IdleOrCharging` ยังไม่ทำงาน** (DL53) · dev seed พิกัด mock ไว้ทดสอบ (Q22)
-| Column | Type | Null | หมายเหตุ |
-|---|---|---|---|
-| Id | bigint identity | PK | |
-| Code | varchar(30) | NN | `UQ_Depots_Code` partial |
-| Name | varchar(200) | NN | |
-| Lat / Lng | double precision | NN | |
-| RadiusM | integer | NN | default 150 · `CK_Depots_Radius` 20–2000 |
-| IsActive | boolean | NN | default true |
-| AUDIT, SOFT | | | |
 
 ### D. Tracking
 
@@ -528,8 +509,8 @@ PK `PK_GpsLocations (DeviceId, RecordedAt)` (รวม partition key ⇒ `ON CON
 | StartInferred | smallint | NN | |
 | EndReason | smallint | | |
 | MatchState | smallint | NN | attach โดย matching อัตโนมัติเท่านั้น (DL33) |
-| Classification | smallint | | ใช้เมื่อ MatchState = 4 · ระบบตั้งเท่านั้น |
-| ClassifiedAt | timestamptz | | เวลาที่ระบบจัดประเภท |
+| Classification | smallint | | ไม่ใช้แล้ว (null เสมอ — DL131) |
+| ClassifiedAt | timestamptz | | ไม่ใช้แล้ว (null เสมอ — DL131) |
 | PrevSessionId | bigint | | FK self (session ก่อนหน้าที่ถูก split) |
 | RecordedSeconds | integer | | รวมความยาว recording ที่ index ได้ |
 | RecordingIndexedAt | timestamptz | | |
@@ -659,11 +640,11 @@ Index: `IX_Notif_Unread (UserId) WHERE ReadAt IS NULL` · `IX_Notif_User_Created
 - **AuditLogs** — partitioned รายเดือนตาม `OccurredAt` · คอลัมน์ตาม reference (`UserId`, `ActorUsername`, `ActorRole`, `Action`, `ResourceType`, `ResourceId`, `Changes jsonb`, `HttpMethod`, `RequestPath`, `Result`, `Ip`, `UserAgent`, `OccurredAt`) + `CorrelationId` · PK `(OccurredAt, Id)`
 - **Settings** — port ตรง (`SettingKey UQ`, `SettingValue text`, `ValueType`, `Category`, `IsSystem`) · bounds อยู่ในโค้ด (`setting-spec.ts`)
 
-รวม **34 ตาราง** (reference 33 · เพิ่ม `GpsExports` — DL106) — ตัดตารางที่ผูก dashcam/approval/company/site/แผนก (`Departments` — DL53) และเพิ่มตารางสำหรับ team, depot, session, Booking integration · ไม่มี `IntegrationOutbox` (ไม่มี write-back ไป Booking — DL31, DL46) · ไม่มีตารางใหม่จาก DL46/DL47 (เพิ่มแค่คอลัมน์) · รายการครบอยู่ใน README (Recommended Database Schema)
+รวม **33 ตาราง** (reference 33 · เพิ่ม `GpsExports` — DL106 · ตัด `Depots` — DL131) — ตัดตารางที่ผูก dashcam/approval/company/site/แผนก (`Departments` — DL53) และเพิ่มตารางสำหรับ team, session, Booking integration · ไม่มี `IntegrationOutbox` (ไม่มี write-back ไป Booking — DL31, DL46) · ไม่มีตารางใหม่จาก DL46/DL47 (เพิ่มแค่คอลัมน์) · รายการครบอยู่ใน README (Recommended Database Schema)
 
 ### I. DSS middleware (schema `dss` — ไม่ใช่ของ NestJS)
 
-- **`dss."RequestLogs"`** — ประวัติ request หลักที่เข้า DSS middleware (`psd-bwc-dss-services`) สำหรับดูสถิติการใช้งานและ monitor · DSS middleware เป็นผู้สร้างและเขียนเองผ่าน `REQUEST_LOG_DATABASE_URL` (ว่าง = ไม่เก็บ) · NestJS ไม่อ่าน/ไม่เขียน และ**ไม่นับรวมใน 34 ตารางข้างบน**
+- **`dss."RequestLogs"`** — ประวัติ request หลักที่เข้า DSS middleware (`psd-bwc-dss-services`) สำหรับดูสถิติการใช้งานและ monitor · DSS middleware เป็นผู้สร้างและเขียนเองผ่าน `REQUEST_LOG_DATABASE_URL` (ว่าง = ไม่เก็บ) · NestJS ไม่อ่าน/ไม่เขียน และ**ไม่นับรวมใน 33 ตารางข้างบน**
 - คอลัมน์: `Id bigint identity PK`, `OccurredAt timestamptz NN`, `Client varchar(50)` (ชื่อผู้เรียกจาก JWT `kid` เช่น `smart-booking`), `Method varchar(10) NN` (`WS` = WebSocket), `Path varchar(300) NN`, `DeviceCode varchar(64)`, `StatusCode smallint NN`, `ResultCode integer` (`code` ของ DSS — DSS ตอบ HTTP 200 แม้ล้มเหลว), `DurationMs integer NN`, `ClientIp varchar(45)`, `UserAgent varchar(300)`, `Detail varchar(300)` · IX `IX_RequestLogs_Occurred (OccurredAt DESC)`, `IX_RequestLogs_Device (DeviceCode, OccurredAt DESC)`
 - ไม่เก็บ polling / request ที่ถี่มาก: `/health`, `/body-camera/proxy` (HLS), `/api/v1/location` (GpsPoll ทุก 15s) — ตั้งได้ที่ `REQUEST_LOG_EXCLUDE_PATHS` · DDL อยู่ที่ `psd-bwc-dss-services/deploy/request-logs.sql`
 
@@ -726,10 +707,11 @@ Retention ตามที่ผู้ใช้ยืนยัน **[Confirmed �
 3. **Migration ผูกเครื่อง + PIN (มีแล้ว)**: `0021_mobile_pin_binding` (drizzle-kit generate — `AuthCodeRequests` + 3 CHECK + 5 index + FK `UserId` / `DecidedBy` · คอลัมน์ใหม่ของ `Users` (`EmployeeCode` + `UQ_Users_EmployeeCode`, `PinHash`, `PinSetAt`, `SelfServiceFailedCount`, `SelfServiceLockedAt`, `LastSelfResetAt`) และ `UserDevices` (`PublicKey`, `RecoveryPublicKey`, `BoundAt`, `PinFailedCount`, `PinLockedAt`, `LastNonce` + `CK_UserDevices_Keys`) · ไม่มี data — DL116)
 3. **Migration คำขอรหัสตั้งค่า (มีแล้ว)**: `0023_setup_code_request` (drizzle-kit generate — คอลัมน์ `Users.SetupCodeRequestedAt` · ไม่มี data — DL124)
 3. **Migration ภาพสดผูกกับเครื่อง (มีแล้ว)**: `0024_stream_user_device` (drizzle-kit generate — คอลัมน์ `StreamingSessions.UserDeviceId` + FK `UserDevices` + `IX_Stream_UserDevice` partial `WHERE "UserDeviceId" IS NOT NULL` · ไม่มี data — DL127)
+3. **Migration ตัด `Depots` (มีแล้ว)**: `0030_drop_depots` (drizzle-kit generate + data — ลบตาราง `Depots`, คอลัมน์ `DeviceState.IsAtDepot`, setting `depot.fix-max-age-minutes` · session ที่เคยเป็น `Classified` กลับเป็น `AwaitingMatch` — DL131)
 3. **Migration รหัสตั้งค่ารหัสผ่านของผู้ใช้เว็บ (มีแล้ว)**: `0022_web_setup_code` (drizzle-kit generate — คอลัมน์ `Users.SetupCodeHash`, `SetupCodeExpiresAt`, `SetupCodeAttempts` + `CK_Users_SetupCode` · ไม่มี data — DL117)
 3. **Migration ของ GPS export (มีแล้ว)**: `0019_gps_exports` (`GpsExports` + 2 index + 3 CHECK + FK `RequestedBy` · data: permission `tracking:export` + grant `SUPER_ADMIN` / `ADMIN` / `OPERATOR` แบบ `ON CONFLICT DO NOTHING` — DL106)
 3. **Migration ของ P4 (มีแล้ว)**: `0015_p4_evidence_exports` (`EvidenceExports` + index + setting `streaming.download-max-minutes` — DL88) ต่อจาก `0013_p4_live_streaming` / `0014_p4_talk`
-3. **Migration ของ P1 (มีแล้ว)**: `0005_p1_devices` (drizzle-kit generate — `Devices`, `DeviceState`, `DeviceStatusHistory`, `Teams`, `TeamMembers`, `Depots`, `Alerts`) + `0006_p1_tracking_custom` (custom SQL — `GpsLocations` partitioned + BRIN แบบเดียวกับ `AuditLogs`, `EX_TeamMembers_LeaderNoOverlap` และ settings ของ P1 Category `tracking`) · **Custom SQL ของ phase ถัดไป** (ช่วง dev แก้ไฟล์เดิมแล้ว reset DB หรือแยกไฟล์ใหม่ก็ได้ — DL50): exclusion constraints ใส่ใน migration ของ phase ที่สร้างตารางนั้น เพราะ drizzle-kit generate `EXCLUDE` ไม่ได้: `EX_TS_NoOverlap` (P2) · `EX_DevAsg_NoOverlap` (phase ที่สร้าง `DeviceAssignments`) — ตัวอย่างใน §4.9
+3. **Migration ของ P1 (มีแล้ว)**: `0005_p1_devices` (drizzle-kit generate — `Devices`, `DeviceState`, `DeviceStatusHistory`, `Teams`, `TeamMembers`, `Depots` (ลบแล้วใน `0030`), `Alerts`) + `0006_p1_tracking_custom` (custom SQL — `GpsLocations` partitioned + BRIN แบบเดียวกับ `AuditLogs`, `EX_TeamMembers_LeaderNoOverlap` และ settings ของ P1 Category `tracking`) · **Custom SQL ของ phase ถัดไป** (ช่วง dev แก้ไฟล์เดิมแล้ว reset DB หรือแยกไฟล์ใหม่ก็ได้ — DL50): exclusion constraints ใส่ใน migration ของ phase ที่สร้างตารางนั้น เพราะ drizzle-kit generate `EXCLUDE` ไม่ได้: `EX_TS_NoOverlap` (P2) · `EX_DevAsg_NoOverlap` (phase ที่สร้าง `DeviceAssignments`) — ตัวอย่างใน §4.9
 4. **Reference data ผ่าน custom data migration** (`npm run db:generate -- --custom`, ทุก statement `ON CONFLICT DO NOTHING`): roles, permissions, role-permissions, settings defaults — ของ P0 คือ **`0003_reference_data`** (5 role, catalog 24 ตัว + สิทธิ์ตั้งต้นของแต่ละ role, `auth.max-failed-logins` / `auth.lockout-minutes`) สร้างจาก `server/src/common/auth/permission-catalog.ts` และมี `reference-data.int-test.ts` กันไม่ให้ SQL กับ catalog เพี้ยนกัน · **seed ใช้เฉพาะ dev** (`npm run db:seed` — ผู้ใช้ทดสอบ 1 บัญชีต่อ role โดยรหัสอ้างอิงหัวหน้าทีมเก็บใน Users · ปฏิเสธเมื่อ `NODE_ENV=production`) (แก้กับดัก "ห้ามรัน seed ใน production" ของ reference)
 5. **Partitioned tables** ประกาศ `pgTable` ใน `server/src/db/schema.partitioned.ts` ซึ่ง **ไม่อยู่ใน `schema` path ของ `drizzle.config.ts`** ⇒ drizzle-kit ไม่ generate DDL ให้ แต่ query แบบ typed ได้ · มี `AuditLogs` (P0) และ `GpsLocations` (P1)
 6. **Drift gate**: port `guardMigrationsOrExit()` (`server/src/db/migration-status.ts`, `assert-migrations.ts`) + advisory lock ตอน migrate · production รัน migrate เป็น step แยกก่อน deploy (reference ยังไม่มีใน Dockerfile — ต้องทำ)
@@ -943,7 +925,6 @@ INSERT INTO "Settings" ("SettingKey", "SettingValue", "ValueType", "Category", "
   ('gps.poll-interval-seconds', '15', 2, 'tracking', '…'),
   ('status.unknown-after-seconds', '120', 2, 'tracking', '…'),
   ('status.display-cache-seconds', '10', 2, 'tracking', '…'),
-  ('depot.fix-max-age-minutes', '30', 2, 'tracking', '…'),
   ('tracking.stop-min-minutes', '5', 2, 'tracking', '…'),
   ('tracking.stop-radius-meters', '50', 2, 'tracking', '…')
 ON CONFLICT ("SettingKey") DO NOTHING;

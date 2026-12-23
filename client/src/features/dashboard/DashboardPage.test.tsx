@@ -41,7 +41,6 @@ const overview = (over: Partial<DashboardOverview> = {}): DashboardOverview => (
       deviceName: 'Bodytest',
       platformState: 'online',
       startedAt: '2026-12-01T01:00:00.000Z',
-      idleOrCharging: false,
     },
   ],
   workOrders: { planned: 2, open: 1, closedToday: 3, cancelledToday: 4 },
@@ -301,14 +300,6 @@ describe('DashboardPage', () => {
     act(() => { window.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(mockOverview).toHaveBeenCalledTimes(2));
     visibility.mockRestore();
-  });
-
-  it('idle-or-charging rows show the ชาร์จที่ฐาน badge', async () => {
-    const base = overview().activeSessions[0]!;
-    mockOverview.mockResolvedValue(overview({ activeSessions: [{ ...base, idleOrCharging: true }] }));
-    renderPage();
-
-    expect(await screen.findByText('ชาร์จที่ฐาน')).toBeInTheDocument();
   });
 
   it('refetches 2 s after session:closed (fake timers + mocked subscribe)', async () => {

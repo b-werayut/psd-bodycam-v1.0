@@ -6,7 +6,6 @@ export const CATEGORY_LABEL_KEY: Record<string, TranslationKey> = {
   tracking: 'settings.category.tracking',
   gps: 'settings.category.gps',
   status: 'settings.category.status',
-  depot: 'settings.category.depot',
   streaming: 'settings.category.streaming',
   session: 'settings.category.session',
 };

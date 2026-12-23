@@ -30,9 +30,6 @@ type StateSpec = {
   lastOnlineAgo: number | null;
   gapFromAgo?: number | null;
   gapUntilAgo?: number | null;
-  fixAgo?: number | null;
-  fixValid?: boolean | null;
-  atDepot?: boolean | null;
 };
 
 const online = (sinceSeconds: number): StateSpec => ({
@@ -68,10 +65,7 @@ const setState = (deviceId: bigint, spec: StateSpec) => ctx.sql`
     "LastObservedAt" = ${ago(spec.lastObservedAgo)},
     "LastOnlineObservedAt" = ${ago(spec.lastOnlineAgo)},
     "ObservationGapFrom" = ${ago(spec.gapFromAgo)},
-    "ObservationGapUntil" = ${ago(spec.gapUntilAgo)},
-    "LastFixAt" = ${ago(spec.fixAgo)},
-    "LastFixValid" = ${spec.fixValid ?? null},
-    "IsAtDepot" = ${spec.atDepot ?? null}
+    "ObservationGapUntil" = ${ago(spec.gapUntilAgo)}
   where "DeviceId" = ${deviceId}`;
 
 const insertOpenSession = async (deviceId: bigint, startedAgo: number) => {
@@ -255,50 +249,6 @@ describe('SessionSweepService against the database', () => {
     expect(emits).toEqual([closed(open.id, cam, boundary, 5), opened(rows[1].Id, cam, boundary)]);
   });
 
-  it('at base: opens Classified IdleOrCharging with ClassifiedAt = the round DB now, and a cap split successor gets its own round now', async () => {
-    const cam = await addDevice('SW-BASE');
-    await setState(cam, { ...online(12 * HOUR + 5 * MINUTE), fixAgo: 60, fixValid: true, atDepot: true });
-    const { service } = build();
-
-    const beforeOpen = await dbNow();
-    expect(await service.sweepDevice(cam)).toEqual({ ...NO_CHANGE, opened: 1 });
-    const afterOpen = await dbNow();
-    const [first] = await sessionsOf(cam);
-    expect(first).toMatchObject({ MatchState: 4, Classification: 1, WorkOrderId: null });
-    expect(first.ClassifiedAt.getTime()).toBeGreaterThanOrEqual(beforeOpen.getTime());
-    expect(first.ClassifiedAt.getTime()).toBeLessThanOrEqual(afterOpen.getTime());
-
-    const beforeSplit = await dbNow();
-    expect(await service.sweepDevice(cam)).toEqual({ ...NO_CHANGE, split: 1 });
-    const afterSplit = await dbNow();
-    const rows = await sessionsOf(cam);
-    expect(rows).toHaveLength(2);
-    expect(rows[0].ClassifiedAt).toEqual(first.ClassifiedAt);
-    expect(rows[1]).toMatchObject({ MatchState: 4, Classification: 1, StartInferred: 2, PrevSessionId: first.Id });
-    expect(rows[1].ClassifiedAt.getTime()).toBeGreaterThanOrEqual(beforeSplit.getTime());
-    expect(rows[1].ClassifiedAt.getTime()).toBeLessThanOrEqual(afterSplit.getTime());
-  });
-
-  it('rule 9 end to end: entering base splits at the round now and the successor has ClassifiedAt = StartedAt', async () => {
-    const cam = await addDevice('SW-R9');
-    const open = await insertOpenSession(cam, 60 * MINUTE);
-    await setState(cam, { ...online(60 * MINUTE), fixAgo: 60, fixValid: true, atDepot: true });
-    const { service, emits } = build();
-
-    const before = await dbNow();
-    expect(await service.sweepDevice(cam)).toEqual({ ...NO_CHANGE, split: 1 });
-    const after = await dbNow();
-
-    const rows = await sessionsOf(cam);
-    expect(rows).toHaveLength(2);
-    const at = rows[1].StartedAt as Date;
-    expect(at.getTime()).toBeGreaterThanOrEqual(before.getTime());
-    expect(at.getTime()).toBeLessThanOrEqual(after.getTime());
-    expect(rows[0]).toMatchObject({ Id: open.id, EndedAt: at, EndReason: 9, MatchState: 2, ClassifiedAt: null });
-    expect(rows[1]).toMatchObject({ MatchState: 4, Classification: 1, ClassifiedAt: at, StartInferred: 2, PrevSessionId: open.id });
-    expect(emits).toEqual([closed(open.id, cam, at, 9), opened(rows[1].Id, cam, at)]);
-  });
-
   it('rule 4a end to end: history shows offline 20 min then online; one sweep closes at the offline time', async () => {
     const cam = await addDevice('SW-4A');
     const open = await insertOpenSession(cam, 90 * MINUTE);
@@ -454,7 +404,7 @@ describe('SessionSweepService against the database', () => {
         kind: 'split',
         at,
         endReason: END_REASON.MAX_SEGMENT,
-        successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape: { matchState: MATCH_STATE.AWAITING_MATCH, classification: null } },
+        successor: { startInferred: START_INFERRED.SPLIT_BOUNDARY, shape: { matchState: MATCH_STATE.AWAITING_MATCH } },
       },
     ];
 
@@ -651,16 +601,15 @@ const SINCE_MINUTES = [1, 5, 14, 16, 20, 40, 90, 6 * 60, 13 * 60, 26 * 60] as co
 
 async function arrangeRandomState(cam: bigint, random: () => number): Promise<void> {
   const sinceSeconds = pick(random, SINCE_MINUTES) * MINUTE;
-  const fix = { fixAgo: pick(random, [1, 10, 45]) * MINUTE, fixValid: random() < 0.6, atDepot: random() < 0.5 };
   await ctx.sql`update "Devices" set "Status" = ${random() < 0.03 ? 4 : 1} where "Id" = ${cam}`;
   await ctx.sql`delete from "DeviceStatusHistory" where "DeviceId" = ${cam}`;
 
   switch (pick(random, ['online', 'online', 'offline', 'offline', 'unknown', 'gap', 'history'] as const)) {
     case 'online':
-      await setState(cam, { ...online(sinceSeconds), ...fix });
+      await setState(cam, online(sinceSeconds));
       return;
     case 'offline':
-      await setState(cam, { ...offline(sinceSeconds), ...fix });
+      await setState(cam, offline(sinceSeconds));
       return;
     case 'unknown': {
       const staleSeconds = pick(random, [3, 20, 31, 45, 120]) * MINUTE;
@@ -669,14 +618,13 @@ async function arrangeRandomState(cam: bigint, random: () => number): Promise<vo
         stateSinceAgo: staleSeconds + sinceSeconds,
         lastObservedAgo: staleSeconds,
         lastOnlineAgo: staleSeconds,
-        ...fix,
       });
       return;
     }
     case 'gap': {
       const fromSeconds = pick(random, [10, 40, 90, 200]) * MINUTE;
       const untilSeconds = Math.max(0, fromSeconds - pick(random, [2, 31, 60]) * MINUTE);
-      await setState(cam, { ...online(sinceSeconds), gapFromAgo: fromSeconds, gapUntilAgo: untilSeconds, ...fix });
+      await setState(cam, { ...online(sinceSeconds), gapFromAgo: fromSeconds, gapUntilAgo: untilSeconds });
       return;
     }
     case 'history': {
@@ -684,7 +632,7 @@ async function arrangeRandomState(cam: bigint, random: () => number): Promise<vo
       const backSeconds = Math.max(MINUTE, offlineSeconds - pick(random, [2, 16, 25]) * MINUTE);
       await insertHistory(cam, 2, offlineSeconds);
       await insertHistory(cam, 1, backSeconds);
-      await setState(cam, { ...online(backSeconds), ...fix });
+      await setState(cam, online(backSeconds));
       return;
     }
   }

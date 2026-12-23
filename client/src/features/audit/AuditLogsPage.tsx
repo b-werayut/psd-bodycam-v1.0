@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, RotateCcw, Search } from 'lucide-react';
+import { Copy, Eraser, Search } from 'lucide-react';
 
 import {
   AsyncState,
@@ -196,7 +196,7 @@ export function AuditLogsPage() {
         className="audit-reset gap-1.5 px-2.5 text-link"
         onClick={clearFilters}
       >
-        <RotateCcw aria-hidden="true" />
+        <Eraser aria-hidden="true" />
         <span>{t('audit.clearFilters')}</span>
       </Button>
     </DataToolbar>

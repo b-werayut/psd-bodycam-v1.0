@@ -14,7 +14,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { usePermission } from '@/lib/usePermission';
-import { LAYOUT_TRANSITION, tileVariants } from '@/lib/motion';
+import { LAYOUT_TRANSITION, sidePanelSlide, tileVariants } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { LayoutGlyph } from './components/LayoutGlyph';
 import { LiveWallCameraList } from './components/LiveWallCameraList';
@@ -208,19 +208,25 @@ export function LiveWallPage() {
       {sessions.isError ? <Alert variant="destructive" className="m-2 w-auto"><AlertDescription>{apiErrorOf(sessions.error, t).message}</AlertDescription></Alert> : null}
       {limit !== undefined && slots.length > limit ? <Alert className="m-2 w-auto short-panel:m-1 short-panel:px-3 short-panel:py-1.5"><AlertDescription className="short-panel:text-caption">{t('liveWall.quotaLimited', { limit })}</AlertDescription></Alert> : null}
       <div className="relative flex min-h-0 flex-1">
-        <div ref={panelRef} id={panelId} tabIndex={-1} hidden={!showList}
-          className="shrink-0 outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 lg:w-[288px] xl:w-[312px] 2xl:w-80"
+        <div ref={panelRef} id={panelId} tabIndex={-1} hidden={compact && !showList} aria-hidden={!showList}
+          className={cn(
+            'shrink-0 outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 lg:flex lg:justify-end lg:overflow-hidden',
+            showList ? 'lg:w-[288px] xl:w-[312px] 2xl:w-80' : 'lg:w-0',
+            sidePanelSlide(showList),
+          )}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && compact) {
               setShowList(false);
               toggleRef.current?.focus();
             }
           }}>
-          <LiveWallCameraList devices={devices.data} isLoading={devices.isPending}
-            error={devices.isError ? apiErrorOf(devices.error, t).message : null}
-            onRetry={() => void devices.refetch()} slots={slots} onPick={handlePick} selectedIndex={selectedIndex}>
-            {showList ? talkPanel : null}
-          </LiveWallCameraList>
+          <div className="h-full lg:w-[288px] lg:shrink-0 xl:w-[312px] 2xl:w-80">
+            <LiveWallCameraList devices={devices.data} isLoading={devices.isPending}
+              error={devices.isError ? apiErrorOf(devices.error, t).message : null}
+              onRetry={() => void devices.refetch()} slots={slots} onPick={handlePick} selectedIndex={selectedIndex}>
+              {showList || (!compact && !talkBusy) ? talkPanel : null}
+            </LiveWallCameraList>
+          </div>
         </div>
         <LazyMotion features={domMax}>
           <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', compact && showList && 'invisible')}>

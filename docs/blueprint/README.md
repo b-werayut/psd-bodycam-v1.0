@@ -32,7 +32,7 @@
 - **Smart Booking ส่งใบงานเข้า `POST /api/integration/booking/jobs` ของเรา** เมื่อสร้างใบงาน **[Confirmed]** และส่งซ้ำทุกครั้งที่ใบงานเปลี่ยน **[Assumption]** — ไม่ pull ทุก 2 นาทีแล้ว (DL46) · ใบงานมีเลข DO / SH และเวลา check-in / check-out **[Confirmed]** · read API ของ Booking (refresh รายใบ / reconcile รายคืน) เป็น optional ถ้า Booking มีให้ **[Assumption]**
 - ทุก Booking job ที่รับมาเป็น **Work Order** ภายใน 1:1 (PK ของตัวเอง) · เมื่อกล้องเริ่มใช้งาน ระบบเปิด **Tracking Session** แล้วผูกเข้า WO ของงานที่ตรงกันอัตโนมัติ (1 WO มีหลาย session)
 - **สถานะใบงานตาม Booking check-in/check-out** — check-out ⇒ ปิดใบงาน · Booking ยกเลิก ⇒ Cancelled · ระบบเราไม่มีปุ่มปิด/reopen/void (หัวหน้าทีม/แอดมินทำฝั่ง Booking)
-- จับคู่ไม่ได้ ⇒ session ค้าง `AwaitingMatch` รอ Booking แล้ว rematch อัตโนมัติเมื่อข้อมูลเปลี่ยน · ไม่มีการผูกด้วยมือ ไม่มีคิวตรวจสอบ (DL33) · กล้องชาร์จที่ฐาน ⇒ session `IdleOrCharging` (ระยะแรก `Depots` ว่าง กฎนี้ยังไม่ทำงาน — DL53)
+- จับคู่ไม่ได้ ⇒ session ค้าง `AwaitingMatch` รอ Booking แล้ว rematch อัตโนมัติเมื่อข้อมูลเปลี่ยน · ไม่มีการผูกด้วยมือ ไม่มีคิวตรวจสอบ (DL33) · ไม่แยกกล้องที่ชาร์จที่ฐาน (DL131)
 - **เมนู web 12 รายการ 4 กลุ่ม** (DL53 · DL111): ภาพรวม (แดชบอร์ด) · ปฏิบัติงาน (ภาพสดหลายจอ, ใบงาน, วิดีโอย้อนหลัง, แผนที่ติดตาม, ประวัติเส้นทาง) · ผู้ใช้และสิทธิ์ (ผู้ใช้ระบบ, ผู้ใช้จาก Entra) · ระบบ (กล้องในระบบ, แจ้งเตือน, ประวัติการใช้งาน, ตั้งค่าระบบ) · **ใบงาน** `/work-orders` = ตารางใบงานจาก Booking + ปุ่ม ดูสด (กล้องออนไลน์) / ดูย้อนหลัง · **วิดีโอย้อนหลัง** `/evidence` = ค้นรายกล้อง: เลือกกล้อง + วัน → ไฟล์ทุกช่วงพร้อมป้ายใบงาน / ไม่ผูกใบงาน → playback / ดาวน์โหลด MP4 · ปุ่ม ดูย้อนหลัง ของใบงานเล่นได้เฉพาะช่วง check-in – check-out ของ Booking (DL59) · GPS history และ talk เป็น Must แม้ requirement จัดเป็น Optional (DL48)
 - **ไม่มีแผนก** (ระบบใช้กับฝ่าย จป. ฝ่ายเดียว — DL53): ทุก role web เห็นทั้งบริษัท (scope `all`) · กล้อง sync จาก DSS อัตโนมัติใน worker · ทีม / หัวหน้าทีมสร้างจาก `teamRef` / `leaderRef` ของใบงาน **[Assumption]** · ไม่มีหน้าจัดการ Bodycam / ทีม / ฐาน / สถานะการเชื่อมต่อ (เหลือ alert ถึง `SUPER_ADMIN` + แถบ stale)
 - ผู้ใช้ **web** = `SUPER_ADMIN` (super admin ของฝั่ง dev — ไม่ใช่บทบาทของลูกค้า · DL55), `ADMIN` (ผู้ดูแลบริษัท = แอดมินฝ่ายความปลอดภัยใน requirement · จัดการผู้ใช้ทุก role ยกเว้น `SUPER_ADMIN` · ไม่มี audit / ตั้งค่าระบบ / แก้ matrix สิทธิ์ — DL51, DL53), `OPERATOR` (ผู้จัดการฝ่าย), `VIEWER` — ทุก role web ใช้ scope `all` · ฝั่ง monitoring และตรวจหลักฐาน · ไม่เปลี่ยนชื่อ role และไม่ใช้คำว่า Safety (DL48)
@@ -66,7 +66,7 @@
 |---|---|
 | **Device Online / Offline / Unknown** | สถานะการต่อ platform ของกล้อง · Unknown = ไม่มีข้อมูลใหม่นานเกินกำหนด (คำนวณ ไม่เก็บ) |
 | **GPS Active** | มีพิกัดที่ valid อายุ ≤ `status.unknown-after-seconds` + 2 × `gps.poll-interval-seconds` (150 วินาทีตามค่าเริ่มต้น — `fixActiveSeconds`) (กล้องในอาคารมักไม่มี — ไม่ใช่สัญญาณว่าปิด) |
-| **Camera Active** | Online ต่อเนื่องครบ 15 นาที และไม่ได้อยู่ในรัศมีฐาน = "เริ่มใช้งาน" |
+| **Camera Active** | Online ต่อเนื่องครบ 15 นาที = "เริ่มใช้งาน" |
 | **Smart Booking** | ระบบใบงานภายนอก (ต้นทางใบงานเดียว) · POST ใบงานเข้า inbound endpoint ของเรา (DL46) · ในโค้ดใช้ชื่อ `booking` / `BOOKING` |
 | **Inbound endpoint** | `POST /api/integration/booking/jobs` ใน process `api` ที่ Smart Booking เรียก · ตรวจ auth (HMAC / API key **[Assumption]**) → validate → บันทึก `IntegrationInbox` → ตอบ 202 (`accepted`) / 200 (`duplicate`) · map และ upsert ใน worker `integration` (DL46) |
 | **DO / SH** | เลขอ้างอิงที่มากับใบงาน **[Confirmed]** · ความหมาย = เลข Delivery Order / Shipment **[Assumption]** · เก็บใน `BookingJobs.DoNo` / `ShNo` ใช้แสดงและค้นหา ไม่ใช้จับคู่ |
@@ -74,9 +74,8 @@
 | **Data scope** | `all` = ทุก role web (ไม่มีแผนก — DL53) · `team` = `TEAM_LEADER` |
 | **`TEAM_LEADER` / scope `team`** | role ของหัวหน้าทีมที่ใช้แอปมือถือ (DL47) · scope `team` = ใบงานของทีมที่ตนเป็นหัวหน้า active (`TeamMembers.Role = 1 Leader`) หรือที่ระบุตนเป็นหัวหน้า (`WorkOrders.LeaderUserId` จาก `Users.BookingEmployeeRef`) + กล้องใน `DeviceRefs` ของใบงาน `Planned` / `Open` (ไม่รวมกล้องที่อยู่ในใบงาน `Open` ของทีมอื่น) · นอก scope = 404 · เรียกได้เฉพาะ endpoint ที่ติด `@TeamScoped()` (DL105) |
 | **Booking Check-in / Check-out** | หัวหน้าทีม/แอดมินกดเริ่ม/จบงานใน Smart Booking แล้วมากับ POST (`checkInAt` / `checkOutAt`) · check-out = ปิดใบงานในระบบเรา |
-| **Depot** | ฐาน/จุดชาร์จกล้อง — session ที่เกิดที่ฐานไม่นับเป็นงาน (ระบบตั้ง `IdleOrCharging` เอง) · ระยะแรกไม่มีหน้าจัดการ ⇒ `Depots` ว่าง กฎนี้ยังไม่ทำงาน (DL53) |
 | **Recording** | มีไฟล์บันทึกจริงตาม DSS recording search (รู้ได้หลังเกิดเหตุ) — เปิดกล้อง **ไม่เท่ากับ** อัดวิดีโอ |
-| **Tracking Session** | ช่วงที่กล้อง 1 ตัวเปิดต่อเนื่อง · ผูก WO ได้ 0..1 ใบ (`MatchState`: Attached / AwaitingMatch / NoTeam / Classified) |
+| **Tracking Session** | ช่วงที่กล้อง 1 ตัวเปิดต่อเนื่อง · ผูก WO ได้ 0..1 ใบ (`MatchState`: Attached / AwaitingMatch / NoTeam) |
 | **Work Order (WO)** | ใบงานในระบบเรา สร้าง/อัปเดต 1:1 จาก Booking job เท่านั้น (DL33) · `Status` Planned (รอเริ่ม) / Open / Closed / Cancelled ตาม Booking · `NeedsReview` = badge แจ้งข้อมูล ไม่มีคิว |
 | **Booking Job** | ใบงานในระบบ Smart Booking ที่ POST เข้ามา · ระบบเราเก็บ snapshot ล่าสุดเป็น projection (`BookingJobs`) |
 | **Team** | หน่วยปฏิบัติงาน หัวหน้า 1 คน (คนขับ) + ลูกทีม · กล้องหลัก 1 ตัวต่อทีม · ใช้จับคู่และกำหนด scope `team` · หัวหน้าทีมมีบัญชี `TEAM_LEADER` ใช้แอปมือถือ ลูกทีมไม่มีบัญชี (DL47) · ทีมและหัวหน้าทีมสร้าง/อัปเดตจาก `teamRef` / `leaderRef` ของใบงาน ไม่มีหน้าจัดการ · หัวหน้าเปลี่ยนเฉพาะตอนใบงานอยู่ในสถานะเข้างาน (DL53, DL85 **[Assumption]**) |
@@ -102,7 +101,7 @@
 | สถานะใบงานตาม Booking check-in/check-out | ไม่มีสองแหล่งความจริงเรื่องสถานะ | Booking ล่ม = ปิดใบงานช้า (ปิดย้อนหลังด้วยเวลาจริง) · ต้องมี SafetyTimeout |
 | Matching อัตโนมัติอย่างเดียว (DL33) | ไม่มีคิวงานให้ Operator · ผลอธิบายได้จาก `MatchAttempts` | การผูกผิดแก้ได้ทางเดียวคือแก้ข้อมูลใน Booking |
 | Mobile app เฉพาะหัวหน้าทีม `TEAM_LEADER` scope `team` (DL47) | ตรง requirement §4 · แอปเล็ก (live กล้องตัวเอง + ใบงานของทีม) · ข้อมูลอ่อนไหว (playback / ประวัติเส้นทาง) อยู่บน web เท่านั้น · จุด GPS สดส่งให้แอปเฉพาะกล้องใน scope (DL107) | scope `team` ต้องทดสอบ 404 ทุก endpoint ที่หัวหน้าทีมเรียก · ทุก endpoint ใหม่ของแอปต้องติด `@TeamScoped()` (DL105) · ต้องใส่รหัสพนักงาน (`bookingEmployeeRef`) ให้บัญชี และหัวหน้าใน `TeamMembers` (มาจาก leader ref ของใบงาน — DL53) ให้ถูก ไม่งั้นรายการว่าง |
-| ไม่มีแผนก · เมนู 12 รายการ · ข้อมูลกล้อง / ทีมมาจากระบบต้นทางอัตโนมัติ (DL53) · หน้า กล้องในระบบ ดูรายการ + sync กับ DSS ทันที (DL111) | ระบบเล็ก scope ง่าย (`all` / `team`) · ไม่มีงาน master data ของกล้อง / ทีม | แยกข้อมูลตามหน่วยงานไม่ได้ (ถ้าภายหลังมีหลายฝ่ายต้องเพิ่มกลับ) · ทีมพึ่ง Booking ส่ง `teamRef` / `leaderRef` **[Assumption]** · ไม่มีหน้าฐาน ⇒ `IdleOrCharging` ยังไม่ทำงาน · ไม่มีหน้าสถานะการเชื่อมต่อ (เหลือ alert) |
+| ไม่มีแผนก · เมนู 12 รายการ · ข้อมูลกล้อง / ทีมมาจากระบบต้นทางอัตโนมัติ (DL53) · หน้า กล้องในระบบ ดูรายการ + sync กับ DSS ทันที (DL111) | ระบบเล็ก scope ง่าย (`all` / `team`) · ไม่มีงาน master data ของกล้อง / ทีม | แยกข้อมูลตามหน่วยงานไม่ได้ (ถ้าภายหลังมีหลายฝ่ายต้องเพิ่มกลับ) · ทีมพึ่ง Booking ส่ง `teamRef` / `leaderRef` **[Assumption]** · ไม่มีหน้าสถานะการเชื่อมต่อ (เหลือ alert) |
 | ใบงานที่รับแล้วแต่ประมวลผลไม่ผ่าน ประมวลผลใหม่จาก `IntegrationInbox.Payload` ที่เก็บไว้ (DL54) | ไม่ต้องรอ Booking ส่งซ้ำ · กู้เองอัตโนมัติหลังเติมข้อมูลที่ขาด (`re-resolve`) / รายวัน หรือกดปุ่ม "ประมวลผลใหม่" บนการแจ้งเตือนของ `SUPER_ADMIN` | แถว `Dead` ที่เกิน 7 วันต้องกดปุ่มเอง · ไม่มีหน้ารายการ inbox ให้ไล่ดูทั้งหมด |
 | ไม่ push online/offline — หน้าจอดึงสถานะจาก DSS ตอนเปิด (DL35) ผ่าน cache Redis 10s (DL45) | สถานะที่เห็นสดกว่า GpsPoll · event น้อยลง · หลายคนเปิดพร้อมกันไม่ยิง DSS ซ้ำ | หน้าจอที่เปิดค้างไม่อัปเดตสถานะเอง · สถานะเก่าได้ ≤ 10s |
 | ไฟล์ export MP4 บน Local disk PVC 24 ชม. (DL34) | ไม่ต้องดูแล object storage | ต้อง mount PVC ร่วม `api` + `worker-media` (R16) · ผู้ใช้ต้องดาวน์โหลดเก็บเองภายใน 24 ชม. |
@@ -117,7 +116,7 @@
 5. DO / SH = เลข Delivery Order / Shipment **[Assumption]** — ใช้แสดงและค้นหาเท่านั้น
 6. Auth ขาเข้า = HMAC-SHA256 (`BOOKING_INBOUND_AUTH=hmac`, ค่าเริ่มต้น) หรือ API key **[Assumption — ต้องตกลงกับ Booking]** · Booking retry เมื่อ timeout / non-2xx แบบ exponential backoff ≥ 24 ชม. และส่งซ้ำรายใบได้เมื่อขอ **[Assumption]**
 7. PostgreSQL 16 managed รองรับ `btree_gist` + declarative partitioning
-8. Vendor ไม่มีสถานะชาร์จ (ยืนยันแล้ว) — ตรวจกล้องที่ฐานด้วย `Depots` + fix ล่าสุด ⇒ session `IdleOrCharging` (ระยะแรก `Depots` ว่าง — DL53)
+8. Vendor ไม่มีสถานะชาร์จ (ยืนยันแล้ว) — กล้องที่ online ระหว่างชาร์จนับเป็นเวลาใช้งาน (DL131)
 
 ---
 
@@ -171,20 +170,20 @@ flowchart LR
 
 ## Recommended Database Schema (สรุป)
 
-34 ตาราง แบ่งกลุ่ม (รายละเอียด [Part 4](04-database-design.md)) · DL106 เพิ่ม `GpsExports` · DL46–DL47 ไม่เพิ่มตาราง · DL53 ตัด `Departments` และคอลัมน์ `DepartmentId` ทุกตาราง (ไม่มีแผนก):
+33 ตาราง แบ่งกลุ่ม (รายละเอียด [Part 4](04-database-design.md)) · DL106 เพิ่ม `GpsExports` · DL46–DL47 ไม่เพิ่มตาราง · DL131 ตัด `Depots` · DL53 ตัด `Departments` และคอลัมน์ `DepartmentId` ทุกตาราง (ไม่มีแผนก):
 
 | กลุ่ม | ตาราง |
 |---|---|
 | Identity & Access | `Users`, `Users`, `Roles`, `Permissions`, `RolePermissions`, `RefreshTokens`, `UserDevices`, `PushTokens`, `AuthCodeRequests` (DL116) |
 | Teams | `Teams`, `TeamMembers` (สร้างจากใบงาน Booking — DL53) |
-| Devices | `Devices` (sync จาก DSS — DL53), `DeviceState`, `DeviceStatusHistory`, `DeviceAssignments`, `Depots` (ระยะแรกว่าง — DL53) |
+| Devices | `Devices` (sync จาก DSS — DL53), `DeviceState`, `DeviceStatusHistory`, `DeviceAssignments` |
 | Tracking | `GpsLocations` (partitioned), `TrackingSessions`, `RecordingSegments` |
 | Work Orders | `WorkOrders`, `WorkOrderEvents`, `WorkOrderCounters` |
 | Booking Integration | `BookingJobs` (+ `DoNo`, `ShNo`), `MatchAttempts`, `IntegrationInbox` (+ `Channel`: 1 Push · 2 Reconcile · 3 CsvImport · 4 Refresh), `IntegrationSyncState` (`LastReceivedAt` แทน `Cursor`), `IntegrationCallLogs` (`Direction = 2 Inbound` สำหรับ POST) |
 | Media | `StreamingSessions`, `TalkSessions`, `EvidenceExports`, `GpsExports` (คิว export พิกัด GPS เป็น Excel · สร้างแล้ว `0019_gps_exports` — DL106) |
 | System | `Alerts`, `Notifications` (กล่องข้อความ + สถานะ push ของแอปหัวหน้าทีม · สร้างแล้ว `0018_p5_mobile` — DL101, DL105), `AuditLogs` (partitioned), `Settings` |
 
-นอกจาก 34 ตารางนี้ DB เดียวกันมี `dss."RequestLogs"` (schema `dss`) ที่ DSS middleware สร้างและเขียนเองสำหรับเก็บประวัติ request — NestJS / drizzle ไม่ได้จัดการ (ดู Part 4 §4.4 I และ §4.7 ข้อ 8)
+นอกจาก 33 ตารางนี้ DB เดียวกันมี `dss."RequestLogs"` (schema `dss`) ที่ DSS middleware สร้างและเขียนเองสำหรับเก็บประวัติ request — NestJS / drizzle ไม่ได้จัดการ (ดู Part 4 §4.4 I และ §4.7 ข้อ 8)
 
 Role `TEAM_LEADER` และ scope `team` (DL47) และ role `ADMIN` (DL51) เพิ่มผ่าน data migration (`Roles` / `RolePermissions`) ไม่มีตารางใหม่ · grant 5 ตัวของ `TEAM_LEADER` อยู่ใน `0018_p5_mobile` + `tracking:view` ใน `0020_team_leader_gps` (DL107) · บัญชีหัวหน้าทีมผูกกับใบงานด้วยรหัสพนักงาน `Users.BookingEmployeeRef` ที่หน้า ผู้ใช้ระบบ (ไม่บังคับ — DL105) และกับทีมผ่าน `TeamMembers.UserId` (จาก leader ref ของใบงาน — DL85)
 
@@ -200,7 +199,7 @@ Invariant สำคัญที่ DB บังคับ:
 |---|---|---|
 | P0 Foundation | scaffold, port infra, auth + Entra, RBAC/scope (`all` / `team`), migrations (รวมตัด `Departments`), CI, shell + nav 11 เมนู + design system · ผู้ใช้ระบบ / ผู้ใช้จาก Entra (DL53) | Must |
 | P1 Devices & Tracking | device sync อัตโนมัติจาก DSS (worker), status/GPS ingest, live map, GPS history (Must — DL48), ตาราง `Alerts` + alert 13 (DL66) · simulator `DSS_DRIVER=mock` (DL68) · acceptance ผ่านบน simulator และทดสอบกับ DSS จริงผ่าน VPN แล้ว (2026-11-24) · เพิ่ม Export Excel พิกัด GPS ย้อนหลัง 3 เดือน (2026-12-03 · DL106 · ตาราง `GpsExports` + permission `tracking:export`) | Must |
-| P2 Sessions & Work Orders | session engine (`AwaitingMatch` / `IdleOrCharging`) — **ส่วนฝั่งกล้องทำแล้ว (DL89 · `TrackingSessions` ไม่ผูกใบงานจนกว่า P3b)**, คอลัมน์ / panel จาก session ในหน้า ใบงาน, `NeedsReview` 36 ชม. / `SafetyTimeout`, alert กล้อง · หน้า แจ้งเตือน (alert อย่างเดียว + ระฆัง) ทำแล้ว — DL101 (API / หน้า ใบงาน อ่านอย่างเดียวทำแล้วใน P3a — DL84) · แดชบอร์ด `/` (สถานการณ์ตอนนี้ + usage 7 วัน) ทำแล้ว — DL90 (ส่วน session รอจับคู่ / match rate / alert รอ P3b) | Must |
+| P2 Sessions & Work Orders | session engine (`AwaitingMatch`) — **ส่วนฝั่งกล้องทำแล้ว (DL89 · `TrackingSessions` ไม่ผูกใบงานจนกว่า P3b)**, คอลัมน์ / panel จาก session ในหน้า ใบงาน, `NeedsReview` 36 ชม. / `SafetyTimeout`, alert กล้อง · หน้า แจ้งเตือน (alert อย่างเดียว + ระฆัง) ทำแล้ว — DL101 (API / หน้า ใบงาน อ่านอย่างเดียวทำแล้วใน P3a — DL84) · แดชบอร์ด `/` (สถานการณ์ตอนนี้ + usage 7 วัน) ทำแล้ว — DL90 (ส่วน session รอจับคู่ / match rate / alert รอ P3b) | Must |
 | P3 Booking Integration | P3a inbound endpoint `POST /api/integration/booking/jobs` + inbox + mapper `v1` + simulator → projection + ทีม / หัวหน้าทีมจากใบงาน + upsert WO 1:1 + API / หน้า ใบงาน อ่านอย่างเดียว (DL84) · P3b matching อัตโนมัติ + rematch + settings `booking.*` + alert integration · P3c Smart Booking go-live: ตกลง contract/auth, mapper `smart-booking` ถ้าจำเป็น, read API adapter + breaker + sync `DeviceAssignments` (optional), pilot (**ติด Booking spec gate**) | Must |
 | P4 Media | ภาพสดหลายจอ + talk (Must — DL48), ดูสด / ดูย้อนหลังจากหน้า ใบงาน (dialog ดูสดทุกจุดมี talk — DL62, DL86 · ทำแล้ว: talk + ดูสดจากแผนที่ / ใบงาน), วิดีโอย้อนหลัง `/evidence` (ค้น + เล่นย้อนหลัง 30 วันทำแล้ว — DL87 · ดาวน์โหลด MP4 ครั้งละ ≤ 120 นาที ทำแล้ว — DL88 · Local disk PVC) | Must |
 | P5 Mobile app (หัวหน้าทีม) API & Notifications | **ทำแล้ว (2026-12-02 · DL105)**: role `TEAM_LEADER` + scope `team` (allowlist `@TeamScoped()` ที่ guard · `TeamScopeService`), auth แบบมือถือ + device registry `/auth/devices` (refresh token 30 วัน · PIN อยู่บนเครื่องเท่านั้น — DL61 · **แก้โดย DL116**: ผูกเครื่อง + PIN ที่ server ตรวจ + กู้บัญชีเอง), `/mobile/me`, `/mobile/jobs`, `/mobile/jobs/:id`, live กล้องของทีม, push "ใบงานใหม่ของทีม" (FCM · worker integration), ตาราง `Notifications` + กล่องข้อความ `/notifications*` (DL101), รหัสพนักงานในหน้า ผู้ใช้ระบบ, หน้าเว็บ "ใช้งานผ่านแอปมือถือ", Swagger + เอกสาร `docs/mobile/` (DL47) · ยังรอ: `sessions` ของใบงานจาก matching (P3b) · ฟิลด์ Booking จริง (P3c) | Must |

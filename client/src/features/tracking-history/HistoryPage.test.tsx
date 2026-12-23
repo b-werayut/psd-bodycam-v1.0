@@ -494,6 +494,27 @@ describe('HistoryPage', () => {
     expect(historyApi.history).toHaveBeenCalledTimes(1);
   });
 
+  it('slides the panel out while keeping its content mounted and out of the accessibility tree', async () => {
+    const user = userEvent.setup();
+    renderAt(q(today));
+    await screen.findByTestId('route');
+    const panel = screen.getByRole('complementary');
+    const content = panel.firstElementChild;
+    expect(panel).toHaveClass('w-80');
+    expect(panel).not.toHaveClass('invisible');
+
+    await user.click(screen.getByRole('button', { name: 'ซ่อนแผงประวัติเส้นทาง' }));
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    expect(panel).toHaveClass('invisible', 'w-0');
+    expect(panel).not.toHaveClass('w-80');
+    expect(panel.firstElementChild).toBe(content);
+    expect(content).toHaveClass('w-80');
+
+    await user.click(screen.getByRole('button', { name: 'แสดงแผงประวัติเส้นทาง' }));
+    expect(screen.getByRole('complementary')).toBe(panel);
+    expect(panel).not.toHaveClass('invisible');
+  });
+
   it('lists where the route starts and ends above the total and focuses the map on them', async () => {
     const user = userEvent.setup();
     renderAt(q(today));
