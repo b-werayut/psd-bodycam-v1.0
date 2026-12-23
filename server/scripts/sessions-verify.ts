@@ -10,6 +10,8 @@ import {
   verifySessionsInRange,
   type VerifyInput,
 } from '../src/modules/sessions/verify-sessions';
+import { firstRow, itemAt } from '../src/common/validation/present';
+import { errorMessage } from '../src/common/errors/describe-error';
 
 const TIME_ZONE = 'Asia/Bangkok';
 const SWEEP_SLACK_SECONDS = 60;
@@ -39,7 +41,7 @@ function parseInstant(flag: string, value: string | undefined): Date {
 function parseArgs(argv: string[]): Args {
   const args: Args = { devices: [], all: false, from: null, to: null };
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i]!;
+    const flag = itemAt(argv, i);
     if (flag === '--all') args.all = true;
     else if (flag === '--device') {
       const value = argv[++i];
@@ -67,7 +69,7 @@ async function loadSettings(sql: postgres.Sql, from: Date, to: Date) {
     return Number.isFinite(parsed) ? parsed : Number(SETTING_DEFAULTS[key]);
   };
   const changed = rows
-    .filter((row) => SESSION_KEYS.includes(row.key as SettingKey))
+    .filter((row) => SESSION_KEYS.some((key) => key === row.key))
     .filter((row) => row.updatedAt.getTime() >= from.getTime() && row.updatedAt.getTime() <= to.getTime());
   return {
     session: {
@@ -146,8 +148,8 @@ async function main(): Promise<number> {
   if (!url) throw new Error('DATABASE_URL is not set (server/.env)');
   const sql = postgres(url, { max: 1 });
   try {
-    const [{ now }] = await sql<{ now: Date }[]>`select now() as now`;
-    const to = args.to ?? now!;
+    const { now } = firstRow(await sql<{ now: Date }[]>`select now() as now`);
+    const to = args.to ?? now;
     const from = args.from ?? new Date(to.getTime() - DAY_MS);
     if (from.getTime() >= to.getTime()) throw new UsageError('--from must be earlier than --to');
 
@@ -165,13 +167,13 @@ async function main(): Promise<number> {
     for (const row of settings.changed) {
       console.log(`WARN setting ${row.key} changed at ${formatInstant(row.updatedAt, TIME_ZONE)} inside the range; the check uses current values`);
     }
-    if (to.getTime() < now!.getTime()) console.log('NOTE range ends before now, so V7 is not evaluated and V6 measures open sessions to now with the current camera state');
+    if (to.getTime() < now.getTime()) console.log('NOTE range ends before now, so V7 is not evaluated and V6 measures open sessions to now with the current camera state');
     await warnAboutStoredGap(sql, from, to);
 
     let violationCount = 0;
     let skipped = 0;
     for (const device of devices) {
-      const input = await loadInput(sql, device, { from, to }, now!, settings);
+      const input = await loadInput(sql, device, { from, to }, now, settings);
       if (args.all && input.history.length === 0 && input.sessions.length === 0) {
         skipped++;
         continue;
@@ -199,6 +201,6 @@ main()
       console.error(USAGE);
       process.exit(2);
     }
-    console.error(error instanceof Error ? error.message : error);
+    console.error(errorMessage(error));
     process.exit(3);
   });

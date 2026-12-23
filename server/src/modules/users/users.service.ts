@@ -14,7 +14,7 @@ import { UNBOUND, UserDevicesService, type RevokedDevice, type UserDeviceView } 
 import { USER_STATUS } from '../auth/lockout';
 import { reassignLeaderRef } from '../booking-integration/projection/leader-ref-reassign';
 import { TokensService } from '../auth/tokens.service';
-import { assertAssignableRole, canSeeUser } from './admin-protection';
+import { assertAssignableRole, canSeeUser, requireRoleCode } from './admin-protection';
 import { setupCodeApplies } from './setup-code/setup-code';
 import { NO_SETUP_CODE, SetupCodeService, type IssuedSetupCode } from './setup-code/setup-code.service';
 import type { CreateUserDto } from './dto/create-user.dto';
@@ -29,6 +29,10 @@ import { planUserAccessChange, userAccessBlockerOf } from './user-access-rules';
 import { toUserRow, type CreatedUserView, type UserJoinedRow, type UserRowView } from './users.mapper';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { emitUsersChanged } from './user-events';
+import { uniqueViolationOf } from '../../common/errors/pg-error';
+import { firstRow, present } from '../../common/validation/present';
+import { isSuperAdmin, isTeamScoped, ROLE_CODES, type RoleCode } from '../../common/auth/permission-catalog';
+import type { AuthCodeRequestId, RoleId, UserDeviceId, UserId } from '../../db/ids';
 
 const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
 
@@ -40,17 +44,15 @@ const UNIQUE_CODES: Record<string, [string, string]> = {
   UQ_Users_EmployeeCode: ['EMPLOYEE_CODE_TAKEN', 'รหัสพนักงานนี้ถูกใช้แล้ว'],
 };
 
-const TEAM_LEADER = 'TEAM_LEADER';
-
 const SELF_SERVICE_MESSAGE = {
   web: 'ผู้ใช้ต้องตั้งรหัสผ่านเอง ใช้ปุ่มออกรหัสตั้งค่า',
   mobile: 'ผู้ใช้ต้องตั้งรหัสผ่านเองในแอป ใช้ปุ่มรีเซ็ตการเข้าใช้',
 } as const;
-const passwordSelfService = (roleCode: string) =>
-  new AppException(400, 'PASSWORD_SELF_SERVICE', SELF_SERVICE_MESSAGE[roleCode === TEAM_LEADER ? 'mobile' : 'web']);
+const passwordSelfService = (roleCode: RoleCode) =>
+  new AppException(400, 'PASSWORD_SELF_SERVICE', SELF_SERVICE_MESSAGE[isTeamScoped(roleCode) ? 'mobile' : 'web']);
 const setupCodeNotApplicable = () =>
   new AppException(400, 'SETUP_CODE_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีผู้ใช้เว็บ');
-const adminSetsPassword = (roleCode: string) => roleCode === TEAM_LEADER || setupCodeApplies(roleCode);
+const userSetsPassword = (roleCode: RoleCode) => !isSuperAdmin(roleCode);
 const mobileAccessNotApplicable = () =>
   new AppException(400, 'MOBILE_ACCESS_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีหัวหน้าทีม');
 
@@ -79,7 +81,7 @@ const columns = {
   LastBoundAt: sql<Date | null>`(select max(${UserDevices.BoundAt}) from ${boundDevices})`.mapWith(UserDevices.BoundAt),
   LastSelfResetAt: Users.LastSelfResetAt,
   SelfServiceLockedAt: Users.SelfServiceLockedAt,
-  PendingActivationRequestId: sql<bigint | null>`(select max(${AuthCodeRequests.Id}) from ${AuthCodeRequests}
+  PendingActivationRequestId: sql<AuthCodeRequestId | null>`(select max(${AuthCodeRequests.Id}) from ${AuthCodeRequests}
     where ${AuthCodeRequests.UserId} = ${Users.Id} and ${AuthCodeRequests.Purpose} = ${AUTH_CODE_PURPOSE.ACTIVATION}
     and ${AuthCodeRequests.Status} = ${AUTH_CODE_STATUS.PENDING_APPROVAL} and ${AuthCodeRequests.RequestExpiresAt} > now())`.mapWith(
     AuthCodeRequests.Id,
@@ -99,7 +101,7 @@ export class UsersService {
 
   async list(actor: AuthUser, q: QueryUsersDto): Promise<Paged<UserRowView>> {
     const where = and(...this.listFilters(actor, q));
-    const [rows, [{ total }]] = await Promise.all([
+    const [rows, totals] = await Promise.all([
       this.db
         .select(columns)
         .from(Users)
@@ -112,20 +114,21 @@ export class UsersService {
     ]);
     return paged(
       rows.map((r) => toUserRow(r, actor)),
-      Number(total),
+      Number(firstRow(totals).total),
       q.page,
       q.pageSize,
     );
   }
 
-  async findOne(actor: AuthUser, id: bigint): Promise<UserRowView> {
+  async findOne(actor: AuthUser, id: UserId): Promise<UserRowView> {
     return toUserRow(await this.visible(actor, id), actor);
   }
 
   async create(actor: AuthUser, dto: CreateUserDto): Promise<CreatedUserView> {
-    assertAssignableRole(actor.roleCode, dto.roleCode);
-    if (dto.password && adminSetsPassword(dto.roleCode)) throw passwordSelfService(dto.roleCode);
-    const roleId = await this.roleIdOf(dto.roleCode);
+    const roleCode = requireRoleCode(dto.roleCode);
+    assertAssignableRole(actor.roleCode, roleCode);
+    if (dto.password && userSetsPassword(roleCode)) throw passwordSelfService(roleCode);
+    const roleId = await this.roleIdOf(roleCode);
     const username = normalizeUsername(dto.username);
     const employeeRef = dto.bookingEmployeeRef ?? null;
     const employeeCode = dto.employeeCode;
@@ -138,9 +141,9 @@ export class UsersService {
     });
 
     const passwordHash = dto.password ? await hashPassword(dto.password) : null;
-    const issueCode = setupCodeApplies(dto.roleCode) && !dto.azureObjectId;
+    const issueCode = setupCodeApplies(roleCode) && !dto.azureObjectId;
     const { row, issued } = await this.db.transaction(async (tx) => {
-      const [inserted] = await tx
+      const inserted = firstRow(await tx
         .insert(Users)
         .values({
           Username: username,
@@ -159,7 +162,7 @@ export class UsersService {
           UpdatedBy: actor.id,
         })
         .returning({ Id: Users.Id })
-        .catch(rethrowUnique);
+        .catch(rethrowUnique));
       if (employeeRef !== null) await reassignLeaderRef(tx, inserted.Id, employeeRef);
       const code: IssuedSetupCode | null = issueCode ? await this.setupCodes.issue(tx, inserted.Id) : null;
       return { row: inserted, issued: code };
@@ -172,10 +175,10 @@ export class UsersService {
     };
   }
 
-  async update(actor: AuthUser, id: bigint, dto: UpdateUserDto): Promise<UserRowView> {
+  async update(actor: AuthUser, id: UserId, dto: UpdateUserDto): Promise<UserRowView> {
     const target = await this.visible(actor, id);
-    const nextRole = dto.roleCode ?? target.RoleCode;
-    if (dto.password && adminSetsPassword(nextRole)) throw passwordSelfService(nextRole);
+    const nextRole = dto.roleCode === undefined ? target.RoleCode : requireRoleCode(dto.roleCode);
+    if (dto.password && userSetsPassword(nextRole)) throw passwordSelfService(nextRole);
     const username = dto.username === undefined ? undefined : normalizeUsername(dto.username);
     const microsoftLinked = Boolean(target.AzureObjectId || dto.azureObjectId);
     if (microsoftLinked && username !== undefined && username !== normalizeUsername(target.Username)) {
@@ -197,9 +200,9 @@ export class UsersService {
     const changes: Partial<typeof Users.$inferInsert> = { UpdatedAt: new Date(), UpdatedBy: actor.id };
 
     if (dto.roleCode !== undefined) {
-      assertAssignableRole(actor.roleCode, dto.roleCode);
-      changes.RoleId = await this.roleIdOf(dto.roleCode);
-      if (!setupCodeApplies(dto.roleCode)) Object.assign(changes, NO_SETUP_CODE);
+      assertAssignableRole(actor.roleCode, nextRole);
+      changes.RoleId = await this.roleIdOf(nextRole);
+      if (!setupCodeApplies(nextRole)) Object.assign(changes, NO_SETUP_CODE);
     }
     if (username !== undefined) changes.Username = username;
     if (dto.firstName !== undefined) changes.FirstName = dto.firstName;
@@ -253,7 +256,7 @@ export class UsersService {
     return this.findOne(actor, id);
   }
 
-  async issueSetupCode(actor: AuthUser, id: bigint): Promise<IssuedSetupCode> {
+  async issueSetupCode(actor: AuthUser, id: UserId): Promise<IssuedSetupCode> {
     const target = await this.visible(actor, id);
     if (!setupCodeApplies(target.RoleCode)) throw setupCodeNotApplicable();
     const issued = await this.setupCodes.issue(this.db, id);
@@ -261,7 +264,7 @@ export class UsersService {
     return issued;
   }
 
-  async setAccess(actor: AuthUser, id: bigint, enabled: boolean) {
+  async setAccess(actor: AuthUser, id: UserId, enabled: boolean) {
     const target = await this.visible(actor, id);
     if (userAccessBlockerOf(id, actor.id, enabled) === 'self') {
       throw new AppException(400, 'CANNOT_SUSPEND_SELF', 'ระงับบัญชีของตัวเองไม่ได้');
@@ -285,7 +288,7 @@ export class UsersService {
     return { userId: id.toString(), username: target.Username, enabled, changed: plan.changed, ...cut };
   }
 
-  async resetMobileAccess(actor: AuthUser, id: bigint): Promise<UserRowView> {
+  async resetMobileAccess(actor: AuthUser, id: UserId): Promise<UserRowView> {
     await this.teamLeader(actor, id);
     await this.db.transaction(async (tx) => {
       await tx
@@ -316,17 +319,17 @@ export class UsersService {
     return this.findOne(actor, id);
   }
 
-  async listDevices(actor: AuthUser, id: bigint): Promise<{ data: UserDeviceView[] }> {
+  async listDevices(actor: AuthUser, id: UserId): Promise<{ data: UserDeviceView[] }> {
     await this.teamLeader(actor, id);
     return this.devices.listBound(id);
   }
 
-  async revokeDevice(actor: AuthUser, id: bigint, deviceId: bigint): Promise<RevokedDevice> {
+  async revokeDevice(actor: AuthUser, id: UserId, deviceId: UserDeviceId): Promise<RevokedDevice> {
     await this.teamLeader(actor, id);
     return this.devices.revokeBound(id, deviceId, REVOKE_REASON.DEVICE_BY_ADMIN);
   }
 
-  async unlockSelfService(actor: AuthUser, id: bigint): Promise<UserRowView> {
+  async unlockSelfService(actor: AuthUser, id: UserId): Promise<UserRowView> {
     await this.teamLeader(actor, id);
     await this.db
       .update(Users)
@@ -336,7 +339,7 @@ export class UsersService {
     return this.findOne(actor, id);
   }
 
-  async remove(actor: AuthUser, id: bigint): Promise<void> {
+  async remove(actor: AuthUser, id: UserId): Promise<void> {
     await this.visible(actor, id);
     if (id === actor.id) throw new AppException(400, 'CANNOT_DELETE_SELF', 'ลบบัญชีของตัวเองไม่ได้');
 
@@ -350,7 +353,7 @@ export class UsersService {
     await this.cutAllSessions(id, REVOKE_REASON.DELETED);
   }
 
-  async cutAllSessions(userId: bigint, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
+  async cutAllSessions(userId: UserId, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
     const result = await this.db.transaction(async (tx) => {
       await tx.update(UserDevices).set(UNBOUND).where(eq(UserDevices.UserId, userId));
       const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
@@ -366,12 +369,12 @@ export class UsersService {
     return result;
   }
 
-  private listFilters(actor: AuthUser, q: QueryUsersDto): SQL[] {
-    const out: SQL[] = [eq(Users.IsDeleted, false)];
-    if (actor.roleCode !== 'SUPER_ADMIN') out.push(ne(Roles.Code, 'SUPER_ADMIN'));
-    if (q.accountType === 'mobile') out.push(eq(Roles.Code, TEAM_LEADER));
-    if (q.accountType === 'web') out.push(inArray(Roles.Code, ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER']));
-    if (q.roleCode) out.push(eq(Roles.Code, q.roleCode));
+  private listFilters(actor: AuthUser, q: QueryUsersDto): (SQL | undefined)[] {
+    const out: (SQL | undefined)[] = [eq(Users.IsDeleted, false)];
+    if (!isSuperAdmin(actor.roleCode)) out.push(ne(Roles.Code, 'SUPER_ADMIN'));
+    if (q.accountType === 'mobile') out.push(inArray(Roles.Code, ROLE_CODES.filter(isTeamScoped)));
+    if (q.accountType === 'web') out.push(inArray(Roles.Code, ROLE_CODES.filter((code) => !isTeamScoped(code))));
+    if (q.roleCode) out.push(sql`${Roles.Code} = ${q.roleCode}`);
     if (q.status) out.push(eq(Users.Status, q.status));
     const term = q.q?.trim();
     if (term) {
@@ -381,12 +384,12 @@ export class UsersService {
         ilike(sql`concat_ws(' ', ${Users.FirstName}, nullif(${Users.LastName}, ''))`, like),
         ilike(Users.Email, like),
         ilike(Users.EmployeeCode, like),
-      ) as SQL);
+      ));
     }
     return out;
   }
 
-  private async visible(actor: AuthUser, id: bigint): Promise<UserJoinedRow> {
+  private async visible(actor: AuthUser, id: UserId): Promise<UserJoinedRow> {
     const [row] = await this.db
       .select(columns)
       .from(Users)
@@ -397,16 +400,14 @@ export class UsersService {
     return row;
   }
 
-  private async teamLeader(actor: AuthUser, id: bigint): Promise<UserJoinedRow> {
+  private async teamLeader(actor: AuthUser, id: UserId): Promise<UserJoinedRow> {
     const target = await this.visible(actor, id);
-    if (target.RoleCode !== TEAM_LEADER) throw mobileAccessNotApplicable();
+    if (!isTeamScoped(target.RoleCode)) throw mobileAccessNotApplicable();
     return target;
   }
 
-  private async roleIdOf(code: string): Promise<bigint> {
-    const [role] = await this.db.select({ Id: Roles.Id }).from(Roles).where(eq(Roles.Code, code)).limit(1);
-    if (!role) throw new AppException(400, 'UNKNOWN_ROLE', `ไม่พบบทบาท '${code}'`);
-    return role.Id;
+  private async roleIdOf(code: RoleCode): Promise<RoleId> {
+    return firstRow(await this.db.select({ Id: Roles.Id }).from(Roles).where(eq(Roles.Code, code)).limit(1)).Id;
   }
 
   private async assertAvailable(
@@ -417,7 +418,7 @@ export class UsersService {
       bookingEmployeeRef?: string | null;
       employeeCode?: string | null;
     },
-    exceptId?: bigint,
+    exceptId?: UserId,
   ): Promise<void> {
     const checks: [keyof typeof UNIQUE_CODES, SQL | undefined][] = [
       ['UQ_Users_Username', values.username ? sql`lower(${Users.Username}) = ${values.username}` : undefined],
@@ -437,7 +438,7 @@ export class UsersService {
         .where(and(condition, eq(Users.IsDeleted, false), exceptId ? ne(Users.Id, exceptId) : undefined))
         .limit(1);
       if (taken) {
-        const [code, message] = UNIQUE_CODES[constraint];
+        const [code, message] = present(UNIQUE_CODES[constraint], constraint);
         throw new AppException(409, code, message);
       }
     }
@@ -445,12 +446,9 @@ export class UsersService {
 }
 
 function rethrowUnique(error: unknown): never {
-  const pg = (error as { cause?: unknown })?.cause ?? error;
-  const { code, constraint_name: constraint } = (pg ?? {}) as { code?: string; constraint_name?: string };
-  if (code === '23505' && constraint && UNIQUE_CODES[constraint]) {
-    const [appCode, message] = UNIQUE_CODES[constraint];
-    throw new AppException(409, appCode, message);
-  }
+  const constraint = uniqueViolationOf(error)?.constraint;
+  const taken = constraint ? UNIQUE_CODES[constraint] : undefined;
+  if (taken) throw new AppException(409, taken[0], taken[1]);
   throw error;
 }
 

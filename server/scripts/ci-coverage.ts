@@ -2,9 +2,11 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { createCoverageMap, type CoverageSummary } from 'istanbul-lib-coverage';
+import { createCoverageMap, type CoverageMapData, type CoverageSummary } from 'istanbul-lib-coverage';
 import { createContext } from 'istanbul-lib-report';
 import { create as createReport } from 'istanbul-reports';
+import { isRecord } from '../src/common/validation/record';
+import { errorMessage } from '../src/common/errors/describe-error';
 
 const ROOT = join(__dirname, '..');
 const POSTGRES_IMAGE = process.env.CI_POSTGRES_IMAGE || 'postgres:16-alpine';
@@ -136,6 +138,10 @@ function belowThreshold(summary: CoverageSummary): string[] {
   );
 }
 
+function isCoverageMapData(value: unknown): value is CoverageMapData {
+  return isRecord(value) && Object.values(value).every((entry) => isRecord(entry) && isRecord(entry.statementMap));
+}
+
 function mergeCoverage(): string[] {
   const map = createCoverageMap({});
   for (const [label, file] of Object.entries(SUITE_COVERAGE)) {
@@ -143,7 +149,9 @@ function mergeCoverage(): string[] {
       console.warn(`[!] no ${label} coverage (${file}), so the merged report misses it`);
       continue;
     }
-    map.merge(JSON.parse(readFileSync(file, 'utf8')));
+    const coverage: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (!isCoverageMapData(coverage)) throw new Error(`${file} is not an istanbul coverage file`);
+    map.merge(coverage);
   }
 
   const dir = join(ROOT, 'coverage');
@@ -203,7 +211,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 try {
   main();
 } catch (error) {
-  console.error(`\n[!] ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`\n[!] ${errorMessage(error)}`);
   process.exitCode = 1;
 } finally {
   stopServices();

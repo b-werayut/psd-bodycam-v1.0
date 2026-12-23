@@ -283,6 +283,17 @@ describe('first activation from the app', () => {
     expect(stored.Platform).toBe(1);
   });
 
+  it('an iOS request binds as iOS', async () => {
+    const { device, requestId } = await requested({ ...testDevice(), platform: 2 });
+    await approve(requestId);
+    const verified = await verifyCode(requestId, device.installationId, await sentCode(requestId));
+    expect(verified.status).toBe(200);
+    const bound = await bindDevice(http, verified.body.bindingTicket as string, device, { newPassword: NEW_PASSWORD });
+    expect(bound.status).toBe(200);
+    const [stored] = await ctx.sql`select "Platform" from "UserDevices" where "Id" = ${bound.body.device.id as string}`;
+    expect(stored.Platform).toBe(2);
+  });
+
   it('approving an account that is no longer pending answers 409', async () => {
     const { requestId } = await requested();
     await ctx.sql`update "Users" set "PasswordHash" = 'set-elsewhere' where "Id" = ${leaderId}`;

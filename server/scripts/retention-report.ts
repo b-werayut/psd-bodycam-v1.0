@@ -2,8 +2,8 @@ import 'dotenv/config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../src/db/schema';
-import type { DrizzleDB } from '../src/db/db.types';
 import { RetentionService, type RetentionReport } from '../src/modules/retention/retention.service';
+import { errorMessage } from '../src/common/errors/describe-error';
 
 const USAGE = `Usage: npm run retention:report [-- --apply]
 No argument: print what would be deleted and change nothing. --apply: delete for real.
@@ -53,7 +53,7 @@ function printReport(report: RetentionReport, apply: boolean): void {
   }));
   const columns = ['table', 'rows', 'cascaded rows', 'partitions', 'partition rows (estimate)', 'cutoff'] as const;
   const widths = columns.map((column) => Math.max(column.length, ...rows.map((row) => row[column].length)));
-  const line = (cells: string[]) => cells.map((cell, i) => cell.padEnd(widths[i]!)).join('  ');
+  const line = (cells: string[]) => cells.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join('  ');
   console.log(`Retention ${apply ? 'apply' : 'plan'} at ${report.now}`);
   console.log(line([...columns]));
   for (const row of rows) console.log(line(columns.map((column) => row[column])));
@@ -68,7 +68,7 @@ async function main(): Promise<number> {
   if (!url) throw new Error('DATABASE_URL is not set (server/.env)');
   const client = postgres(url, { max: 2 });
   try {
-    const db = drizzle(client, { schema }) as unknown as DrizzleDB;
+    const db = drizzle(client, { schema });
     const service = new RetentionService(db);
     if (apply) {
       const [row] = await client<{ name: string }[]>`select current_database() as name`;
@@ -89,6 +89,6 @@ main()
       console.error(`${error.message}\n${USAGE}`);
       process.exit(2);
     }
-    console.error(`retention:report failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`retention:report failed: ${errorMessage(error)}`);
     process.exit(1);
   });

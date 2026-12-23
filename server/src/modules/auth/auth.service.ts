@@ -4,7 +4,7 @@ import { signAccessToken } from '../../common/auth/access-token';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { devicePinLocked } from '../../common/auth/device-session';
 import { hashPassword, verifyPassword } from '../../common/auth/password';
-import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
+import { isTeamScoped } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { normalizeUsername } from '../../common/auth/username';
 import { AppException } from '../../common/errors/app-exception';
@@ -21,6 +21,8 @@ import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { firstRow } from '../../common/validation/present';
+import type { UserDeviceId, UserId } from '../../db/ids';
 
 export type SignedIn = {
   accessToken: string;
@@ -49,7 +51,7 @@ export type AuthAuditEvent = {
     | 'SELF_SERVICE_FAILED'
     | 'SELF_SERVICE_LOCKED'
     | 'REVOKE_DEVICE_SIGNED';
-  userId: bigint | null;
+  userId: UserId | null;
   username: string | null;
   role?: string | null;
   result: 1 | 2;
@@ -127,7 +129,7 @@ export class AuthService {
       throw disabled();
     }
 
-    if (device && !isMobileRole(user.RoleCode)) {
+    if (device && !isTeamScoped(user.RoleCode)) {
       this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'mobile-role' } });
       throw mobileRoleNotAllowed();
     }
@@ -196,7 +198,7 @@ export class AuthService {
       throw new AppException(403, 'SSO_DISABLED_FOR_USER', 'บัญชีนี้ถูกปิดการเข้าสู่ระบบผ่าน Microsoft กรุณาใช้ชื่อผู้ใช้และรหัสผ่าน');
     };
     if (!byOid || !user.SsoEnabled) denySso();
-    if (device && !isMobileRole(user.RoleCode)) {
+    if (device && !isTeamScoped(user.RoleCode)) {
       this.audit({
         action: 'LOGIN_SSO_DENIED',
         userId: user.Id,
@@ -228,10 +230,10 @@ export class AuthService {
     return result;
   }
 
-  async signInBoundDevice(userId: bigint, userDeviceId: bigint, ssoVersion: number | null = null, executor: DrizzleExecutor = this.db): Promise<SignedIn> {
+  async signInBoundDevice(userId: UserId, userDeviceId: UserDeviceId, ssoVersion: number | null = null, executor: DrizzleExecutor = this.db): Promise<SignedIn> {
     if (executor === this.db) return this.db.transaction((tx) => this.signInBoundDevice(userId, userDeviceId, ssoVersion, tx));
     const user = await this.activeUser(userId, executor);
-    if (!user || !isMobileRole(user.RoleCode)) throw deviceRevoked();
+    if (!user || !isTeamScoped(user.RoleCode)) throw deviceRevoked();
     const [device] = await executor
       .select({ installationId: UserDevices.InstallationId, version: UserDevices.SessionVersion, lockedAt: UserDevices.PinLockedAt })
       .from(UserDevices)
@@ -246,7 +248,7 @@ export class AuthService {
       .for('update');
     if (!device) throw deviceRevoked();
     if (device.lockedAt !== null) throw devicePinLocked();
-    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode, executor);
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode, executor);
     const refreshToken = await this.tokens.issueRefreshToken(user.Id, executor, userDeviceId, ssoVersion, device.version);
     return {
       accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion, device.version),
@@ -263,11 +265,11 @@ export class AuthService {
       await this.tokens.revokeAllForUser(userId);
       throw disabled();
     }
-    if (userDeviceId && !isMobileRole(user.RoleCode)) {
+    if (userDeviceId && !isTeamScoped(user.RoleCode)) {
       await this.devices.revoke(userId, userDeviceId.toString());
       throw deviceRevoked();
     }
-    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode);
     return {
       accessToken: await this.accessToken(user, permissions, userDeviceId, ssoVersion, deviceSessionVersion ?? undefined),
       refreshToken: newRaw,
@@ -290,10 +292,10 @@ export class AuthService {
     if (owner.userDeviceId) this.devices.disconnect(owner.userDeviceId, REVOKE_REASON.LOGOUT);
   }
 
-  async me(userId: bigint): Promise<AuthUserView> {
+  async me(userId: UserId): Promise<AuthUserView> {
     const user = await this.activeUser(userId);
     if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
-    return toAuthUserView(user, await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode));
+    return toAuthUserView(user, await this.permissions.roleGrants(user.RoleId, user.RoleCode));
   }
 
   async changePassword(
@@ -363,14 +365,14 @@ export class AuthService {
     throw new AppException(400, 'INVALID_CURRENT_PASSWORD', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
   }
 
-  private async registerFailure(userId: bigint): Promise<number | null> {
+  private async registerFailure(userId: UserId): Promise<number | null> {
     const policy = await this.settings.getLockoutPolicy();
     return this.db.transaction(async (tx) => {
-      const [row] = await tx
+      const row = firstRow(await tx
         .select({ FailedLoginCount: Users.FailedLoginCount, LockedUntil: Users.LockedUntil })
         .from(Users)
         .where(eq(Users.Id, userId))
-        .for('update');
+        .for('update'));
       const now = new Date();
       const next = decideFailure({ failedCount: row.FailedLoginCount, lockedUntil: row.LockedUntil }, policy, now);
       await tx
@@ -382,7 +384,7 @@ export class AuthService {
   }
 
   private async signIn(user: UserWithRole, ssoVersion: number | null = null): Promise<SignedIn> {
-    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode as RoleCode);
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode);
     const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, null, ssoVersion);
     return {
       accessToken: await this.accessToken(user, permissions, null, ssoVersion),
@@ -395,7 +397,7 @@ export class AuthService {
   private accessToken(
     user: UserWithRole,
     permissions: AuthUserView['permissions'],
-    userDeviceId: bigint | null = null,
+    userDeviceId: UserDeviceId | null = null,
     ssoVersion: number | null = null,
     deviceSessionVersion?: number,
   ): Promise<string> {
@@ -403,14 +405,14 @@ export class AuthService {
       sub: user.Id.toString(),
       username: user.Username,
       roleId: user.RoleId.toString(),
-      roleCode: user.RoleCode as RoleCode,
+      roleCode: user.RoleCode,
       permissions,
       ssoVersion,
       ...(userDeviceId !== null ? { did: userDeviceId.toString(), deviceSessionVersion } : {}),
     });
   }
 
-  private async activeUser(userId: bigint, executor: DrizzleExecutor = this.db): Promise<UserWithRole | undefined> {
+  private async activeUser(userId: UserId, executor: DrizzleExecutor = this.db): Promise<UserWithRole | undefined> {
     const [user] = await executor
       .select(userColumns)
       .from(Users)
@@ -426,9 +428,9 @@ export class AuthService {
   }
 }
 
-const isMobileRole = (roleCode: string) => ROLE_SCOPE[roleCode as RoleCode] === 'team';
 
-async function isBound(executor: DrizzleExecutor, userDeviceId: bigint): Promise<boolean> {
+
+async function isBound(executor: DrizzleExecutor, userDeviceId: UserDeviceId): Promise<boolean> {
   const [row] = await executor
     .select({ id: UserDevices.Id })
     .from(UserDevices)

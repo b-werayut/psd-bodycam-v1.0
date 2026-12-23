@@ -1,9 +1,10 @@
 import { ArgumentsHost, BadRequestException, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { getCorrelationId } from '../context/request-context';
 import { AppException } from './app-exception';
 import { describeError } from './describe-error';
 import { ERROR_CODE_BY_STATUS } from './error-codes';
+import { isRecord } from '../validation/record';
+import { correlationIdOf } from '../context/request-context';
 
 const INTERNAL_MESSAGE = 'เกิดข้อผิดพลาดภายในระบบ';
 
@@ -15,10 +16,6 @@ interface Envelope {
   correlationId: string;
 }
 
-interface BodyParserError {
-  type?: string;
-}
-
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -27,8 +24,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const res = http.getResponse<Response>();
     const req = http.getRequest<Request>();
-    const correlationId =
-      getCorrelationId() ?? (res.getHeader?.('X-Correlation-Id') as string | undefined) ?? 'unknown';
+    const correlationId = correlationIdOf(res);
 
     const body = this.toEnvelope(exception, correlationId, req);
     if (res.headersSent) return;
@@ -47,20 +43,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return env;
     }
 
-    const bp = exception as BodyParserError | null;
-    if (bp && typeof bp === 'object' && typeof bp.type === 'string') {
-      if (bp.type === 'entity.too.large') {
-        return { statusCode: 413, code: 'PAYLOAD_TOO_LARGE', message: 'ขนาดข้อมูลที่ส่งมาใหญ่เกินกำหนด', correlationId };
-      }
-      if (bp.type === 'entity.parse.failed') {
-        return { statusCode: 400, code: 'BAD_REQUEST', message: 'รูปแบบ JSON ไม่ถูกต้อง', correlationId };
-      }
+    const bodyParserError = isRecord(exception) ? exception.type : null;
+    if (bodyParserError === 'entity.too.large') {
+      return { statusCode: 413, code: 'PAYLOAD_TOO_LARGE', message: 'ขนาดข้อมูลที่ส่งมาใหญ่เกินกำหนด', correlationId };
+    }
+    if (bodyParserError === 'entity.parse.failed') {
+      return { statusCode: 400, code: 'BAD_REQUEST', message: 'รูปแบบ JSON ไม่ถูกต้อง', correlationId };
     }
 
     if (exception instanceof BadRequestException) {
       const response = exception.getResponse();
-      const raw =
-        typeof response === 'object' && response !== null ? (response as { message?: unknown }).message : undefined;
+      const raw = isRecord(response) ? response.message : undefined;
       if (Array.isArray(raw)) {
         return {
           statusCode: 400,

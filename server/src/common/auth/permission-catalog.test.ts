@@ -6,7 +6,12 @@ import {
   ROLE_NAMES_TH,
   ROLE_PERMISSIONS,
   ROLE_SCOPE,
+  holdsPermission,
   isPermissionCode,
+  isRoleCode,
+  isSuperAdmin,
+  isTeamScoped,
+  type RoleCode,
 } from './permission-catalog';
 
 describe('permission catalog', () => {
@@ -83,6 +88,23 @@ describe('permission catalog', () => {
     expect(isPermissionCode('sessions:read')).toBe(false);
     expect(isPermissionCode('teams:manage')).toBe(false);
     expect(isPermissionCode('')).toBe(false);
+  });
+
+  it('isRoleCode accepts only the five catalog roles', () => {
+    for (const role of ROLE_CODES) expect(isRoleCode(role)).toBe(true);
+    for (const other of ['SUPERADMIN', 'DISPATCHER', '', null, 5]) expect(isRoleCode(other)).toBe(false);
+  });
+
+  it('isTeamScoped is true for TEAM_LEADER and, to stay closed, for a role outside the catalog', () => {
+    expect(ROLE_CODES.filter(isTeamScoped)).toEqual(['TEAM_LEADER']);
+    expect(isTeamScoped('DISPATCHER' as RoleCode)).toBe(true);
+  });
+
+  it('holdsPermission needs the grant, except for SUPER_ADMIN', () => {
+    expect(ROLE_CODES.filter(isSuperAdmin)).toEqual(['SUPER_ADMIN']);
+    expect(holdsPermission({ roleCode: 'SUPER_ADMIN', permissions: [] }, 'alerts:manage')).toBe(true);
+    expect(holdsPermission({ roleCode: 'OPERATOR', permissions: ['alerts:manage'] }, 'alerts:manage')).toBe(true);
+    expect(holdsPermission({ roleCode: 'OPERATOR', permissions: ['alerts:view'] }, 'alerts:manage')).toBe(false);
   });
 
   it('keeps web roles at scope all and restricts TEAM_LEADER to its team', () => {

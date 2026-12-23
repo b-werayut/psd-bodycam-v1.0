@@ -1,6 +1,7 @@
 import { measureRoute, type RoutePoint, type RouteRules } from '../tracking/route-builder';
 import { metersBetween, secondsBetween } from '../tracking/stale-start';
 import { bangkokToday } from './gps-export-rules';
+import { itemAt } from '../../common/validation/present';
 
 export type DayDistance = {
   day: string;
@@ -45,8 +46,8 @@ export class DailyDistance {
     this.days.push({
       day: this.day,
       points: points.length,
-      firstAt: points[0].at,
-      lastAt: points[points.length - 1].at,
+      firstAt: itemAt(points, 0).at,
+      lastAt: itemAt(points, points.length - 1).at,
       distanceM: route.distanceM + Math.round(this.crossingM),
       approx: route.approx,
     });

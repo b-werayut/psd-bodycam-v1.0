@@ -6,7 +6,7 @@ import { resolveCorrelationId } from '../context/request-context';
 
 type LoggedRequest = IncomingMessage & { ip?: string; originalUrl?: string };
 
-function requestLine(req: LoggedRequest, res: ServerResponse, responseTime: number): string {
+function requestLine(req: LoggedRequest, res: ServerResponse, responseTime?: number): string {
   const aborted = req.readableAborted || !res.writableEnded ? ' aborted' : '';
   return `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} ${responseTime}ms${aborted}`;
 }
@@ -21,7 +21,7 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
     level: process.env.LOG_LEVEL ?? (isProd ? 'info' : 'debug'),
     genReqId: (req: { headers: Record<string, string | string[] | undefined>; id?: unknown }) => {
       const id = resolveCorrelationId(req);
-      (req as { id?: unknown }).id = id;
+      req.id = id;
       return id;
     },
     customAttributeKeys: { reqId: 'correlationId' },
@@ -31,11 +31,11 @@ export function createLoggerOptions(stream?: DestinationStream): Params {
     customSuccessMessage: (req: LoggedRequest, res: ServerResponse, responseTime: number) =>
       requestLine(req, res, responseTime),
     customErrorObject: (req: LoggedRequest) => requestFields(req),
-    customErrorMessage: (req: LoggedRequest, res: ServerResponse, _error: Error, responseTime: number) =>
+    customErrorMessage: (req: LoggedRequest, res: ServerResponse, _error: Error, responseTime?: number) =>
       requestLine(req, res, responseTime),
     transport: !stream && !isProd ? { target: 'pino-pretty', options: { singleLine: true } } : undefined,
   };
-  return { pinoHttp: stream ? [options, stream] : options } as Params;
+  return { pinoHttp: stream ? [options, stream] : options };
 }
 
 export const AppLoggerModule = PinoLoggerModule.forRoot(createLoggerOptions());

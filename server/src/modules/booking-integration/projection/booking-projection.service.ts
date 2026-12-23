@@ -8,14 +8,15 @@ import type { BookingJobPrevious } from '../../work-orders/work-order-writer.ser
 import { isCheckedIn } from '../../work-orders/work-order-rules';
 import type { BookingJobSnapshot } from '../mapper/mapper-v1';
 import { findTeamIdByRef, moveLeader, upsertTeamByRef } from './booking-teams';
+import type { BookingJobId, TeamId, UserId } from '../../../db/ids';
 
 export type ProjectionResult =
   | { kind: 'ignored' }
   | {
       kind: 'applied';
-      bookingJobId: bigint;
-      teamId: bigint | null;
-      leaderUserId: bigint | null;
+      bookingJobId: BookingJobId;
+      teamId: TeamId | null;
+      leaderUserId: UserId | null;
       previous: BookingJobPrevious | null;
       leaderMove: LeaderMove | null;
     };
@@ -115,7 +116,7 @@ export class BookingProjectionService {
     return { kind: 'applied', bookingJobId: row.id, teamId, leaderUserId, previous, leaderMove };
   }
 
-  private async userIdByBookingRef(tx: DrizzleTx, ref: string): Promise<bigint | null> {
+  private async userIdByBookingRef(tx: DrizzleTx, ref: string): Promise<UserId | null> {
     const [user] = await tx
       .select({ id: Users.Id })
       .from(Users)

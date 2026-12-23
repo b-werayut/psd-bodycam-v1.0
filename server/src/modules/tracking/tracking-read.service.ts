@@ -10,6 +10,7 @@ import { DeviceStatusDisplayService } from '../devices/device-status-display.ser
 import { visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
 import { buildRoute, toRouteJson } from './route-builder';
 import { loadFixActiveSeconds, loadRouteRules } from './route-rules';
+import type { DeviceId } from '../../db/ids';
 
 export const ROUTE_READ_CAP = 110_000;
 
@@ -76,7 +77,7 @@ export class TrackingReadService {
     return { data, total: data.length, fixActiveSeconds: await loadFixActiveSeconds(this.settings) };
   }
 
-  private async requireDevice(viewer: DeviceViewer, deviceId: bigint) {
+  private async requireDevice(viewer: DeviceViewer, deviceId: DeviceId) {
     const [device] = await this.db
       .select({ id: Devices.Id, code: Devices.DeviceCode, name: Devices.Name })
       .from(Devices)
@@ -86,7 +87,7 @@ export class TrackingReadService {
     return device;
   }
 
-  async lastFix(viewer: DeviceViewer, deviceId: bigint, from: Date, to: Date): Promise<{ lastFixAt: string | null }> {
+  async lastFix(viewer: DeviceViewer, deviceId: DeviceId, from: Date, to: Date): Promise<{ lastFixAt: string | null }> {
     await this.requireDevice(viewer, deviceId);
     const [row] = await this.db
       .select({ at: GpsLocations.RecordedAt })
@@ -102,7 +103,7 @@ export class TrackingReadService {
     return { lastFixAt: row?.at.toISOString() ?? null };
   }
 
-  async deviceHistory(viewer: DeviceViewer, deviceId: bigint, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
+  async deviceHistory(viewer: DeviceViewer, deviceId: DeviceId, from: Date, to: Date, readCap = ROUTE_READ_CAP) {
     const device = await this.requireDevice(viewer, deviceId);
 
     const rows = await this.db

@@ -4,6 +4,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { AuditLogs } from '../../db/schema.partitioned';
 import type { QueryAuditLogsDto } from './dto/query-audit-logs.dto';
+import { firstRow } from '../../common/validation/present';
 
 export type AuditRowView = {
   id: string;
@@ -27,7 +28,7 @@ export class AuditLogsService {
 
   async list(q: QueryAuditLogsDto) {
     const where = and(...filters(q));
-    const [rows, [{ total }]] = await Promise.all([
+    const [rows, totals] = await Promise.all([
       this.db
         .select()
         .from(AuditLogs)
@@ -37,7 +38,7 @@ export class AuditLogsService {
         .offset((q.page - 1) * q.pageSize),
       this.db.select({ total: count() }).from(AuditLogs).where(where),
     ]);
-    return { data: rows.map(toView), page: q.page, pageSize: q.pageSize, total: Number(total) };
+    return { data: rows.map(toView), page: q.page, pageSize: q.pageSize, total: Number(firstRow(totals).total) };
   }
 
   async actions(): Promise<{ data: string[]; total: number }> {
@@ -49,8 +50,8 @@ export class AuditLogsService {
   }
 }
 
-function filters(q: QueryAuditLogsDto): SQL[] {
-  const out: SQL[] = [];
+function filters(q: QueryAuditLogsDto): (SQL | undefined)[] {
+  const out: (SQL | undefined)[] = [];
   if (q.userId) out.push(eq(AuditLogs.UserId, BigInt(q.userId)));
   if (q.action) out.push(eq(AuditLogs.Action, q.action));
   if (q.resourceType) out.push(eq(AuditLogs.ResourceType, q.resourceType));
@@ -67,7 +68,7 @@ function filters(q: QueryAuditLogsDto): SQL[] {
         ilike(AuditLogs.ResourceType, like),
         ilike(AuditLogs.RequestPath, like),
         ilike(AuditLogs.CorrelationId, like),
-      ) as SQL,
+      ),
     );
   }
   return out;

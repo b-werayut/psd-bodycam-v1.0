@@ -24,6 +24,9 @@ import {
   writeProgress,
 } from './gps-export-rules';
 import { writeGpsWorkbook, type GpsPoint, type WorkbookDevice } from './gps-workbook';
+import { firstRow, itemAt } from '../../common/validation/present';
+import type { DeviceId, GpsExportId, UserId } from '../../db/ids';
+import { errorName } from '../../common/errors/describe-error';
 
 export const GPS_EXPORT_BATCH_ROWS = 10_000;
 export const GPS_SHUTDOWN_MESSAGE = 'ระบบปิดตัวระหว่างสร้างไฟล์ ให้สั่งใหม่';
@@ -54,7 +57,7 @@ export class GpsExportProcessor {
     this.runs.abortAll(() => new ExportFailure(reason, 'aborted by shutdown'));
   }
 
-  async process(exportId: bigint): Promise<void> {
+  async process(exportId: GpsExportId): Promise<void> {
     if (this.runs.isStopping) {
       this.logger.warn(`Not starting GPS export ${exportId}: worker is stopping, it stays Queued`);
       return;
@@ -79,12 +82,12 @@ export class GpsExportProcessor {
     }
     if (ready) {
       await this.keepNewestReady(claimed.RequestedBy).catch((error: unknown) =>
-        this.logger.warn(`Could not trim old Ready GPS exports of user ${claimed.RequestedBy}: ${error instanceof Error ? error.name : 'error'}`),
+        this.logger.warn(`Could not trim old Ready GPS exports of user ${claimed.RequestedBy}: ${errorName(error)}`),
       );
     }
   }
 
-  private async claim(exportId: bigint): Promise<ClaimedExport | undefined> {
+  private async claim(exportId: GpsExportId): Promise<ClaimedExport | undefined> {
     const [claimed] = await this.db
       .update(GpsExports)
       .set({
@@ -194,7 +197,7 @@ export class GpsExportProcessor {
       return true;
     } catch (error) {
       this.logger.error(
-        `GPS export ${exportId} failed at '${phase}' (${error instanceof Error ? error.name : 'error'})${failureLogReason(error)}`,
+        `GPS export ${exportId} failed at '${phase}' (${errorName(error)})${failureLogReason(error)}`,
       );
       if (partPath) await removeFileLogged(partPath, this.logger, `partial file of GPS export ${exportId}`);
       if (storedAbsolute) await removeFileLogged(storedAbsolute, this.logger, `file of failed GPS export ${exportId}`);
@@ -203,7 +206,7 @@ export class GpsExportProcessor {
     }
   }
 
-  private async loadDevices(ids: bigint[]): Promise<WorkbookDevice[]> {
+  private async loadDevices(ids: DeviceId[]): Promise<WorkbookDevice[]> {
     const devices = await this.db
       .select({ deviceId: Devices.Id, code: Devices.DeviceCode, name: Devices.Name })
       .from(Devices)
@@ -211,16 +214,16 @@ export class GpsExportProcessor {
     return devices.sort(byDeviceCode);
   }
 
-  private async requesterName(userId: bigint): Promise<string> {
-    const [user] = await this.db
+  private async requesterName(userId: UserId): Promise<string> {
+    const user = firstRow(await this.db
       .select({ firstName: Users.FirstName, lastName: Users.LastName })
       .from(Users)
-      .where(eq(Users.Id, userId));
+      .where(eq(Users.Id, userId)));
     return `${user.firstName} ${user.lastName}`.trim();
   }
 
   private async countPoints(claimed: ClaimedExport): Promise<number> {
-    const [{ total }] = await this.db
+    const { total } = firstRow(await this.db
       .select({ total: count() })
       .from(GpsLocations)
       .where(
@@ -230,11 +233,11 @@ export class GpsExportProcessor {
           gte(GpsLocations.RecordedAt, claimed.StartAt),
           lt(GpsLocations.RecordedAt, claimed.EndAt),
         ),
-      );
+      ));
     return total;
   }
 
-  private async *readBatches(deviceId: bigint, startAt: Date, endAt: Date, signal: AbortSignal): AsyncGenerator<GpsPoint[]> {
+  private async *readBatches(deviceId: DeviceId, startAt: Date, endAt: Date, signal: AbortSignal): AsyncGenerator<GpsPoint[]> {
     let after: Date | null = null;
     let full = true;
     while (full) {
@@ -255,13 +258,13 @@ export class GpsExportProcessor {
         .limit(GPS_EXPORT_BATCH_ROWS);
       full = batch.length === GPS_EXPORT_BATCH_ROWS;
       if (batch.length > 0) {
-        after = batch[batch.length - 1].at;
+        after = itemAt(batch, batch.length - 1).at;
         yield batch;
       }
     }
   }
 
-  private async keepNewestReady(userId: bigint): Promise<void> {
+  private async keepNewestReady(userId: UserId): Promise<void> {
     const older = await this.db
       .select({ id: GpsExports.Id, filePath: GpsExports.FilePath })
       .from(GpsExports)

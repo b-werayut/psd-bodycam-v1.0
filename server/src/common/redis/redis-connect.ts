@@ -55,7 +55,8 @@ export async function connectWithDeadline(
 
 function destroyQuietly(client: RedisClientType): void {
   try {
-    (client as unknown as { destroy?: () => void }).destroy?.();
+    const destroy: unknown = Reflect.get(client, 'destroy');
+    if (typeof destroy === 'function') Reflect.apply(destroy, client, []);
   } catch {
     return;
   }

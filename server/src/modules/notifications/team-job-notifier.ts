@@ -5,6 +5,7 @@ import { BookingJobs, Notifications, Roles, TeamMembers, Users, WorkOrders } fro
 import type { WorkOrderChange } from '../work-orders/work-order-writer.service';
 import { NOTIFICATION_TYPE, PUSH_STATUS, type RecordedNotification } from './notification-types';
 import { teamJobMessage } from './team-job-message';
+import type { UserId } from '../../db/ids';
 
 const ANNOUNCED_STATUSES = new Set<number>([1, 6]);
 const LEADER = 1;
@@ -43,8 +44,8 @@ export class TeamJobNotifier {
     return rows.map((r) => ({ id: r.id, userId: r.userId, workOrderId: change.workOrderId }));
   }
 
-  private async recipients(tx: DrizzleTx, change: WorkOrderChange): Promise<bigint[]> {
-    const candidates = new Set<bigint>();
+  private async recipients(tx: DrizzleTx, change: WorkOrderChange): Promise<UserId[]> {
+    const candidates = new Set<UserId>();
     if (change.leaderUserId !== null) candidates.add(change.leaderUserId);
     if (change.teamId !== null) {
       const leaders = await tx

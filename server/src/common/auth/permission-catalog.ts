@@ -1,6 +1,16 @@
 export const ROLE_CODES = ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER', 'TEAM_LEADER'] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
+const ROLE_SET: ReadonlySet<string> = new Set(ROLE_CODES);
+
+export function isRoleCode(value: unknown): value is RoleCode {
+  return typeof value === 'string' && ROLE_SET.has(value);
+}
+
+export function isSuperAdmin(roleCode: RoleCode | null): boolean {
+  return roleCode === 'SUPER_ADMIN';
+}
+
 export const ROLE_NAMES_TH: Record<RoleCode, string> = {
   SUPER_ADMIN: 'ผู้ดูแลระบบสูงสุด',
   ADMIN: 'ผู้ดูแลระบบ',
@@ -40,8 +50,8 @@ export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
 const CODE_SET: ReadonlySet<string> = new Set(PERMISSION_CODES);
 
-export function isPermissionCode(value: string): value is PermissionCode {
-  return CODE_SET.has(value);
+export function isPermissionCode(value: unknown): value is PermissionCode {
+  return typeof value === 'string' && CODE_SET.has(value);
 }
 
 export const RESERVED_SUPER_ADMIN_PERMISSIONS: readonly PermissionCode[] = [
@@ -107,3 +117,13 @@ export const ROLE_SCOPE: Record<RoleCode, 'all' | 'team'> = {
   VIEWER: 'all',
   TEAM_LEADER: 'team',
 };
+
+export function isTeamScoped(roleCode: RoleCode): boolean {
+  return ROLE_SCOPE[roleCode] !== 'all';
+}
+
+export type PermissionHolder = { roleCode: RoleCode; permissions: readonly PermissionCode[] };
+
+export function holdsPermission(holder: PermissionHolder, code: PermissionCode): boolean {
+  return isSuperAdmin(holder.roleCode) || holder.permissions.includes(code);
+}

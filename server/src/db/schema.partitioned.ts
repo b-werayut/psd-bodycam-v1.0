@@ -1,12 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, doublePrecision, jsonb, pgTable, real, smallint, varchar } from 'drizzle-orm/pg-core';
 import { tstz } from './columns';
+import type { DeviceId, UserId } from './ids';
 
 export const AuditLogs = pgTable('AuditLogs', {
   Id: bigint('Id', { mode: 'bigint' })
     .notNull()
     .default(sql`nextval('"AuditLogs_Id_seq"')`),
-  UserId: bigint('UserId', { mode: 'bigint' }),
+  UserId: bigint('UserId', { mode: 'bigint' }).$type<UserId>(),
   ActorUsername: varchar('ActorUsername', { length: 50 }),
   ActorRole: varchar('ActorRole', { length: 30 }),
   Action: varchar('Action', { length: 50 }).notNull(),
@@ -23,7 +24,7 @@ export const AuditLogs = pgTable('AuditLogs', {
 });
 
 export const GpsLocations = pgTable('GpsLocations', {
-  DeviceId: bigint('DeviceId', { mode: 'bigint' }).notNull(),
+  DeviceId: bigint('DeviceId', { mode: 'bigint' }).$type<DeviceId>().notNull(),
   RecordedAt: tstz('RecordedAt').notNull(),
   ReceivedAt: tstz('ReceivedAt').notNull().defaultNow(),
   Lat: doublePrecision('Lat').notNull(),

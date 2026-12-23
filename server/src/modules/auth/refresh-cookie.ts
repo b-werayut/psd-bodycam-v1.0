@@ -5,11 +5,10 @@ export const REFRESH_COOKIE = 'refresh_token';
 export const REFRESH_COOKIE_PATH = '/api/auth';
 
 const SAME_SITE = ['lax', 'none', 'strict'] as const;
-type SameSite = (typeof SAME_SITE)[number];
 
 export function refreshCookieOptions(env: NodeJS.ProcessEnv): CookieOptions {
   const raw = (env.COOKIE_SAMESITE ?? '').trim().toLowerCase();
-  const sameSite: SameSite = (SAME_SITE as readonly string[]).includes(raw) ? (raw as SameSite) : 'lax';
+  const sameSite = SAME_SITE.find((value) => value === raw) ?? 'lax';
   return {
     httpOnly: true,
     secure: sameSite === 'none' ? true : env.COOKIE_SECURE === 'true',

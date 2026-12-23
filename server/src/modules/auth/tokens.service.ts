@@ -9,6 +9,8 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { RefreshTokens, UserDevices, Users } from '../../db/schema';
 import { refreshTokenState } from './refresh-reuse';
+import { firstRow } from '../../common/validation/present';
+import type { UserDeviceId, UserId } from '../../db/ids';
 
 export const deviceRevoked = () => new AppException(401, 'DEVICE_REVOKED', 'เครื่องนี้ถูกเพิกถอนแล้ว กรุณาเข้าสู่ระบบใหม่');
 const invalid = (message = 'session หมดอายุหรือถูกยกเลิก ให้เข้าสู่ระบบใหม่') =>
@@ -23,9 +25,9 @@ export class TokensService {
   }
 
   async issueRefreshToken(
-    userId: bigint,
+    userId: UserId,
     executor: DrizzleExecutor = this.db,
-    userDeviceId: bigint | null = null,
+    userDeviceId: UserDeviceId | null = null,
     ssoVersion: number | null = null,
     deviceSessionVersion: number | null = null,
   ): Promise<string> {
@@ -49,7 +51,7 @@ export class TokensService {
     return raw;
   }
 
-  async rotate(raw: string): Promise<{ userId: bigint; newRaw: string; userDeviceId: bigint | null; ssoVersion: number | null; deviceSessionVersion: number | null }> {
+  async rotate(raw: string): Promise<{ userId: UserId; newRaw: string; userDeviceId: UserDeviceId | null; ssoVersion: number | null; deviceSessionVersion: number | null }> {
     const outcome = await this.db.transaction(async (tx) => {
       const [candidate] = await tx.select({ Id: RefreshTokens.Id, UserId: RefreshTokens.UserId, SsoVersion: RefreshTokens.SsoVersion, UserDeviceId: RefreshTokens.UserDeviceId })
         .from(RefreshTokens).where(eq(RefreshTokens.TokenHash, hashToken(raw))).limit(1);
@@ -93,7 +95,7 @@ export class TokensService {
       if (row.ExpiresAt.getTime() <= now.getTime()) return { kind: 'invalid' as const };
 
       const newRaw = newRawToken();
-      const [created] = await tx
+      const created = firstRow(await tx
         .insert(RefreshTokens)
         .values({
           UserId: row.UserId,
@@ -103,7 +105,7 @@ export class TokensService {
           DeviceSessionVersion: row.DeviceSessionVersion,
           SsoVersion: row.SsoVersion,
         })
-        .returning({ Id: RefreshTokens.Id });
+        .returning({ Id: RefreshTokens.Id }));
       await tx
         .update(RefreshTokens)
         .set({ RevokedAt: now, ReplacedAt: now, ReplacedByTokenId: created.Id })
@@ -137,7 +139,7 @@ export class TokensService {
   async revoke(
     raw: string,
     executor: DrizzleExecutor = this.db,
-  ): Promise<{ userId: bigint; userDeviceId: bigint | null } | null> {
+  ): Promise<{ userId: UserId; userDeviceId: UserDeviceId | null } | null> {
     const [row] = await executor
       .update(RefreshTokens)
       .set({ RevokedAt: new Date() })
@@ -146,7 +148,7 @@ export class TokensService {
     return row ?? null;
   }
 
-  async revokeAllForUser(userId: bigint, executor: DrizzleExecutor = this.db, keepRaw?: string): Promise<number> {
+  async revokeAllForUser(userId: UserId, executor: DrizzleExecutor = this.db, keepRaw?: string): Promise<number> {
     const rows = await executor
       .update(RefreshTokens)
       .set({ RevokedAt: new Date() })
@@ -161,7 +163,7 @@ export class TokensService {
     return rows.length;
   }
 
-  async revokeSsoForUser(userId: bigint, executor: DrizzleExecutor): Promise<void> {
+  async revokeSsoForUser(userId: UserId, executor: DrizzleExecutor): Promise<void> {
     await executor.update(RefreshTokens).set({ RevokedAt: new Date() })
       .where(and(eq(RefreshTokens.UserId, userId), isNotNull(RefreshTokens.SsoVersion), isNull(RefreshTokens.RevokedAt)));
   }

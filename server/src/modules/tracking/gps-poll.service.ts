@@ -16,6 +16,9 @@ import { Devices } from '../../db/schema';
 import { DeviceStatusService, type Observation } from '../device-status/device-status.service';
 import { PLATFORM_STATE } from '../device-status/observation';
 import { GpsIngestService, type GpsFix } from './gps-ingest.service';
+import { itemAt } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type PollResult = { devices: number; observed: number; fixes: number; failed: number; elapsedMs: number };
 
@@ -36,7 +39,7 @@ export function gpsPollOptions(env: Record<string, string | undefined> = process
 export async function runPool<T>(items: readonly T[], size: number, worker: (item: T) => Promise<void>): Promise<void> {
   let cursor = 0;
   const runners = Array.from({ length: Math.min(size, items.length) }, async () => {
-    while (cursor < items.length) await worker(items[cursor++]);
+    while (cursor < items.length) await worker(itemAt(items, cursor++));
   });
   await Promise.all(runners);
 }
@@ -94,7 +97,7 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
       .where(and(eq(Devices.IsDeleted, false), ne(Devices.Status, DEVICE_RETIRED)))
       .orderBy(asc(Devices.Id));
 
-    const states = new Map<bigint, boolean | null>();
+    const states = new Map<DeviceId, boolean | null>();
     const fixes: GpsFix[] = [];
     let failed = 0;
     let firstError: string | null = null;
@@ -114,7 +117,7 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
         }
       } catch (error) {
         failed++;
-        firstError ??= error instanceof Error ? error.message : String(error);
+        firstError ??= errorMessage(error);
       }
     });
     if (failed > 0) this.logger.error(`Failed to fetch GPS/status for ${failed}/${devices.length} cameras: ${firstError}`);
@@ -156,7 +159,7 @@ export class GpsPollService implements OnApplicationBootstrap, OnApplicationShut
     try {
       await this.tick();
     } catch (error) {
-      this.logger.error(`GpsPoll round failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.error(`GpsPoll round failed: ${errorMessage(error)}`);
     }
     const seconds = await this.intervalSeconds();
     if (this.stopped) return;

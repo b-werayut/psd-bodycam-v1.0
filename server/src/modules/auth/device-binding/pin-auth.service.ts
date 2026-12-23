@@ -23,6 +23,7 @@ import { PIN_MAX_FAILURES } from './limits';
 import { openPinChallenge, PIN_CHALLENGE_TTL_MS, sealPinChallenge } from './pin-challenge';
 import { isWeakPin } from './pin-policy';
 import { SelfServiceIdentityService } from './self-service-identity.service';
+import type { UserDeviceId, UserId } from '../../../db/ids';
 
 const challengeInvalid = () => new AppException(401, 'PIN_CHALLENGE_INVALID', 'คำขอหมดอายุ ลองใหม่อีกครั้ง');
 const recoveryKeyInvalid = () => new AppException(401, 'RECOVERY_KEY_INVALID', 'key กู้ PIN ใช้ไม่ได้ กรุณาเข้าสู่ระบบและผูกเครื่องใหม่');
@@ -33,8 +34,8 @@ const biometricChallengeInvalid = () => new AppException(401, 'BIOMETRIC_CHALLEN
 const biometricNotEnabled = () => new AppException(401, 'BIOMETRIC_NOT_ENABLED', 'เครื่องนี้ยังไม่ได้เปิดใช้ biometric ให้เข้าสู่ระบบด้วย PIN');
 
 type DeviceForPin = {
-  id: bigint;
-  userId: bigint;
+  id: UserDeviceId;
+  userId: UserId;
   username: string;
   publicKey: string | null;
   recoveryPublicKey: string | null;
@@ -64,13 +65,13 @@ export class PinAuthService {
   ) {}
 
   async challenge(deviceId: string): Promise<{ challenge: string; expiresIn: number }> {
-    const id = BigInt(deviceId);
+    const id: UserDeviceId = BigInt(deviceId);
     const [device] = await this.db.select({ lastNonce: UserDevices.LastNonce }).from(UserDevices).where(eq(UserDevices.Id, id));
     return { challenge: sealPinChallenge(id, streamUrlKey(), new Date(), device?.lastNonce ?? null), expiresIn: PIN_CHALLENGE_TTL_MS / 1000 };
   }
 
   async login(dto: PinLoginDto): Promise<SignedIn> {
-    const deviceId = BigInt(dto.deviceId);
+    const deviceId: UserDeviceId = BigInt(dto.deviceId);
     const result = await this.db.transaction(async (tx): Promise<PinFailure | { ok: true; session: SignedIn }> => {
       const device = await lockDevice(tx, deviceId);
       if (!device) return { ok: false, error: challengeInvalid() };
@@ -87,7 +88,7 @@ export class PinAuthService {
   }
 
   async biometricChallenge(deviceId: string): Promise<{ challenge: string; expiresIn: number }> {
-    const id = BigInt(deviceId);
+    const id: UserDeviceId = BigInt(deviceId);
     const [device] = await this.db
       .select({ version: UserDevices.BiometricChallengeVersion })
       .from(UserDevices)
@@ -98,7 +99,7 @@ export class PinAuthService {
     };
   }
 
-  async enableBiometric(userId: bigint, userDeviceId: bigint | null | undefined, dto: EnableBiometricDto, sessionVersion?: number): Promise<void> {
+  async enableBiometric(userId: UserId, userDeviceId: UserDeviceId | null | undefined, dto: EnableBiometricDto, sessionVersion?: number): Promise<void> {
     if (!userDeviceId || userDeviceId !== BigInt(dto.deviceId)) throw notBoundDevice();
     const key = canonicalDevicePublicKey(dto.publicKey);
     if (!key) throw new AppException(400, 'VALIDATION_FAILED', 'key สำหรับ biometric ไม่ถูกต้อง');
@@ -129,7 +130,7 @@ export class PinAuthService {
     if (outcome.notice) await this.notifier.publish([outcome.notice]);
   }
 
-  async disableBiometric(userId: bigint, userDeviceId: bigint | null | undefined, sessionVersion?: number): Promise<void> {
+  async disableBiometric(userId: UserId, userDeviceId: UserDeviceId | null | undefined, sessionVersion?: number): Promise<void> {
     if (!userDeviceId) throw notBoundDevice();
     await this.db.transaction(async (tx) => {
       const device = await lockDevice(tx, userDeviceId);
@@ -165,7 +166,7 @@ export class PinAuthService {
     }
   }
 
-  async change(userId: bigint, userDeviceId: bigint | null | undefined, dto: PinChangeDto, sessionVersion?: number): Promise<void> {
+  async change(userId: UserId, userDeviceId: UserDeviceId | null | undefined, dto: PinChangeDto, sessionVersion?: number): Promise<void> {
     if (!userDeviceId) throw notBoundDevice();
     if (isWeakPin(dto.newPin)) throw pinTooWeak();
     const pinHash = await hashPassword(dto.newPin);
@@ -183,7 +184,7 @@ export class PinAuthService {
   }
 
   async reset(dto: PinResetDto): Promise<SignedIn> {
-    const deviceId = BigInt(dto.deviceId);
+    const deviceId: UserDeviceId = BigInt(dto.deviceId);
     const nonce = this.nonceOf(dto.challenge, deviceId);
     if (isWeakPin(dto.newPin)) throw pinTooWeak();
 
@@ -225,8 +226,8 @@ export class PinAuthService {
   }
 
   async revokeWithRecoveryKey(dto: SignedRevokeDto): Promise<void> {
-    const signerId = BigInt(dto.deviceId);
-    const targetId = BigInt(dto.targetDeviceId);
+    const signerId: UserDeviceId = BigInt(dto.deviceId);
+    const targetId: UserDeviceId = BigInt(dto.targetDeviceId);
     this.nonceOf(dto.challenge, signerId);
     const signer = await this.db.transaction(async (tx) => {
       await lockAccountForDevice(tx, signerId);
@@ -252,13 +253,13 @@ export class PinAuthService {
     });
   }
 
-  private nonceOf(challenge: string, deviceId: bigint) {
+  private nonceOf(challenge: string, deviceId: UserDeviceId) {
     const opened = openPinChallenge(challenge, streamUrlKey());
     if (!opened || opened.deviceId !== deviceId) throw challengeInvalid();
     return opened;
   }
 
-  private async consumeChallenge(tx: DrizzleTx, deviceId: bigint, challenge: string): Promise<boolean> {
+  private async consumeChallenge(tx: DrizzleTx, deviceId: UserDeviceId, challenge: string): Promise<boolean> {
     const nonce = this.nonceOf(challenge, deviceId);
     const rows = await tx
       .update(UserDevices)
@@ -279,7 +280,7 @@ export class PinAuthService {
     if (expectedVersion !== undefined && device.sessionVersion !== expectedVersion) throw deviceSessionRevoked();
   }
 
-  private rejectPin(deviceId: bigint, failure: PinFailure): never {
+  private rejectPin(deviceId: UserDeviceId, failure: PinFailure): never {
     if (failure.lockedNow) this.devices.disconnect(deviceId, REVOKE_REASON.PIN_LOCKED, 'pin-locked');
     throw failure.error;
   }
@@ -307,7 +308,7 @@ export class PinAuthService {
   }
 }
 
-async function lockDevicesInIdOrder(tx: DrizzleTx, deviceIds: bigint[]): Promise<void> {
+async function lockDevicesInIdOrder(tx: DrizzleTx, deviceIds: UserDeviceId[]): Promise<void> {
   await tx
     .select({ id: UserDevices.Id })
     .from(UserDevices)
@@ -316,7 +317,7 @@ async function lockDevicesInIdOrder(tx: DrizzleTx, deviceIds: bigint[]): Promise
     .for('update');
 }
 
-async function lockDevice(tx: DrizzleTx, deviceId: bigint): Promise<DeviceForPin | undefined> {
+async function lockDevice(tx: DrizzleTx, deviceId: UserDeviceId): Promise<DeviceForPin | undefined> {
   await lockAccountForDevice(tx, deviceId);
   const [row] = await tx
     .select({
@@ -343,7 +344,7 @@ async function lockDevice(tx: DrizzleTx, deviceId: bigint): Promise<DeviceForPin
   return row;
 }
 
-async function lockAccountForDevice(tx: DrizzleTx, deviceId: bigint): Promise<void> {
+async function lockAccountForDevice(tx: DrizzleTx, deviceId: UserDeviceId): Promise<void> {
   const [device] = await tx.select({ userId: UserDevices.UserId }).from(UserDevices).where(eq(UserDevices.Id, deviceId));
   if (device) await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, device.userId)).for('no key update');
 }

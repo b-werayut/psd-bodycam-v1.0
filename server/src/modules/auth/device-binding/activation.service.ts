@@ -16,6 +16,7 @@ import type { ActivationRequestDto, ActivationStatus, ActivationVerifyDto } from
 import { ACTIVATION_CODE_TTL_MS, ACTIVATION_REQUEST_TTL_MS } from './limits';
 import { mobileAccessState } from './mobile-access-state';
 import { SelfServiceIdentityService } from './self-service-identity.service';
+import type { AuthCodeRequestId, UserId } from '../../../db/ids';
 
 const requestNotFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบคำขอ');
 export const activationStateConflict = () =>
@@ -25,7 +26,7 @@ const RESEND_WINDOW_MS = 86_400_000;
 
 export async function isPendingAccount(
   db: DrizzleExecutor,
-  user: { id: bigint; passwordHash: string | null; azureObjectId: string | null },
+  user: { id: UserId; passwordHash: string | null; azureObjectId: string | null },
 ): Promise<boolean> {
   const bound = await boundDevicesOf(db, user.id);
   const state = mobileAccessState({
@@ -67,7 +68,7 @@ export class ActivationService {
     return { requestId: String(id) };
   }
 
-  async status(requestId: bigint, installationId: string): Promise<{ status: ActivationStatus }> {
+  async status(requestId: AuthCodeRequestId, installationId: string): Promise<{ status: ActivationStatus }> {
     const [row] = await this.db
       .select({
         installationId: AuthCodeRequests.InstallationId,
@@ -95,7 +96,7 @@ export class ActivationService {
       {
         userId: verdict.userId,
         installationId: dto.installationId.toLowerCase(),
-        platform: verdict.platform ?? 1,
+        platform: verdict.platform === 2 ? 2 : 1,
         deviceName: verdict.deviceName,
         purpose: 'activation',
         stamp: await credentialStampOf(this.db, verdict.userId),
@@ -106,7 +107,7 @@ export class ActivationService {
     return { bindingTicket, expiresIn: BINDING_TICKET_TTL_MS / 1000 };
   }
 
-  async resend(requestId: bigint, installationId: string): Promise<{ requestId: string }> {
+  async resend(requestId: AuthCodeRequestId, installationId: string): Promise<{ requestId: string }> {
     const { id } = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .select({

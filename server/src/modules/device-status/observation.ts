@@ -7,9 +7,9 @@ export type PlatformState = 1 | 2;
 export type DisplayState = 'online' | 'offline' | 'unknown';
 
 export function decideObservation(
-  prev: { platformState: PlatformState | null },
+  prev: { platformState: number | null },
   next: PlatformState,
-): { changed: boolean; from: PlatformState | null; to: PlatformState } {
+): { changed: boolean; from: number | null; to: PlatformState } {
   return { changed: prev.platformState !== next, from: prev.platformState, to: next };
 }
 

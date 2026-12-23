@@ -1,11 +1,23 @@
+import { isRecord } from '../validation/record';
+
 const MAX_CAUSES = 5;
 
-type Detailed = { code?: unknown; cause?: unknown };
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'error';
+}
+
+export function errorCodeOf(error: unknown): string | null {
+  return isRecord(error) && typeof error.code === 'string' && error.code ? error.code : null;
+}
 
 function describeOne(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
-  const code = (error as Detailed).code;
-  const prefix = typeof code === 'string' && code ? `[${code}] ` : '';
+  const code = errorCodeOf(error);
+  const prefix = code === null ? '' : `[${code}] `;
   const inner = error instanceof AggregateError && error.errors.length > 0
     ? `(${error.errors.map(describeOne).join('; ')})`
     : '';
@@ -13,7 +25,7 @@ function describeOne(error: unknown): string {
 }
 
 function causeOf(error: unknown): unknown {
-  return error !== null && typeof error === 'object' ? (error as Detailed).cause : undefined;
+  return isRecord(error) ? error.cause : undefined;
 }
 
 export function describeError(error: unknown): string {

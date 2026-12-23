@@ -3,6 +3,7 @@ import type { RedisClientType } from 'redis';
 import { lockPrefix } from '../lock/lock-key';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { hitFixedWindow, type RateLimitHit, type WindowState } from './fixed-window';
+import { errorMessage } from '../errors/describe-error';
 
 const INCR_WITH_TTL = `
 local count = redis.call('incr', KEYS[1])
@@ -24,18 +25,17 @@ export class RateLimiterService {
     const client = this.client;
     if (client?.isReady) {
       try {
-        const [count, ttl] = (await client.eval(INCR_WITH_TTL, {
+        const reply = await client.eval(INCR_WITH_TTL, {
           keys: [`${this.prefix}:${key}`],
           arguments: [String(windowSeconds)],
-        })) as [number, number];
-        return {
-          allowed: Number(count) <= limit,
-          count: Number(count),
-          retryAfterSeconds: Number(ttl) > 0 ? Number(ttl) : windowSeconds,
-        };
+        });
+        if (!Array.isArray(reply)) throw new Error('unexpected reply to the counter script');
+        const count = Number(reply[0]);
+        const ttl = Number(reply[1]);
+        return { allowed: count <= limit, count, retryAfterSeconds: ttl > 0 ? ttl : windowSeconds };
       } catch (error) {
         this.logger.warn(
-          `Counting rate limit in Redis failed, so the request is allowed: ${error instanceof Error ? error.message : String(error)}`,
+          `Counting rate limit in Redis failed, so the request is allowed: ${errorMessage(error)}`,
         );
         return { allowed: true, count: 0, retryAfterSeconds: 0 };
       }

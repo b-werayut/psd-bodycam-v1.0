@@ -1,7 +1,9 @@
 import type { AuthUser } from '../../common/auth/auth-user';
+import { isTeamScoped, type RoleCode } from '../../common/auth/permission-catalog';
 import { mobileAccessState, type MobileAccessState } from '../auth/device-binding/mobile-access-state';
 import { availableUserActions, type UserAction } from './admin-protection';
 import { passwordSetupState, visibleRequestedAt, type PasswordSetupState } from './setup-code/setup-code';
+import type { AuthCodeRequestId, RoleId, UserId } from '../../db/ids';
 
 export type MobileAccessView = {
   state: MobileAccessState;
@@ -22,7 +24,7 @@ export type UserRowView = {
   email: string | null;
   phone: string | null;
   roleId: string;
-  roleCode: string;
+  roleCode: RoleCode;
   roleName: string;
   status: number;
   lastLoginAt: string | null;
@@ -38,14 +40,14 @@ export type UserRowView = {
 export type CreatedUserView = UserRowView & { setupCode: string | null; setupCodeExpiresAt: string | null };
 
 export type UserJoinedRow = {
-  Id: bigint;
+  Id: UserId;
   Username: string;
   FirstName: string;
   LastName: string;
   Email: string | null;
   Phone: string | null;
-  RoleId: bigint;
-  RoleCode: string;
+  RoleId: RoleId;
+  RoleCode: RoleCode;
   RoleName: string;
   Status: number;
   LastLoginAt: Date | null;
@@ -60,11 +62,11 @@ export type UserJoinedRow = {
   LastBoundAt: Date | null;
   LastSelfResetAt: Date | null;
   SelfServiceLockedAt: Date | null;
-  PendingActivationRequestId: bigint | null;
+  PendingActivationRequestId: AuthCodeRequestId | null;
 };
 
 function mobileAccessOf(row: UserJoinedRow): MobileAccessView | null {
-  if (row.RoleCode !== 'TEAM_LEADER') return null;
+  if (!isTeamScoped(row.RoleCode)) return null;
   return {
     state: mobileAccessState({
       hasPassword: row.HasPassword,

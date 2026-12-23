@@ -1,12 +1,12 @@
 import { bigint, boolean, timestamp, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql, type SQL } from 'drizzle-orm';
+import type { UserId } from './ids';
 
-export const pkId = () => bigint('Id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity();
+export const pkId = <Id extends bigint = bigint>() => bigint('Id', { mode: 'bigint' }).$type<Id>().primaryKey().generatedAlwaysAsIdentity();
 
-export const fk = (name: string) => bigint(name, { mode: 'bigint' });
+export const fk = <Id extends bigint>(name: string) => bigint(name, { mode: 'bigint' }).$type<Id>();
 
-export const ref = (name: string, target: () => AnyPgColumn) =>
-  bigint(name, { mode: 'bigint' }).references(target) as unknown as ReturnType<typeof fk>;
+export const ref = <Id extends bigint>(name: string, target: () => AnyPgColumn): ReturnType<typeof fk<Id>> => fk<Id>(name).references(target);
 
 export const tstz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -25,7 +25,7 @@ export function bindUsersIdColumn(get: () => AnyPgColumn): void {
 }
 
 export const userRef = (name: string) =>
-  ref(name, () => {
+  ref<UserId>(name, () => {
     if (!usersIdColumn) throw new Error('columns.ts: schema.ts did not call bindUsersIdColumn()');
     return usersIdColumn();
   });

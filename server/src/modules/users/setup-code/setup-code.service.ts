@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { AuditWriterService } from '../../../common/audit/audit-writer.service';
 import { hashPassword, verifyPassword } from '../../../common/auth/password';
 import { normalizeUsername } from '../../../common/auth/username';
+import type { RoleCode } from '../../../common/auth/permission-catalog';
 import { AppException } from '../../../common/errors/app-exception';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../../db/db.types';
@@ -24,6 +25,7 @@ import {
   SETUP_CODE_TTL_MS,
   setupCodeApplies,
 } from './setup-code';
+import type { UserId } from '../../../db/ids';
 
 export type IssuedSetupCode = { setupCode: string; setupCodeExpiresAt: string };
 
@@ -37,8 +39,8 @@ export const NO_SETUP_CODE = {
 type FailureReason = 'unknown-user' | 'not-applicable' | 'no-code' | 'expired' | 'wrong-code' | 'wrong-code-cleared';
 
 type Candidate = {
-  Id: bigint;
-  RoleCode: string;
+  Id: UserId;
+  RoleCode: RoleCode;
   SetupCodeHash: string | null;
   SetupCodeExpiresAt: Date | null;
   SetupCodeAttempts: number;
@@ -73,7 +75,7 @@ export class SetupCodeService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  async issue(executor: DrizzleExecutor, userId: bigint): Promise<IssuedSetupCode> {
+  async issue(executor: DrizzleExecutor, userId: UserId): Promise<IssuedSetupCode> {
     const raw = generateSetupCode();
     const expiresAt = new Date(Date.now() + SETUP_CODE_TTL_MS);
     await executor

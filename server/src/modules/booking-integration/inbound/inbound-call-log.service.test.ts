@@ -50,3 +50,12 @@ describe('call log write failures', () => {
     expect(warn).toHaveBeenCalledWith('Failed to record call log: Error: logs unavailable');
   });
 });
+
+it.each([
+  ['socket closed', 'Error: socket closed'],
+  [{ message: 'plain object' }, 'Error: plain object'],
+  [Object.assign(new TypeError('outer'), { cause: { message: 42 } }), 'TypeError: outer'],
+  [null, 'Error: null'],
+])('summarises %s', (error, summary) => {
+  expect(safeErrorSummary(error)).toBe(summary);
+});

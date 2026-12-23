@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { HttpAdapterHost } from '@nestjs/core';
+import { HttpAdapterHost, type AbstractHttpAdapter } from '@nestjs/core';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { Duplex } from 'node:stream';
 import WebSocket, { WebSocketServer, type RawData } from 'ws';
@@ -19,6 +19,7 @@ import {
 import { UplinkFrameGuard, isValidDownlinkFrame, rawDataToBuffer, uplinkFrameBytes } from './talk-frames';
 import { isTalkWsRequest, talkTicketFromUrl, type TalkSessionRow } from './talk-ticket';
 import { TalkService, type TalkClosedBy } from './talk.service';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export const TALK_RELAY_OPTIONS = Symbol('TALK_RELAY_OPTIONS');
 
@@ -55,7 +56,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   };
 
   constructor(
-    private readonly adapterHost: HttpAdapterHost,
+    private readonly adapterHost: HttpAdapterHost<AbstractHttpAdapter<HttpServer>>,
     private readonly talk: TalkService,
     @Inject(TALK_PROVIDER) private readonly provider: TalkProvider,
     @Inject(TALK_RELAY_OPTIONS) private readonly options: TalkRelayOptions,
@@ -64,7 +65,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
   onApplicationBootstrap(): void {
     const adapter = this.adapterHost.httpAdapter;
     if (!adapter) return;
-    this.server = adapter.getHttpServer() as HttpServer;
+    this.server = adapter.getHttpServer();
     this.server.on('upgrade', this.onUpgrade);
   }
 
@@ -84,7 +85,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
       try {
         row = await this.talk.consumeTicket(ticket);
       } catch (error) {
-        this.logger.error(`failed to consume audio WS ticket: ${(error as Error).message}`);
+        this.logger.error(`failed to consume audio WS ticket: ${errorMessage(error)}`);
       }
     }
 
@@ -134,7 +135,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       channel = await this.provider.openAudio(talkId);
     } catch (error) {
-      this.logger.error(`failed to open audio channel of call ${call.row.Id}: ${(error as Error).message}`);
+      this.logger.error(`failed to open audio channel of call ${call.row.Id}: ${errorMessage(error)}`);
       this.finish(call, {
         browserCode: TALK_CLOSE_CODE.VENDOR_ERROR,
         upstreamCode: null,
@@ -216,7 +217,7 @@ export class TalkRelay implements OnApplicationBootstrap, OnModuleDestroy {
         });
       }
     } catch (error) {
-      this.logger.warn(`revalidation of call ${call.row.Id} failed: ${(error as Error).message}`);
+      this.logger.warn(`revalidation of call ${call.row.Id} failed: ${errorMessage(error)}`);
     } finally {
       call.checking = false;
     }

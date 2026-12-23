@@ -6,6 +6,7 @@ import {
   type RoutePoint,
   type StaleStartRules,
 } from './stale-start';
+import { itemAt } from '../../common/validation/present';
 
 export type { RoutePoint } from './stale-start';
 
@@ -78,21 +79,21 @@ function spikeRunAt(
   kept: RoutePoint[],
   rules: SpikeRules,
 ): number {
-  const anchor = kept[kept.length - 1];
+  const anchor = itemAt(kept, kept.length - 1);
   let farthest = 0;
   for (let length = 1; length <= rules.maxPoints && start + length < points.length; length += 1) {
-    const distance = metersBetween(anchor, points[start + length - 1]);
+    const distance = metersBetween(anchor, itemAt(points, start + length - 1));
     if (distance < rules.minDistanceM) return 0;
     farthest = Math.max(farthest, distance);
 
-    const back = points[start + length];
+    const back = itemAt(points, start + length);
     const seconds = (back.at.getTime() - anchor.at.getTime()) / 1000;
     if (seconds > rules.maxSeconds) return 0;
     if (metersBetween(anchor, back) > farthest * rules.returnRatio) continue;
     if (((2 * farthest) / seconds) * 3.6 < rules.minRoundTripKph) continue;
 
     const neighbourLegs: number[] = [];
-    if (kept.length >= 2) neighbourLegs.push(metersBetween(kept[kept.length - 2], anchor));
+    if (kept.length >= 2) neighbourLegs.push(metersBetween(itemAt(kept, kept.length - 2), anchor));
     const after = points[start + length + 1];
     if (after) neighbourLegs.push(metersBetween(back, after));
     if (neighbourLegs.length === 0) continue;
@@ -115,7 +116,7 @@ export function dropSpikes(points: RoutePoint[], rules: SpikeRules = SPIKE_RULES
       i += run;
       continue;
     }
-    kept.push(points[i]);
+    kept.push(itemAt(points, i));
     keptIndex.push(i);
     i += 1;
   }
@@ -132,14 +133,14 @@ export function dropStaleStarts(
   let staleStartCount = 0;
   let i = 0;
   while (i < points.length) {
-    const startsSignal = i === 0 || secondsBetween(points[i - 1].at, points[i].at) > gapSeconds;
+    const startsSignal = i === 0 || secondsBetween(itemAt(points, i - 1).at, itemAt(points, i).at) > gapSeconds;
     const run = startsSignal ? staleRunAt(points, i, rules) : 0;
     if (run > 0) {
       staleStartCount += run;
       i += run;
       continue;
     }
-    kept.push(points[i]);
+    kept.push(itemAt(points, i));
     keptIndex.push(i);
     i += 1;
   }
@@ -153,7 +154,7 @@ export const SMOOTH_RULES = {
 
 export type SmoothRules = { [K in keyof typeof SMOOTH_RULES]: number };
 
-const medianOfOddCount = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
+const medianOfOddCount = (values: number[]) => itemAt([...values].sort((a, b) => a - b), values.length >> 1);
 
 export function smoothStationary(
   points: RoutePoint[],
@@ -167,7 +168,7 @@ export function smoothStationary(
     while (
       left < rules.halfWindow &&
       i - left - 1 >= 0 &&
-      point.at.getTime() - points[i - left - 1].at.getTime() <= maxNeighbourMs
+      point.at.getTime() - itemAt(points, i - left - 1).at.getTime() <= maxNeighbourMs
     ) {
       left += 1;
     }
@@ -175,7 +176,7 @@ export function smoothStationary(
     while (
       right < rules.halfWindow &&
       i + right + 1 < points.length &&
-      points[i + right + 1].at.getTime() - point.at.getTime() <= maxNeighbourMs
+      itemAt(points, i + right + 1).at.getTime() - point.at.getTime() <= maxNeighbourMs
     ) {
       right += 1;
     }
@@ -184,9 +185,9 @@ export function smoothStationary(
 
     const window = points.slice(i - half, i + half + 1);
     let path = 0;
-    for (let j = 1; j < window.length; j += 1) path += metersBetween(window[j - 1], window[j]);
+    for (let j = 1; j < window.length; j += 1) path += metersBetween(itemAt(window, j - 1), itemAt(window, j));
     if (path === 0) return point;
-    if (metersBetween(window[0], window[window.length - 1]) > path * rules.maxStraightness) {
+    if (metersBetween(itemAt(window, 0), itemAt(window, window.length - 1)) > path * rules.maxStraightness) {
       return point;
     }
 
@@ -209,8 +210,8 @@ function silencesBetween(
 ): Silence[] {
   const out: Silence[] = [];
   for (let i = from + 1; i <= to; i += 1) {
-    const seconds = secondsBetween(points[i - 1].at, points[i].at);
-    if (seconds > gapSeconds) out.push({ startAt: points[i - 1].at, endAt: points[i].at, seconds });
+    const seconds = secondsBetween(itemAt(points, i - 1).at, itemAt(points, i).at);
+    if (seconds > gapSeconds) out.push({ startAt: itemAt(points, i - 1).at, endAt: itemAt(points, i).at, seconds });
   }
   return out;
 }
@@ -221,7 +222,7 @@ function clusterPoints(points: RoutePoint[], radiusM: number) {
   const clusters: Cluster[] = [];
   const clusterOf: number[] = [];
   for (let i = 0; i < points.length; i += 1) {
-    const point = points[i];
+    const point = itemAt(points, i);
     const current = clusters[clusters.length - 1];
     if (current) {
       const distance = metersBetween(
@@ -275,42 +276,45 @@ function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
 
   const fresh = dropStaleStarts(raw, rules.gapSeconds);
   const { kept, keptIndex: despikedIndex, spikeCount } = dropSpikes(fresh.kept);
-  const keptIndex = despikedIndex.map((i) => fresh.keptIndex[i]);
+  const keptIndex = despikedIndex.map((i) => itemAt(fresh.keptIndex, i));
   const { points, smoothedCount } = smoothStationary(kept, rules.gapSeconds);
   const silences = (fromKept: number, toKept: number) =>
-    silencesBetween(raw, keptIndex[fromKept], keptIndex[toKept], rules.gapSeconds);
+    silencesBetween(raw, itemAt(keptIndex, fromKept), itemAt(keptIndex, toKept), rules.gapSeconds);
 
   const minStopSeconds = rules.stopMinMinutes * 60;
   const { clusters, clusterOf } = clusterPoints(points, rules.stopRadiusM);
   const isStop = clusters.map(
-    (cluster) => secondsBetween(points[cluster.first].at, points[cluster.last].at) >= minStopSeconds,
+    (cluster) => secondsBetween(itemAt(points, cluster.first).at, itemAt(points, cluster.last).at) >= minStopSeconds,
   );
 
   const centroids = clusters.map((cluster) => ({
     lat: cluster.sumLat / cluster.count,
     lng: cluster.sumLng / cluster.count,
   }));
-  const measuredAt = (i: number): LatLng => (isStop[clusterOf[i]] ? centroids[clusterOf[i]] : points[i]);
+  const measuredAt = (i: number): LatLng => {
+    const cluster = itemAt(clusterOf, i);
+    return itemAt(isStop, cluster) ? itemAt(centroids, cluster) : itemAt(points, i);
+  };
   const travelled = [0];
   const gapsSoFar = [0];
 
   const gaps: RouteGap[] = [];
   const segments: RoutePoint[][] = [];
-  let segment: RoutePoint[] = [points[0]];
+  let segment: RoutePoint[] = [itemAt(points, 0)];
   for (let i = 1; i < points.length; i += 1) {
-    const prev = points[i - 1];
-    const cur = points[i];
+    const prev = itemAt(points, i - 1);
+    const cur = itemAt(points, i);
     const leg = metersBetween(measuredAt(i - 1), measuredAt(i));
-    travelled.push(travelled[i - 1] + leg);
-    gapsSoFar.push(gapsSoFar[i - 1]);
+    travelled.push(itemAt(travelled, i - 1) + leg);
+    gapsSoFar.push(itemAt(gapsSoFar, i - 1));
     const silent = silences(i - 1, i);
     if (silent.length > 0) {
       segments.push(segment);
       segment = [];
-      const insideOneStop = clusterOf[i - 1] === clusterOf[i] && isStop[clusterOf[i]];
+      const insideOneStop = itemAt(clusterOf, i - 1) === itemAt(clusterOf, i) && itemAt(isStop, itemAt(clusterOf, i));
       if (!insideOneStop) {
-        const startAt = silent[0].startAt;
-        const endAt = silent[silent.length - 1].endAt;
+        const startAt = itemAt(silent, 0).startAt;
+        const endAt = itemAt(silent, silent.length - 1).endAt;
         gaps.push({
           kind: 'gap',
           startAt,
@@ -320,7 +324,7 @@ function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
           to: { lat: cur.lat, lng: cur.lng },
           distanceM: Math.round(leg),
         });
-        gapsSoFar[i] += 1;
+        gapsSoFar[i] = itemAt(gapsSoFar, i) + 1;
       }
     }
     segment.push(cur);
@@ -330,24 +334,23 @@ function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
   const stops: RouteStop[] = [];
   let prevStopLast = 0;
   clusters.forEach((cluster, clusterIndex) => {
-    if (!isStop[clusterIndex]) return;
+    if (!itemAt(isStop, clusterIndex)) return;
     const noSignalSeconds = silences(cluster.first, cluster.last).reduce(
       (sum, silence) => sum + silence.seconds,
       0,
     );
-    const startAt = points[cluster.first].at;
-    const endAt = points[cluster.last].at;
+    const startAt = itemAt(points, cluster.first).at;
+    const endAt = itemAt(points, cluster.last).at;
     stops.push({
       kind: 'stop',
       index: stops.length + 1,
       startAt,
       endAt,
       seconds: secondsBetween(startAt, endAt),
-      lat: centroids[clusterIndex].lat,
-      lng: centroids[clusterIndex].lng,
+      ...itemAt(centroids, clusterIndex),
       noSignalSeconds,
-      distanceFromPrevM: Math.round(travelled[cluster.first] - travelled[prevStopLast]),
-      distanceFromPrevApprox: gapsSoFar[cluster.first] > gapsSoFar[prevStopLast],
+      distanceFromPrevM: Math.round(itemAt(travelled, cluster.first) - itemAt(travelled, prevStopLast)),
+      distanceFromPrevApprox: itemAt(gapsSoFar, cluster.first) > itemAt(gapsSoFar, prevStopLast),
     });
     prevStopLast = cluster.last;
   });
@@ -356,8 +359,8 @@ function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
     (a, b) => a.startAt.getTime() - b.startAt.getTime(),
   );
 
-  const first = points[0];
-  const last = points[points.length - 1];
+  const first = itemAt(points, 0);
+  const last = itemAt(points, points.length - 1);
   return {
     start: { lat: first.lat, lng: first.lng, at: first.at },
     end: { lat: last.lat, lng: last.lng, at: last.at },
@@ -367,8 +370,8 @@ function traceRoute(raw: RoutePoint[], rules: RouteRules): TracedRoute {
     staleStartCount: fresh.staleStartCount,
     spikeCount,
     smoothedCount,
-    totalDistanceM: Math.round(travelled[points.length - 1]),
-    totalDistanceApprox: gapsSoFar[points.length - 1] > 0,
+    totalDistanceM: Math.round(itemAt(travelled, points.length - 1)),
+    totalDistanceApprox: itemAt(gapsSoFar, points.length - 1) > 0,
   };
 }
 
@@ -390,18 +393,20 @@ function distanceToSegment(p: Xy, a: Xy, b: Xy): number {
 
 function douglasPeucker(line: DrawnLine, epsilonM: number): DrawnLine {
   if (line.length <= 2) return line.slice();
-  const origin = line[0];
+  const origin = itemAt(line, 0);
   const xy = line.map((point) => toMeters(point, origin));
   const keep = new Uint8Array(line.length);
   keep[0] = 1;
   keep[line.length - 1] = 1;
   const stack: Array<[number, number]> = [[0, line.length - 1]];
-  while (stack.length) {
-    const [start, end] = stack.pop() as [number, number];
+  for (let range = stack.pop(); range; range = stack.pop()) {
+    const [start, end] = range;
+    const from = itemAt(xy, start);
+    const to = itemAt(xy, end);
     let maxDistance = -1;
     let index = -1;
     for (let i = start + 1; i < end; i += 1) {
-      const distance = distanceToSegment(xy[i], xy[start], xy[end]);
+      const distance = distanceToSegment(itemAt(xy, i), from, to);
       if (distance > maxDistance) {
         maxDistance = distance;
         index = i;

@@ -7,6 +7,7 @@ import {
   assertSeedAllowed,
   runDevSeed,
 } from './dev-seed';
+import { errorMessage } from '../common/errors/describe-error';
 
 async function main(): Promise<void> {
   assertSeedAllowed(process.env);
@@ -30,6 +31,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(errorMessage(error));
   process.exit(1);
 });

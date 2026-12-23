@@ -11,29 +11,32 @@ import { PUSH_STATUS } from '../../notifications/notification-types';
 import { streamUrlKey } from '../../streaming/url-seal';
 import { AUTH_CODE_STATUS, generateAuthCode, sealAuthCode, type AuthCodePurpose } from './auth-code';
 import { AUTH_CODE_MAX_ATTEMPTS, AUTH_CODE_REQUESTS_PER_HOUR } from './limits';
+import { errorMessage } from '../../../common/errors/describe-error';
+import { firstRow } from '../../../common/validation/present';
+import type { AuthCodeRequestId, UserId } from '../../../db/ids';
 
 export const codeInvalid = () => new AppException(400, 'CODE_INVALID', 'รหัสยืนยันไม่ถูกต้อง');
 export const codeExpired = () => new AppException(410, 'CODE_EXPIRED', 'รหัสยืนยันหมดอายุ ขอรหัสใหม่อีกครั้ง');
 const codeRateLimited = () => new AppException(429, 'CODE_RATE_LIMITED', 'ขอรหัสบ่อยเกินไป ลองใหม่ในอีก 1 ชั่วโมง');
 
 export type OpenCodeRequest = {
-  userId: bigint;
+  userId: UserId;
   purpose: AuthCodePurpose;
   installationId: string;
   platform?: number;
   deviceName?: string | null;
   pushToken?: string | null;
   requestTtlMs?: number;
-  decided?: { by: bigint | null; at: Date };
+  decided?: { by: UserId | null; at: Date };
 } & (
   | { status: typeof AUTH_CODE_STATUS.PENDING_APPROVAL }
   | { status: typeof AUTH_CODE_STATUS.CODE_SENT; codeTtlMs: number }
 );
 
-export type VerifyCode = { requestId: bigint; installationId: string; code: string; purpose: AuthCodePurpose };
+export type VerifyCode = { requestId: AuthCodeRequestId; installationId: string; code: string; purpose: AuthCodePurpose };
 
 export type CodeVerdict =
-  | { ok: true; userId: bigint; platform: number | null; deviceName: string | null }
+  | { ok: true; userId: UserId; platform: number | null; deviceName: string | null }
   | { ok: false; error: AppException };
 
 type IssuedCode = { CodeHash: string; CodeSealed: string; CodeExpiresAt: ReturnType<typeof sql>; CodeAttempts: number };
@@ -50,13 +53,13 @@ export class AuthCodeRequestsService {
 
   constructor(@Optional() @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null) {}
 
-  async open(tx: DrizzleTx, i: OpenCodeRequest): Promise<{ id: bigint }> {
+  async open(tx: DrizzleTx, i: OpenCodeRequest): Promise<{ id: AuthCodeRequestId }> {
     const issued = i.status === AUTH_CODE_STATUS.CODE_SENT ? await this.newCode(i.codeTtlMs) : null;
     await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, i.userId)).for('update');
-    const [{ recent }] = await tx
+    const { recent } = firstRow(await tx
       .select({ recent: sql<number>`count(*)::int` })
       .from(AuthCodeRequests)
-      .where(and(eq(AuthCodeRequests.UserId, i.userId), gt(AuthCodeRequests.CreatedAt, sql`now() - interval '1 hour'`)));
+      .where(and(eq(AuthCodeRequests.UserId, i.userId), gt(AuthCodeRequests.CreatedAt, sql`now() - interval '1 hour'`))));
     if (recent >= AUTH_CODE_REQUESTS_PER_HOUR) throw codeRateLimited();
 
     await tx
@@ -69,7 +72,7 @@ export class AuthCodeRequestsService {
           inArray(AuthCodeRequests.Status, OPEN_STATUSES),
         ),
       );
-    const [row] = await tx
+    const row = firstRow(await tx
       .insert(AuthCodeRequests)
       .values({
         UserId: i.userId,
@@ -83,11 +86,11 @@ export class AuthCodeRequestsService {
         ...(i.decided ? { DecidedBy: i.decided.by, DecidedAt: i.decided.at } : {}),
         ...(issued ?? {}),
       })
-      .returning({ id: AuthCodeRequests.Id });
+      .returning({ id: AuthCodeRequests.Id }));
     return { id: row.id };
   }
 
-  async issueCode(tx: DrizzleTx, requestId: bigint, ttlMs: number): Promise<void> {
+  async issueCode(tx: DrizzleTx, requestId: AuthCodeRequestId, ttlMs: number): Promise<void> {
     const issued = await this.newCode(ttlMs);
     await tx
       .update(AuthCodeRequests)
@@ -95,11 +98,11 @@ export class AuthCodeRequestsService {
       .where(eq(AuthCodeRequests.Id, requestId));
   }
 
-  async enqueueAfterCommit(requestId: bigint): Promise<void> {
+  async enqueueAfterCommit(requestId: AuthCodeRequestId): Promise<void> {
     try {
       await this.pushQueue?.add(NOTIFICATION_PUSH, { authCodeRequestId: String(requestId) }, { jobId: authCodePushJobId(requestId) });
     } catch (err) {
-      this.logger.warn(`Failed to queue push for code request ${requestId}, the sweep will send it: ${(err as Error).message}`);
+      this.logger.warn(`Failed to queue push for code request ${requestId}, the sweep will send it: ${errorMessage(err)}`);
     }
   }
 
@@ -152,7 +155,7 @@ export class AuthCodeRequestsService {
     };
   }
 
-  private async expire(tx: DrizzleTx, id: bigint, attempts: number): Promise<void> {
+  private async expire(tx: DrizzleTx, id: AuthCodeRequestId, attempts: number): Promise<void> {
     await tx
       .update(AuthCodeRequests)
       .set({ Status: AUTH_CODE_STATUS.EXPIRED, CodeAttempts: attempts, CodeSealed: null })

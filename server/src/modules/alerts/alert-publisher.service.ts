@@ -6,6 +6,8 @@ import { Roles, Users } from '../../db/schema';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ALERTS_ROOM, userRoom } from '../realtime/realtime-rooms';
 import { audienceOf, type AlertAudience } from './alert-types';
+import type { UserId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type AlertNewEvent = {
   alertId: string;
@@ -43,11 +45,11 @@ export class AlertPublisher {
       const superAdmins = audience === 'admin' ? await this.activeSuperAdminIds() : [];
       for (const room of alertRooms(audience, superAdmins)) bus.to(room).emit(event, payload);
     } catch (error) {
-      this.logger.warn(`Failed to push ${event}: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`Failed to push ${event}: ${errorMessage(error)}`);
     }
   }
 
-  private async activeSuperAdminIds(): Promise<bigint[]> {
+  private async activeSuperAdminIds(): Promise<UserId[]> {
     const rows = await this.db
       .select({ id: Users.Id })
       .from(Users)

@@ -15,6 +15,8 @@ import { streamUrlKey } from '../streaming/url-seal';
 import { openDownloadTicket, sealDownloadTicket } from './download-ticket';
 import { EVIDENCE_EXPORT_STATUS, assertExportRange, isReusableExport } from './evidence-export-rules';
 import { exportNotFound, resolveReadyFile, userHasLiveGrant } from './export-download';
+import { firstRow } from '../../common/validation/present';
+import type { EvidenceExportId } from '../../db/ids';
 
 type ExportRow = typeof EvidenceExports.$inferSelect;
 
@@ -102,10 +104,10 @@ export class EvidenceExportService {
         .orderBy(desc(EvidenceExports.Id));
       const reusable = candidates.find((c) => isReusableExport(c));
       if (reusable) return reusable;
-      const [created] = await tx
+      const created = firstRow(await tx
         .insert(EvidenceExports)
         .values({ DeviceId: device.id, Channel: channel, StartAt: startAt, EndAt: endAt, RequestedBy: user.id })
-        .returning();
+        .returning());
       return created;
     });
 
@@ -113,7 +115,7 @@ export class EvidenceExportService {
     return toView(row);
   }
 
-  private async enqueue(id: bigint): Promise<void> {
+  private async enqueue(id: EvidenceExportId): Promise<void> {
     try {
       if (!this.queue) throw new Error('queue not configured because REDIS_URL is missing');
       await this.queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` });
@@ -122,13 +124,13 @@ export class EvidenceExportService {
     }
   }
 
-  async get(_user: AuthUser, id: bigint): Promise<EvidenceExportView> {
+  async get(_user: AuthUser, id: EvidenceExportId): Promise<EvidenceExportView> {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
     if (!row) throw exportNotFound();
     return toView(row);
   }
 
-  async issueTicket(user: AuthUser, id: bigint, fileName: string): Promise<{ url: string; fileName: string }> {
+  async issueTicket(user: AuthUser, id: EvidenceExportId, fileName: string): Promise<{ url: string; fileName: string }> {
     const [row] = await this.db.select().from(EvidenceExports).where(eq(EvidenceExports.Id, id));
     if (!row) throw exportNotFound();
     await this.readyFile(row);

@@ -2,10 +2,9 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { AuditWriterService } from '../../common/audit/audit-writer.service';
 import type { AuthUser } from '../../common/auth/auth-user';
-import type { RoleCode } from '../../common/auth/permission-catalog';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
-import { describeError } from '../../common/errors/describe-error';
+import { describeError, errorMessage } from '../../common/errors/describe-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
@@ -36,6 +35,10 @@ import {
   talkWsUrl,
   type TalkSessionRow,
 } from './talk-ticket';
+import { uniqueViolationOf } from '../../common/errors/pg-error';
+import { firstRow } from '../../common/validation/present';
+import { isTeamScoped } from '../../common/auth/permission-catalog';
+import type { DeviceId, StreamingSessionId, TalkSessionId, UserId } from '../../db/ids';
 
 const TALK_PERMISSION = 'streaming:talk';
 const DEVICE_RETIRED = 4;
@@ -68,8 +71,8 @@ export type StopTalkResult = {
 };
 
 type LiveTarget = {
-  liveId: bigint;
-  deviceId: bigint;
+  liveId: StreamingSessionId;
+  deviceId: DeviceId;
   deviceCode: string;
   vendorDeviceId: string;
   deviceStatus: number;
@@ -163,7 +166,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async stop(user: AuthUser, talkSessionId: bigint): Promise<StopTalkResult> {
+  async stop(user: AuthUser, talkSessionId: TalkSessionId): Promise<StopTalkResult> {
     const [row] = await this.db
       .select()
       .from(TalkSessions)
@@ -177,7 +180,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       await this.stopVendor(row.VendorTalkId);
       return toStopResult(ended);
     }
-    const [latest] = await this.db.select().from(TalkSessions).where(eq(TalkSessions.Id, row.Id)).limit(1);
+    const latest = firstRow(await this.db.select().from(TalkSessions).where(eq(TalkSessions.Id, row.Id)).limit(1));
     return toStopResult(latest);
   }
 
@@ -185,7 +188,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return consumeTalkTicket(this.db, ticket);
   }
 
-  async revalidate(talkSessionId: bigint, now: Date = new Date()): Promise<TalkVerdict> {
+  async revalidate(talkSessionId: TalkSessionId, now: Date = new Date()): Promise<TalkVerdict> {
     const [state] = await this.db
       .select({
         row: TalkSessions,
@@ -214,12 +217,12 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       (await this.settings.getBool('streaming.enabled')) &&
       state.userStatus === USER_STATUS.ACTIVE &&
       !state.userDeleted &&
-      state.roleCode !== 'TEAM_LEADER' &&
+      !isTeamScoped(state.roleCode) &&
       state.liveStatus === LIVE_ACTIVE &&
       state.deviceStatus !== DEVICE_RETIRED &&
       !state.deviceDeleted &&
       state.streamingEnabled;
-    const grants = stateAllowed ? await this.permissions.roleGrants(state.roleId, state.roleCode as RoleCode) : [];
+    const grants = stateAllowed ? await this.permissions.roleGrants(state.roleId, state.roleCode) : [];
     const permitted =
       stateAllowed &&
       grants.includes(TALK_PERMISSION) &&
@@ -282,7 +285,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       const ended = await this.endWithAudit(row, reason, audit);
       if (ended) await this.stopVendor(row.VendorTalkId);
     } catch (error) {
-      this.logger.error(`hang up of call ${row.Id} failed: ${(error as Error).message}. TalkIdle will close it later`);
+      this.logger.error(`hang up of call ${row.Id} failed: ${errorMessage(error)}. TalkIdle will close it later`);
     }
   }
 
@@ -311,18 +314,18 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return closed;
   }
 
-  private async talkViewer(userId: bigint): Promise<DeviceViewer | null> {
+  private async talkViewer(userId: UserId): Promise<DeviceViewer | null> {
     const [user] = await this.db
       .select({ roleId: Users.RoleId, roleCode: Roles.Code })
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
       .where(and(eq(Users.Id, userId), eq(Users.Status, USER_STATUS.ACTIVE), eq(Users.IsDeleted, false)));
-    if (!user || user.roleCode === 'TEAM_LEADER') return null;
-    const grants = await this.permissions.roleGrants(user.roleId, user.roleCode as RoleCode);
+    if (!user || isTeamScoped(user.roleCode)) return null;
+    const grants = await this.permissions.roleGrants(user.roleId, user.roleCode);
     return grants.includes(TALK_PERMISSION) ? { roleCode: user.roleCode, permissions: grants } : null;
   }
 
-  private async findOwnActiveLive(userId: bigint, token: string, viewer: DeviceViewer): Promise<LiveTarget> {
+  private async findOwnActiveLive(userId: UserId, token: string, viewer: DeviceViewer): Promise<LiveTarget> {
     const [live] = await this.db
       .select({
         liveId: StreamingSessions.Id,
@@ -349,7 +352,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     return live;
   }
 
-  private async releaseOpenTalk(deviceId: bigint, userId: bigint): Promise<void> {
+  private async releaseOpenTalk(deviceId: DeviceId, userId: UserId): Promise<void> {
     const open = await this.db
       .select({ row: TalkSessions, firstName: Users.FirstName, lastName: Users.LastName })
       .from(TalkSessions)
@@ -367,7 +370,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async assertUserFree(userId: bigint, deviceId: bigint): Promise<void> {
+  private async assertUserFree(userId: UserId, deviceId: DeviceId): Promise<void> {
     const [other] = await this.db
       .select({ Id: TalkSessions.Id })
       .from(TalkSessions)
@@ -382,9 +385,9 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     if (other) throw userBusy();
   }
 
-  private async insertRequested(live: LiveTarget, userId: bigint): Promise<TalkSessionRow> {
+  private async insertRequested(live: LiveTarget, userId: UserId): Promise<TalkSessionRow> {
     try {
-      const [row] = await this.db
+      const row = firstRow(await this.db
         .insert(TalkSessions)
         .values({
           DeviceId: live.deviceId,
@@ -392,11 +395,12 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
           StreamingSessionId: live.liveId,
           Status: TALK_STATUS.REQUESTED,
         })
-        .returning();
+        .returning());
       return row;
     } catch (error) {
-      if (isUniqueViolation(error, USER_OPEN_INDEX)) throw userBusy();
-      if (isUniqueViolation(error, DEVICE_OPEN_INDEX)) {
+      const constraint = uniqueViolationOf(error)?.constraint;
+      if (constraint === USER_OPEN_INDEX) throw userBusy();
+      if (constraint === DEVICE_OPEN_INDEX) {
         const owner = await this.openTalkOwner(live.deviceId);
         if (owner?.userId === userId) throw alreadyStarting();
         throw deviceBusy(owner?.name ?? null);
@@ -405,7 +409,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async openTalkOwner(deviceId: bigint): Promise<{ userId: bigint; name: string } | null> {
+  private async openTalkOwner(deviceId: DeviceId): Promise<{ userId: UserId; name: string } | null> {
     const [owner] = await this.db
       .select({ userId: Users.Id, firstName: Users.FirstName, lastName: Users.LastName })
       .from(TalkSessions)
@@ -417,7 +421,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
 
   private async failStart(row: TalkSessionRow, deviceCode: string, error: unknown): Promise<AppException> {
     const known = error instanceof TalkProviderError ? error : null;
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = errorMessage(error);
     await this.end(row, TALK_END_REASON.VENDOR_ERROR, { failure: detail });
     this.logger.error(`talk start on device '${deviceCode}' failed: ${detail}`);
     if (known?.vendorCode === TALK_VENDOR_CODE.BUSY) {
@@ -431,18 +435,18 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.provider.stop(talkId);
     } catch (error) {
-      this.logger.warn(`middleware stop of call ${talkId.slice(0, 6)}... failed: ${(error as Error).message}`);
+      this.logger.warn(`middleware stop of call ${talkId.slice(0, 6)}... failed: ${errorMessage(error)}`);
     }
   }
 
   private async auditStop(row: TalkSessionRow, audit: TalkStopAudit): Promise<void> {
     try {
-      const [actor] = await this.db
+      const actor = firstRow(await this.db
         .select({ username: Users.Username, roleCode: Roles.Code })
         .from(Users)
         .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
         .where(eq(Users.Id, row.UserId))
-        .limit(1);
+        .limit(1));
       await this.audit.insert({
         action: 'STOP_TALK',
         result: 1,
@@ -459,7 +463,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
         },
       });
     } catch (error) {
-      this.logger.error(`STOP_TALK audit of call ${row.Id} failed: ${(error as Error).message}`);
+      this.logger.error(`STOP_TALK audit of call ${row.Id} failed: ${errorMessage(error)}`);
     }
   }
 }
@@ -471,12 +475,4 @@ function toStopResult(row: TalkSessionRow): StopTalkResult {
     endReason: row.EndReason,
     durationSeconds: row.DurationSeconds,
   };
-}
-
-function isUniqueViolation(error: unknown, constraint: string): boolean {
-  for (const candidate of [error, (error as { cause?: unknown } | null)?.cause]) {
-    const pg = candidate as { code?: unknown; constraint_name?: unknown } | null | undefined;
-    if (pg?.code === '23505' && pg.constraint_name === constraint) return true;
-  }
-  return false;
 }

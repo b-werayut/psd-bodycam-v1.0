@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { openUrl, sealUrl } from '../../streaming/url-seal';
+import { isRecord } from '../../../common/validation/record';
+import type { UserId } from '../../../db/ids';
 
 export const BINDING_TICKET_TTL_MS = 600_000;
 
@@ -7,10 +9,12 @@ const KIND = 'device-binding';
 
 export type BindingPurpose = 'login' | 'activation';
 
+export type MobilePlatform = 1 | 2;
+
 export type BindingTicket = {
-  userId: bigint;
+  userId: UserId;
   installationId: string;
-  platform: number;
+  platform: MobilePlatform;
   deviceName: string | null;
   purpose: BindingPurpose;
   stamp: string;
@@ -25,7 +29,7 @@ export function credentialStamp(credentials: Credentials): string {
     .digest('base64url');
 }
 
-type Body = { k: typeof KIND; u: string; i: string; p: number; n: string | null; r: BindingPurpose; s: string; x: number; v?: number | null };
+type Body = { k: typeof KIND; u: string; i: string; p: MobilePlatform; n: string | null; r: BindingPurpose; s: string; x: number; v?: number | null };
 
 export function sealBindingTicket(payload: BindingTicket, key: Buffer, now: Date = new Date()): string {
   const body: Body = {
@@ -42,15 +46,14 @@ export function sealBindingTicket(payload: BindingTicket, key: Buffer, now: Date
   return sealUrl(JSON.stringify(body), key, KIND);
 }
 
-function isBody(value: unknown): value is Body {
-  if (!value || typeof value !== 'object') return false;
-  const b = value as Record<string, unknown>;
+function isBody(b: unknown): b is Body {
+  if (!isRecord(b)) return false;
   return (
     b.k === KIND &&
     typeof b.u === 'string' &&
     /^\d+$/.test(b.u) &&
     typeof b.i === 'string' &&
-    typeof b.p === 'number' &&
+    (b.p === 1 || b.p === 2) &&
     (b.n === null || typeof b.n === 'string') &&
     (b.r === 'login' || b.r === 'activation') &&
     typeof b.s === 'string' &&

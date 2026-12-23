@@ -19,6 +19,7 @@ import { canonicalDevicePublicKey } from './device-signature';
 import type { DeviceBindingDto } from './dto/device-binding.dto';
 import { MAX_BOUND_DEVICES } from './limits';
 import { isWeakPin } from './pin-policy';
+import type { UserDeviceId, UserId } from '../../../db/ids';
 
 export const bindingTicketInvalid = () =>
   new AppException(401, 'BINDING_TICKET_INVALID', 'หมดเวลายืนยันตัวตน เข้าสู่ระบบใหม่อีกครั้ง');
@@ -30,10 +31,10 @@ const deviceLimitReached = (devices: BoundDeviceView[]) =>
   new AppException(409, 'DEVICE_LIMIT_REACHED', `ผูกเครื่องได้สูงสุด ${MAX_BOUND_DEVICES} เครื่อง เลือกเครื่องที่จะยกเลิก`, { devices });
 
 type Bound = {
-  userId: bigint;
+  userId: UserId;
   username: string;
-  deviceId: bigint;
-  replaced: bigint | null;
+  deviceId: UserDeviceId;
+  replaced: UserDeviceId | null;
   rebound: boolean;
   notice: SecurityNotice;
   activated: boolean;
@@ -120,11 +121,11 @@ export class DeviceBindingService {
 
     const device = await this.devices.register(tx, user.id, {
       installationId: ticket.installationId,
-      platform: ticket.platform as 1 | 2,
+      platform: ticket.platform,
       ...(ticket.deviceName !== null ? { deviceName: ticket.deviceName } : {}),
     });
     const others = bound.filter((d) => d.id !== device.id.toString());
-    let replaced: bigint | null = null;
+    let replaced: UserDeviceId | null = null;
     if (dto.replaceDeviceId !== undefined) {
       if (!others.some((d) => d.id === dto.replaceDeviceId)) throw deviceNotFound();
       replaced = BigInt(dto.replaceDeviceId);

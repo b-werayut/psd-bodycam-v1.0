@@ -2,34 +2,11 @@ import { Logger } from '@nestjs/common';
 import { dssAuthorizationHeader, dssRequest } from './dss-auth';
 import type { DssClient, VendorDevice, VendorDeviceReading, VendorInventory, VendorLocation } from './dss-client';
 import type { DssHttpConfig } from './dss-config';
+import { isRecord } from '../validation/record';
+import { textOf } from '../validation/text';
+import { parseJson } from '../validation/json';
 
 export const DSS_SUCCESS_CODE = 1000;
-
-type DssLocationData = {
-  deviceCode?: string | null;
-  gpsX?: number | string | null;
-  gpsY?: number | string | null;
-  status?: string | number | null;
-  updateTime?: number | string | null;
-};
-
-type DssLocationBody = { code?: number; desc?: string; data?: DssLocationData | null };
-
-type DssDeviceRow = {
-  deviceCode?: string | number | null;
-  deviceName?: string | null;
-  deviceType?: string | number | null;
-  deviceTypeName?: string | null;
-  deviceModel?: string | null;
-  serialNo?: string | null;
-  status?: number | string | null;
-};
-
-type DssDeviceListBody = {
-  code?: number;
-  desc?: string;
-  data?: DssDeviceRow[] | { totalCount?: string | number | null; pageData?: DssDeviceRow[] | null } | null;
-};
 
 export class DssHttpClient implements DssClient {
   private readonly logger = new Logger(DssHttpClient.name);
@@ -41,12 +18,11 @@ export class DssHttpClient implements DssClient {
       method: 'POST',
       body: JSON.stringify({ deviceCode: vendorDeviceId }),
     });
-    const payload = parseJson(body) as DssLocationBody | undefined;
+    const payload = parseJson(body);
     const reading = parseDssReading(payload, vendorDeviceId);
-    if (reading.online === null && payload?.code !== DSS_SUCCESS_CODE) {
-      this.logger.debug(
-        `DSS replied code=${String(isObject(payload) ? payload.code : 'n/a')} for ${vendorDeviceId}, so the status is treated as unknown`,
-      );
+    const code = replyCode(payload);
+    if (reading.online === null && code !== DSS_SUCCESS_CODE) {
+      this.logger.debug(`DSS replied code=${String(code)} for ${vendorDeviceId}, so the status is treated as unknown`);
     }
     return reading;
   }
@@ -55,13 +31,12 @@ export class DssHttpClient implements DssClient {
     const body = await this.request('/api/v1/devices', { method: 'GET' });
     const payload = parseJson(body);
     if (payload === undefined) throw new Error('DSS returned a device list that is not JSON');
-    const typed = payload as DssDeviceListBody;
-    if (!isObject(typed) || typed.code !== DSS_SUCCESS_CODE) {
-      const code = isObject(typed) ? String(typed.code) : 'n/a';
-      const desc = isObject(typed) && typed.desc ? `: ${typed.desc}` : '';
-      throw new Error(`DSS rejected the device list request (code=${code}${desc})`);
+    const code = replyCode(payload);
+    if (code !== DSS_SUCCESS_CODE) {
+      const desc = isRecord(payload) ? textOf(payload.desc) : null;
+      throw new Error(`DSS rejected the device list request (code=${String(code)}${desc === null ? '' : `: ${desc}`})`);
     }
-    const parsed = parseDssDeviceList(typed);
+    const parsed = parseDssDeviceList(payload);
     if (!parsed.complete) {
       this.logger.warn(
         `DSS reports more devices than the ${parsed.devices.length} it returned, so the list is incomplete and cameras missing from it will not be marked as missing`,
@@ -88,33 +63,25 @@ export class DssHttpClient implements DssClient {
   }
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+function replyCode(payload: unknown): unknown {
+  return isRecord(payload) ? payload.code : 'n/a';
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function locationData(payload: unknown): Record<string, unknown> | null {
+  if (!isRecord(payload) || payload.code !== DSS_SUCCESS_CODE) return null;
+  return isRecord(payload.data) ? payload.data : null;
 }
 
-function locationData(payload: unknown): DssLocationData | null {
-  if (!isObject(payload) || payload.code !== DSS_SUCCESS_CODE) return null;
-  return isObject(payload.data) ? (payload.data as DssLocationData) : null;
-}
-
-export function parseDssReading(payload: DssLocationBody | undefined, vendorDeviceId: string): VendorDeviceReading {
+export function parseDssReading(payload: unknown, vendorDeviceId: string): VendorDeviceReading {
   return { vendorDeviceId, online: parseDssOnline(payload), location: parseDssLocation(payload) };
 }
 
-export function parseDssOnline(payload: DssLocationBody | undefined): boolean | null {
+export function parseDssOnline(payload: unknown): boolean | null {
   const data = locationData(payload);
   return data ? parseDssStatus(data.status) : null;
 }
 
-export function parseDssLocation(payload: DssLocationBody | undefined): VendorLocation | null {
+export function parseDssLocation(payload: unknown): VendorLocation | null {
   const data = locationData(payload);
   if (!data) return null;
   const lat = toFiniteNumber(data.gpsY);
@@ -125,51 +92,46 @@ export function parseDssLocation(payload: DssLocationBody | undefined): VendorLo
   return { lat, lng, recordedAt: parseDssUpdateTime(data.updateTime), speedKph: null };
 }
 
-export function parseDssUpdateTime(raw: number | string | null | undefined): Date | null {
+export function parseDssUpdateTime(raw: unknown): Date | null {
   const value = toFiniteNumber(raw);
   if (value === null || value <= 0) return null;
   const date = new Date(value > 1e12 ? value : value * 1000);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function parseDssStatus(raw: string | number | null | undefined): boolean | null {
+export function parseDssStatus(raw: unknown): boolean | null {
   const value = toFiniteNumber(raw);
   return value === null ? null : value === 1;
 }
 
-export function parseDssDeviceList(payload: DssDeviceListBody | undefined): Omit<VendorInventory, 'fetchedAt'> {
-  const data = payload?.data;
-  const rows = Array.isArray(data) ? data : isObject(data) && Array.isArray(data.pageData) ? data.pageData : [];
-  const totalRaw = isObject(data) ? (data as { totalCount?: unknown }).totalCount : null;
-  const total = totalRaw === null || totalRaw === undefined || String(totalRaw).trim() === '' ? null : Number(totalRaw);
-  const totalCount = total !== null && Number.isFinite(total) && total >= 0 ? total : null;
-
+export function parseDssDeviceList(payload: unknown): Omit<VendorInventory, 'fetchedAt'> {
+  const { rows, total } = deviceRows(isRecord(payload) ? payload.data : null);
   const devices: VendorDevice[] = [];
   for (const row of rows) {
-    const code = isObject(row) ? row.deviceCode : null;
-    if (code === undefined || code === null || String(code).trim() === '') continue;
+    if (!isRecord(row)) continue;
+    const vendorDeviceId = textOf(row.deviceCode);
+    if (vendorDeviceId === null) continue;
     devices.push({
-      vendorDeviceId: String(code).trim(),
-      deviceName: emptyToNull(row.deviceName),
-      vendorType: vendorTypeOf(row),
-      model: emptyToNull(row.deviceModel),
-      serialNo: emptyToNull(row.serialNo),
+      vendorDeviceId,
+      deviceName: textOf(row.deviceName),
+      vendorType: textOf(row.deviceTypeName) ?? namedDeviceType(row.deviceType),
+      model: textOf(row.deviceModel),
+      serialNo: textOf(row.serialNo),
       online: parseDssStatus(row.status),
     });
   }
-  return { devices, complete: totalCount === null || totalCount <= rows.length };
+  return { devices, complete: total === null || total <= rows.length };
 }
 
-function vendorTypeOf(row: DssDeviceRow): string | null {
-  const byName = emptyToNull(row.deviceTypeName);
-  if (byName !== null) return byName;
-  const value = row.deviceType === null || row.deviceType === undefined ? '' : String(row.deviceType).trim();
-  return value === '' || /^\d+$/.test(value) ? null : value;
+function deviceRows(data: unknown): { rows: unknown[]; total: number | null } {
+  if (Array.isArray(data)) return { rows: data, total: null };
+  if (!isRecord(data)) return { rows: [], total: null };
+  return { rows: Array.isArray(data.pageData) ? data.pageData : [], total: toFiniteNumber(textOf(data.totalCount)) };
 }
 
-function emptyToNull(raw: string | null | undefined): string | null {
-  const value = (raw ?? '').trim();
-  return value === '' ? null : value;
+function namedDeviceType(raw: unknown): string | null {
+  const value = textOf(raw);
+  return value === null || /^\d+$/.test(value) ? null : value;
 }
 
 function toFiniteNumber(raw: unknown): number | null {

@@ -1,12 +1,26 @@
 import type { BookingJobSnapshot, CanonicalBookingStatus } from '../booking-integration/mapper/mapper-v1';
+import { present } from '../../common/validation/present';
 
-export type WoStatus = 1 | 2 | 3 | 6;
+const WO_STATUSES = [1, 2, 3, 6] as const;
+const CLOSE_REASONS = [1, 3] as const;
+
+export type WoStatus = (typeof WO_STATUSES)[number];
+export type WoCloseReason = (typeof CLOSE_REASONS)[number];
+
+export function woStatusOf(raw: number): WoStatus {
+  return present(WO_STATUSES.find((status) => status === raw), `work order status ${raw}`);
+}
+
+export function woCloseReasonOf(raw: number | null): WoCloseReason | null {
+  if (raw === null) return null;
+  return present(CLOSE_REASONS.find((reason) => reason === raw), `work order close reason ${raw}`);
+}
 
 export type JobFacts = { status: CanonicalBookingStatus; checkInAt: Date | null; checkOutAt: Date | null };
 
 export type WorkOrderDecision = {
   status: WoStatus;
-  closeReason: 1 | 3 | null;
+  closeReason: WoCloseReason | null;
   openedAt: Date | null;
   closedAt: Date | null;
   flagChangedAfterClose: boolean;
@@ -14,7 +28,7 @@ export type WorkOrderDecision = {
 
 export type CurrentWorkOrder = {
   status: WoStatus;
-  closeReason: 1 | 3 | null;
+  closeReason: WoCloseReason | null;
   openedAt: Date | null;
   closedAt: Date | null;
 };

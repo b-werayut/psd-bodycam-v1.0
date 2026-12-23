@@ -1,5 +1,6 @@
 import { once, type EventEmitter } from 'node:events';
 import type ExcelJS from 'exceljs';
+import { isRecord } from '../../common/validation/record';
 
 export type StreamingWorkbook = ExcelJS.stream.xlsx.WorkbookWriter;
 
@@ -13,7 +14,7 @@ function internalsChanged(detail: string): Error {
 }
 
 function worksheetSlots(workbook: StreamingWorkbook): unknown[] {
-  const slots = (workbook as unknown as { _worksheets?: unknown })._worksheets;
+  const slots: unknown = Reflect.get(workbook, '_worksheets');
   if (!Array.isArray(slots)) {
     throw internalsChanged('WorkbookWriter._worksheets is not an array');
   }
@@ -21,16 +22,19 @@ function worksheetSlots(workbook: StreamingWorkbook): unknown[] {
 }
 
 function isDrainablePipe(value: unknown): value is DrainablePipe {
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value) || !isRecord(value._writableState)) {
     return false;
   }
-  const candidate = value as { once?: unknown; _writableState?: { needDrain?: unknown } };
-  return typeof candidate.once === 'function' && typeof candidate._writableState?.needDrain === 'boolean';
+  return typeof value.once === 'function' && typeof value._writableState.needDrain === 'boolean';
+}
+
+function isEventEmitter(value: unknown): value is EventEmitter {
+  return isRecord(value) && typeof value.on === 'function';
 }
 
 function zipEntryPipeOf(worksheet: ExcelJS.Worksheet): DrainablePipe {
-  const stream = (worksheet as unknown as { stream?: { pipes?: unknown } }).stream;
-  const pipe: unknown = Array.isArray(stream?.pipes) ? stream.pipes[0] : undefined;
+  const stream: unknown = Reflect.get(worksheet, 'stream');
+  const pipe: unknown = isRecord(stream) && Array.isArray(stream.pipes) ? stream.pipes[0] : undefined;
   if (!isDrainablePipe(pipe)) {
     throw internalsChanged('the worksheet stream is not piped into a drainable zip entry');
   }
@@ -73,9 +77,9 @@ export async function waitForSheetDrain(worksheet: ExcelJS.Worksheet, signal: Ab
 }
 
 export function onArchiveError(workbook: StreamingWorkbook, listener: (error: Error) => void): void {
-  const zip = (workbook as unknown as { zip?: { on?: unknown } }).zip;
-  if (typeof zip?.on !== 'function') {
+  const zip: unknown = Reflect.get(workbook, 'zip');
+  if (!isEventEmitter(zip)) {
     throw internalsChanged('WorkbookWriter.zip is not an event emitter');
   }
-  (zip as EventEmitter).on('error', listener);
+  zip.on('error', listener);
 }

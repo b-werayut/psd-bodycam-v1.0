@@ -303,10 +303,30 @@ it('rejects incomplete local DSS configuration before opening a connection', () 
 });
 
 it('maps undocumented start failures and rejects missing vendor audio details', () => {
-  expect(talkStartError({})).toMatchObject({ vendorCode: null, userMessage: TALK_MESSAGE.SYSTEM_ERROR });
+  expect(talkStartError({ code: 9999, desc: null })).toMatchObject({
+    vendorCode: 9999, userMessage: TALK_MESSAGE.SYSTEM_ERROR, message: 'FastAPI rejected start (code=9999)',
+  });
   expect(() => parseTalkStartData(null)).toThrow('FastAPI start response data is incomplete');
   expect(() => parseTalkStartData({ talkId: 42, uplinkSampleRate: 8000, downlinkSampleRate: 8000, frameMs: 40 }))
     .toThrow('FastAPI start response data is incomplete');
+});
+
+it.each([[{ reason: 'offline' }], [42], [null]])('start and stop keep the vendor code when desc is %j', async (desc) => {
+  startHandler = (res) => json(res, { code: 1001, desc, data: null });
+  stopHandler = (res) => json(res, { code: 5000, desc });
+
+  const error = await startError();
+  expect(error).toBeInstanceOf(TalkProviderError);
+  expect(error).toMatchObject({ vendorCode: 1001, userMessage: TALK_MESSAGE.DEVICE_NOT_READY });
+  await expect(makeProvider().stop(TALK_ID)).rejects.toMatchObject({ vendorCode: 5000, userMessage: TALK_MESSAGE.SYSTEM_ERROR });
+});
+
+it.each([['[]'], ['null'], ['"text"'], ['{"code":"1000"}']])('a reply of %s has no usable code and is a system error', async (body) => {
+  startHandler = (res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(body);
+  };
+  await expect(startError()).resolves.toMatchObject({ vendorCode: null, userMessage: TALK_MESSAGE.SYSTEM_ERROR });
 });
 
 it('reports a stop failure without a vendor description', async () => {

@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { hashPassword } from '../common/auth/password';
 import { describeRefusal, insertInitialAdmin, type InitialAdminResult } from './initial-admin';
 import { INITIAL_ADMIN_ENV, readInitialAdminEnv, type InitialAdminRequest } from './initial-admin-env';
+import { errorMessage } from '../common/errors/describe-error';
 
 const CONTEXT = 'InitialAdmin';
 const CONNECT_TIMEOUT_SECONDS = 10;
@@ -52,7 +53,7 @@ export async function createInitialAdminFromEnvOrExit(env: NodeJS.ProcessEnv = p
     outcome = await createInitialAdminFromEnv(env);
   } catch (error) {
     Logger.error(
-      `Not starting the process because the first SUPER_ADMIN cannot be created from ${INITIAL_ADMIN_ENV.password}: ${error instanceof Error ? error.message : String(error)}`,
+      `Not starting the process because the first SUPER_ADMIN cannot be created from ${INITIAL_ADMIN_ENV.password}: ${errorMessage(error)}`,
       CONTEXT,
     );
     process.exit(1);

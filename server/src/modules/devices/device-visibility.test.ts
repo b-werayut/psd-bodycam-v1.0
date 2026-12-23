@@ -22,10 +22,6 @@ describe('seesMissingDevices', () => {
   it('hides missing cameras from team scope even with org:manage', () => {
     expect(seesMissingDevices({ roleCode: 'TEAM_LEADER', permissions: ['org:manage'] })).toBe(false);
   });
-
-  it('hides missing cameras from an unknown role', () => {
-    expect(seesMissingDevices({ roleCode: 'GHOST', permissions: ['org:manage'] })).toBe(false);
-  });
 });
 
 describe('visibleDeviceCondition', () => {
@@ -46,8 +42,8 @@ describe('isMissingDevice', () => {
 });
 
 describe('hiddenFrom', () => {
-  const operator = { roleCode: 'OPERATOR', permissions: ['devices:read'] };
-  const admin = { roleCode: 'ADMIN', permissions: ['org:manage'] };
+  const operator = { roleCode: 'OPERATOR', permissions: ['devices:read'] } as const;
+  const admin = { roleCode: 'ADMIN', permissions: ['org:manage'] } as const;
 
   it('hides only a missing camera and only from a viewer who cannot see missing cameras', () => {
     expect(hiddenFrom(operator, missing)).toBe(true);

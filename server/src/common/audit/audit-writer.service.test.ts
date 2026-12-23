@@ -7,7 +7,7 @@ import { AuditWriterService } from './audit-writer.service';
 it('uses the request actor and clips metadata to the audit schema limits', async () => {
   const values = vi.fn().mockResolvedValue(undefined);
   const writer = new AuditWriterService({ insert: () => ({ values }) } as unknown as DrizzleDB);
-  const user = { id: 13n, username: 'u'.repeat(51), roleId: 4n, roleCode: 'VIEWER' };
+  const user = { id: 13n, username: 'u'.repeat(51), roleId: 4n, roleCode: 'VIEWER' as const };
   const context = {
     user,
     userId: 13n,

@@ -1,4 +1,5 @@
 import { haversineMeters } from '../../common/geo/haversine';
+import { itemAt } from '../../common/validation/present';
 
 export type RoutePoint = { at: Date; lat: number; lng: number };
 
@@ -22,10 +23,10 @@ export function staleRunAt(points: RoutePoint[], start: number, rules: StaleStar
     const landing = points[start + length];
     if (!landing) return 0;
     const run = points.slice(start, start + length);
-    if ((landing.at.getTime() - run[0].at.getTime()) / 1000 > rules.maxSeconds) return 0;
+    if ((landing.at.getTime() - itemAt(run, 0).at.getTime()) / 1000 > rules.maxSeconds) return 0;
     if (run.some((point) => metersBetween(point, landing) < rules.minDistanceM)) continue;
 
-    const last = run[run.length - 1];
+    const last = itemAt(run, run.length - 1);
     const jump = metersBetween(last, landing);
     const seconds = (landing.at.getTime() - last.at.getTime()) / 1000;
     if ((jump / seconds) * 3.6 < rules.minKph) continue;
@@ -51,7 +52,7 @@ export function confirmsStaleStartLanding(
     const start = landing - length;
     if (start < 0) return false;
     const startsSignal =
-      start === 0 ? firstIsDeviceStart : secondsBetween(points[start - 1].at, points[start].at) > gapSeconds;
+      start === 0 ? firstIsDeviceStart : secondsBetween(itemAt(points, start - 1).at, itemAt(points, start).at) > gapSeconds;
     if (startsSignal && staleRunAt(points, start, rules) === length) return true;
   }
   return false;

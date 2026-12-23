@@ -2,7 +2,9 @@ import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { DrizzleExecutor } from '../../../db/db.types';
 import { UserDevices, Users } from '../../../db/schema';
 import { streamUrlKey } from '../../streaming/url-seal';
-import { BINDING_TICKET_TTL_MS, credentialStamp, sealBindingTicket, type BindingPurpose, type Credentials } from './binding-ticket';
+import { BINDING_TICKET_TTL_MS, credentialStamp, sealBindingTicket, type BindingPurpose, type Credentials, type MobilePlatform } from './binding-ticket';
+import { present } from '../../../common/validation/present';
+import type { UserId } from '../../../db/ids';
 
 export type BoundDeviceView = { id: string; deviceName: string | null; platform: number; boundAt: string };
 
@@ -13,9 +15,9 @@ export type BindingRequired = {
   pinSet: boolean;
 };
 
-export type BindingDevice = { installationId: string; platform: number; deviceName?: string | null };
+export type BindingDevice = { installationId: string; platform: MobilePlatform; deviceName?: string | null };
 
-export async function boundDevicesOf(executor: DrizzleExecutor, userId: bigint): Promise<BoundDeviceView[]> {
+export async function boundDevicesOf(executor: DrizzleExecutor, userId: UserId): Promise<BoundDeviceView[]> {
   const rows = await executor
     .select({ id: UserDevices.Id, deviceName: UserDevices.DeviceName, platform: UserDevices.Platform, boundAt: UserDevices.BoundAt })
     .from(UserDevices)
@@ -25,11 +27,11 @@ export async function boundDevicesOf(executor: DrizzleExecutor, userId: bigint):
     id: r.id.toString(),
     deviceName: r.deviceName,
     platform: r.platform,
-    boundAt: (r.boundAt as Date).toISOString(),
+    boundAt: present(r.boundAt, 'bound time').toISOString(),
   }));
 }
 
-async function credentialsOf(executor: DrizzleExecutor, userId: bigint): Promise<Credentials> {
+async function credentialsOf(executor: DrizzleExecutor, userId: UserId): Promise<Credentials> {
   const [user] = await executor
     .select({ passwordHash: Users.PasswordHash, pinHash: Users.PinHash, azureObjectId: Users.AzureObjectId })
     .from(Users)
@@ -37,13 +39,13 @@ async function credentialsOf(executor: DrizzleExecutor, userId: bigint): Promise
   return user ?? { passwordHash: null, pinHash: null, azureObjectId: null };
 }
 
-export async function credentialStampOf(executor: DrizzleExecutor, userId: bigint): Promise<string> {
+export async function credentialStampOf(executor: DrizzleExecutor, userId: UserId): Promise<string> {
   return credentialStamp(await credentialsOf(executor, userId));
 }
 
 export async function bindingRequiredFor(
   executor: DrizzleExecutor,
-  userId: bigint,
+  userId: UserId,
   device: BindingDevice,
   purpose: BindingPurpose,
   now: Date = new Date(),

@@ -1,3 +1,4 @@
+import { ROLE_CODES, type RoleCode } from '../../../common/auth/permission-catalog';
 import { describe, expect, it } from 'vitest';
 import {
   formatSetupCode,
@@ -43,8 +44,8 @@ describe('setup code', () => {
   });
 
   it('applies to web roles except SUPER_ADMIN', () => {
-    expect(['ADMIN', 'OPERATOR', 'VIEWER'].map(setupCodeApplies)).toEqual([true, true, true]);
-    expect(['SUPER_ADMIN', 'TEAM_LEADER', 'UNKNOWN'].map(setupCodeApplies)).toEqual([false, false, false]);
+    expect(ROLE_CODES.filter(setupCodeApplies)).toEqual(['ADMIN', 'OPERATOR', 'VIEWER']);
+    expect(setupCodeApplies('UNKNOWN' as RoleCode)).toBe(false);
   });
 
   const now = new Date('2026-12-16T00:00:00Z');
@@ -64,7 +65,7 @@ describe('setup code', () => {
 describe('setup code request', () => {
   const now = new Date('2026-12-17T10:00:00Z');
   const ago = (ms: number) => new Date(now.getTime() - ms);
-  const web = { roleCode: 'OPERATOR', active: true, requestedAt: null };
+  const web = { roleCode: 'OPERATOR' as const, active: true, requestedAt: null };
 
   it('lists the web roles a request applies to', () => expect(setupCodeRoles()).toEqual(['ADMIN', 'OPERATOR', 'VIEWER']));
 

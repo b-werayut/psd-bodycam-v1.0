@@ -1,6 +1,7 @@
 import { Queue, type QueueOptions } from 'bullmq';
 import IORedis from 'ioredis';
 import { databaseName } from '../redis/cache-key';
+import type { AuthCodeRequestId, NotificationId } from '../../db/ids';
 
 export const BOOKING_INBOX = 'booking-inbox';
 
@@ -22,11 +23,11 @@ export const NOTIFICATION_PUSH = 'notification-push';
 
 export type NotificationPushJob = { notificationId: string } | { authCodeRequestId: string };
 
-export function notificationPushJobId(notificationId: bigint | string): string {
+export function notificationPushJobId(notificationId: NotificationId | string): string {
   return `${NOTIFICATION_PUSH}-${notificationId}`;
 }
 
-export function authCodePushJobId(requestId: bigint | string): string {
+export function authCodePushJobId(requestId: AuthCodeRequestId | string): string {
   return `auth-code-push-${requestId}`;
 }
 

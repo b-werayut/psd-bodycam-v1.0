@@ -3,13 +3,15 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { AuditLogs } from '../../db/schema.partitioned';
 import { getContext } from '../context/request-context';
+import type { UserId } from '../../db/ids';
+import { errorMessage } from '../errors/describe-error';
 
 export type AuditEntry = {
   action: string;
   result: 1 | 2;
   resourceType?: string | null;
   resourceId?: bigint | null;
-  userId?: bigint | null;
+  userId?: UserId | null;
   actorUsername?: string | null;
   actorRole?: string | null;
   changes?: unknown;
@@ -46,7 +48,7 @@ export class AuditWriterService {
         CorrelationId: ctx?.correlationId ?? null,
       });
     } catch (error) {
-      this.logger.error(`Failed to write AuditLogs (${entry.action}): ${error instanceof Error ? error.message : error}`);
+      this.logger.error(`Failed to write AuditLogs (${entry.action}): ${errorMessage(error)}`);
     }
   }
 }

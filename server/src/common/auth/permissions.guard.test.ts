@@ -51,6 +51,14 @@ describe('PermissionsGuard', () => {
     expect(insert).not.toHaveBeenCalled();
   });
 
+  it('denies a role outside the catalog on a route that is not team scoped, whatever it was granted', async () => {
+    const stranger = { ...teamLeader, roleCode: 'DISPATCHER' };
+    const { guard, context, insert } = fixture({ method: 'GET', url: '/work-orders', user: stranger });
+
+    await expect(guard.canActivate(context)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ changes: { deniedReason: 'team-scope' } }));
+  });
+
   it('audits a denial with the request url when the original url is not set', async () => {
     const { guard, context, insert } = fixture({ method: 'GET', url: '/work-orders', user: teamLeader });
 

@@ -60,3 +60,13 @@ it('rejects signed tokens without a subject and treats missing permissions as em
   await expect(verifyAccessToken(await signClaims({ sub: '42', username: 'fixture', roleId: '3', roleCode: 'OPERATOR' }), env))
     .resolves.toMatchObject({ sub: '42', permissions: [] });
 });
+
+it('rejects a signed token without a catalog role and drops permissions outside the catalog', async () => {
+  const signer = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+  const signClaims = (claims: JWTPayload) => new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setExpirationTime('5m').sign(signer);
+  const claims = { sub: '42', username: 'fixture', roleId: '3', roleCode: 'OPERATOR', permissions: ['tracking:view', 'devices:manage', 7] };
+  for (const roleCode of [undefined, 'DISPATCHER', 5]) {
+    await expect(verifyAccessToken(await signClaims({ ...claims, roleCode }), env)).resolves.toBeNull();
+  }
+  await expect(verifyAccessToken(await signClaims(claims), env)).resolves.toMatchObject({ permissions: ['tracking:view'] });
+});

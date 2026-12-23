@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias, type PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { AuthUser } from '../../common/auth/auth-user';
+import type { RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import { paged, type Paged } from '../../common/http/paged';
 import { DRIZZLE } from '../../db/db.constants';
@@ -11,6 +12,8 @@ import { AlertPublisher } from './alert-publisher.service';
 import { ALERT_STATUS, visibleAlertTypes } from './alert-types';
 import { toAlertRow, type AlertActor, type AlertRecord, type AlertRow } from './alert.view';
 import type { QueryAlertsDto } from './dto/query-alerts.dto';
+import { firstRow } from '../../common/validation/present';
+import type { AlertId, DeviceId } from '../../db/ids';
 
 const ID_PATTERN = /^[1-9]\d{0,17}$/;
 
@@ -45,13 +48,13 @@ const recordColumns = {
 } as const;
 
 type RecordRow = {
-  id: bigint;
+  id: AlertId;
   alertType: number;
   severity: number;
   status: number;
   title: string | null;
   message: string | null;
-  deviceId: bigint | null;
+  deviceId: DeviceId | null;
   deviceCode: string | null;
   deviceName: string | null;
   occurredAt: Date;
@@ -59,20 +62,20 @@ type RecordRow = {
   ackUsername: string | null;
   ackFirstName: string | null;
   ackLastName: string | null;
-  ackRoleCode: string | null;
+  ackRoleCode: RoleCode | null;
   resolvedAt: Date | null;
   resolveUsername: string | null;
   resolveFirstName: string | null;
   resolveLastName: string | null;
-  resolveRoleCode: string | null;
+  resolveRoleCode: RoleCode | null;
 };
 
 const actor = (
   username: string | null,
   firstName: string | null,
   lastName: string | null,
-  roleCode: string | null,
-): AlertActor => (username === null ? null : { username, firstName, lastName, roleCode: roleCode ?? '' });
+  roleCode: RoleCode | null,
+): AlertActor => (username === null ? null : { username, firstName, lastName, roleCode });
 
 const toRecord = (row: RecordRow): AlertRecord => ({
   id: row.id,
@@ -105,7 +108,7 @@ export class AlertsService {
       inArray(Alerts.AlertType, types),
       query.status === undefined ? undefined : eq(Alerts.Status, query.status),
     );
-    const [[{ total }], rows] = await Promise.all([
+    const [totals, rows] = await Promise.all([
       this.db.select({ total: count() }).from(Alerts).where(where),
       this.records(where)
         .orderBy(desc(Alerts.OccurredAt), desc(Alerts.Id))
@@ -114,7 +117,7 @@ export class AlertsService {
     ]);
     return paged(
       rows.map((row) => toAlertRow(toRecord(row), viewer)),
-      total,
+      firstRow(totals).total,
       query.page,
       query.pageSize,
     );
@@ -123,13 +126,13 @@ export class AlertsService {
   async counts(viewer: AuthUser): Promise<{ new: number; acknowledged: number }> {
     const types = visibleAlertTypes(viewer.roleCode);
     if (!types.length) return { new: 0, acknowledged: 0 };
-    const [row] = await this.db
+    const row = firstRow(await this.db
       .select({
         new: sql<number>`count(*) filter (where ${Alerts.Status} = ${ALERT_STATUS.NEW})::int`,
         acknowledged: sql<number>`count(*) filter (where ${Alerts.Status} = ${ALERT_STATUS.ACKNOWLEDGED})::int`,
       })
       .from(Alerts)
-      .where(inArray(Alerts.AlertType, types));
+      .where(inArray(Alerts.AlertType, types)));
     return { new: row.new, acknowledged: row.acknowledged };
   }
 

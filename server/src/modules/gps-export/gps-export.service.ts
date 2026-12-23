@@ -17,6 +17,8 @@ import { exportNotFound, resolveReadyFile, userHasLiveGrant } from '../evidence-
 import { streamUrlKey } from '../streaming/url-seal';
 import type { RequestGpsExportDto } from './dto/request-gps-export.dto';
 import { GPS_EXPORT_STATUS, GPS_EXPORT_TTL_MS, byDeviceCode, parseExportDays, parseExportInstants } from './gps-export-rules';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId, GpsExportId } from '../../db/ids';
 
 type ExportRow = typeof GpsExports.$inferSelect;
 
@@ -81,7 +83,7 @@ export class GpsExportService {
 
   async request(user: AuthUser, dto: RequestGpsExportDto): Promise<GpsExportView> {
     const range = requestRange(dto);
-    const wanted = dto.deviceIds.map((id) => BigInt(id));
+    const wanted: DeviceId[] = dto.deviceIds.map((id) => BigInt(id));
     const devices = await this.db
       .select({ deviceId: Devices.Id, code: Devices.DeviceCode })
       .from(Devices)
@@ -122,7 +124,7 @@ export class GpsExportService {
           throw new AppException(400, 'GPS_EXPORT_NO_DATA', 'ไม่พบข้อมูล GPS ของกล้องที่เลือกในช่วงเวลานี้');
         }
       }
-      const [created] = await tx
+      const created = firstRow(await tx
         .insert(GpsExports)
         .values({
           DeviceIds: deviceIds,
@@ -132,7 +134,7 @@ export class GpsExportService {
           EndAt: range.endAt,
           RequestedBy: user.id,
         })
-        .returning();
+        .returning());
       return created;
     });
 
@@ -140,7 +142,7 @@ export class GpsExportService {
     return toView(row);
   }
 
-  private async enqueue(id: bigint): Promise<void> {
+  private async enqueue(id: GpsExportId): Promise<void> {
     try {
       if (!this.queue) throw new Error('queue not configured because REDIS_URL is missing');
       await this.queue.add('export', { exportId: String(id) }, { jobId: gpsExportJobId(id) });
@@ -159,7 +161,7 @@ export class GpsExportService {
         inArray(GpsExports.Status, PENDING_STATUSES),
       ),
     );
-    const [{ total }] = await this.db.select({ total: count() }).from(GpsExports).where(where);
+    const { total } = firstRow(await this.db.select({ total: count() }).from(GpsExports).where(where));
     const rows = await this.db
       .select()
       .from(GpsExports)
@@ -170,11 +172,11 @@ export class GpsExportService {
     return paged(rows.map(toView), Number(total), page, pageSize);
   }
 
-  async get(user: AuthUser, id: bigint): Promise<GpsExportView> {
+  async get(user: AuthUser, id: GpsExportId): Promise<GpsExportView> {
     return toView(await this.ownRow(user, id));
   }
 
-  async issueTicket(user: AuthUser, id: bigint): Promise<{ url: string; fileName: string }> {
+  async issueTicket(user: AuthUser, id: GpsExportId): Promise<{ url: string; fileName: string }> {
     const row = await this.ownRow(user, id);
     const file = await this.readyFile(row);
     const ticket = sealDownloadTicket(
@@ -196,7 +198,7 @@ export class GpsExportService {
     return { absolutePath: file.absolutePath, fileName: opened.fileName };
   }
 
-  private async ownRow(user: AuthUser, id: bigint): Promise<ExportRow> {
+  private async ownRow(user: AuthUser, id: GpsExportId): Promise<ExportRow> {
     const [row] = await this.db
       .select()
       .from(GpsExports)

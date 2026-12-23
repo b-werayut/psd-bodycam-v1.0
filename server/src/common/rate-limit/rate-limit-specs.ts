@@ -1,3 +1,5 @@
+import type { UserId } from '../../db/ids';
+
 export type RateLimitName =
   | 'auth-login'
   | 'auth-sso'
@@ -38,7 +40,7 @@ export function rateLimitSpec(name: RateLimitName, env: NodeJS.ProcessEnv): Rate
   return SPECS[name](env);
 }
 
-export function rateLimitKey(name: RateLimitName, ip: string | undefined, userId?: bigint): string {
+export function rateLimitKey(name: RateLimitName, ip: string | undefined, userId?: UserId): string {
   if (userId !== undefined) return `${name}:user:${userId}`;
   return `${name}:ip:${ip || 'unknown'}`;
 }

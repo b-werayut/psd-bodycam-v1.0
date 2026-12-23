@@ -1,12 +1,11 @@
 import { isNull, type SQL } from 'drizzle-orm';
-import { ROLE_SCOPE, type RoleCode } from '../../common/auth/permission-catalog';
+import { holdsPermission, isTeamScoped, type PermissionHolder } from '../../common/auth/permission-catalog';
 import { Devices } from '../../db/schema';
 
-export type DeviceViewer = { roleCode: string; permissions: readonly string[] };
+export type DeviceViewer = PermissionHolder;
 
 export function seesMissingDevices(viewer: DeviceViewer): boolean {
-  if (viewer.roleCode === 'SUPER_ADMIN') return true;
-  return ROLE_SCOPE[viewer.roleCode as RoleCode] === 'all' && viewer.permissions.includes('org:manage');
+  return !isTeamScoped(viewer.roleCode) && holdsPermission(viewer, 'org:manage');
 }
 
 export function notMissingDevice(): SQL {

@@ -1,4 +1,5 @@
 import type { VendorDevice } from '../../common/dss/dss-client';
+import type { DeviceId } from '../../db/ids';
 
 const MAX_DEVICE_CODE = 30;
 const MAX_NAME = 200;
@@ -6,7 +7,7 @@ const MAX_SERIAL_NO = 100;
 const MAX_MODEL = 100;
 
 export type LocalDeviceRow = {
-  id: bigint;
+  id: DeviceId;
   deviceCode: string;
   vendorDeviceId: string;
   name: string | null;
@@ -28,10 +29,10 @@ export type SyncCreate = {
 
 export type SyncPlan = {
   creates: SyncCreate[];
-  updates: { id: bigint; patch: { Name?: string; SerialNo?: string; Model?: string } }[];
+  updates: { id: DeviceId; patch: { Name?: string; SerialNo?: string; Model?: string } }[];
   skips: { vendorDeviceId: string; reason: SyncSkipReason; message: string }[];
-  missingAtVendor: { id: bigint; deviceCode: string }[];
-  seenIds: bigint[];
+  missingAtVendor: { id: DeviceId; deviceCode: string }[];
+  seenIds: DeviceId[];
   unchanged: number;
 };
 

@@ -1,11 +1,13 @@
+import { itemAt } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
 export type UsageSession = {
-  deviceId: bigint;
+  deviceId: DeviceId;
   startedAt: Date;
   endedAt: Date | null;
 };
 
 export type UsageDay = { date: string; usageSeconds: number; camerasUsed: number; sessions: number };
-export type DeviceUsage = { deviceId: bigint; usageSeconds: number; sessions: number };
+export type DeviceUsage = { deviceId: DeviceId; usageSeconds: number; sessions: number };
 
 const BANGKOK_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
@@ -40,7 +42,7 @@ export function usageByDay(
   const days = windows.map((w) => {
     const fromMs = w.from.getTime();
     const toMs = Math.min(w.to.getTime(), nowMs);
-    const perDay = new Map<bigint, number>();
+    const perDay = new Map<DeviceId, number>();
     let totalMs = 0;
     let count = 0;
 
@@ -62,9 +64,9 @@ export function usageByDay(
     };
   });
 
-  const windowStartMs = windows[0].from.getTime();
-  const windowEndMs = Math.min(windows[windows.length - 1].to.getTime(), nowMs);
-  const perDeviceMap = new Map<bigint, { ms: number; sessions: number }>();
+  const windowStartMs = itemAt(windows, 0).from.getTime();
+  const windowEndMs = Math.min(itemAt(windows, windows.length - 1).to.getTime(), nowMs);
+  const perDeviceMap = new Map<DeviceId, { ms: number; sessions: number }>();
   // Each session overlaps the whole window once, even when it spans several days.
   let totalSessions = 0;
   for (const s of sessions) {

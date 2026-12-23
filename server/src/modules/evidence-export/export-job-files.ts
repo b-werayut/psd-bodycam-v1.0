@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import type { DrizzleDB } from '../../db/db.types';
 import { evidenceStorage } from './evidence-storage';
 import { markExportExpired, type ExportJobKind } from './export-job-store';
+import { errorCodeOf, errorName } from '../../common/errors/describe-error';
 
 export const STALE_PART_MS = 3_600_000;
 
 function errorCode(error: unknown): string {
-  return (error as NodeJS.ErrnoException | null)?.code ?? (error instanceof Error ? error.name : 'error');
+  return errorCodeOf(error) ?? errorName(error);
 }
 
 export async function removeFileLogged(path: string, logger: Logger, what: string): Promise<boolean> {

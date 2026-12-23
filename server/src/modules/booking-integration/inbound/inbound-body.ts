@@ -1,39 +1,44 @@
+import { present } from '../../../common/validation/present';
+import { isRecord } from '../../../common/validation/record';
+
 export type InboundSiteV1 = {
-  name?: string;
-  address?: string;
-  lat?: number;
-  lng?: number;
+  name?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   [extra: string]: unknown;
 };
 
 export type InboundJobV1 = {
   jobId: string;
   status: string;
-  version?: number;
-  updatedAt?: string;
-  jobNo?: string;
-  doNo?: string;
-  shNo?: string;
-  title?: string;
-  teamRef?: string;
-  leaderRef?: string;
-  scheduledDate?: string;
-  plannedStartAt?: string;
-  plannedEndAt?: string;
+  version?: number | null;
+  updatedAt?: string | null;
+  jobNo?: string | null;
+  doNo?: string | null;
+  shNo?: string | null;
+  title?: string | null;
+  teamRef?: string | null;
+  leaderRef?: string | null;
+  scheduledDate?: string | null;
+  plannedStartAt?: string | null;
+  plannedEndAt?: string | null;
   checkInAt?: string | null;
   checkOutAt?: string | null;
-  deviceRefs?: string[];
+  deviceRefs?: string[] | null;
   site?: InboundSiteV1 | null;
   [extra: string]: unknown;
 };
 
 export type InboundEnvelopeV1 = {
-  eventId?: string;
-  eventType?: string;
-  occurredAt?: string;
+  eventId?: string | null;
+  eventType?: string | null;
+  occurredAt?: string | null;
   job: InboundJobV1;
   [extra: string]: unknown;
 };
+
+type EnvelopeDraft = { job: Record<string, unknown>; [extra: string]: unknown };
 
 export type InboundIssue = { field: string; issue: string };
 
@@ -44,7 +49,6 @@ export type InboundValidation =
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isIsoWithOffset = (v: string) => ISO_WITH_OFFSET.test(v) && !Number.isNaN(Date.parse(v));
 
 function isRealDate(v: string): boolean {
@@ -88,12 +92,16 @@ class Checker {
 }
 
 export function validateInboundBody(body: unknown): InboundValidation {
-  if (!isObject(body)) return { ok: false, details: [{ field: 'body', issue: 'ต้องเป็น JSON object' }] };
-  if (!isObject(body.job)) return { ok: false, details: [{ field: 'job', issue: 'ต้องมี job เป็น object' }] };
+  if (!isRecord(body)) return { ok: false, details: [{ field: 'body', issue: 'ต้องเป็น JSON object' }] };
+  if (!isRecord(body.job)) return { ok: false, details: [{ field: 'job', issue: 'ต้องมี job เป็น object' }] };
 
-  const value = { ...body, job: { ...body.job } } as Record<string, unknown> & { job: Record<string, unknown> };
-  const job = value.job;
+  const value = { ...body, job: { ...body.job } };
   const c = new Checker();
+  return isInboundEnvelope(value, c) ? { ok: true, value } : { ok: false, details: c.issues };
+}
+
+function isInboundEnvelope(value: EnvelopeDraft, c: Checker): value is InboundEnvelopeV1 {
+  const { job } = value;
 
   c.str(value, 'eventId', '', 200);
   c.str(value, 'eventType', '', 50);
@@ -139,7 +147,7 @@ export function validateInboundBody(body: unknown): InboundValidation {
   }
 
   if (job.site !== undefined && job.site !== null) {
-    if (!isObject(job.site)) c.fail('job.site', 'ต้องเป็น object');
+    if (!isRecord(job.site)) c.fail('job.site', 'ต้องเป็น object');
     else {
       const site = { ...job.site };
       job.site = site;
@@ -150,13 +158,12 @@ export function validateInboundBody(body: unknown): InboundValidation {
     }
   }
 
-  if (c.issues.length > 0) return { ok: false, details: c.issues };
-  return { ok: true, value: value as InboundEnvelopeV1 };
+  return c.issues.length === 0;
 }
 
 export function externalEventIdOf(env: InboundEnvelopeV1): string {
   if (typeof env.eventId === 'string' && env.eventId.length > 0) return env.eventId;
   const { jobId, version, updatedAt } = env.job;
   if (version !== undefined && version !== null) return `${jobId}:${version}`;
-  return `${jobId}:${new Date(updatedAt as string).toISOString()}`;
+  return `${jobId}:${new Date(present(updatedAt, 'updatedAt')).toISOString()}`;
 }

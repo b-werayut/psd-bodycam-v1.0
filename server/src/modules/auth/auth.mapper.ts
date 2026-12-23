@@ -1,4 +1,5 @@
 import type { PermissionCode, RoleCode } from '../../common/auth/permission-catalog';
+import type { RoleId, UserId } from '../../db/ids';
 
 export type AuthUserView = {
   id: string;
@@ -13,13 +14,13 @@ export type AuthUserView = {
 };
 
 export type UserWithRole = {
-  Id: bigint;
+  Id: UserId;
   Username: string;
   FirstName: string;
   LastName: string;
   Email: string | null;
-  RoleId: bigint;
-  RoleCode: string;
+  RoleId: RoleId;
+  RoleCode: RoleCode;
   RoleName: string;
   HasPassword: boolean;
 };
@@ -31,7 +32,7 @@ export function toAuthUserView(user: UserWithRole, permissions: PermissionCode[]
     firstName: user.FirstName,
     lastName: user.LastName,
     email: user.Email,
-    roleCode: user.RoleCode as RoleCode,
+    roleCode: user.RoleCode,
     roleName: user.RoleName,
     permissions,
     hasPassword: user.HasPassword,

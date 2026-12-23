@@ -10,6 +10,7 @@ import { parseJobId } from '../../common/queue/parse-job-id';
 import { queueConnection, queuePrefix } from '../../common/queue/queue.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { failStuckExports, queuedExportIds, type ExportJobKind } from './export-job-store';
+import { errorName } from '../../common/errors/describe-error';
 
 const CLOSE_TIMEOUT_MS = 10_000;
 const LOCK_DURATION_MS = 120_000;
@@ -33,7 +34,7 @@ export async function requeueExports(
       await queue.add('export', { exportId: String(id) }, { jobId: kind.jobId(id) });
       added += 1;
     } catch (error) {
-      logger.warn(`Could not re-enqueue ${kind.label} ${id}: ${error instanceof Error ? error.name : 'error'}`);
+      logger.warn(`Could not re-enqueue ${kind.label} ${id}: ${errorName(error)}`);
     }
   }
   return added;
@@ -71,7 +72,7 @@ export abstract class ExportJobWorker implements OnApplicationBootstrap, BeforeA
       this.worker = worker;
     }
     await this.recoverOnStart().catch((err: unknown) =>
-      this.logger.warn(`Recovery of ${this.kind.label}s failed: ${err instanceof Error ? err.name : 'error'}`),
+      this.logger.warn(`Recovery of ${this.kind.label}s failed: ${errorName(err)}`),
     );
   }
 

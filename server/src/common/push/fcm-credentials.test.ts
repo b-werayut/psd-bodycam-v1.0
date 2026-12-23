@@ -73,3 +73,7 @@ describe('resolveFcmCredentials', () => {
     expect(() => resolveFcmCredentials({})).toThrow(/FCM_SERVICE_ACCOUNT_FILE/);
   });
 });
+
+it.each(['null', '42', '["a"]'])('JSON %s that is not an object names its source', (raw) => {
+  expect(() => resolveFcmCredentials({ FCM_SERVICE_ACCOUNT_JSON: raw })).toThrow('FCM_SERVICE_ACCOUNT_JSON is not a JSON object');
+});

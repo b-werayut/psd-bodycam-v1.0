@@ -1,4 +1,6 @@
+import { holdsPermission, isSuperAdmin, type PermissionHolder, type RoleCode } from '../../common/auth/permission-catalog';
 import { ALERT_STATUS } from './alert-types';
+import type { AlertId, DeviceId } from '../../db/ids';
 
 export const SUPER_ADMIN_ACTOR_LABEL = 'ทีมผู้พัฒนาระบบ';
 
@@ -6,21 +8,21 @@ export type AlertActor = {
   firstName: string | null;
   lastName: string | null;
   username: string;
-  roleCode: string;
+  roleCode: RoleCode | null;
 } | null;
 
-export type AlertViewer = { roleCode: string; permissions: readonly string[] };
+export type AlertViewer = PermissionHolder;
 
 export type AlertAction = 'acknowledge' | 'resolve';
 
 export type AlertRecord = {
-  id: bigint;
+  id: AlertId;
   alertType: number;
   severity: number;
   status: number;
   title: string | null;
   message: string | null;
-  deviceId: bigint | null;
+  deviceId: DeviceId | null;
   deviceCode: string | null;
   deviceName: string | null;
   occurredAt: Date;
@@ -47,17 +49,15 @@ export type AlertRow = {
   availableActions: AlertAction[];
 };
 
-const isSuperAdmin = (viewer: AlertViewer) => viewer.roleCode === 'SUPER_ADMIN';
-
 export function actorName(actor: AlertActor, viewer: AlertViewer): { name: string } | null {
   if (!actor) return null;
-  if (actor.roleCode === 'SUPER_ADMIN' && !isSuperAdmin(viewer)) return { name: SUPER_ADMIN_ACTOR_LABEL };
+  if (isSuperAdmin(actor.roleCode) && !isSuperAdmin(viewer.roleCode)) return { name: SUPER_ADMIN_ACTOR_LABEL };
   const fullName = [actor.firstName, actor.lastName].filter(Boolean).join(' ').trim();
   return { name: fullName || actor.username };
 }
 
 export function alertActions(status: number, viewer: AlertViewer): AlertAction[] {
-  if (!isSuperAdmin(viewer) && !viewer.permissions.includes('alerts:manage')) return [];
+  if (!holdsPermission(viewer, 'alerts:manage')) return [];
   if (status === ALERT_STATUS.NEW) return ['acknowledge', 'resolve'];
   if (status === ALERT_STATUS.ACKNOWLEDGED) return ['resolve'];
   return [];

@@ -3,17 +3,7 @@ import { hashPassword } from '../../common/auth/password';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
-import {
-  bearerFor,
-  bootHttpContext,
-  createTestUsers,
-  dropTestUsers,
-  eventually,
-  noTeamGps,
-  recordingGateway,
-  resetDevices,
-  type HttpContext,
-} from '../../test/int-helpers';
+import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, eventually, noTeamGps, recordingGateway, resetDevices, type HttpContext, withGrants } from '../../test/int-helpers';
 import { DeviceSyncService } from '../devices/device-sync.service';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { GpsIngestService } from './gps-ingest.service';
@@ -35,19 +25,18 @@ const shiftNorth = (lat: number, meters: number) => lat + meters / 110_540;
 beforeAll(async () => {
   ctx = await bootHttpContext();
   await resetDevices(ctx.sql);
-  await ctx.sql`insert into "Roles" ("Code", "Name") values ('T9_NOPERM', 'ไม่มีสิทธิ์') on conflict ("Code") do nothing`;
   await createTestUsers(
     ctx.sql,
     [
       { username: `${PREFIX}viewer`, role: 'VIEWER' },
       { username: `${PREFIX}admin`, role: 'ADMIN' },
-      { username: `${PREFIX}noperm`, role: 'T9_NOPERM' },
+      { username: `${PREFIX}noperm`, role: 'VIEWER' },
     ],
     await hashPassword(PASSWORD),
   );
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
   admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
-  noPerm = await bearerFor(ctx.http, `${PREFIX}noperm`, PASSWORD);
+  noPerm = await withGrants(ctx.sql, 'VIEWER', [], () => bearerFor(ctx.http, `${PREFIX}noperm`, PASSWORD));
 
   await ctx.app.get(DeviceSyncService).syncOnce();
   const [row] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = 'SIM-0001'`;
@@ -75,7 +64,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await resetDevices(ctx.sql);
   await dropTestUsers(ctx.sql, [`${PREFIX}%`]);
-  await ctx.sql`delete from "Roles" where "Code" = 'T9_NOPERM'`;
   await ctx.close();
 });
 

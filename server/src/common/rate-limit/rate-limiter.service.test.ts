@@ -38,3 +38,12 @@ describe('RateLimiterService', () => {
     expect(warn).toHaveBeenCalledWith('Counting rate limit in Redis failed, so the request is allowed: Redis unavailable');
   });
 });
+
+it('allows the request when Redis answers the counter script with something else than a list', async () => {
+  const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  const evaluate = vi.fn().mockResolvedValue('OK');
+  const service = new RateLimiterService({ isReady: true, eval: evaluate } as unknown as RedisClientType);
+
+  await expect(service.hit('login', 3, 60)).resolves.toEqual({ allowed: true, count: 0, retryAfterSeconds: 0 });
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('unexpected reply to the counter script'));
+});

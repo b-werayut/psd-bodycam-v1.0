@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import { AuditWriterService } from '../../../common/audit/audit-writer.service';
 import { normalizeUsername } from '../../../common/auth/username';
+import type { RoleCode } from '../../../common/auth/permission-catalog';
 import { AppException } from '../../../common/errors/app-exception';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB, DrizzleTx } from '../../../db/db.types';
@@ -11,6 +12,8 @@ import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { emitUsersChanged } from '../user-events';
 import { SetupCodeRequestPublisher, type SetupCodeRequestedEvent } from './setup-code-request.publisher';
 import { SETUP_CODE_REQUEST_VISIBLE_MS, setupCodeRequestSkip, setupCodeRoles, type SetupCodeRequestSkip } from './setup-code';
+import { present } from '../../../common/validation/present';
+import type { UserId } from '../../../db/ids';
 
 export type SetupCodeRequestView = {
   userId: string;
@@ -21,11 +24,11 @@ export type SetupCodeRequestView = {
 };
 
 type Requester = {
-  Id: bigint;
+  Id: UserId;
   Username: string;
   FirstName: string;
   LastName: string;
-  RoleCode: string;
+  RoleCode: RoleCode;
   Status: number;
   SetupCodeRequestedAt: Date | null;
 };
@@ -90,11 +93,11 @@ export class SetupCodeRequestService {
       username: r.Username,
       displayName: displayNameOf(r),
       roleName: r.RoleName,
-      requestedAt: (r.SetupCodeRequestedAt as Date).toISOString(),
+      requestedAt: present(r.SetupCodeRequestedAt, 'setup code request time').toISOString(),
     }));
   }
 
-  async dismiss(userId: bigint): Promise<bigint> {
+  async dismiss(userId: UserId): Promise<UserId> {
     const target = this.db
       .select({ id: Users.Id })
       .from(Users)

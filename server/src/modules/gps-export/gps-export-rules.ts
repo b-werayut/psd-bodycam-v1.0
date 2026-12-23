@@ -1,6 +1,8 @@
 import { AppException } from '../../common/errors/app-exception';
 import { EXPORT_JOB_STATUS } from '../evidence-export/export-job-status';
 import { retentionCutoffs } from '../retention/retention-rules';
+import { itemAt } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
 
 export const GPS_EXPORT_STATUS = EXPORT_JOB_STATUS;
 export const GPS_EXPORT_MAX_DEVICES = 30;
@@ -154,7 +156,7 @@ export function gpsExportFileName(input: {
 }): string {
   const span = `${input.fromDate.replace(/-/g, '')}-${input.toDate.replace(/-/g, '')}`;
   if (input.deviceCodes.length === 1) {
-    const code = Array.from(input.deviceCodes[0])
+    const code = Array.from(itemAt(input.deviceCodes, 0))
       .map((char) => (ASCII_FILE_CHARS.test(char) ? char : '-'))
       .join('')
       .replace(/-+/g, '-')
@@ -166,7 +168,7 @@ export function gpsExportFileName(input: {
   return `gps-history_${span}.xlsx`;
 }
 
-export function byDeviceCode(a: { code: string; deviceId: bigint }, b: { code: string; deviceId: bigint }): number {
+export function byDeviceCode(a: { code: string; deviceId: DeviceId }, b: { code: string; deviceId: DeviceId }): number {
   if (a.code !== b.code) return a.code < b.code ? -1 : 1;
   return Number(a.deviceId - b.deviceId);
 }

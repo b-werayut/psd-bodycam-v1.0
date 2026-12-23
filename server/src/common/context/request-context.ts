@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AuthUserLike } from '../auth/auth-user';
+import type { UserId } from '../../db/ids';
 
 export interface RequestContext {
   correlationId: string;
-  userId?: bigint;
+  userId?: UserId;
   user?: AuthUserLike;
   ip?: string;
   userAgent?: string;
@@ -14,11 +15,16 @@ export const requestContext = new AsyncLocalStorage<RequestContext>();
 
 export const getContext = (): RequestContext | undefined => requestContext.getStore();
 
-export const getUserId = (): bigint | undefined => requestContext.getStore()?.userId;
+export const getUserId = (): UserId | undefined => requestContext.getStore()?.userId;
 
 export const getCurrentUser = (): AuthUserLike | undefined => requestContext.getStore()?.user;
 
 export const getCorrelationId = (): string | undefined => requestContext.getStore()?.correlationId;
+
+export function correlationIdOf(res: { getHeader?: (name: string) => unknown }): string {
+  const id = getCorrelationId() ?? res.getHeader?.('X-Correlation-Id');
+  return typeof id === 'string' ? id : 'unknown';
+}
 
 const VALID_CORRELATION_ID = /^[A-Za-z0-9-]{8,64}$/;
 

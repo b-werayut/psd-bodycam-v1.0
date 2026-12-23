@@ -10,6 +10,9 @@ import {
   splitByUpperBound,
   type RetentionCutoffs,
 } from './retention-rules';
+import { isRecord } from '../../common/validation/record';
+import { firstRow, present } from '../../common/validation/present';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type RetentionTableResult = {
   table: string;
@@ -146,9 +149,9 @@ async function deleteSessions(tx: DrizzleTx, ids: string[], stillDue: SQL): Prom
 }
 
 function reasonOf(error: unknown): string {
-  const cause = (error as { cause?: unknown } | null)?.cause;
+  const cause = isRecord(error) ? error.cause : null;
   if (cause instanceof Error) return cause.message;
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 }
 
 function describeCounts(counts: Record<string, number>): string {
@@ -169,7 +172,7 @@ function describeApplied(result: RetentionTableResult, elapsedMs: number): strin
 function addCascaded(result: RetentionTableResult, cascaded: BatchOutcome['cascaded']): void {
   if (!cascaded) return;
   const total: Record<string, number> = (result.cascaded ??= noCascade());
-  for (const [table, rows] of Object.entries(cascaded)) total[table] += rows;
+  for (const [table, rows] of Object.entries(cascaded)) total[table] = present(total[table], table) + rows;
 }
 
 @Injectable()
@@ -187,7 +190,7 @@ export class RetentionService {
   }
 
   private async run(mode: Mode): Promise<RetentionReport> {
-    const [clock] = await this.db.execute<{ now: string }>(sql`select now() as "now"`);
+    const clock = firstRow(await this.db.execute<{ now: string }>(sql`select now() as "now"`));
     const now = new Date(clock.now);
     const cutoffs = retentionCutoffs(now);
     const tables: RetentionTableResult[] = [];

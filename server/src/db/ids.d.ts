@@ -1,0 +1,21 @@
+export type IdOf<Table extends string> = bigint & { readonly __table?: Table };
+
+export type AlertId = IdOf<'Alerts'>;
+export type AuthCodeRequestId = IdOf<'AuthCodeRequests'>;
+export type BookingJobId = IdOf<'BookingJobs'>;
+export type DeviceId = IdOf<'Devices'>;
+export type EvidenceExportId = IdOf<'EvidenceExports'>;
+export type GpsExportId = IdOf<'GpsExports'>;
+export type InboxId = IdOf<'IntegrationInbox'>;
+export type NotificationId = IdOf<'Notifications'>;
+export type PermissionId = IdOf<'Permissions'>;
+export type PushTokenId = IdOf<'PushTokens'>;
+export type RefreshTokenId = IdOf<'RefreshTokens'>;
+export type RoleId = IdOf<'Roles'>;
+export type StreamingSessionId = IdOf<'StreamingSessions'>;
+export type TalkSessionId = IdOf<'TalkSessions'>;
+export type TeamId = IdOf<'Teams'>;
+export type TrackingSessionId = IdOf<'TrackingSessions'>;
+export type UserDeviceId = IdOf<'UserDevices'>;
+export type UserId = IdOf<'Users'>;
+export type WorkOrderId = IdOf<'WorkOrders'>;

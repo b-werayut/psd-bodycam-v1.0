@@ -1,3 +1,4 @@
+import { itemAt } from '../../common/validation/present';
 export type HlsSegment = { url: string; durationSeconds: number; sequence: number };
 
 export type HlsVariant = { url: string; bandwidth: number | null };
@@ -23,7 +24,7 @@ function attributes(line: string): Record<string, string> {
   const out: Record<string, string> = {};
   const body = line.slice(line.indexOf(':') + 1);
   for (const match of body.matchAll(ATTR)) {
-    out[match[1]] = match[2].replace(/^"|"$/g, '');
+    out[itemAt(match, 1)] = itemAt(match, 2).replace(/^"|"$/g, '');
   }
   return out;
 }
@@ -42,10 +43,11 @@ export function parsePlaylist(body: string, baseUrl: string): HlsPlaylist {
   if (lines.some((line) => line.startsWith('#EXT-X-STREAM-INF'))) {
     const variants: HlsVariant[] = [];
     for (let i = 0; i < lines.length; i += 1) {
-      if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
-      const uri = lines.slice(i + 1).find((line) => line && !line.startsWith('#'));
+      const line = itemAt(lines, i);
+      if (!line.startsWith('#EXT-X-STREAM-INF')) continue;
+      const uri = lines.slice(i + 1).find((next) => next && !next.startsWith('#'));
       if (!uri) continue;
-      const bandwidth = Number(attributes(lines[i]).BANDWIDTH);
+      const bandwidth = Number(attributes(line).BANDWIDTH);
       variants.push({
         url: resolveUrl(uri, baseUrl),
         bandwidth: Number.isFinite(bandwidth) ? bandwidth : null,
@@ -122,7 +124,7 @@ export function pickVariant(variants: HlsVariant[]): HlsVariant | null {
 }
 
 export function mergeSegments(known: HlsSegment[], fresh: HlsSegment[]): HlsSegment[] {
-  const last = known.length ? known[known.length - 1].sequence : -1;
+  const last = known.length ? itemAt(known, known.length - 1).sequence : -1;
   return [...known, ...fresh.filter((segment) => segment.sequence > last)];
 }
 

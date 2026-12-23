@@ -1,3 +1,5 @@
+import type { DeviceId } from '../../db/ids';
+
 type Env = Record<string, string | undefined>;
 
 export function databaseName(env: Env): string | null {
@@ -19,6 +21,6 @@ export function cacheKey(key: string, env: Env = process.env): string {
   return `${cachePrefix(env)}:${key}`;
 }
 
-export function deviceStatusCacheKey(deviceId: bigint | string, env: Env = process.env): string {
+export function deviceStatusCacheKey(deviceId: DeviceId | string, env: Env = process.env): string {
   return cacheKey(`device-status:${deviceId}`, env);
 }

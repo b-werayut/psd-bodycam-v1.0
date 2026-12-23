@@ -1,7 +1,8 @@
 import type { DisplayStatus } from './device-status-display.service';
+import type { DeviceId } from '../../db/ids';
 
 export type DeviceListRow = {
-  id: bigint;
+  id: DeviceId;
   deviceCode: string;
   vendorDeviceId: string;
   name: string | null;

@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events';
 import { Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { createClient } from 'redis';
-import type { Server } from 'socket.io';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RealtimeEmitterService } from './realtime-emitter.service';
 import { RedisIoAdapter } from './redis-io.adapter';
@@ -52,7 +51,7 @@ describe('RedisIoAdapter fallback', () => {
         publisher.emit('error', new Error('repeated error'));
       }
       await expect(connect).resolves.toBe(false);
-      const server = adapter.createIOServer(0) as Server;
+      const server = adapter.createIOServer(0) as Parameters<RedisIoAdapter['close']>[0];
       try {
         expect(server.of('/').adapter.constructor.name).toBe('Adapter');
       } finally {

@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import WebSocket, { type RawData } from 'ws';
 import { dssAuthorizationHeader, dssRequest } from '../../../common/dss/dss-auth';
 import type { DssConfig, DssHttpConfig } from '../../../common/dss/dss-config';
+import { isRecord } from '../../../common/validation/record';
+import { textOf } from '../../../common/validation/text';
 import {
   TALK_MESSAGE,
   TALK_START_TIMEOUT_MS,
@@ -16,17 +18,21 @@ import {
   type TalkStartInput,
   type TalkStartResult,
 } from './talk-provider.interface';
+import { errorMessage } from '../../../common/errors/describe-error';
+import { parseJson } from '../../../common/validation/json';
 
 const DSS_SUCCESS_CODE = 1000;
 const DESC_MAX = 200;
 
-type FastApiBody = { code?: number; desc?: string; data?: unknown };
+type FastApiReply = { code: number; desc: string | null; data: unknown };
 
-type FastApiReply = FastApiBody & { code: number };
-
-function isFastApiReply(body: FastApiBody | null): body is FastApiReply {
-  return body !== null && typeof body.code === 'number';
+function parseReply(text: string): FastApiReply | null {
+  const body = parseJson(text);
+  if (!isRecord(body) || typeof body.code !== 'number') return null;
+  return { code: body.code, desc: textOf(body.desc)?.slice(0, DESC_MAX) ?? null, data: body.data };
 }
+
+const replyDetail = ({ code, desc }: Pick<FastApiReply, 'code' | 'desc'>) => `code=${code}${desc === null ? '' : `: ${desc}`}`;
 
 export class DssTalkProvider implements TalkProvider {
   private readonly logger = new Logger(DssTalkProvider.name);
@@ -58,7 +64,7 @@ export class DssTalkProvider implements TalkProvider {
       throw new TalkProviderError(
         TALK_MESSAGE.SYSTEM_ERROR,
         body.code,
-        `FastAPI rejected stop (code=${String(body.code)}${body.desc ? `: ${body.desc.trim().slice(0, DESC_MAX)}` : ''})`,
+        `FastAPI rejected stop (${replyDetail(body)})`,
       );
     }
   }
@@ -79,7 +85,7 @@ export class DssTalkProvider implements TalkProvider {
       throw new TalkProviderError(
         TALK_MESSAGE.SYSTEM_ERROR,
         null,
-        `audio WS to FastAPI failed to connect: ${(error as Error).message}`,
+        `audio WS to FastAPI failed to connect: ${errorMessage(error)}`,
       );
     }
     return new WsTalkAudioChannel(socket);
@@ -106,16 +112,10 @@ export class DssTalkProvider implements TalkProvider {
         timeoutMs,
       );
     } catch (error) {
-      throw new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, null, (error as Error).message);
+      throw new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, null, errorMessage(error));
     }
-    const text = res.text;
-    let body: FastApiBody | null = null;
-    try {
-      body = JSON.parse(text) as FastApiBody;
-    } catch {
-      body = null;
-    }
-    if (isFastApiReply(body)) return body;
+    const reply = parseReply(res.text);
+    if (reply) return reply;
     throw new TalkProviderError(
       TALK_MESSAGE.SYSTEM_ERROR,
       null,
@@ -171,9 +171,8 @@ function waitForOpen(socket: WebSocket): Promise<void> {
   });
 }
 
-export function talkStartError(body: FastApiBody): TalkProviderError {
-  const desc = body.desc?.trim().slice(0, DESC_MAX) ?? '';
-  const detail = `FastAPI rejected start (code=${String(body.code)}${desc ? `: ${desc}` : ''})`;
+export function talkStartError(body: Pick<FastApiReply, 'code' | 'desc'>): TalkProviderError {
+  const detail = `FastAPI rejected start (${replyDetail(body)})`;
   switch (body.code) {
     case TALK_VENDOR_CODE.DEVICE_REJECTED:
       return new TalkProviderError(
@@ -187,14 +186,13 @@ export function talkStartError(body: FastApiBody): TalkProviderError {
       return new TalkProviderError(TALK_MESSAGE.CODEC_UNSUPPORTED, body.code, detail);
     case TALK_VENDOR_CODE.BUSY:
       return new TalkProviderError(talkBusyMessage(null), body.code, detail);
-    case undefined:
     default:
-      return new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, body.code ?? null, detail);
+      return new TalkProviderError(TALK_MESSAGE.SYSTEM_ERROR, body.code, detail);
   }
 }
 
 export function parseTalkStartData(data: unknown): TalkStartResult {
-  const raw = (data ?? {}) as Record<string, unknown>;
+  const raw = isRecord(data) ? data : {};
   const talkId = typeof raw.talkId === 'string' ? raw.talkId.trim() : '';
   const uplinkSampleRate = Number(raw.uplinkSampleRate);
   const downlinkSampleRate = Number(raw.downlinkSampleRate);

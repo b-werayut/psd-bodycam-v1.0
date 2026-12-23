@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { RedisClientType } from 'redis';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { lockKey } from './lock-key';
+import { errorMessage } from '../errors/describe-error';
 
 const TOKEN_BYTES = 16;
 
@@ -122,8 +123,4 @@ export class RedisLockService {
       this.logger.warn(`Failed to release lock '${key}', it expires in ${ttlSeconds} s: ${errorMessage(error)}`);
     }
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

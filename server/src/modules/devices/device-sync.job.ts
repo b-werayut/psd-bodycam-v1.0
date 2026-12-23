@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { DeviceSyncService } from './device-sync.service';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export const DEVICE_SYNC_INTERVAL_MS = 3_600_000;
 
@@ -25,7 +26,7 @@ export class DeviceSyncJob implements OnApplicationBootstrap, OnApplicationShutd
     try {
       await this.sync.syncOnce();
     } catch (error) {
-      this.logger.error(`DeviceSync failed, retrying next round: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.error(`DeviceSync failed, retrying next round: ${errorMessage(error)}`);
     }
     if (this.stopped) return;
     this.timer = setTimeout(() => void this.loop(), DEVICE_SYNC_INTERVAL_MS);

@@ -7,6 +7,8 @@ import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
 import { emitUsersChanged } from '../../users/user-events';
 import { userManagerIds } from '../user-managers';
+import { errorMessage } from '../../../common/errors/describe-error';
+import type { AuthCodeRequestId } from '../../../db/ids';
 
 export const USERS_ACTIVATION_REQUESTED = 'users:activation-requested';
 
@@ -28,7 +30,7 @@ export class ActivationRequestPublisher {
     @Optional() @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway | null,
   ) {}
 
-  async publish(requestId: bigint, kind: ActivationRequestKind): Promise<void> {
+  async publish(requestId: AuthCodeRequestId, kind: ActivationRequestKind): Promise<void> {
     const bus = this.realtime?.bus;
     if (!bus) return;
     try {
@@ -37,11 +39,11 @@ export class ActivationRequestPublisher {
       emitUsersChanged(this.realtime);
       for (const id of await userManagerIds(this.db)) bus.to(userRoom(id)).emit(USERS_ACTIVATION_REQUESTED, event);
     } catch (err) {
-      this.logger.warn(`Failed to push ${USERS_ACTIVATION_REQUESTED}: ${(err as Error).message}`);
+      this.logger.warn(`Failed to push ${USERS_ACTIVATION_REQUESTED}: ${errorMessage(err)}`);
     }
   }
 
-  private async eventOf(requestId: bigint, kind: ActivationRequestKind): Promise<ActivationRequestedEvent | undefined> {
+  private async eventOf(requestId: AuthCodeRequestId, kind: ActivationRequestKind): Promise<ActivationRequestedEvent | undefined> {
     const [row] = await this.db
       .select({
         firstName: Users.FirstName,

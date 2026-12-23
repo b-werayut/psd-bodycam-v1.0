@@ -8,6 +8,7 @@ import { TeamCameraStatusPublisher } from '../mobile/team-camera-status.publishe
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM, WORK_ORDERS_ROOM } from '../realtime/realtime-rooms';
 import { DeviceStatusDisplayService, type DisplayStatus } from './device-status-display.service';
+import { errorMessage } from '../../common/errors/describe-error';
 
 const INTERVAL_MS = 15_000;
 const LOCK_KEY = 'work-order:camera-status';
@@ -60,7 +61,7 @@ export class CameraStatusRefreshJob implements OnApplicationBootstrap, OnApplica
       }
       this.lastStatuses = statuses;
       await this.teamStatus.publish(changedIds).catch((error: unknown) => {
-        this.logger.warn(`Could not notify team leaders of camera status changes: ${error instanceof Error ? error.message : String(error)}`);
+        this.logger.warn(`Could not notify team leaders of camera status changes: ${errorMessage(error)}`);
       });
     });
   }
@@ -69,7 +70,7 @@ export class CameraStatusRefreshJob implements OnApplicationBootstrap, OnApplica
     try {
       await this.runOnce();
     } catch (error) {
-      this.logger.warn(`Could not refresh camera statuses: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`Could not refresh camera statuses: ${errorMessage(error)}`);
     }
     if (this.stopped) return;
     this.timer = setTimeout(() => void this.loop(), INTERVAL_MS);

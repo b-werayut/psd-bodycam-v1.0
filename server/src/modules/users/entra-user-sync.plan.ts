@@ -1,3 +1,5 @@
+import type { UserId } from '../../db/ids';
+
 
 export type EntraUser = {
   id: string;
@@ -22,7 +24,7 @@ export type EntraUser = {
 };
 
 export type LocalUserRow = {
-  Id: bigint;
+  Id: UserId;
   Username: string;
   Email: string | null;
   Phone: string | null;
@@ -40,7 +42,7 @@ export type UserPatch = {
 };
 
 export type PlannedUpdate = {
-  userId: bigint;
+  userId: UserId;
   username: string;
   upn: string;
   patch: UserPatch;
@@ -119,7 +121,7 @@ export function planEntraUserSync(
   }
 
   const seenUpn = new Set<string>();
-  const matchedLocalIds = new Set<bigint>();
+  const matchedLocalIds = new Set<UserId>();
 
   for (const entra of entraUsers) {
     const upn = clean(entra.userPrincipalName);

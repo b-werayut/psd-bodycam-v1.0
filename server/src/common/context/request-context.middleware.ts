@@ -9,7 +9,7 @@ export class RequestContextMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
     const correlationId = resolveCorrelationId(req);
     res.setHeader(CORRELATION_HEADER, correlationId);
-    (req as Request & { id?: string }).id = correlationId;
+    req.id = correlationId;
     requestContext.run(
       { correlationId, userId: undefined, ip: req.ip, userAgent: req.headers['user-agent'] },
       () => next(),

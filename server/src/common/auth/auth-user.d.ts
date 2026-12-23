@@ -1,16 +1,16 @@
 import type { PermissionCode, RoleCode } from './permission-catalog';
+import type { RoleId, UserDeviceId, UserId } from '../../db/ids';
 
 export type AuthUserLike = {
-  id: bigint;
+  id: UserId;
   username: string;
-  roleId: bigint;
-  roleCode: string;
+  roleId: RoleId;
+  roleCode: RoleCode;
 };
 
 export type AuthUser = AuthUserLike & {
-  roleCode: RoleCode;
   permissions: PermissionCode[];
-  userDeviceId?: bigint | null;
+  userDeviceId?: UserDeviceId | null;
   userDeviceSessionVersion?: number;
 };
 

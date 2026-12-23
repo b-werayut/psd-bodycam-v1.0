@@ -3,6 +3,8 @@ import { isEmail } from 'class-validator';
 import type { TransactionSql } from 'postgres';
 import type { RoleCode } from '../common/auth/permission-catalog';
 import { normalizeUsername } from '../common/auth/username';
+import { errorMessage } from '../common/errors/describe-error';
+import { firstRow } from '../common/validation/present';
 
 export type InitialAdminInput = {
   username: string;
@@ -21,6 +23,8 @@ export class InitialAdminInputError extends Error {}
 
 export const INITIAL_ADMIN_USAGE =
   'usage: create-admin --username <name> --first-name <text> [--last-name <text>] [--email <address>] < password-file';
+
+type IdRow = { Id: string };
 
 const SUPER_ADMIN: RoleCode = 'SUPER_ADMIN';
 const USERNAME_PATTERN = /^[A-Za-z0-9._@-]{3,50}$/;
@@ -44,7 +48,7 @@ function readOptions(argv: string[]) {
       allowPositionals: false,
     }).values;
   } catch (error) {
-    throw new InitialAdminInputError((error as Error).message);
+    throw new InitialAdminInputError(errorMessage(error));
   }
 }
 
@@ -126,7 +130,7 @@ export async function insertInitialAdmin(
 ): Promise<InitialAdminResult> {
   await tx`select pg_advisory_xact_lock(${INITIAL_ADMIN_LOCK_KEY})`;
 
-  const [role] = await tx`select "Id" from "Roles" where "Code" = ${SUPER_ADMIN}`;
+  const [role] = await tx<IdRow[]>`select "Id" from "Roles" where "Code" = ${SUPER_ADMIN}`;
   if (!role) throw new Error(`Role ${SUPER_ADMIN} not found. Apply the migrations first`);
 
   const [admin] = await tx`
@@ -143,9 +147,9 @@ export async function insertInitialAdmin(
     if (email) return { created: false, reason: 'EMAIL_TAKEN' };
   }
 
-  const [row] = await tx`
+  const row = firstRow(await tx<IdRow[]>`
     insert into "Users" ("Username", "FirstName", "LastName", "Email", "RoleId", "PasswordHash", "Status")
     values (${input.username}, ${input.firstName}, ${input.lastName}, ${input.email}, ${role.Id}, ${passwordHash}, 1)
-    returning "Id"`;
-  return { created: true, userId: row!.Id as bigint };
+    returning "Id"`);
+  return { created: true, userId: BigInt(row.Id) };
 }

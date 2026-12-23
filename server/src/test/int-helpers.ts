@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Module, type INestApplication, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import postgres, { type Sql } from 'postgres';
 import supertest from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../bootstrap/configure-app';
 import type { AuthUserLike } from '../common/auth/auth-user';
+import type { PermissionCode, RoleCode } from '../common/auth/permission-catalog';
 import type { TeamGpsPublisher } from '../modules/mobile/team-gps.publisher';
 import { requestContext } from '../common/context/request-context';
 
@@ -27,7 +29,7 @@ export async function bootHttpContext(options: { controllers?: Type<unknown>[] }
   @Module({ imports: [AppModule], controllers: options.controllers ?? [] })
   class IntTestModule {}
 
-  const app = await NestFactory.create(IntTestModule, { rawBody: true, logger: false });
+  const app = await NestFactory.create<NestExpressApplication>(IntTestModule, { rawBody: true, logger: false });
   await configureApp(app);
   await app.init();
 
@@ -84,6 +86,31 @@ export async function createTestUsers(
     ids.set(u.username, row.Id as bigint);
   }
   return ids;
+}
+
+export async function withGrants<T>(
+  sql: TestSql,
+  roleCode: RoleCode,
+  permissions: readonly PermissionCode[],
+  run: () => Promise<T>,
+): Promise<T> {
+  const set = async (codes: readonly string[]) => {
+    await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = ${roleCode})`;
+    await sql`
+      insert into "RolePermissions" ("RoleId", "PermissionId")
+      select r."Id", p."Id" from "Roles" r, "Permissions" p where r."Code" = ${roleCode} and p."Code" = any(${codes})`;
+  };
+  const before = await sql`
+    select p."Code" from "RolePermissions" rp
+    join "Permissions" p on p."Id" = rp."PermissionId"
+    join "Roles" r on r."Id" = rp."RoleId"
+    where r."Code" = ${roleCode}`;
+  try {
+    await set(permissions);
+    return await run();
+  } finally {
+    await set(before.map((row) => row.Code as string));
+  }
 }
 
 export async function dropTestUsers(sql: TestSql, patterns: string[]): Promise<void> {

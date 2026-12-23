@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
-import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
+import { isTeamScoped, type PermissionCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import { paged } from '../../common/http/paged';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -24,6 +24,8 @@ import type {
 import type { MobileCameraPositionDto, MobileMeDto, MobileTeamDto } from './dto/mobile-me.dto';
 import type { QueryMobileJobsDto } from './dto/query-mobile-jobs.dto';
 import { TeamScopeService } from './team-scope.service';
+import { present, firstRow } from '../../common/validation/present';
+import type { DeviceId, WorkOrderId } from '../../db/ids';
 
 const OPEN = 1;
 const CLOSED = 2;
@@ -39,10 +41,13 @@ const STATUS_FILTER: Record<NonNullable<QueryMobileJobsDto['status']> | 'active'
   active: inArray(WorkOrders.Status, [OPEN, PLANNED]),
   planned: eq(WorkOrders.Status, PLANNED),
   open: eq(WorkOrders.Status, OPEN),
-  recent: and(
-    inArray(WorkOrders.Status, [CLOSED, CANCELLED]),
-    gte(WorkOrders.ClosedAt, sql`now() - make_interval(days => ${RECENT_DAYS})`),
-  )!,
+  recent: present(
+    and(
+      inArray(WorkOrders.Status, [CLOSED, CANCELLED]),
+      gte(WorkOrders.ClosedAt, sql`now() - make_interval(days => ${RECENT_DAYS})`),
+    ),
+    'recent job filter',
+  ),
 };
 
 const ACTIVE_ORDER = [
@@ -60,7 +65,9 @@ type CameraStatus = { platformState: DisplayState | null; platformStatusFetchedA
 const NO_STATUS: CameraStatus = { platformState: null, platformStatusFetchedAt: null };
 
 const teamOf = (r: WorkOrderRecord): MobileTeamDto | null =>
-  r.teamId !== null ? { id: String(r.teamId), code: r.teamCode!, name: r.teamName! } : null;
+  r.teamId !== null
+    ? { id: String(r.teamId), code: present(r.teamCode, 'team code'), name: present(r.teamName, 'team name') }
+    : null;
 
 @Injectable()
 export class MobileService {
@@ -73,7 +80,7 @@ export class MobileService {
 
   async me(user: AuthUser): Promise<MobileMeDto> {
     assertTeamScope(user);
-    const [account] = await this.db
+    const account = firstRow(await this.db
       .select({
         username: Users.Username,
         firstName: Users.FirstName,
@@ -81,7 +88,7 @@ export class MobileService {
         employeeRef: Users.BookingEmployeeRef,
       })
       .from(Users)
-      .where(eq(Users.Id, user.id));
+      .where(eq(Users.Id, user.id)));
     const team = await this.scope.teamOf(user.id);
     const cameras = await this.scope.cameras(user.id);
     const statusOf = await this.cameraStatuses(user, cameras);
@@ -102,8 +109,8 @@ export class MobileService {
 
   private async lastPositions(
     user: AuthUser,
-    deviceIds: bigint[],
-  ): Promise<(deviceId: bigint) => MobileCameraPositionDto | null> {
+    deviceIds: DeviceId[],
+  ): Promise<(deviceId: DeviceId) => MobileCameraPositionDto | null> {
     if (!deviceIds.length || !hasPermission(user, 'tracking:view')) return () => null;
     const rows = await this.db
       .select({
@@ -127,7 +134,13 @@ export class MobileService {
     const byId = new Map(
       rows.map((r) => [
         r.deviceId,
-        { lat: r.lat!, lng: r.lng!, speedKph: r.speedKph, heading: r.heading, recordedAt: r.recordedAt!.toISOString() },
+        {
+          lat: present(r.lat, 'last latitude'),
+          lng: present(r.lng, 'last longitude'),
+          speedKph: r.speedKph,
+          heading: r.heading,
+          recordedAt: present(r.recordedAt, 'last fix time').toISOString(),
+        },
       ]),
     );
     return (deviceId) => byId.get(deviceId) ?? null;
@@ -138,11 +151,11 @@ export class MobileService {
     const inScope = this.scope.jobCondition(user.id, await this.scope.teamOf(user.id));
     const where = and(inScope, STATUS_FILTER[query.status ?? 'active']);
 
-    const [{ total }] = await this.db
+    const { total } = firstRow(await this.db
       .select({ total: sql<number>`count(*)::int` })
       .from(WorkOrders)
       .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId))
-      .where(where);
+      .where(where));
 
     const records = await selectWorkOrderRecords(this.db)
       .where(where)
@@ -191,7 +204,7 @@ export class MobileService {
         return !device || !hiddenFrom(user, device);
       });
     const cameras = (record: WorkOrderRecord): MobileJobCameraDto[] => {
-      const seen = new Set<bigint>();
+      const seen = new Set<DeviceId>();
       return visibleRefs(record).flatMap((ref) => {
         const device = resolved.get(ref);
         if (!device || seen.has(device.id)) return [];
@@ -233,8 +246,8 @@ export class MobileService {
 
   private async cameraStatuses(
     user: AuthUser,
-    devices: readonly { id: bigint; vendorDeviceId: string }[],
-  ): Promise<(deviceId: bigint | null) => CameraStatus> {
+    devices: readonly { id: DeviceId; vendorDeviceId: string }[],
+  ): Promise<(deviceId: DeviceId | null) => CameraStatus> {
     if (!hasPermission(user, 'devices:read')) return () => NO_STATUS;
     const statuses = await this.display.statuses(devices);
     return (deviceId) => {
@@ -246,7 +259,7 @@ export class MobileService {
     };
   }
 
-  private async sessionsOf(workOrderId: bigint) {
+  private async sessionsOf(workOrderId: WorkOrderId) {
     const rows = await this.db
       .select({ deviceCode: Devices.DeviceCode, startedAt: TrackingSessions.StartedAt, endedAt: TrackingSessions.EndedAt })
       .from(TrackingSessions)
@@ -258,7 +271,7 @@ export class MobileService {
 }
 
 function assertTeamScope(user: AuthUser): void {
-  if (ROLE_SCOPE[user.roleCode as RoleCode] !== 'team') {
+  if (!isTeamScoped(user.roleCode)) {
     throw new AppException(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ใช้งานส่วนนี้');
   }
 }

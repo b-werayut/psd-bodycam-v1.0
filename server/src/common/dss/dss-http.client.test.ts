@@ -79,7 +79,7 @@ describe('parseDssLocation / parseDssOnline', () => {
 
   it('a malformed body is unknown with no location', () => {
     for (const body of [null, 'oops', [], { code: 1000 }, { code: 1000, data: 'x' }]) {
-      expect(parseDssReading(body as never, '1')).toEqual({ vendorDeviceId: '1', online: null, location: null });
+      expect(parseDssReading(body, '1')).toEqual({ vendorDeviceId: '1', online: null, location: null });
     }
   });
 });
@@ -88,7 +88,7 @@ describe('parseDssUpdateTime / parseDssStatus', () => {
   it('seconds, milliseconds, and garbage', () => {
     expect(parseDssUpdateTime(1773248077)?.getTime()).toBe(1773248077_000);
     expect(parseDssUpdateTime(1773248077_000)?.getTime()).toBe(1773248077_000);
-    for (const bad of [0, -5, 'x', null, undefined, '']) expect(parseDssUpdateTime(bad as never)).toBeNull();
+    for (const bad of [0, -5, 'x', null, undefined, '']) expect(parseDssUpdateTime(bad)).toBeNull();
   });
 
   it('status "1" / 1 / "0" / missing', () => {
@@ -145,6 +145,29 @@ describe('parseDssDeviceList', () => {
     expect(parsed.devices).toEqual([
       { vendorDeviceId: '77', deviceName: null, vendorType: null, model: null, serialNo: null, online: null },
     ]);
+  });
+
+  it('one row with numeric text fields is read as text and does not break the other rows', () => {
+    const numeric = { deviceCode: 2, deviceName: 12, deviceTypeName: 34, deviceModel: 56, serialNo: 789, status: 1 };
+    const parsed = parseDssDeviceList({ code: 1000, data: [row, numeric] });
+    expect(parsed.devices.map((device) => device.vendorDeviceId)).toEqual(['1000067', '2']);
+    expect(parsed.devices[1]).toEqual({
+      vendorDeviceId: '2', deviceName: '12', vendorType: '34', model: '56', serialNo: '789', online: true,
+    });
+  });
+
+  it.each([[{ a: 1 }], [['x']], [true]])('a text field holding %j is read as missing', (value) => {
+    const parsed = parseDssDeviceList({
+      code: 1000,
+      data: [{ deviceCode: '2', deviceName: value, deviceTypeName: value, deviceType: value, deviceModel: value, serialNo: value }],
+    });
+    expect(parsed.devices).toEqual([
+      { vendorDeviceId: '2', deviceName: null, vendorType: null, model: null, serialNo: null, online: null },
+    ]);
+  });
+
+  it('drops a row whose deviceCode is not text or a number', () => {
+    expect(parseDssDeviceList({ code: 1000, data: [{ deviceCode: { a: 1 } }, row] }).devices).toHaveLength(1);
   });
 });
 
@@ -295,11 +318,17 @@ describe('DSS inventory edge responses', () => {
   it('handles null device rows, absent page data and unset device types', () => {
     expect(parseDssDeviceList({ code: 1000, data: { totalCount: 2, pageData: null } })).toEqual({ complete: false, devices: [] });
     const data = [null, { deviceCode: '1' }, { deviceCode: '2', deviceType: null }, { deviceCode: '3', deviceType: ' ' }];
-    const parsed = parseDssDeviceList({ code: 1000, data } as unknown as Parameters<typeof parseDssDeviceList>[0]);
+    const parsed = parseDssDeviceList({ code: 1000, data });
     expect(parsed.devices.map((row) => row.vendorType)).toEqual([null, null, null]);
   });
 
   it('drops timestamps outside the valid Date range', () => {
     expect(parseDssUpdateTime(8.65e15)).toBeNull();
   });
+});
+
+it('reads a device list with unusable rows or without a page as far as it goes', () => {
+  expect(parseDssDeviceList({ data: [null, 'text', { deviceCode: '1000027' }] }).devices.map((d) => d.vendorDeviceId)).toEqual(['1000027']);
+  expect(parseDssDeviceList({ data: { totalCount: 3 } })).toEqual({ devices: [], complete: false });
+  expect(parseDssDeviceList(null)).toEqual({ devices: [], complete: true });
 });

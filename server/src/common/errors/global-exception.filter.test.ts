@@ -16,6 +16,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { APP_FILTER, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { IsString } from 'class-validator';
 import type { Response } from 'express';
 import request from 'supertest';
@@ -103,7 +104,7 @@ let app: INestApplication;
 let http: ReturnType<typeof request>;
 
 beforeAll(async () => {
-  const a = await NestFactory.create(TestModule, { logger: false, rawBody: true });
+  const a = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false, rawBody: true });
   applyHttpBasics(a);
   await a.init();
   app = a;

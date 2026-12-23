@@ -5,6 +5,7 @@ import {
   PERMISSION_CODES,
   RESERVED_SUPER_ADMIN_PERMISSIONS,
   isPermissionCode,
+  isSuperAdmin,
   type PermissionCode,
 } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
@@ -12,6 +13,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Permissions, RolePermissions, Roles } from '../../db/schema';
 import { assertGrantablePermissions, canSeeUser } from './admin-protection';
+import type { RoleId } from '../../db/ids';
 
 const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบบทบาท');
 
@@ -30,16 +32,16 @@ export class RolesService {
     return { data, total: data.length, reservedPermissions: [...RESERVED_SUPER_ADMIN_PERMISSIONS] };
   }
 
-  async permissions(actor: AuthUser, roleId: bigint): Promise<{ data: PermissionCode[]; total: number }> {
+  async permissions(actor: AuthUser, roleId: RoleId): Promise<{ data: PermissionCode[]; total: number }> {
     const role = await this.role(roleId);
     if (!canSeeUser(actor.roleCode, role.Code)) throw notFound();
     const data = await this.grants(roleId);
     return { data, total: data.length };
   }
 
-  async setPermissions(roleId: bigint, requested: string[]): Promise<{ data: PermissionCode[]; total: number }> {
+  async setPermissions(roleId: RoleId, requested: string[]): Promise<{ data: PermissionCode[]; total: number }> {
     const role = await this.role(roleId);
-    if (role.Code === 'SUPER_ADMIN') {
+    if (isSuperAdmin(role.Code)) {
       throw new AppException(400, 'ROLE_IMMUTABLE', 'สิทธิ์ของบทบาทผู้ดูแลระบบสูงสุดแก้ไขไม่ได้');
     }
     const unknown = requested.filter((c) => !isPermissionCode(c));
@@ -62,13 +64,13 @@ export class RolesService {
     return { data, total: data.length };
   }
 
-  private async role(roleId: bigint) {
+  private async role(roleId: RoleId) {
     const [role] = await this.db.select({ Code: Roles.Code }).from(Roles).where(eq(Roles.Id, roleId)).limit(1);
     if (!role) throw notFound();
     return role;
   }
 
-  private async grants(roleId: bigint): Promise<PermissionCode[]> {
+  private async grants(roleId: RoleId): Promise<PermissionCode[]> {
     const rows = await this.db
       .select({ code: Permissions.Code })
       .from(RolePermissions)

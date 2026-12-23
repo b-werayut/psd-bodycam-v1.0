@@ -19,6 +19,8 @@ import {
   type WorkOrderRecord,
   type WorkOrderRow,
 } from './work-order.view';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
 
 const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบใบงาน');
 
@@ -37,7 +39,7 @@ export class WorkOrdersService {
     const refs = [...new Set(records.flatMap((r) => r.deviceRefs ?? []))];
     const resolved = await resolveDeviceRefs(this.db, refs);
     const hidden = new Set([...resolved].filter(([, d]) => hiddenFrom(viewer, d)).map(([ref]) => ref));
-    const devices = new Map<string, { id: bigint; vendorDeviceId: string }>();
+    const devices = new Map<string, { id: DeviceId; vendorDeviceId: string }>();
     for (const d of resolved.values()) {
       if (!hiddenFrom(viewer, d)) devices.set(String(d.id), { id: d.id, vendorDeviceId: d.vendorDeviceId });
     }
@@ -47,7 +49,7 @@ export class WorkOrdersService {
   }
 
   async list(viewer: DeviceViewer, query: QueryWorkOrdersDto): Promise<Paged<WorkOrderRow>> {
-    const where: SQL[] = [];
+    const where: (SQL | undefined)[] = [];
     if (query.deviceId !== undefined) where.push(await this.cameraCondition(viewer, query.deviceId));
     if (query.status !== undefined) where.push(eq(WorkOrders.Status, query.status));
     const q = query.q?.trim();
@@ -61,7 +63,7 @@ export class WorkOrdersService {
           ilike(BookingJobs.DoNo, pattern),
           ilike(BookingJobs.ShNo, pattern),
           ilike(Teams.Name, pattern),
-        )!,
+        ),
       );
     }
     let condition = where.length ? and(...where) : undefined;
@@ -73,12 +75,12 @@ export class WorkOrdersService {
       condition = and(condition, inArray(WorkOrders.Id, cameraMatches.ids));
     }
 
-    const [{ total }] = await this.db
+    const { total } = firstRow(await this.db
       .select({ total: sql<number>`count(*)::int` })
       .from(WorkOrders)
       .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId))
       .leftJoin(Teams, eq(Teams.Id, WorkOrders.TeamId))
-      .where(condition);
+      .where(condition));
 
     const records = await this.base()
       .where(condition)

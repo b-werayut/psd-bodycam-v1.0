@@ -9,10 +9,12 @@ import { ACTIVATION_CODE_TTL_MS, PASSWORD_RESET_CODE_TTL_MS } from '../auth/devi
 import { streamUrlKey } from '../streaming/url-seal';
 import { PUSH_MAX_ATTEMPTS, type PushOutcome } from './notification-push.service';
 import { PUSH_STATUS } from './notification-types';
+import type { AuthCodeRequestId, PushTokenId, UserId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 type ClaimedCode = {
-  id: bigint;
-  userId: bigint;
+  id: AuthCodeRequestId;
+  userId: UserId;
   purpose: number;
   pushToken: string | null;
   sealed: string | null;
@@ -20,7 +22,7 @@ type ClaimedCode = {
   attempts: number;
 };
 
-type Target = { id: bigint | null; token: string };
+type Target = { id: PushTokenId | null; token: string };
 
 const MINUTE_MS = 60_000;
 
@@ -33,7 +35,7 @@ export class AuthCodePushService {
     @Inject(PUSH_PROVIDER) private readonly provider: PushProvider,
   ) {}
 
-  deliver(requestId: bigint, now: Date = new Date()): Promise<PushOutcome> {
+  deliver(requestId: AuthCodeRequestId, now: Date = new Date()): Promise<PushOutcome> {
     return this.db.transaction(async (tx) => {
       const row = await this.claim(tx, requestId);
       if (!row) return 'gone';
@@ -54,7 +56,7 @@ export class AuthCodePushService {
     });
   }
 
-  private async claim(tx: DrizzleExecutor, id: bigint): Promise<ClaimedCode | undefined> {
+  private async claim(tx: DrizzleExecutor, id: AuthCodeRequestId): Promise<ClaimedCode | undefined> {
     const [row] = await tx
       .select({
         id: AuthCodeRequests.Id,
@@ -102,7 +104,7 @@ export class AuthCodePushService {
         message,
       );
     } catch (err) {
-      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${errorMessage(err)}`);
       return { sent: 0, failed: targets.length, invalidTokens: [] };
     }
   }
@@ -115,12 +117,12 @@ export class AuthCodePushService {
     now: Date,
   ): Promise<PushOutcome> {
     const invalid = new Set(result.invalidTokens);
-    const invalidIds = targets.filter((t) => t.id !== null && invalid.has(t.token)).map((t) => t.id as bigint);
+    const invalidIds = targets.flatMap((t) => (t.id !== null && invalid.has(t.token) ? [t.id] : []));
     const remaining = targets.filter((t) => !invalid.has(t.token));
     if (invalidIds.length > 0) {
       await tx.update(PushTokens).set({ IsRevoked: true }).where(inArray(PushTokens.Id, invalidIds));
     }
-    const remainingIds = remaining.filter((t) => t.id !== null).map((t) => t.id as bigint);
+    const remainingIds = remaining.flatMap((t) => (t.id !== null ? [t.id] : []));
     if (result.sent > 0 && remainingIds.length > 0) {
       await tx.update(PushTokens).set({ LastUsedAt: now, FailureCount: 0 }).where(inArray(PushTokens.Id, remainingIds));
     }
@@ -138,7 +140,7 @@ export class AuthCodePushService {
     return 'retry';
   }
 
-  private async finish(tx: DrizzleExecutor, id: bigint, status: number, attempts: number): Promise<void> {
+  private async finish(tx: DrizzleExecutor, id: AuthCodeRequestId, status: number, attempts: number): Promise<void> {
     await tx
       .update(AuthCodeRequests)
       .set({ PushStatus: status, PushAttempts: attempts, CodeSealed: null })

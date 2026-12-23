@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeError } from './describe-error';
+import { describeError, errorCodeOf, errorMessage, errorName } from './describe-error';
 
 function withCause(message: string, cause: unknown): Error {
   return Object.assign(new Error(message), { cause });
@@ -8,6 +8,13 @@ function withCause(message: string, cause: unknown): Error {
 function withCode(message: string, code: string): Error {
   return Object.assign(new Error(message), { code });
 }
+
+describe('errorName', () => {
+  it('names an error and falls back for anything else', () => {
+    expect(errorName(new TypeError('boom'))).toBe('TypeError');
+    expect(errorName('boom')).toBe('error');
+  });
+});
 
 describe('describeError', () => {
   it('returns the message of a plain error', () => {
@@ -65,3 +72,14 @@ describe('describeError', () => {
     expect(describeError(error).split('\n')).toHaveLength(6);
   });
 });
+
+it('reads the message of an error and stringifies anything else', () => {
+  expect(errorMessage(new Error('boom'))).toBe('boom');
+  expect(errorMessage('connection lost')).toBe('connection lost');
+  expect(errorMessage(undefined)).toBe('undefined');
+});
+
+it.each([[withCode('x', 'ENOENT'), 'ENOENT'], [withCode('x', ''), null], [{ code: 42 }, null], [new Error('x'), null], ['ENOENT', null]])(
+  'reads the code of %s as %s',
+  (error, code) => expect(errorCodeOf(error)).toBe(code),
+);

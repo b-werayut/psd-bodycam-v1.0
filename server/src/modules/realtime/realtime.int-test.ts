@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { Module, type INestApplication, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import postgres from 'postgres';
 import { io, type Socket } from 'socket.io-client';
 import supertest from 'supertest';
@@ -8,13 +9,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../app.module';
 import { configureApp } from '../../bootstrap/configure-app';
 import { hashPassword } from '../../common/auth/password';
+import type { PermissionCode } from '../../common/auth/permission-catalog';
 import { signAccessToken, verifyAccessToken } from '../../common/auth/access-token';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { RedisIoAdapter } from '../../common/realtime-bus/redis-io.adapter';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
-import { bearerFor, createTestUsers, dropTestUsers, type TestSql } from '../../test/int-helpers';
+import { bearerFor, createTestUsers, dropTestUsers, type TestSql, withGrants } from '../../test/int-helpers';
 import { mobileSignIn, TEST_PIN, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from './realtime.gateway';
 import { deviceRoom, ssoSessionRoom } from './realtime-rooms';
@@ -71,8 +73,9 @@ beforeAll(async () => {
     onnotice: () => undefined,
   }) as unknown as TestSql;
 
-  app = await NestFactory.create(AppModule, { logger: false });
-  await configureApp(app);
+  const nest = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
+  await configureApp(nest);
+  app = nest;
   const adapter = new RedisIoAdapter(app);
   await adapter.connect();
   app.useWebSocketAdapter(adapter);
@@ -82,7 +85,6 @@ beforeAll(async () => {
 
   worker = await NestFactory.createApplicationContext(WorkerEmitterModule, { logger: false });
 
-  await sql`insert into "Roles" ("Code", "Name") values ('T10_NOPERM', 'ไม่มีสิทธิ์') on conflict ("Code") do nothing`;
   ids = await createTestUsers(
     sql,
     [
@@ -91,7 +93,7 @@ beforeAll(async () => {
       { username: `${PREFIX}victim`, role: 'OPERATOR' },
       { username: `${PREFIX}sso_victim`, role: 'OPERATOR', azureObjectId: 'f0100000-0000-4000-8000-000000000001' },
       { username: `${PREFIX}mobile_sso`, role: 'TEAM_LEADER', azureObjectId: 'f0100000-0000-4000-8000-000000000002' },
-      { username: `${PREFIX}noperm`, role: 'T10_NOPERM' },
+      { username: `${PREFIX}outsider`, role: 'OPERATOR' },
       { username: `${PREFIX}lead_a`, role: 'TEAM_LEADER' },
       { username: `${PREFIX}lead_b`, role: 'TEAM_LEADER' },
     ],
@@ -109,8 +111,6 @@ afterEach(() => {
 afterAll(async () => {
   await cleanupBooking(sql, BOOKING);
   await dropTestUsers(sql, [`${PREFIX}%`]);
-  await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
-  await sql`delete from "Roles" where "Code" = 'T10_NOPERM'`;
   await worker.close();
   await app.close();
   await sql.end();
@@ -150,6 +150,15 @@ describe('handshake auth', () => {
   });
 });
 
+const connectedWithGrants = async (permissions: readonly PermissionCode[], token?: string) => {
+  const signedIn = token ?? (await accessTokenOf(`${PREFIX}outsider`));
+  return withGrants(sql, 'OPERATOR', permissions, async () => {
+    const socket = connect(signedIn);
+    expect(await outcome(socket)).toBe('connected');
+    return socket;
+  });
+};
+
 describe('rooms and the worker bus', () => {
   it('the client is in org and user:{id}', async () => {
     const socket = connect(await accessTokenOf(`${PREFIX}viewer`));
@@ -179,8 +188,7 @@ describe('rooms and the worker bus', () => {
   ])('camera refresh events in %s reach only sockets with access to the room', async (room, event) => {
     const viewer = connect(await accessTokenOf(`${PREFIX}viewer`));
     expect(await outcome(viewer)).toBe('connected');
-    const outsider = connect(await accessTokenOf(`${PREFIX}noperm`));
-    expect(await outcome(outsider)).toBe('connected');
+    const outsider = await connectedWithGrants([]);
 
     const leaked: unknown[] = [];
     outsider.on(event, (payload) => leaked.push(payload));
@@ -197,8 +205,7 @@ describe('P1 rooms: tracking', () => {
   it('gps:batch from the worker reaches a VIEWER (tracking:view) but not a user without it', async () => {
     const viewer = connect(await accessTokenOf(`${PREFIX}viewer`));
     expect(await outcome(viewer)).toBe('connected');
-    const outsider = connect(await accessTokenOf(`${PREFIX}noperm`));
-    expect(await outcome(outsider)).toBe('connected');
+    const outsider = await connectedWithGrants([]);
 
     const leaked: unknown[] = [];
     outsider.on('gps:batch', (payload) => leaked.push(payload));
@@ -212,14 +219,10 @@ describe('P1 rooms: tracking', () => {
   });
 
   it('rooms follow the role grants in the DB at connect, not the ones in the token', async () => {
-    await sql`
-      insert into "RolePermissions" ("RoleId", "PermissionId")
-      select r."Id", p."Id" from "Roles" r, "Permissions" p where r."Code" = 'T10_NOPERM' and p."Code" = 'tracking:view'`;
-    const token = await accessTokenOf(`${PREFIX}noperm`);
-    await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
+    const token = await accessTokenOf(`${PREFIX}outsider`);
+    expect((await verifyAccessToken(token))?.permissions).toContain('tracking:view');
 
-    const socket = connect(token);
-    expect(await outcome(socket)).toBe('connected');
+    const socket = await connectedWithGrants([], token);
     const leaked: unknown[] = [];
     socket.on('gps:batch', (payload) => leaked.push(payload));
     worker.get(RealtimeEmitterService).bus?.to('tracking').emit('gps:batch', { points: [] });
@@ -375,29 +378,21 @@ describe('P5 rooms: team leaders', () => {
 
 describe('user account and device status updates', () => {
   it('sends committed account changes to user readers without exposing account data in the event', async () => {
-    await sql`
-      insert into "RolePermissions" ("RoleId", "PermissionId")
-      select r."Id", p."Id" from "Roles" r, "Permissions" p where r."Code" = 'T10_NOPERM' and p."Code" = 'users:read'`;
-    try {
-      const reader = connect(await accessTokenOf(`${PREFIX}noperm`));
-      expect(await outcome(reader)).toBe('connected');
-      const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
-      const userId = ids.get(`${PREFIX}victim`)!;
-      const changed = next(reader, 'users:changed');
-      const oid = '0a100000-0000-4000-8000-000000000001';
+    const reader = await connectedWithGrants(['users:read']);
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const userId = ids.get(`${PREFIX}victim`)!;
+    const changed = next(reader, 'users:changed');
+    const oid = '0a100000-0000-4000-8000-000000000001';
 
-      const updated = await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: oid });
-      expect(updated.status).toBe(200);
-      expect(await changed).toEqual({});
-      const [saved] = await sql`select "AzureObjectId" from "Users" where "Id" = ${userId}`;
-      expect(saved.AzureObjectId).toBe(oid);
+    const updated = await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: oid });
+    expect(updated.status).toBe(200);
+    expect(await changed).toEqual({});
+    const [saved] = await sql`select "AzureObjectId" from "Users" where "Id" = ${userId}`;
+    expect(saved.AzureObjectId).toBe(oid);
 
-      const unlinked = next(reader, 'users:changed');
-      expect((await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: null })).status).toBe(200);
-      expect(await unlinked).toEqual({});
-    } finally {
-      await sql`delete from "RolePermissions" where "RoleId" = (select "Id" from "Roles" where "Code" = 'T10_NOPERM')`;
-    }
+    const unlinked = next(reader, 'users:changed');
+    expect((await http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ azureObjectId: null })).status).toBe(200);
+    expect(await unlinked).toEqual({});
   });
 
   it('notifies an open admin socket after mobile binding and after revoking the device', async () => {

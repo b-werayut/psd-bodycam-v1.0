@@ -11,6 +11,7 @@ import { ACTIVATION_CODE_TTL_MS } from '../auth/device-binding/limits';
 import { maskPhone } from '../auth/device-binding/phone';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { emitUsersChanged } from './user-events';
+import type { AuthCodeRequestId, UserId } from '../../db/ids';
 
 export type ActivationRequestView = {
   id: string;
@@ -83,7 +84,7 @@ export class ActivationRequestsService {
     }));
   }
 
-  async approve(actorId: bigint, requestId: bigint): Promise<bigint> {
+  async approve(actorId: UserId, requestId: AuthCodeRequestId): Promise<UserId> {
     const userId = await this.db.transaction(async (tx) => {
       const owner = await this.lockPending(tx, requestId);
       await tx
@@ -98,7 +99,7 @@ export class ActivationRequestsService {
     return userId;
   }
 
-  async reject(actorId: bigint, requestId: bigint): Promise<bigint> {
+  async reject(actorId: UserId, requestId: AuthCodeRequestId): Promise<UserId> {
     const userId = await this.db.transaction(async (tx) => {
       const owner = await this.lockPending(tx, requestId);
       await tx
@@ -111,7 +112,7 @@ export class ActivationRequestsService {
     return userId;
   }
 
-  private async lockPending(tx: DrizzleTx, requestId: bigint): Promise<bigint> {
+  private async lockPending(tx: DrizzleTx, requestId: AuthCodeRequestId): Promise<UserId> {
     const [row] = await tx
       .select({
         status: AuthCodeRequests.Status,

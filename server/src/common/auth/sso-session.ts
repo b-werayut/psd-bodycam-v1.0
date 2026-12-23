@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { DrizzleExecutor } from '../../db/db.types';
 import { Users } from '../../db/schema';
+import type { UserId } from '../../db/ids';
 
 // Local credentials use null. Legacy sessions without a recorded login method use zero.
 export function ssoVersionMatches(enabled: boolean, current: number, version: number | null | undefined): boolean {
@@ -9,7 +10,7 @@ export function ssoVersionMatches(enabled: boolean, current: number, version: nu
 
 export async function ssoSessionActive(
   db: DrizzleExecutor,
-  userId: bigint,
+  userId: UserId,
   version: number | null | undefined,
   lock = false,
 ): Promise<boolean> {

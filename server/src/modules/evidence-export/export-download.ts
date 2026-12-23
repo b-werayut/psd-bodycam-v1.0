@@ -2,13 +2,14 @@ import { promises as fs } from 'node:fs';
 import type { Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
-import type { PermissionCode, RoleCode } from '../../common/auth/permission-catalog';
+import type { PermissionCode } from '../../common/auth/permission-catalog';
 import type { PermissionCheckService } from '../../common/auth/permission-check.service';
-import { getCorrelationId } from '../../common/context/request-context';
+import { correlationIdOf } from '../../common/context/request-context';
 import { AppException } from '../../common/errors/app-exception';
 import type { DrizzleDB } from '../../db/db.types';
 import { Roles, Users } from '../../db/schema';
 import { evidenceStorage } from './evidence-storage';
+import type { UserId } from '../../db/ids';
 
 export const exportNotFound = () => new AppException(404, 'EXPORT_NOT_FOUND', 'ไม่พบรายการดาวน์โหลด หรือลิงก์หมดอายุแล้ว');
 export const exportExpired = () => new AppException(404, 'EXPORT_EXPIRED', 'ไฟล์หมดอายุแล้ว ให้ขอดาวน์โหลดใหม่');
@@ -48,7 +49,7 @@ export async function resolveReadyFile(
 export async function userHasLiveGrant(
   db: DrizzleDB,
   permissions: PermissionCheckService,
-  userId: bigint,
+  userId: UserId,
   permission: PermissionCode,
 ): Promise<boolean> {
   const [user] = await db
@@ -57,7 +58,7 @@ export async function userHasLiveGrant(
     .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
     .where(and(eq(Users.Id, userId), eq(Users.Status, 1), eq(Users.IsDeleted, false)));
   if (!user) return false;
-  const grants = await permissions.roleGrants(user.roleId, user.roleCode as RoleCode);
+  const grants = await permissions.roleGrants(user.roleId, user.roleCode);
   return grants.includes(permission);
 }
 
@@ -94,7 +95,7 @@ export async function sendExportFile(
             statusCode: status,
             code: status === 416 ? 'RANGE_NOT_SATISFIABLE' : 'EXPORT_NOT_FOUND',
             message: status === 416 ? 'ช่วงข้อมูลที่ขอไม่ถูกต้อง' : 'ไม่พบไฟล์ หรือไฟล์หมดอายุแล้ว',
-            correlationId: getCorrelationId() ?? (res.getHeader('X-Correlation-Id') as string | undefined) ?? 'unknown',
+            correlationId: correlationIdOf(res),
           });
         }
         resolve();

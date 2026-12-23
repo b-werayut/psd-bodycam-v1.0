@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DRIZZLE } from '../../../db/db.constants';
 import type { DrizzleDB } from '../../../db/db.types';
 import { IntegrationCallLogs } from '../../../db/schema';
+import { itemAt } from '../../../common/validation/present';
+import { isRecord } from '../../../common/validation/record';
 
 export const BOOKING_SOURCE = 'BOOKING';
 const EXCERPT_MAX = 4096;
@@ -18,7 +20,7 @@ export function capUtf8(text: string, max = EXCERPT_MAX): string {
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= max) return text;
   let end = max;
-  while (end > 0 && (buf[end]! & 0xc0) === 0x80) end--;
+  while (end > 0 && (itemAt(buf, end) & 0xc0) === 0x80) end--;
   return buf.subarray(0, end).toString('utf8');
 }
 
@@ -28,10 +30,15 @@ export function excerptOf(body: Buffer | string | undefined): string | undefined
   return capUtf8(text);
 }
 
+function textField(value: unknown, key: string): string | null {
+  const field = isRecord(value) ? value[key] : null;
+  return typeof field === 'string' ? field : null;
+}
+
 export function safeErrorSummary(err: unknown): string {
-  const e = err as { name?: string; message?: string; cause?: { message?: string } } | null;
-  const message = e?.cause?.message ?? e?.message ?? String(err);
-  return `${e?.name ?? 'Error'}: ${message}`.slice(0, 300);
+  const cause = isRecord(err) ? err.cause : null;
+  const message = textField(cause, 'message') ?? textField(err, 'message') ?? String(err);
+  return `${textField(err, 'name') ?? 'Error'}: ${message}`.slice(0, 300);
 }
 
 @Injectable()

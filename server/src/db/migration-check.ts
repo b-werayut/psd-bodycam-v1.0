@@ -8,13 +8,9 @@ import {
   type MigrationRef,
   type MigrationStatus,
 } from './migration-status';
+import { isRecord } from '../common/validation/record';
 
 export const MIGRATIONS_TABLE = 'drizzle.__drizzle_migrations';
-
-interface JournalEntry {
-  when: number;
-  tag: string;
-}
 
 export function resolveMigrationsFolder(
   env: NodeJS.ProcessEnv = process.env,
@@ -31,19 +27,21 @@ export function resolveMigrationsFolder(
   return null;
 }
 
+function tagOf(entry: unknown): string | null {
+  return isRecord(entry) && typeof entry.tag === 'string' ? entry.tag : null;
+}
+
 export function readLocalMigrations(folder: string | null): MigrationRef[] {
   if (folder === null) return [];
 
   const journalPath = join(folder, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
-    entries?: JournalEntry[];
-  };
-  const entries = journal.entries ?? [];
+  const journal: unknown = JSON.parse(readFileSync(journalPath, 'utf8'));
+  const entries: unknown[] = isRecord(journal) && Array.isArray(journal.entries) ? journal.entries : [];
 
   return readMigrationFiles({ migrationsFolder: folder }).map((file, index) => ({
     hash: file.hash,
     folderMillis: file.folderMillis,
-    tag: entries[index]?.tag ?? `(index ${index})`,
+    tag: tagOf(entries[index]) ?? `(index ${index})`,
   }));
 }
 

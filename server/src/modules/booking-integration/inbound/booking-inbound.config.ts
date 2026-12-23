@@ -1,4 +1,5 @@
 import { BlockList, isIP } from 'node:net';
+import { itemAt } from '../../../common/validation/present';
 
 type Env = Record<string, string | undefined>;
 
@@ -21,11 +22,12 @@ function list(raw: string | undefined): string[] {
 export function addCidr(blockList: BlockList, cidr: string): boolean {
   const m = /^([^/]+)\/(\d{1,3})$/.exec(cidr);
   if (!m) return false;
-  const family = isIP(m[1]!);
+  const address = itemAt(m, 1);
+  const family = isIP(address);
   const prefix = Number(m[2]);
   if (family === 0 || prefix > (family === 4 ? 32 : 128)) return false;
   try {
-    blockList.addSubnet(m[1]!, prefix, family === 4 ? 'ipv4' : 'ipv6');
+    blockList.addSubnet(address, prefix, family === 4 ? 'ipv4' : 'ipv6');
     return true;
   } catch {
     return false;

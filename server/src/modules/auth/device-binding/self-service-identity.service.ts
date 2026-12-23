@@ -9,9 +9,10 @@ import { AUTH_AUDIT, type AuthAudit } from '../auth.service';
 import { USER_STATUS } from '../lockout';
 import { SELF_SERVICE_MAX_FAILURES } from './limits';
 import { phonesMatch } from './phone';
+import type { UserId } from '../../../db/ids';
 
 export type SelfServiceUser = {
-  id: bigint;
+  id: UserId;
   username: string;
   phone: string | null;
   pinHash: string | null;

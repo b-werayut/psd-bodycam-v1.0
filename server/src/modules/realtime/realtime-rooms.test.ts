@@ -70,7 +70,7 @@ describe('realtime rooms', () => {
     ]);
   });
 
-  it.each(['users:read', 'users:manage'])('user status updates require %s', (permission) => {
+  it.each(['users:read', 'users:manage'] as const)('user status updates require %s', (permission) => {
     expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [permission] })).toContain('users');
     expect(roomsForClient({ sub: '7', roleCode: 'VIEWER', permissions: [] })).not.toContain('users');
     expect(roomsForClient({ sub: '7', roleCode: 'TEAM_LEADER', permissions: [permission] })).not.toContain('users');

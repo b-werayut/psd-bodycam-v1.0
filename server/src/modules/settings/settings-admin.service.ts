@@ -6,6 +6,7 @@ import {
   SETTING_DEFAULTS,
   checkSettingPairs,
   checkSettingValue,
+  isSettingKey,
   pairedKeysOf,
   settingBound,
   type SettingKey,
@@ -14,6 +15,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Settings } from '../../db/schema';
+import { firstRow } from '../../common/validation/present';
 
 export type SettingItemView = {
   key: string;
@@ -51,24 +53,24 @@ export class SettingsAdminService {
     if (!checked.ok) throw new AppException(400, 'SETTING_OUT_OF_RANGE', checked.message);
     await this.assertPairs(key, checked.normalized);
 
-    const [updated] = await this.db
+    const updated = firstRow(await this.db
       .update(Settings)
       .set({ SettingValue: checked.normalized, UpdatedAt: new Date(), UpdatedBy: getUserId() ?? null })
       .where(eq(Settings.SettingKey, key))
-      .returning();
+      .returning());
     this.settings.invalidate(key);
     return toView(updated);
   }
 
   private async assertPairs(key: string, normalized: string): Promise<void> {
     const others = pairedKeysOf(key);
-    if (others.length === 0) return;
+    if (!isSettingKey(key) || others.length === 0) return;
     const rows = await this.db
       .select({ key: Settings.SettingKey, value: Settings.SettingValue })
       .from(Settings)
       .where(inArray(Settings.SettingKey, others));
     const stored = new Map(rows.map((r) => [r.key, Number.parseInt(r.value ?? '', 10)]));
-    const values: Partial<Record<SettingKey, number>> = { [key as SettingKey]: Number(normalized) };
+    const values: Partial<Record<SettingKey, number>> = { [key]: Number(normalized) };
     for (const other of others) {
       const n = stored.get(other);
       values[other] = n !== undefined && Number.isFinite(n) ? n : Number(SETTING_DEFAULTS[other]);

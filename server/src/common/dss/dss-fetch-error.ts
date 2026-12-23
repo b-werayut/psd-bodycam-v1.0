@@ -1,3 +1,4 @@
+import { isRecord } from '../validation/record';
 const MAX_CAUSE_DEPTH = 5;
 
 const CAUSE_HINTS: Record<string, string> = {
@@ -28,12 +29,11 @@ export function dssEndpointLabel(url: string): string {
 }
 
 export function fetchCauseCode(error: unknown, depth = 0): string | null {
-  if (!error || typeof error !== 'object' || depth > MAX_CAUSE_DEPTH) return null;
+  if (!isRecord(error) || depth > MAX_CAUSE_DEPTH) return null;
 
-  const code = (error as { code?: unknown }).code;
+  const { code, errors: nested, cause } = error;
   if (typeof code === 'string' && code.trim() !== '') return code.trim();
 
-  const nested = (error as { errors?: unknown }).errors;
   if (Array.isArray(nested)) {
     for (const entry of nested) {
       const found = fetchCauseCode(entry, depth + 1);
@@ -41,20 +41,17 @@ export function fetchCauseCode(error: unknown, depth = 0): string | null {
     }
   }
 
-  return fetchCauseCode((error as { cause?: unknown }).cause, depth + 1);
+  return fetchCauseCode(cause, depth + 1);
 }
 
 export function fetchCauseMessage(error: unknown, depth = 0): string | null {
-  if (!error || typeof error !== 'object' || depth > MAX_CAUSE_DEPTH) return null;
+  if (!isRecord(error) || depth > MAX_CAUSE_DEPTH) return null;
 
+  const { cause, errors, message } = error;
   const deeper =
-    fetchCauseMessage((error as { cause?: unknown }).cause, depth + 1) ??
-    (Array.isArray((error as { errors?: unknown }).errors)
-      ? fetchCauseMessage((error as { errors: unknown[] }).errors[0], depth + 1)
-      : null);
+    fetchCauseMessage(cause, depth + 1) ?? (Array.isArray(errors) ? fetchCauseMessage(errors[0], depth + 1) : null);
   if (deeper) return deeper;
 
-  const message = (error as { message?: unknown }).message;
   if (typeof message === 'string' && message.trim() !== '' && message !== 'fetch failed') {
     return message.trim();
   }

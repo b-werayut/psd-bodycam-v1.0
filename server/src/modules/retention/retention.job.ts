@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShut
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { nextRunAt } from './retention-rules';
 import { RetentionService, type RetentionReport } from './retention.service';
+import { errorMessage } from '../../common/errors/describe-error';
 
 const LOCK_KEY = 'retention:daily';
 const LOCK_TTL_SECONDS = 1800;
@@ -11,10 +12,6 @@ export type RetentionOptions = { enabled: boolean };
 
 export function retentionOptions(env: Record<string, string | undefined> = process.env): RetentionOptions {
   return { enabled: !/^(false|0|no)$/i.test((env.RETENTION_ENABLED ?? '').trim()) };
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 @Injectable()
@@ -72,7 +69,7 @@ export class RetentionJob implements OnApplicationBootstrap, OnApplicationShutdo
       if (report === null) this.logger.log('Retention skipped: lock held elsewhere or Redis unavailable');
       else this.logReport(report);
     } catch (error) {
-      this.logger.error(`Retention run failed: ${describeError(error)}`);
+      this.logger.error(`Retention run failed: ${errorMessage(error)}`);
     }
     this.schedule();
   }

@@ -11,9 +11,11 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM } from '../realtime/realtime-rooms';
 import { fixMaxAgeSeconds, isFreshFix } from './fix-freshness';
 import { confirmsStaleStartLanding, STALE_START_RULES, type RoutePoint } from './stale-start';
+import type { DeviceId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type GpsFix = {
-  deviceId: bigint;
+  deviceId: DeviceId;
   recordedAt: Date | null;
   lat: number;
   lng: number;
@@ -29,7 +31,7 @@ export type IngestResult = {
   future: number;
   suspect: number;
   revalidated: number;
-  freshDeviceIds: bigint[];
+  freshDeviceIds: DeviceId[];
 };
 
 export type GpsBatchPoint = {
@@ -48,9 +50,10 @@ const MIN_MOVEMENT_M = 5;
 const INSERT_CHUNK = 1000;
 const RECENT_FIX_LIMIT = STALE_START_RULES.maxPoints + 2;
 
+type GpsRow = typeof GpsLocations.$inferInsert & { IsValidFix: boolean };
 type Anchor = { lat: number; lng: number; at: Date };
 type RecentPoint = RoutePoint & { valid: boolean; pending?: { IsValidFix: boolean }; stored?: boolean };
-type Latest = { deviceId: bigint; lat: number; lng: number; at: Date; speedKph: number | null; heading: number | null };
+type Latest = { deviceId: DeviceId; lat: number; lng: number; at: Date; speedKph: number | null; heading: number | null };
 
 @Injectable()
 export class GpsIngestService {
@@ -86,8 +89,8 @@ export class GpsIngestService {
     const recent = await this.recentFixes(deviceIds);
 
     const rows: (typeof GpsLocations.$inferInsert)[] = [];
-    const revalidate: { deviceId: bigint; at: Date }[] = [];
-    const latest = new Map<bigint, Latest>();
+    const revalidate: { deviceId: DeviceId; at: Date }[] = [];
+    const latest = new Map<DeviceId, Latest>();
     const seen = new Set<string>();
 
     const ordered = fixes
@@ -134,7 +137,7 @@ export class GpsIngestService {
 
       const valid = this.isPlausible(anchor, point);
       if (!valid) result.suspect++;
-      const row: typeof GpsLocations.$inferInsert = {
+      const row: GpsRow = {
         DeviceId: f.deviceId,
         RecordedAt: at,
         ReceivedAt: now,
@@ -145,7 +148,7 @@ export class GpsIngestService {
         IsValidFix: valid,
       };
       rows.push(row);
-      if (past && isNewest) past.points.push({ ...point, valid, pending: row as { IsValidFix: boolean } });
+      if (past && isNewest) past.points.push({ ...point, valid, pending: row });
 
       if (valid) {
         anchors.set(f.deviceId, point);
@@ -183,13 +186,13 @@ export class GpsIngestService {
         lng: row.Lng,
         speedKph: row.SpeedKph ?? null,
         heading: row.Heading ?? null,
-        recordedAt: (row.RecordedAt as Date).toISOString(),
+        recordedAt: row.RecordedAt.toISOString(),
         isValidFix: true,
       }));
     if (points.length > 0) {
       this.realtime.bus?.to(TRACKING_ROOM).emit('gps:batch', { points });
       await this.teamGps.publish(points).catch((error: unknown) => {
-        this.logger.warn(`Could not push GPS points to team leaders: ${error instanceof Error ? error.message : String(error)}`);
+        this.logger.warn(`Could not push GPS points to team leaders: ${errorMessage(error)}`);
       });
     }
 
@@ -206,20 +209,20 @@ export class GpsIngestService {
     return (meters / seconds) * 3.6 <= MAX_PLAUSIBLE_SPEED_KPH;
   }
 
-  private async lastFixes(deviceIds: bigint[]): Promise<Map<bigint, Anchor>> {
+  private async lastFixes(deviceIds: DeviceId[]): Promise<Map<DeviceId, Anchor>> {
     const rows = await this.db
       .select({ id: DeviceState.DeviceId, at: DeviceState.LastFixAt, lat: DeviceState.LastLat, lng: DeviceState.LastLng })
       .from(DeviceState)
       .where(inArray(DeviceState.DeviceId, deviceIds));
-    const out = new Map<bigint, Anchor>();
+    const out = new Map<DeviceId, Anchor>();
     for (const row of rows) {
       if (row.at && row.lat !== null && row.lng !== null) out.set(row.id, { at: row.at, lat: row.lat, lng: row.lng });
     }
     return out;
   }
 
-  private async recentFixes(deviceIds: bigint[]): Promise<Map<bigint, { points: RecentPoint[]; complete: boolean }>> {
-    const out = new Map<bigint, { points: RecentPoint[]; complete: boolean }>();
+  private async recentFixes(deviceIds: DeviceId[]): Promise<Map<DeviceId, { points: RecentPoint[]; complete: boolean }>> {
+    const out = new Map<DeviceId, { points: RecentPoint[]; complete: boolean }>();
     for (const id of deviceIds) out.set(id, { points: [], complete: true });
     const ids = sql.join(
       deviceIds.map((id) => sql`(${id.toString()}::bigint)`),
@@ -245,7 +248,7 @@ export class GpsIngestService {
     return out;
   }
 
-  private async markValid(points: { deviceId: bigint; at: Date }[]): Promise<void> {
+  private async markValid(points: { deviceId: DeviceId; at: Date }[]): Promise<void> {
     for (const p of points) {
       await this.db
         .update(GpsLocations)

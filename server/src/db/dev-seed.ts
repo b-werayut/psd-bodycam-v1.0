@@ -2,6 +2,7 @@ import type { Sql } from 'postgres';
 import { hashPassword } from '../common/auth/password';
 import type { RoleCode } from '../common/auth/permission-catalog';
 import { normalizeUsername } from '../common/auth/username';
+import { present } from '../common/validation/present';
 
 type Env = Record<string, string | undefined>;
 
@@ -61,22 +62,22 @@ export async function runDevSeed(
 
   await sql.begin(async (tx) => {
     const roleCodes = [...new Set(users.map((u) => u.role))];
-    const roles = await tx`select "Id", "Code" from "Roles" where "Code" in ${tx(roleCodes)}`;
-    const roleId = new Map(roles.map((r) => [r.Code as string, r.Id]));
+    const roles = await tx<{ Id: string; Code: string }[]>`select "Id", "Code" from "Roles" where "Code" in ${tx(roleCodes)}`;
+    const roleId = new Map(roles.map((r) => [r.Code, r.Id]));
     const missing = roleCodes.filter((c) => !roleId.has(c));
     if (missing.length) {
       throw new Error(`Role not found: ${missing.join(', ')}. Run npm run db:migrate before db:seed`);
     }
 
     for (const u of users) {
-      const [existing] = await tx`
+      const [existing] = await tx<{ Id: string }[]>`
         select "Id" from "Users" where lower("Username") = ${u.username} and "IsDeleted" = false`;
       if (existing) {
         await tx`
           update "Users" set "FirstName" = ${u.firstName}, "LastName" = ${u.lastName},
             "BookingEmployeeRef" = ${u.bookingEmployeeRef ?? null},
             "EmployeeCode" = ${u.employeeCode ?? null}, "Phone" = ${u.phone ?? null},
-            "RoleId" = ${roleId.get(u.role)}, "PasswordHash" = ${u.passwordHash},
+            "RoleId" = ${present(roleId.get(u.role), `role ${u.role}`)}, "PasswordHash" = ${u.passwordHash},
             "Status" = 1, "FailedLoginCount" = 0, "LockedUntil" = null,
             "SelfServiceFailedCount" = 0, "SelfServiceLockedAt" = null, "UpdatedAt" = now()
           where "Id" = ${existing.Id}`;
@@ -84,7 +85,7 @@ export async function runDevSeed(
         await tx`
           insert into "Users" ("Username", "FirstName", "LastName", "BookingEmployeeRef", "EmployeeCode", "Phone", "RoleId", "PasswordHash", "Status")
           values (${u.username}, ${u.firstName}, ${u.lastName}, ${u.bookingEmployeeRef ?? null}, ${u.employeeCode ?? null},
-            ${u.phone ?? null}, ${roleId.get(u.role)}, ${u.passwordHash}, 1)`;
+            ${u.phone ?? null}, ${present(roleId.get(u.role), `role ${u.role}`)}, ${u.passwordHash}, 1)`;
       }
     }
   });

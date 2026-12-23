@@ -10,13 +10,12 @@ import {
 import { AppException } from '../../../common/errors/app-exception';
 import type { AzureAdConfig } from './azure-ad.config';
 import { AzureClaimsError, extractAzureIdentity, type AzureIdentity } from './azure-claims';
+import { errorCodeOf } from '../../../common/errors/describe-error';
 
 const invalid = (message: string) => new AppException(401, 'SSO_TOKEN_INVALID', message);
 
 export function errorCode(cause: unknown): string {
-  const code = (cause as { code?: unknown } | null)?.code;
-  if (typeof code === 'string' && code) return code;
-  return cause instanceof Error && cause.name ? cause.name : 'UNKNOWN';
+  return errorCodeOf(cause) ?? (cause instanceof Error && cause.name ? cause.name : 'UNKNOWN');
 }
 
 export function describeToken(idToken: string): string {

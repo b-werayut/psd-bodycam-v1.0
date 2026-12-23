@@ -5,6 +5,7 @@ import { userManagerIds } from '../../auth/user-managers';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
 import { emitUsersChanged } from '../user-events';
+import { errorMessage } from '../../../common/errors/describe-error';
 
 export const USERS_SETUP_CODE_REQUESTED = 'users:setup-code-requested';
 
@@ -26,7 +27,7 @@ export class SetupCodeRequestPublisher {
     try {
       for (const id of await userManagerIds(this.db)) bus.to(userRoom(id)).emit(USERS_SETUP_CODE_REQUESTED, event);
     } catch (err) {
-      this.logger.warn(`Failed to push ${USERS_SETUP_CODE_REQUESTED}: ${(err as Error).message}`);
+      this.logger.warn(`Failed to push ${USERS_SETUP_CODE_REQUESTED}: ${errorMessage(err)}`);
     }
   }
 }

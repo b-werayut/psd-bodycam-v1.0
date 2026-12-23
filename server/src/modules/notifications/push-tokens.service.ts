@@ -6,6 +6,8 @@ import type { DrizzleDB } from '../../db/db.types';
 import { PushTokens, UserDevices } from '../../db/schema';
 import type { PushTokenListDto, RegisteredPushTokenDto } from './dto/notification.dto';
 import type { RegisterPushTokenDto } from './dto/register-push-token.dto';
+import { firstRow } from '../../common/validation/present';
+import type { UserId } from '../../db/ids';
 
 const TOKEN_TAIL = 12;
 const ID_PATTERN = /^\d{1,18}$/;
@@ -17,7 +19,7 @@ const tokenNotFound = () => new AppException(404, 'PUSH_TOKEN_NOT_FOUND', 'à¹„à¸
 export class PushTokensService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async register(userId: bigint, dto: RegisterPushTokenDto): Promise<RegisteredPushTokenDto> {
+  async register(userId: UserId, dto: RegisterPushTokenDto): Promise<RegisteredPushTokenDto> {
     const [device] = await this.db
       .select({ id: UserDevices.Id })
       .from(UserDevices)
@@ -31,15 +33,15 @@ export class PushTokensService {
     if (!device) throw deviceNotFound();
 
     const owner = { UserId: userId, UserDeviceId: device.id, Platform: dto.platform, IsRevoked: false, FailureCount: 0 };
-    const [row] = await this.db
+    const row = firstRow(await this.db
       .insert(PushTokens)
       .values({ Token: dto.token, ...owner })
       .onConflictDoUpdate({ target: PushTokens.Token, set: owner })
-      .returning({ id: PushTokens.Id, createdAt: PushTokens.CreatedAt });
+      .returning({ id: PushTokens.Id, createdAt: PushTokens.CreatedAt }));
     return { id: String(row.id), platform: dto.platform, userDeviceId: String(device.id), createdAt: row.createdAt.toISOString() };
   }
 
-  async list(userId: bigint): Promise<PushTokenListDto> {
+  async list(userId: UserId): Promise<PushTokenListDto> {
     const rows = await this.db
       .select({
         id: PushTokens.Id,
@@ -66,7 +68,7 @@ export class PushTokensService {
     };
   }
 
-  async revoke(userId: bigint, id: string): Promise<void> {
+  async revoke(userId: UserId, id: string): Promise<void> {
     if (!ID_PATTERN.test(id)) throw tokenNotFound();
     const rows = await this.db
       .update(PushTokens)

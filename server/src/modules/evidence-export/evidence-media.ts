@@ -14,6 +14,8 @@ import {
   playlistSettled,
   type HlsSegment,
 } from './hls-playlist';
+import { itemAt } from '../../common/validation/present';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type MediaDeps = {
   fetchText(url: string, signal: AbortSignal): Promise<{ body: string; contentType: string | null }>;
@@ -37,7 +39,7 @@ export function playbackRequestEnd(endAt: Date, now: Date): Date {
 export function segmentsCovering(segments: HlsSegment[], requestedSeconds: number): HlsSegment[] {
   let covered = 0;
   for (let i = 0; i < segments.length; i += 1) {
-    covered += segments[i].durationSeconds;
+    covered += itemAt(segments, i).durationSeconds;
     if (covered >= requestedSeconds) return segments.slice(0, i + 1);
   }
   return segments;
@@ -56,7 +58,7 @@ function vendorFailure(error: unknown): string {
 
 const rawReason = (error: unknown): string => {
   if (error instanceof ExportFailure) return error.detail ?? 'export failure without detail';
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 };
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -277,7 +279,7 @@ export async function remuxToMp4(input: {
     }
     for (let i = 0; i < total; i += 1) {
       const bytes = await fetchSegmentWithRetry(
-        media.segments[i].url,
+        itemAt(media.segments, i).url,
         `segment ${i + 1}/${total}`,
         deps,
         signal,
@@ -316,9 +318,10 @@ export async function remuxToMp4(input: {
 export async function fileDigest(path: string): Promise<{ sha256: string; size: number }> {
   const hash = createHash('sha256');
   let size = 0;
-  for await (const chunk of createReadStream(path)) {
-    hash.update(chunk as Buffer);
-    size += (chunk as Buffer).length;
+  const chunks: AsyncIterable<Buffer> = createReadStream(path);
+  for await (const chunk of chunks) {
+    hash.update(chunk);
+    size += chunk.length;
   }
   return { sha256: hash.digest('hex'), size };
 }

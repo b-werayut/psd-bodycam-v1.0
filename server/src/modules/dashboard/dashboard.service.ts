@@ -6,6 +6,9 @@ import { BookingJobs, Devices, TrackingSessions, WorkOrders } from '../../db/sch
 import { DeviceStatusDisplayService } from '../devices/device-status-display.service';
 import { notMissingDevice } from '../devices/device-visibility';
 import { bangkokDayStart, lastBangkokDays, usageByDay } from './usage-by-day';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 type PlatformState = 'online' | 'offline' | 'unknown';
 
@@ -67,11 +70,11 @@ export class DashboardService {
   }
 
   private async compute(): Promise<DashboardOverview> {
-    const [clock] = await this.db.execute<{ now: string | Date }>(sql`select now() as "now"`);
+    const clock = firstRow(await this.db.execute<{ now: string | Date }>(sql`select now() as "now"`));
     const now = new Date(clock.now);
     const todayStart = bangkokDayStart(now);
     const todayEnd = new Date(todayStart.getTime() + 24 * 3600 * 1000);
-    const firstDayStart = lastBangkokDays(now, USAGE_DAYS)[0].from;
+    const firstDayStart = firstRow(lastBangkokDays(now, USAGE_DAYS)).from;
 
     const [{ devices, states }, sessions, workOrders] = await Promise.all([
       this.devicesWithStates(),
@@ -96,7 +99,7 @@ export class DashboardService {
     ]);
 
     const byId = new Map(devices.map((d) => [String(d.id), d]));
-    const stateOf = (id: bigint): PlatformState => states.get(String(id)) ?? 'unknown';
+    const stateOf = (id: DeviceId): PlatformState => states.get(String(id)) ?? 'unknown';
 
     const counted = devices.filter((d) => d.status !== RETIRED);
     const cameras = { total: counted.length, online: 0, offline: 0, unknown: 0 };
@@ -115,19 +118,18 @@ export class DashboardService {
       for (const row of rows) extra.set(String(row.id), { code: row.code, name: row.name });
     }
 
-    const activeSessions = sessions
-      .filter((s) => s.endedAt === null && byId.has(String(s.deviceId)))
-      .map((s) => {
-        const device = byId.get(String(s.deviceId))!;
-        return {
-          sessionId: String(s.id),
-          deviceId: String(s.deviceId),
-          deviceCode: device.code,
-          deviceName: device.name,
-          platformState: stateOf(s.deviceId),
-          startedAt: s.startedAt.toISOString(),
-        };
-      });
+    const activeSessions = sessions.flatMap((s) => {
+      const device = byId.get(String(s.deviceId));
+      if (s.endedAt !== null || !device) return [];
+      return [{
+        sessionId: String(s.id),
+        deviceId: String(s.deviceId),
+        deviceCode: device.code,
+        deviceName: device.name,
+        platformState: stateOf(s.deviceId),
+        startedAt: s.startedAt.toISOString(),
+      }];
+    });
 
     return {
       generatedAt: now.toISOString(),
@@ -166,13 +168,13 @@ export class DashboardService {
     return { devices, states };
   }
 
-  private async statesOf(devices: { id: bigint; vendorDeviceId: string }[]): Promise<Map<string, PlatformState>> {
+  private async statesOf(devices: { id: DeviceId; vendorDeviceId: string }[]): Promise<Map<string, PlatformState>> {
     try {
       const statuses = await this.display.statuses(devices);
       return new Map([...statuses].map(([id, status]) => [id, status.platformState]));
     } catch (error) {
       this.logger.warn(
-        `Could not get camera status for the dashboard, counting cameras as unknown: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not get camera status for the dashboard, counting cameras as unknown: ${errorMessage(error)}`,
       );
       return new Map();
     }
@@ -182,7 +184,7 @@ export class DashboardService {
     const from = todayStart.toISOString();
     const to = todayEnd.toISOString();
     const inToday = (column: SQL | AnyColumn) => sql`${column} >= ${from}::timestamptz and ${column} < ${to}::timestamptz`;
-    const [row] = await this.db
+    const row = firstRow(await this.db
       .select({
         planned: sql<number>`count(*) filter (where ${WorkOrders.Status} = ${WORK_ORDER_STATUS.PLANNED} and ${inToday(BookingJobs.PlannedStartAt)})::int`,
         open: sql<number>`count(*) filter (where ${WorkOrders.Status} = ${WORK_ORDER_STATUS.OPEN})::int`,
@@ -190,7 +192,7 @@ export class DashboardService {
         cancelledToday: sql<number>`count(*) filter (where ${WorkOrders.Status} = ${WORK_ORDER_STATUS.CANCELLED} and ${inToday(WorkOrders.ClosedAt)})::int`,
       })
       .from(WorkOrders)
-      .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId));
+      .innerJoin(BookingJobs, eq(BookingJobs.Id, WorkOrders.BookingJobId)));
     return { planned: row.planned, open: row.open, closedToday: row.closedToday, cancelledToday: row.cancelledToday };
   }
 }

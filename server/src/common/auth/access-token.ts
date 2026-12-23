@@ -1,5 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { JwtPayload } from './auth-user';
+import { isPermissionCode, isRoleCode } from './permission-catalog';
+import { present } from '../validation/present';
 
 const DEV_FALLBACK_SECRET = 'dev-insecure-jwt-secret-change-me';
 const DEFAULT_TTL = '15m';
@@ -39,12 +41,13 @@ export async function verifyAccessToken(
     if (typeof payload.sub !== 'string') return null;
     const roleCode = payload.roleCode === 'SUPERADMIN' ? 'SUPER_ADMIN'
       : payload.roleCode === 'TEAMLEADER' ? 'TEAM_LEADER' : payload.roleCode;
+    if (!isRoleCode(roleCode)) return null;
     return {
       sub: payload.sub,
       username: String(payload.username),
       roleId: String(payload.roleId),
-      roleCode: roleCode as JwtPayload['roleCode'],
-      permissions: Array.isArray(payload.permissions) ? (payload.permissions as JwtPayload['permissions']) : [],
+      roleCode,
+      permissions: Array.isArray(payload.permissions) ? payload.permissions.filter(isPermissionCode) : [],
       ...(typeof payload.did === 'string' ? { did: payload.did } : {}),
       ...(typeof payload.deviceSessionVersion === 'number' && Number.isSafeInteger(payload.deviceSessionVersion) && payload.deviceSessionVersion >= 0
         ? { deviceSessionVersion: payload.deviceSessionVersion } : {}),
@@ -60,6 +63,6 @@ const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
 function expiry(issuedAt: number, raw: string | undefined): number {
   const match = /^(\d+)\s*([smhd]?)$/.exec((raw ?? DEFAULT_TTL).trim());
-  const seconds = match ? Number(match[1]) * UNIT_SECONDS[match[2] || 's'] : 15 * 60;
+  const seconds = match ? Number(match[1]) * present(UNIT_SECONDS[match[2] || 's'], 'token lifetime unit') : 15 * 60;
   return issuedAt + (seconds > 0 ? seconds : 15 * 60);
 }

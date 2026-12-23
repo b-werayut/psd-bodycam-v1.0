@@ -49,6 +49,10 @@ export const SETTING_PAIR_RULES: readonly SettingPairRule[] = [
   { atLeast: 'session.unknown-max-minutes', atLeastScale: 60, factor: 1, of: 'status.unknown-after-seconds' },
 ];
 
+export function isSettingKey(key: string): key is SettingKey {
+  return key in SETTING_DEFAULTS;
+}
+
 export function pairedKeysOf(key: string): SettingKey[] {
   return SETTING_PAIR_RULES.flatMap((r) => (r.atLeast === key ? [r.of] : r.of === key ? [r.atLeast] : []));
 }

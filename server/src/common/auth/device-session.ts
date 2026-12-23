@@ -3,6 +3,7 @@ import type { DrizzleExecutor } from '../../db/db.types';
 import { UserDevices, Users } from '../../db/schema';
 import { USER_STATUS } from '../../modules/auth/lockout';
 import { AppException } from '../errors/app-exception';
+import type { UserDeviceId, UserId } from '../../db/ids';
 
 export const devicePinLocked = () =>
   new AppException(423, 'DEVICE_PIN_LOCKED', 'ใส่ PIN ผิดหลายครั้ง เครื่องถูกล็อก เข้าสู่ระบบด้วยรหัสผ่านหรือตั้ง PIN ใหม่');
@@ -12,7 +13,7 @@ export const deviceSessionRevoked = () =>
 export type DeviceSessionState = { kind: 'active'; version: number } | { kind: 'locked' | 'stale' | 'revoked' };
 
 export async function deviceSessionState(
-  executor: DrizzleExecutor, userId: bigint, userDeviceId: bigint, expectedVersion?: number, lock = false,
+  executor: DrizzleExecutor, userId: UserId, userDeviceId: UserDeviceId, expectedVersion?: number, lock = false,
 ): Promise<DeviceSessionState> {
   const query = executor
     .select({ version: UserDevices.SessionVersion, lockedAt: UserDevices.PinLockedAt })
@@ -36,6 +37,6 @@ export async function deviceSessionState(
   return { kind: 'active', version: device.version };
 }
 
-export async function deviceSessionActive(executor: DrizzleExecutor, userId: bigint, userDeviceId: bigint, version?: number): Promise<boolean> {
+export async function deviceSessionActive(executor: DrizzleExecutor, userId: UserId, userDeviceId: UserDeviceId, version?: number): Promise<boolean> {
   return (await deviceSessionState(executor, userId, userDeviceId, version)).kind === 'active';
 }

@@ -2,8 +2,9 @@ import { and, eq, inArray, or } from 'drizzle-orm';
 import type { DrizzleDB } from '../../db/db.types';
 import { Permissions, RolePermissions, Roles, Users } from '../../db/schema';
 import { USER_STATUS } from './lockout';
+import type { UserId } from '../../db/ids';
 
-export async function userManagerIds(db: DrizzleDB): Promise<bigint[]> {
+export async function userManagerIds(db: DrizzleDB): Promise<UserId[]> {
   const managers = db
     .select({ roleId: RolePermissions.RoleId })
     .from(RolePermissions)

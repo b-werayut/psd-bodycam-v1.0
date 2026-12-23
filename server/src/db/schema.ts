@@ -20,6 +20,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { RoleCode } from '../common/auth/permission-catalog';
 import {
   auditActor,
   bindUsersIdColumn,
@@ -33,10 +34,31 @@ import {
   updatedAt,
   userRef,
 } from './columns';
+import type {
+  AlertId,
+  AuthCodeRequestId,
+  BookingJobId,
+  DeviceId,
+  EvidenceExportId,
+  GpsExportId,
+  InboxId,
+  NotificationId,
+  PermissionId,
+  PushTokenId,
+  RefreshTokenId,
+  RoleId,
+  StreamingSessionId,
+  TalkSessionId,
+  TeamId,
+  TrackingSessionId,
+  UserDeviceId,
+  UserId,
+  WorkOrderId,
+} from './ids';
 
 export const Roles = pgTable('Roles', {
-  Id: pkId(),
-  Code: varchar('Code', { length: 30 }).notNull().unique('UQ_Roles_Code'),
+  Id: pkId<RoleId>(),
+  Code: varchar('Code', { length: 30 }).$type<RoleCode>().notNull().unique('UQ_Roles_Code'),
   Name: varchar('Name', { length: 100 }).notNull(),
   Description: varchar('Description', { length: 300 }),
   IsSystem: boolean('IsSystem').notNull().default(true),
@@ -47,7 +69,7 @@ export const Roles = pgTable('Roles', {
 export const Users = pgTable(
   'Users',
   {
-    Id: pkId(),
+    Id: pkId<UserId>(),
     Username: varchar('Username', { length: 50 }).notNull(),
     PasswordHash: varchar('PasswordHash', { length: 255 }),
     Email: varchar('Email', { length: 200 }),
@@ -68,7 +90,7 @@ export const Users = pgTable(
     AzureObjectId: varchar('AzureObjectId', { length: 64 }),
     SsoEnabled: boolean('SsoEnabled').notNull().default(false),
     SsoVersion: integer('SsoVersion').notNull().default(1),
-    RoleId: ref('RoleId', () => Roles.Id).notNull(),
+    RoleId: ref<RoleId>('RoleId', () => Roles.Id).notNull(),
     Status: smallint('Status').notNull().default(1),
     FailedLoginCount: smallint('FailedLoginCount').notNull().default(0),
     LockedUntil: tstz('LockedUntil'),
@@ -95,7 +117,7 @@ bindUsersIdColumn(() => Users.Id);
 export const Permissions = pgTable(
   'Permissions',
   {
-    Id: pkId(),
+    Id: pkId<PermissionId>(),
     Code: varchar('Code', { length: 100 }).notNull().unique('UQ_Permissions_Code'),
     Resource: varchar('Resource', { length: 50 }).notNull(),
     Action: varchar('Action', { length: 30 }).notNull(),
@@ -108,8 +130,8 @@ export const Permissions = pgTable(
 export const RolePermissions = pgTable(
   'RolePermissions',
   {
-    RoleId: ref('RoleId', () => Roles.Id).notNull(),
-    PermissionId: ref('PermissionId', () => Permissions.Id).notNull(),
+    RoleId: ref<RoleId>('RoleId', () => Roles.Id).notNull(),
+    PermissionId: ref<PermissionId>('PermissionId', () => Permissions.Id).notNull(),
     CreatedAt: createdAt(),
   },
   (t) => [
@@ -121,8 +143,8 @@ export const RolePermissions = pgTable(
 export const UserDevices = pgTable(
   'UserDevices',
   {
-    Id: pkId(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
+    Id: pkId<UserDeviceId>(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
     InstallationId: varchar('InstallationId', { length: 100 }).notNull(),
     Platform: smallint('Platform').notNull(),
     DeviceName: varchar('DeviceName', { length: 100 }),
@@ -154,8 +176,8 @@ export const UserDevices = pgTable(
 export const AuthCodeRequests = pgTable(
   'AuthCodeRequests',
   {
-    Id: pkId(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
+    Id: pkId<AuthCodeRequestId>(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
     Purpose: smallint('Purpose').notNull(),
     Status: smallint('Status').notNull(),
     InstallationId: varchar('InstallationId', { length: 100 }).notNull(),
@@ -169,7 +191,7 @@ export const AuthCodeRequests = pgTable(
     RequestExpiresAt: tstz('RequestExpiresAt'),
     PushStatus: smallint('PushStatus').notNull().default(1),
     PushAttempts: smallint('PushAttempts').notNull().default(0),
-    DecidedBy: ref('DecidedBy', () => Users.Id),
+    DecidedBy: ref<UserId>('DecidedBy', () => Users.Id),
     DecidedAt: tstz('DecidedAt'),
     UsedAt: tstz('UsedAt'),
     CreatedAt: createdAt(),
@@ -189,14 +211,14 @@ export const AuthCodeRequests = pgTable(
 export const RefreshTokens = pgTable(
   'RefreshTokens',
   {
-    Id: pkId(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
+    Id: pkId<RefreshTokenId>(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
     TokenHash: char('TokenHash', { length: 64 }).notNull().unique('UQ_RefreshTokens_TokenHash'),
     ExpiresAt: tstz('ExpiresAt').notNull(),
     RevokedAt: tstz('RevokedAt'),
-    ReplacedByTokenId: ref('ReplacedByTokenId', (): AnyPgColumn => RefreshTokens.Id),
+    ReplacedByTokenId: ref<RefreshTokenId>('ReplacedByTokenId', (): AnyPgColumn => RefreshTokens.Id),
     ReplacedAt: tstz('ReplacedAt'),
-    UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
+    UserDeviceId: ref<UserDeviceId>('UserDeviceId', () => UserDevices.Id),
     DeviceSessionVersion: integer('DeviceSessionVersion'),
     SsoVersion: integer('SsoVersion').default(0),
     CreatedAt: createdAt(),
@@ -210,9 +232,9 @@ export const RefreshTokens = pgTable(
 export const PushTokens = pgTable(
   'PushTokens',
   {
-    Id: pkId(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
-    UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
+    Id: pkId<PushTokenId>(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
+    UserDeviceId: ref<UserDeviceId>('UserDeviceId', () => UserDevices.Id),
     Token: varchar('Token', { length: 512 }).notNull().unique('UQ_PushTokens_Token'),
     Platform: smallint('Platform'),
     IsRevoked: boolean('IsRevoked').notNull().default(false),
@@ -229,8 +251,8 @@ export const PushTokens = pgTable(
 export const Notifications = pgTable(
   'Notifications',
   {
-    Id: pkId(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
+    Id: pkId<NotificationId>(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
     NotificationType: smallint('NotificationType').notNull(),
     Title: varchar('Title', { length: 200 }).notNull(),
     Body: varchar('Body', { length: 500 }).notNull(),
@@ -267,7 +289,7 @@ export const Settings = pgTable('Settings', {
 export const Teams = pgTable(
   'Teams',
   {
-    Id: pkId(),
+    Id: pkId<TeamId>(),
     Code: varchar('Code', { length: 64 }).notNull(),
     Name: varchar('Name', { length: 200 }).notNull(),
     BookingTeamRef: varchar('BookingTeamRef', { length: 64 }),
@@ -289,8 +311,8 @@ export const TeamMembers = pgTable(
   'TeamMembers',
   {
     Id: pkId(),
-    TeamId: ref('TeamId', () => Teams.Id).notNull(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
+    TeamId: ref<TeamId>('TeamId', () => Teams.Id).notNull(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
     Role: smallint('Role').notNull(),
     ValidFrom: tstz('ValidFrom').notNull(),
     ValidTo: tstz('ValidTo'),
@@ -309,7 +331,7 @@ export const TeamMembers = pgTable(
 export const Devices = pgTable(
   'Devices',
   {
-    Id: pkId(),
+    Id: pkId<DeviceId>(),
     DeviceCode: varchar('DeviceCode', { length: 30 }).notNull(),
     VendorDeviceId: varchar('VendorDeviceId', { length: 64 }).notNull(),
     Name: varchar('Name', { length: 200 }),
@@ -337,7 +359,7 @@ export const Devices = pgTable(
 export const DeviceState = pgTable(
   'DeviceState',
   {
-    DeviceId: ref('DeviceId', () => Devices.Id).primaryKey(),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).primaryKey(),
     PlatformState: smallint('PlatformState'),
     StateSince: tstz('StateSince'),
     LastObservedAt: tstz('LastObservedAt'),
@@ -363,7 +385,7 @@ export const DeviceStatusHistory = pgTable(
   'DeviceStatusHistory',
   {
     Id: pkId(),
-    DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).notNull(),
     FromState: smallint('FromState'),
     ToState: smallint('ToState').notNull(),
     ObservedAt: tstz('ObservedAt').notNull(),
@@ -376,15 +398,15 @@ export const DeviceStatusHistory = pgTable(
 export const Alerts = pgTable(
   'Alerts',
   {
-    Id: pkId(),
+    Id: pkId<AlertId>(),
     AlertType: smallint('AlertType').notNull(),
     Severity: smallint('Severity').notNull(),
     Status: smallint('Status').notNull().default(1),
-    DeviceId: ref('DeviceId', () => Devices.Id),
-    TeamId: ref('TeamId', () => Teams.Id),
-    WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id),
-    TrackingSessionId: fk('TrackingSessionId'),
-    BookingJobId: ref('BookingJobId', () => BookingJobs.Id),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id),
+    TeamId: ref<TeamId>('TeamId', () => Teams.Id),
+    WorkOrderId: ref<WorkOrderId>('WorkOrderId', () => WorkOrders.Id),
+    TrackingSessionId: fk<TrackingSessionId>('TrackingSessionId'),
+    BookingJobId: ref<BookingJobId>('BookingJobId', () => BookingJobs.Id),
     Title: varchar('Title', { length: 200 }),
     Message: text('Message'),
     Data: jsonb('Data'),
@@ -406,7 +428,7 @@ export const Alerts = pgTable(
 export const IntegrationInbox = pgTable(
   'IntegrationInbox',
   {
-    Id: pkId(),
+    Id: pkId<InboxId>(),
     Source: varchar('Source', { length: 30 }).notNull(),
     ExternalEventId: varchar('ExternalEventId', { length: 200 }).notNull(),
     EventType: varchar('EventType', { length: 50 }),
@@ -470,7 +492,7 @@ export const IntegrationCallLogs = pgTable(
 export const BookingJobs = pgTable(
   'BookingJobs',
   {
-    Id: pkId(),
+    Id: pkId<BookingJobId>(),
     SourceSystem: varchar('SourceSystem', { length: 30 }).notNull().default('BOOKING'),
     ExternalJobId: varchar('ExternalJobId', { length: 100 }).notNull(),
     ExternalJobNo: varchar('ExternalJobNo', { length: 50 }),
@@ -482,7 +504,7 @@ export const BookingJobs = pgTable(
     RawStatus: varchar('RawStatus', { length: 50 }),
     Title: varchar('Title', { length: 300 }),
     BookingTeamRef: varchar('BookingTeamRef', { length: 64 }),
-    TeamId: ref('TeamId', () => Teams.Id),
+    TeamId: ref<TeamId>('TeamId', () => Teams.Id),
     BookingLeaderRef: varchar('BookingLeaderRef', { length: 64 }),
     LeaderUserId: userRef('LeaderUserId'),
     ScheduledDate: date('ScheduledDate', { mode: 'string' }),
@@ -523,13 +545,13 @@ export const BookingJobs = pgTable(
 export const WorkOrders = pgTable(
   'WorkOrders',
   {
-    Id: pkId(),
+    Id: pkId<WorkOrderId>(),
     WorkOrderNo: varchar('WorkOrderNo', { length: 30 }).notNull(),
     Title: varchar('Title', { length: 300 }).notNull(),
     Status: smallint('Status').notNull().default(6),
     CloseReason: smallint('CloseReason'),
-    BookingJobId: ref('BookingJobId', () => BookingJobs.Id).notNull(),
-    TeamId: ref('TeamId', () => Teams.Id),
+    BookingJobId: ref<BookingJobId>('BookingJobId', () => BookingJobs.Id).notNull(),
+    TeamId: ref<TeamId>('TeamId', () => Teams.Id),
     LeaderUserId: userRef('LeaderUserId'),
     OpenedAt: tstz('OpenedAt'),
     LastActivityAt: tstz('LastActivityAt'),
@@ -555,14 +577,14 @@ export const WorkOrderEvents = pgTable(
   'WorkOrderEvents',
   {
     Id: pkId(),
-    WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id).notNull(),
+    WorkOrderId: ref<WorkOrderId>('WorkOrderId', () => WorkOrders.Id).notNull(),
     EventType: smallint('EventType').notNull(),
     FromStatus: smallint('FromStatus'),
     ToStatus: smallint('ToStatus'),
     Source: smallint('Source').notNull(),
     ActorUserId: userRef('ActorUserId'),
-    TrackingSessionId: fk('TrackingSessionId'),
-    BookingJobId: ref('BookingJobId', () => BookingJobs.Id),
+    TrackingSessionId: fk<TrackingSessionId>('TrackingSessionId'),
+    BookingJobId: ref<BookingJobId>('BookingJobId', () => BookingJobs.Id),
     Reason: varchar('Reason', { length: 500 }),
     Detail: jsonb('Detail'),
     OccurredAt: tstz('OccurredAt').notNull().defaultNow(),
@@ -579,11 +601,11 @@ export const WorkOrderCounters = pgTable('WorkOrderCounters', {
 });
 
 export const StreamingSessions = pgTable('StreamingSessions', {
-  Id: pkId(),
-  DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
+  Id: pkId<StreamingSessionId>(),
+  DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).notNull(),
   Channel: smallint('Channel').notNull().default(1),
-  UserId: ref('UserId', () => Users.Id).notNull(),
-  UserDeviceId: ref('UserDeviceId', () => UserDevices.Id),
+  UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
+  UserDeviceId: ref<UserDeviceId>('UserDeviceId', () => UserDevices.Id),
   SessionToken: varchar('SessionToken', { length: 64 }).notNull().unique('UQ_Stream_Token'),
   DeviceSessionVersion: integer('DeviceSessionVersion'),
   Protocol: smallint('Protocol'),
@@ -610,10 +632,10 @@ export const StreamingSessions = pgTable('StreamingSessions', {
 export const TalkSessions = pgTable(
   'TalkSessions',
   {
-    Id: pkId(),
-    DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
-    UserId: ref('UserId', () => Users.Id).notNull(),
-    StreamingSessionId: ref('StreamingSessionId', () => StreamingSessions.Id).notNull(),
+    Id: pkId<TalkSessionId>(),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).notNull(),
+    UserId: ref<UserId>('UserId', () => Users.Id).notNull(),
+    StreamingSessionId: ref<StreamingSessionId>('StreamingSessionId', () => StreamingSessions.Id).notNull(),
     VendorTalkId: varchar('VendorTalkId', { length: 64 }),
     UplinkSampleRate: integer('UplinkSampleRate'),
     FrameMs: smallint('FrameMs'),
@@ -642,10 +664,10 @@ export const TalkSessions = pgTable(
 export const EvidenceExports = pgTable(
   'EvidenceExports',
   {
-    Id: pkId(),
-    DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
+    Id: pkId<EvidenceExportId>(),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).notNull(),
     Channel: smallint('Channel').notNull().default(1),
-    WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id),
+    WorkOrderId: ref<WorkOrderId>('WorkOrderId', () => WorkOrders.Id),
     StartAt: tstz('StartAt').notNull(),
     EndAt: tstz('EndAt').notNull(),
     Status: smallint('Status').notNull().default(1),
@@ -675,10 +697,10 @@ export const EvidenceExports = pgTable(
 export const GpsExports = pgTable(
   'GpsExports',
   {
-    Id: pkId(),
+    Id: pkId<GpsExportId>(),
     Status: smallint('Status').notNull().default(1),
     Progress: smallint('Progress').notNull().default(0),
-    DeviceIds: bigint('DeviceIds', { mode: 'bigint' }).array().notNull(),
+    DeviceIds: fk<DeviceId>('DeviceIds').array().notNull(),
     FromDate: date('FromDate', { mode: 'string' }).notNull(),
     ToDate: date('ToDate', { mode: 'string' }).notNull(),
     StartAt: tstz('StartAt').notNull(),
@@ -709,10 +731,10 @@ export const GpsExports = pgTable(
 export const TrackingSessions = pgTable(
   'TrackingSessions',
   {
-    Id: pkId(),
-    DeviceId: ref('DeviceId', () => Devices.Id).notNull(),
-    TeamId: ref('TeamId', () => Teams.Id),
-    WorkOrderId: ref('WorkOrderId', () => WorkOrders.Id),
+    Id: pkId<TrackingSessionId>(),
+    DeviceId: ref<DeviceId>('DeviceId', () => Devices.Id).notNull(),
+    TeamId: ref<TeamId>('TeamId', () => Teams.Id),
+    WorkOrderId: ref<WorkOrderId>('WorkOrderId', () => WorkOrders.Id),
     StartedAt: tstz('StartedAt').notNull(),
     EndedAt: tstz('EndedAt'),
     StartInferred: smallint('StartInferred').notNull().default(1),
@@ -720,7 +742,7 @@ export const TrackingSessions = pgTable(
     MatchState: smallint('MatchState').notNull().default(2),
     Classification: smallint('Classification'),
     ClassifiedAt: tstz('ClassifiedAt'),
-    PrevSessionId: ref('PrevSessionId', (): AnyPgColumn => TrackingSessions.Id),
+    PrevSessionId: ref<TrackingSessionId>('PrevSessionId', (): AnyPgColumn => TrackingSessions.Id),
     RecordedSeconds: integer('RecordedSeconds'),
     RecordingIndexedAt: tstz('RecordingIndexedAt'),
     CreatedAt: createdAt(),

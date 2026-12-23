@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
 import { redact, resolveTestDbTarget } from '../src/test/test-db-url';
+import { errorMessage } from '../src/common/errors/describe-error';
 
 async function ensureDatabase(): Promise<void> {
   const target = resolveTestDbTarget();
@@ -41,6 +42,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(errorMessage(error));
   process.exit(1);
 });

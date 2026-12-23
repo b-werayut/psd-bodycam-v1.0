@@ -16,6 +16,9 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TRACKING_ROOM } from '../realtime/realtime-rooms';
 import { decide, type DecideInput, type SessionAction, type SessionSettings, type SessionShape } from './decide';
 import { isActiveDevice, offlineSpansFrom } from './session-snapshot';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId, TrackingSessionId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type SweepResult = {
   devices: number;
@@ -42,9 +45,9 @@ type LockedDevice = {
   isDeleted: boolean;
 };
 
-type OpenSegment = { id: bigint; startedAt: Date; shape: SessionShape };
+type OpenSegment = { id: TrackingSessionId; startedAt: Date; shape: SessionShape };
 
-type Segment = { id: bigint; startedAt: Date };
+type Segment = { id: TrackingSessionId; startedAt: Date };
 
 type SessionEvent =
   | {
@@ -130,12 +133,12 @@ export class SessionSweepService implements OnApplicationBootstrap, OnApplicatio
     return result;
   }
 
-  async sweepDevice(deviceId: bigint): Promise<DeviceSweepOutcome> {
+  async sweepDevice(deviceId: DeviceId): Promise<DeviceSweepOutcome> {
     const outcome = await this.sweepDeviceWith(deviceId, await this.roundSettings());
     return outcome ?? { opened: 0, closed: 0, split: 0, discarded: 0 };
   }
 
-  private async sweepDeviceWith(deviceId: bigint, settings: RoundSettings): Promise<DeviceSweepOutcome | null> {
+  private async sweepDeviceWith(deviceId: DeviceId, settings: RoundSettings): Promise<DeviceSweepOutcome | null> {
     const events: SessionEvent[] = [];
     const outcome = await this.db.transaction(async (tx) => {
       const device = await lockDevice(tx, deviceId);
@@ -201,7 +204,7 @@ export class SessionSweepService implements OnApplicationBootstrap, OnApplicatio
   }
 }
 
-async function lockDevice(tx: DrizzleTx, deviceId: bigint): Promise<LockedDevice | null> {
+async function lockDevice(tx: DrizzleTx, deviceId: DeviceId): Promise<LockedDevice | null> {
   const [row] = await tx
     .select({
       platformState: DeviceState.PlatformState,
@@ -221,11 +224,11 @@ async function lockDevice(tx: DrizzleTx, deviceId: bigint): Promise<LockedDevice
 }
 
 async function dbNow(tx: DrizzleTx): Promise<Date> {
-  const [row] = await tx.execute<{ now: string }>(sql`select now() as "now"`);
+  const row = firstRow(await tx.execute<{ now: string }>(sql`select now() as "now"`));
   return new Date(row.now);
 }
 
-async function openSegmentOf(tx: DrizzleTx, deviceId: bigint): Promise<OpenSegment | null> {
+async function openSegmentOf(tx: DrizzleTx, deviceId: DeviceId): Promise<OpenSegment | null> {
   const [row] = await tx
     .select({
       id: TrackingSessions.Id,
@@ -238,7 +241,7 @@ async function openSegmentOf(tx: DrizzleTx, deviceId: bigint): Promise<OpenSegme
   return { id: row.id, startedAt: row.startedAt, shape: { matchState: row.matchState } };
 }
 
-async function lastEndedAtOf(tx: DrizzleTx, deviceId: bigint): Promise<Date | null> {
+async function lastEndedAtOf(tx: DrizzleTx, deviceId: DeviceId): Promise<Date | null> {
   const [row] = await tx
     .select({ endedAt: TrackingSessions.EndedAt })
     .from(TrackingSessions)
@@ -248,7 +251,7 @@ async function lastEndedAtOf(tx: DrizzleTx, deviceId: bigint): Promise<Date | nu
   return row?.endedAt ?? null;
 }
 
-function historySince(tx: DrizzleTx, deviceId: bigint, since: Date): Promise<{ toState: number; observedAt: Date }[]> {
+function historySince(tx: DrizzleTx, deviceId: DeviceId, since: Date): Promise<{ toState: number; observedAt: Date }[]> {
   return tx
     .select({ toState: DeviceStatusHistory.ToState, observedAt: DeviceStatusHistory.ObservedAt })
     .from(DeviceStatusHistory)
@@ -287,7 +290,7 @@ function decideInputOf(facts: {
 
 async function applyActions(
   tx: DrizzleTx,
-  run: { deviceId: bigint; now: Date; open: OpenSegment | null; actions: SessionAction[]; events: SessionEvent[] },
+  run: { deviceId: DeviceId; now: Date; open: OpenSegment | null; actions: SessionAction[]; events: SessionEvent[] },
 ): Promise<DeviceSweepOutcome> {
   const { deviceId, now, actions, events } = run;
   const outcome: DeviceSweepOutcome = { opened: 0, closed: 0, split: 0, discarded: 0 };
@@ -346,14 +349,14 @@ async function applyActions(
 async function insertSegment(
   tx: DrizzleTx,
   segment: {
-    deviceId: bigint;
+    deviceId: DeviceId;
     startedAt: Date;
     startInferred: number;
     shape: SessionShape;
-    prevSessionId: bigint | null;
+    prevSessionId: TrackingSessionId | null;
   },
 ): Promise<Segment> {
-  const [row] = await tx
+  const row = firstRow(await tx
     .insert(TrackingSessions)
     .values({
       DeviceId: segment.deviceId,
@@ -362,7 +365,7 @@ async function insertSegment(
       MatchState: segment.shape.matchState,
       PrevSessionId: segment.prevSessionId,
     })
-    .returning({ id: TrackingSessions.Id });
+    .returning({ id: TrackingSessions.Id }));
   return { id: row.id, startedAt: segment.startedAt };
 }
 
@@ -378,7 +381,7 @@ function requireCurrent(current: Segment | null, kind: SessionAction['kind']): S
   return current;
 }
 
-function openedEvent(segment: Segment, deviceId: bigint): SessionEvent {
+function openedEvent(segment: Segment, deviceId: DeviceId): SessionEvent {
   return {
     name: 'session:opened',
     payload: {
@@ -391,7 +394,7 @@ function openedEvent(segment: Segment, deviceId: bigint): SessionEvent {
   };
 }
 
-function closedEvent(segment: Segment, deviceId: bigint, endedAt: Date, endReason: number): SessionEvent {
+function closedEvent(segment: Segment, deviceId: DeviceId, endedAt: Date, endReason: number): SessionEvent {
   return {
     name: 'session:closed',
     payload: {
@@ -402,8 +405,4 @@ function closedEvent(segment: Segment, deviceId: bigint, endedAt: Date, endReaso
       endReason,
     },
   };
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

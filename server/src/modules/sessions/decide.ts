@@ -183,7 +183,7 @@ function latestOf(dates: (Date | null)[]): Date | null {
 }
 
 function lastOf(dates: Date[]): Date | null {
-  return dates.length === 0 ? null : dates[dates.length - 1];
+  return dates[dates.length - 1] ?? null;
 }
 
 function isAfter(a: Date, b: Date): boolean {

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
+import { isRecord } from '../../../common/validation/record';
 
 function stable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stable);
-  if (value !== null && typeof value === 'object') {
+  if (isRecord(value)) {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as object).sort()) out[key] = stable((value as Record<string, unknown>)[key]);
+    for (const key of Object.keys(value).sort()) out[key] = stable(value[key]);
     return out;
   }
   return value;

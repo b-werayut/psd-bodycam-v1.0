@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  decideWorkOrderStatus, formatWorkOrderNo, isCheckedIn, workOrderPeriod, workOrderTitle, type CurrentWorkOrder, type JobFacts, type WoStatus,
+  decideWorkOrderStatus, formatWorkOrderNo, isCheckedIn, woCloseReasonOf, workOrderPeriod, workOrderTitle, woStatusOf, type CurrentWorkOrder, type JobFacts, type WoStatus,
 } from './work-order-rules';
 
 const now = new Date('2026-11-25T03:00:00Z');
@@ -117,5 +117,15 @@ describe('work order number and title', () => {
     expect(workOrderTitle({ title: 'T', externalJobNo: 'N', externalJobId: 'J' })).toBe('T');
     expect(workOrderTitle({ title: null, externalJobNo: 'N', externalJobId: 'J' })).toBe('N');
     expect(workOrderTitle({ title: null, externalJobNo: null, externalJobId: 'J' })).toBe('J');
+  });
+});
+
+describe('stored status and close reason', () => {
+  it.each([1, 2, 3, 6])('reads status %s', (raw) => expect(woStatusOf(raw)).toBe(raw));
+  it.each([1, 3, null])('reads close reason %s', (raw) => expect(woCloseReasonOf(raw)).toBe(raw));
+
+  it('refuses the reserved numbers', () => {
+    expect(() => woStatusOf(4)).toThrow('work order status 4 is missing');
+    expect(() => woCloseReasonOf(2)).toThrow('work order close reason 2 is missing');
   });
 });

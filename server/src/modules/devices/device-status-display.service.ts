@@ -10,6 +10,9 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { DeviceState } from '../../db/schema';
 import { displayStateOf, type DisplayState } from '../device-status/observation';
+import type { DeviceId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
+import { parseJson } from '../../common/validation/json';
 
 export type DisplayStatus = {
   platformState: DisplayState;
@@ -19,12 +22,7 @@ export type DisplayStatus = {
 type CachedValue = { s: DisplayState; at: string | null };
 
 function parseCachedStatus(raw: string): DisplayStatus | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  const value = parseJson(raw);
   if (!isRecord(value)) return null;
   const { s, at } = value;
   if (s !== 'online' && s !== 'offline' && s !== 'unknown') return null;
@@ -47,7 +45,7 @@ export class DeviceStatusDisplayService {
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
   ) {}
 
-  async statuses(devices: readonly { id: bigint; vendorDeviceId: string }[]): Promise<Map<string, DisplayStatus>> {
+  async statuses(devices: readonly { id: DeviceId; vendorDeviceId: string }[]): Promise<Map<string, DisplayStatus>> {
     const out = new Map<string, DisplayStatus>();
     if (devices.length === 0) return out;
     const ttl = await this.settings.getInt('status.display-cache-seconds');
@@ -62,7 +60,7 @@ export class DeviceStatusDisplayService {
       const online = new Map(inventory.devices.map((d) => [d.vendorDeviceId, d.online]));
       const at = inventory.fetchedAt.toISOString();
       const fresh = new Map<string, DisplayStatus>();
-      const notListed: { id: bigint }[] = [];
+      const notListed: { id: DeviceId }[] = [];
       for (const device of devices) {
         if (!online.has(device.vendorDeviceId) && !inventory.complete) {
           notListed.push(device);
@@ -79,7 +77,7 @@ export class DeviceStatusDisplayService {
     } catch (error) {
       if (!(error instanceof DssRecentlyFailed)) {
         this.logger.warn(
-          `Could not get camera status from DSS, using the latest status in the system instead: ${error instanceof Error ? error.message : String(error)}`,
+          `Could not get camera status from DSS, using the latest status in the system instead: ${errorMessage(error)}`,
         );
       }
       for (const [id, status] of await this.fromDeviceState(missing)) out.set(id, status);
@@ -103,7 +101,7 @@ export class DeviceStatusDisplayService {
     return this.inflight;
   }
 
-  private async readCache(devices: readonly { id: bigint }[]): Promise<Map<string, DisplayStatus>> {
+  private async readCache(devices: readonly { id: DeviceId }[]): Promise<Map<string, DisplayStatus>> {
     const out = new Map<string, DisplayStatus>();
     if (!this.redis?.isReady) return out;
     try {
@@ -115,7 +113,7 @@ export class DeviceStatusDisplayService {
         if (status) out.set(String(device.id), status);
       });
     } catch (error) {
-      this.logger.warn(`Could not read the camera status cache, asking DSS directly: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`Could not read the camera status cache, asking DSS directly: ${errorMessage(error)}`);
       out.clear();
     }
     return out;
@@ -135,11 +133,11 @@ export class DeviceStatusDisplayService {
         ),
       );
     } catch (error) {
-      this.logger.warn(`Could not write the camera status cache: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`Could not write the camera status cache: ${errorMessage(error)}`);
     }
   }
 
-  private async fromDeviceState(devices: readonly { id: bigint }[]): Promise<Map<string, DisplayStatus>> {
+  private async fromDeviceState(devices: readonly { id: DeviceId }[]): Promise<Map<string, DisplayStatus>> {
     const unknownAfter = await this.settings.getInt('status.unknown-after-seconds');
     const rows = await this.db
       .select({ id: DeviceState.DeviceId, platformState: DeviceState.PlatformState, lastObservedAt: DeviceState.LastObservedAt })

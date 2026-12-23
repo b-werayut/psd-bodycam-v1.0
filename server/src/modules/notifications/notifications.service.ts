@@ -13,7 +13,9 @@ import type {
   UnreadCountDto,
 } from './dto/notification.dto';
 import type { QueryNotificationsDto } from './dto/query-notifications.dto';
-import { NOTIFICATION_TYPE_NAME, parseNotificationData } from './notification-types';
+import { notificationTypeName, parseNotificationData } from './notification-types';
+import { firstRow } from '../../common/validation/present';
+import type { UserId } from '../../db/ids';
 
 const notFound = () => new AppException(404, 'NOTIFICATION_NOT_FOUND', 'ไม่พบการแจ้งเตือน');
 
@@ -31,7 +33,7 @@ type NotificationRecord = { [Key in keyof typeof columns]: GetColumnData<(typeof
 
 const toView = (r: NotificationRecord): NotificationDto => ({
   id: String(r.id),
-  type: NOTIFICATION_TYPE_NAME[r.type] ?? 'team-job-created',
+  type: notificationTypeName(r.type),
   title: r.title,
   body: r.body,
   data: parseNotificationData(r.data),
@@ -43,12 +45,12 @@ const toView = (r: NotificationRecord): NotificationDto => ({
 export class NotificationsService {
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
-  async list(userId: bigint, query: QueryNotificationsDto): Promise<NotificationPageDto> {
+  async list(userId: UserId, query: QueryNotificationsDto): Promise<NotificationPageDto> {
     const conditions: SQL[] = [eq(Notifications.UserId, userId)];
     if (query.unreadOnly) conditions.push(isNull(Notifications.ReadAt));
     const where = and(...conditions);
 
-    const [{ total }] = await this.db.select({ total: sql<number>`count(*)::int` }).from(Notifications).where(where);
+    const { total } = firstRow(await this.db.select({ total: sql<number>`count(*)::int` }).from(Notifications).where(where));
     const rows = await this.db
       .select(columns)
       .from(Notifications)
@@ -59,15 +61,15 @@ export class NotificationsService {
     return paged(rows.map(toView), total, query.page, query.pageSize);
   }
 
-  async unreadCount(userId: bigint): Promise<UnreadCountDto> {
-    const [{ count }] = await this.db
+  async unreadCount(userId: UserId): Promise<UnreadCountDto> {
+    const { count } = firstRow(await this.db
       .select({ count: sql<number>`count(*)::int` })
       .from(Notifications)
-      .where(and(eq(Notifications.UserId, userId), isNull(Notifications.ReadAt)));
+      .where(and(eq(Notifications.UserId, userId), isNull(Notifications.ReadAt))));
     return { count };
   }
 
-  async markRead(userId: bigint, id: string): Promise<ReadNotificationDto> {
+  async markRead(userId: UserId, id: string): Promise<ReadNotificationDto> {
     if (!/^\d{1,18}$/.test(id)) throw notFound();
     const [row] = await this.db
       .update(Notifications)
@@ -78,7 +80,7 @@ export class NotificationsService {
     return { id: String(row.id), readAt: row.readAt.toISOString() };
   }
 
-  async markAllRead(userId: bigint): Promise<ReadAllNotificationsDto> {
+  async markAllRead(userId: UserId): Promise<ReadAllNotificationsDto> {
     const rows = await this.db
       .update(Notifications)
       .set({ ReadAt: sql`now()` })

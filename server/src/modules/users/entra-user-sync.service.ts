@@ -23,6 +23,9 @@ import {
   readGraphConfig,
   type GraphConfig,
 } from './graph-users.client';
+import { uniqueViolationOf } from '../../common/errors/pg-error';
+import { isSuperAdmin } from '../../common/auth/permission-catalog';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
   updates: (Omit<PlannedUpdate, 'userId'> & { userId: string })[];
@@ -41,14 +44,13 @@ export type EntraSyncResult = Omit<EntraSyncPlan, 'updates'> & {
 
 const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
 
-const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 function graphUnavailableMessage(cause: unknown): string {
   if (cause instanceof GraphRequestError) {
     const failed = cause.step === 'token' ? 'ขอ token จาก Microsoft ไม่สำเร็จ' : 'ติดต่อ Microsoft Graph ไม่สำเร็จ';
     return `${failed} (${cause.status})${cause.detail ? `: ${cause.detail}` : ''}`;
   }
-  return `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${errorText(cause)}`;
+  return `ติดต่อ Microsoft Graph ไม่สำเร็จ: ${errorMessage(cause)}`;
 }
 
 @Injectable()
@@ -76,7 +78,7 @@ export class EntraUserSyncService {
     }
 
     const fetched = await fetchEntraUsers(config).catch((cause: unknown) => {
-      this.logger.error(`Failed to fetch users from Microsoft Graph: ${errorText(cause)}`);
+      this.logger.error(`Failed to fetch users from Microsoft Graph: ${errorMessage(cause)}`);
       throw new AppException(502, 'GRAPH_UNAVAILABLE', graphUnavailableMessage(cause));
     });
 
@@ -97,12 +99,12 @@ export class EntraUserSyncService {
 
     let local: LocalUserRow[] = rows;
     let entraUsers = fetched.users;
-    if (actor.roleCode !== 'SUPER_ADMIN') {
-      const admins = rows.filter((r) => r.RoleCode === 'SUPER_ADMIN');
+    if (!isSuperAdmin(actor.roleCode)) {
+      const admins = rows.filter((r) => isSuperAdmin(r.RoleCode));
       const oids = new Set(admins.map((a) => norm(a.AzureObjectId)).filter(Boolean));
       const emails = new Set(admins.map((a) => norm(a.Email)).filter(Boolean));
       const usernames = new Set(admins.map((a) => norm(a.Username)));
-      local = rows.filter((r) => r.RoleCode !== 'SUPER_ADMIN');
+      local = rows.filter((r) => !isSuperAdmin(r.RoleCode));
       entraUsers = entraUsers.filter((u) => {
         const upn = norm(u.userPrincipalName);
         return !oids.has(norm(u.id)) && !emails.has(upn) && !usernames.has(upn.slice(0, upn.indexOf('@')));
@@ -142,8 +144,7 @@ export class EntraUserSyncService {
         applied += 1;
         emitUsersChanged(this.realtime);
       } catch (error) {
-        const pg = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
-        if (pg?.code !== '23505') throw error;
+        if (!uniqueViolationOf(error)) throw error;
         plan.conflicts.push({
           upn: update.upn,
           username: update.username,

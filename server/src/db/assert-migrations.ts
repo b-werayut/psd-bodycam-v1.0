@@ -7,6 +7,7 @@ import {
   resolveMigrationCheckMode,
   type MigrationReport,
 } from './migration-status';
+import { errorMessage } from '../common/errors/describe-error';
 
 const CONTEXT = 'MigrationCheck';
 const CONNECT_TIMEOUT_SECONDS = 10;
@@ -45,7 +46,7 @@ export async function checkMigrationsForBoot(
     const report = describeMigrationStatus(status);
     return { blocked: mode === 'enforce' && report.level === 'fail', report };
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
+    const message = errorMessage(cause);
     Logger.warn(
       `Schema check failed (${redactUrl(url)}): ${message}. Starting anyway ` +
         'because a schema mismatch cannot be proven',
@@ -64,7 +65,7 @@ export async function guardMigrationsOrExit(
   if (!result) return;
 
   const { blocked, report } = result;
-  const [summary, ...details] = report.lines;
+  const [summary = '', ...details] = report.lines;
 
   if (report.level === 'ok') {
     Logger.log(summary, CONTEXT);

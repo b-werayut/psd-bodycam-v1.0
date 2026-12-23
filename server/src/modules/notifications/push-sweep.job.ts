@@ -14,6 +14,7 @@ import { AUTH_CODE_STATUS } from '../auth/device-binding/auth-code';
 import { AuthCodePushService } from './auth-code-push.service';
 import { NotificationPushService } from './notification-push.service';
 import { PUSH_STATUS } from './notification-types';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export const PUSH_SWEEP_INTERVAL_MS = 60_000;
 export const PUSH_SWEEP_GRACE_MS = 60_000;
@@ -62,7 +63,7 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
       try {
         await this.push.deliver(id, now);
       } catch (err) {
-        this.logger.warn(`Push for notification ${id} failed: ${(err as Error).message}`);
+        this.logger.warn(`Push for notification ${id} failed: ${errorMessage(err)}`);
       }
     }
     return rows.length + (await this.sweepCodes(now));
@@ -87,7 +88,7 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
       try {
         await this.codes.deliver(id, now);
       } catch (err) {
-        this.logger.warn(`Push for auth code request ${id} failed: ${(err as Error).message}`);
+        this.logger.warn(`Push for auth code request ${id} failed: ${errorMessage(err)}`);
       }
     }
     return rows.length;
@@ -108,7 +109,7 @@ export class PushSweepJob implements OnApplicationBootstrap, BeforeApplicationSh
     try {
       await this.runOnce(new Date());
     } catch (err) {
-      this.logger.warn(`Push sweep failed, retrying next round: ${(err as Error).message}`);
+      this.logger.warn(`Push sweep failed, retrying next round: ${errorMessage(err)}`);
     }
   }
 

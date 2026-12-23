@@ -8,6 +8,8 @@ import {
   REFRESH_TTL_ENV_WEB,
   resolveRefreshTtl,
 } from './refresh-ttl';
+import { itemAt } from '../validation/present';
+import { errorMessage } from '../errors/describe-error';
 
 export type ReadinessLevel = 'pass' | 'warn' | 'fail';
 
@@ -198,7 +200,7 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
   try {
     secrets = readBookingInboundConfig(env).secrets;
   } catch (err) {
-    return { id: 'BOOKING_INBOUND_SECRETS', level: 'fail', message: (err as Error).message };
+    return { id: 'BOOKING_INBOUND_SECRETS', level: 'fail', message: errorMessage(err) };
   }
   if (secrets.length === 0) {
     return { id: 'BOOKING_INBOUND_SECRETS', level: 'warn', message: 'the work-order inbound endpoint is disabled and answers 401 to every request' };
@@ -216,7 +218,7 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
     return {
       id: 'BOOKING_INBOUND_SECRETS',
       level: 'fail',
-      message: `BOOKING_INBOUND_SECRETS value #${short + 1} has ${secrets[short]!.length} characters but needs at least ${MIN_SECRET_LENGTH} random characters`,
+      message: `BOOKING_INBOUND_SECRETS value #${short + 1} has ${itemAt(secrets, short).length} characters but needs at least ${MIN_SECRET_LENGTH} random characters`,
     };
   }
   return { id: 'BOOKING_INBOUND_SECRETS', level: 'pass', message: `set (${secrets.length} values)` };
@@ -233,7 +235,7 @@ function checkInitialAdmin(env: NodeJS.ProcessEnv): ReadinessCheck | null {
       message: `${INITIAL_ADMIN_ENV.password} is set, so the api creates SUPER_ADMIN '${request.input.username}' at start only while no SUPER_ADMIN exists. Remove it once that account can sign in`,
     };
   } catch (err) {
-    return { id, level: 'fail', message: `${(err as Error).message}, so the api will not start` };
+    return { id, level: 'fail', message: `${errorMessage(err)}, so the api will not start` };
   }
 }
 
@@ -319,7 +321,7 @@ function checkPush(env: NodeJS.ProcessEnv): ReadinessCheck {
     const { projectId } = resolveFcmCredentials(env);
     return { id, level: 'pass', message: `fcm (project ${projectId})` };
   } catch (err) {
-    return { id, level: 'fail', message: (err as Error).message };
+    return { id, level: 'fail', message: errorMessage(err) };
   }
 }
 

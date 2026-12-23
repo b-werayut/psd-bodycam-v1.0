@@ -1,5 +1,7 @@
 import type { SessionSettings } from './decide';
 import { END_REASON, START_INFERRED } from './session-enums';
+import { itemAt } from '../../common/validation/present';
+import type { TrackingSessionId } from '../../db/ids';
 
 export type VerifyInput = {
   now: Date;
@@ -8,12 +10,12 @@ export type VerifyInput = {
   sweepSlackSeconds: number;
   device: { code: string; active: boolean };
   history: { toState: number; observedAt: Date }[];
-  sessions: { id: bigint; startedAt: Date; endedAt: Date | null; startInferred: number; endReason: number | null }[];
+  sessions: { id: TrackingSessionId; startedAt: Date; endedAt: Date | null; startInferred: number; endReason: number | null }[];
   gap: { from: Date; until: Date } | null;
   current: { effective: 'online' | 'offline' | 'unknown'; stateSince: Date | null; lastObservedAt: Date | null };
 };
 
-export type Violation = { rule: 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7'; sessionId: bigint | null; detail: string };
+export type Violation = { rule: 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7'; sessionId: TrackingSessionId | null; detail: string };
 
 type SessionRow = VerifyInput['sessions'][number];
 
@@ -163,7 +165,7 @@ function unseenForUnknownMaxBefore(input: VerifyInput, session: SessionRow, hist
 
 function precedingSession(session: SessionRow, sessions: SessionRow[]): SessionRow | null {
   const index = sessions.indexOf(session);
-  return index > 0 ? sessions[index - 1]! : null;
+  return index > 0 ? itemAt(sessions, index - 1) : null;
 }
 
 function reopensAfterUnknownClose(input: VerifyInput, session: SessionRow, previous: SessionRow, history: History): boolean {
@@ -189,7 +191,7 @@ function checkNoOverlap(sessions: SessionRow[]): Violation[] {
   const violations: Violation[] = [];
   for (let i = 1; i < sessions.length; i++) {
     const earlier = sessions.slice(0, i).reduce((latest, s) => (endMs(s) > endMs(latest) ? s : latest));
-    const later = sessions[i]!;
+    const later = itemAt(sessions, i);
     if (later.startedAt.getTime() < endMs(earlier)) {
       const openBoth = earlier.endedAt === null && later.endedAt === null;
       violations.push({
@@ -230,9 +232,10 @@ function checkOfflineEnds(sessions: SessionRow[], history: History): Violation[]
   const offlineTimes = history.filter((row) => row.toState === OFFLINE).map((row) => row.observedAt);
   const violations: Violation[] = [];
   for (const s of sessions) {
-    if (s.endReason !== END_REASON.DEVICE_OFFLINE || s.endedAt === null) continue;
-    if (firstKnown !== null && s.endedAt.getTime() < firstKnown.getTime()) continue;
-    if (!offlineTimes.some((t) => isNear(t, s.endedAt!, BOUNDARY_TOLERANCE_MS))) {
+    const { endedAt } = s;
+    if (s.endReason !== END_REASON.DEVICE_OFFLINE || endedAt === null) continue;
+    if (firstKnown !== null && endedAt.getTime() < firstKnown.getTime()) continue;
+    if (!offlineTimes.some((t) => isNear(t, endedAt, BOUNDARY_TOLERANCE_MS))) {
       violations.push({ rule: 'V3', sessionId: s.id, detail: 'DeviceOffline end is not an OFFLINE transition' });
     }
   }
@@ -248,6 +251,7 @@ function endedStretches(input: VerifyInput, stretches: Stretch[], state: number)
 
 function checkOnlineStretchesCovered(input: VerifyInput, sessions: SessionRow[], history: History, stretches: Stretch[]): Violation[] {
   if (!input.device.active) return [];
+  const { gap } = input;
   const slackMs = input.sweepSlackSeconds * SECOND_MS;
   const minimumMs = input.settings.debounceMinutes * MINUTE_MS + slackMs;
   const violations: Violation[] = [];
@@ -257,10 +261,10 @@ function checkOnlineStretchesCovered(input: VerifyInput, sessions: SessionRow[],
       (s) => s.startedAt.getTime() <= stretch.from.getTime() + slackMs && endMs(s) > stretch.from.getTime(),
     );
     const resumedAfterGap =
-      (input.gap !== null &&
-        input.gap.until.getTime() >= stretch.from.getTime() &&
-        input.gap.until.getTime() <= stretch.until.getTime() &&
-        sessions.some((s) => Math.abs(s.startedAt.getTime() - input.gap!.until.getTime()) <= slackMs)) ||
+      (gap !== null &&
+        gap.until.getTime() >= stretch.from.getTime() &&
+        gap.until.getTime() <= stretch.until.getTime() &&
+        sessions.some((s) => Math.abs(s.startedAt.getTime() - gap.until.getTime()) <= slackMs)) ||
       sessions.some(
         (s) =>
           s.startedAt.getTime() >= stretch.from.getTime() &&

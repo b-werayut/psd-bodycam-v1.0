@@ -25,7 +25,7 @@ export class DevicesService {
     if (q) {
       const pattern = likePattern(q);
       where.push(
-        or(ilike(Devices.DeviceCode, pattern), ilike(Devices.VendorDeviceId, pattern), ilike(Devices.Name, pattern))!,
+        or(ilike(Devices.DeviceCode, pattern), ilike(Devices.VendorDeviceId, pattern), ilike(Devices.Name, pattern)),
       );
     }
 

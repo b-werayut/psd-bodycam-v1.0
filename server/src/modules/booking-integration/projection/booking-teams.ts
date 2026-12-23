@@ -1,10 +1,12 @@
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DrizzleTx } from '../../../db/db.types';
 import { TeamMembers, Teams } from '../../../db/schema';
+import { firstRow } from '../../../common/validation/present';
+import type { TeamId, UserId } from '../../../db/ids';
 
 const LEADER = 1;
 
-export async function findTeamIdByRef(tx: DrizzleTx, teamRef: string): Promise<bigint | null> {
+export async function findTeamIdByRef(tx: DrizzleTx, teamRef: string): Promise<TeamId | null> {
   const [row] = await tx
     .select({ id: Teams.Id })
     .from(Teams)
@@ -12,7 +14,7 @@ export async function findTeamIdByRef(tx: DrizzleTx, teamRef: string): Promise<b
   return row?.id ?? null;
 }
 
-export async function upsertTeamByRef(tx: DrizzleTx, teamRef: string): Promise<bigint> {
+export async function upsertTeamByRef(tx: DrizzleTx, teamRef: string): Promise<TeamId> {
   const existing = await findTeamIdByRef(tx, teamRef);
   if (existing !== null) return existing;
 
@@ -31,9 +33,9 @@ export async function upsertTeamByRef(tx: DrizzleTx, teamRef: string): Promise<b
   return raced;
 }
 
-export type LeaderMoveResult = { moved: boolean; fromUserIds: bigint[]; fromTeamIds: bigint[] };
+export type LeaderMoveResult = { moved: boolean; fromUserIds: UserId[]; fromTeamIds: TeamId[] };
 
-export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint): Promise<LeaderMoveResult> {
+export async function moveLeader(tx: DrizzleTx, teamId: TeamId, userId: UserId): Promise<LeaderMoveResult> {
   const [team] = await tx.select({ id: Teams.Id }).from(Teams).where(eq(Teams.Id, teamId)).for('no key update');
   if (!team) throw new Error(`moveLeader: team ${teamId} not found`);
 
@@ -52,7 +54,7 @@ export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint):
     return { moved: false, fromUserIds: [], fromTeamIds: [] };
   }
 
-  const [clock] = await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
+  const clock = firstRow(await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`));
   const at = sql`${clock.at}::timestamptz`;
 
   if (active.length) {
@@ -69,4 +71,4 @@ export async function moveLeader(tx: DrizzleTx, teamId: bigint, userId: bigint):
   };
 }
 
-const unique = (ids: bigint[]): bigint[] => [...new Set(ids)];
+const unique = <Id>(ids: Id[]): Id[] => [...new Set(ids)];

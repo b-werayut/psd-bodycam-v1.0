@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { redactUrl } from '../common/config/redact-url';
 import { resolveMigrationsFolder } from './migration-check';
 import { applyPendingMigrations } from './migration-run';
+import { errorMessage } from '../common/errors/describe-error';
 
 const LOCK_KEY = 728_401_991;
 const LOCK_POLL_MS = 1_000;
@@ -67,6 +68,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(errorMessage(error));
   process.exit(1);
 });

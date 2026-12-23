@@ -25,6 +25,8 @@ import {
 import { removeFileLogged } from './export-job-files';
 import { ExportRuns, recordExportFailure } from './export-job-runs';
 import { coveredSeconds } from './hls-playlist';
+import type { EvidenceExportId } from '../../db/ids';
+import { errorName } from '../../common/errors/describe-error';
 
 const PROGRESS_WRITE_INTERVAL_MS = 2000;
 const GENERIC_FAILURE = 'แปลงไฟล์ไม่สำเร็จ';
@@ -51,7 +53,7 @@ export class EvidenceExportProcessor {
     this.runs.abortAll(() => new ExportFailure(reason, 'aborted by shutdown'));
   }
 
-  async process(exportId: bigint): Promise<void> {
+  async process(exportId: EvidenceExportId): Promise<void> {
     if (this.runs.isStopping) {
       this.logger.warn(`Not starting evidence export ${exportId}: worker is stopping, it stays Queued`);
       return;
@@ -164,7 +166,7 @@ export class EvidenceExportProcessor {
       this.logger.log(`Evidence export ${exportId} ready (${media.segments.length} segments, ${digest.size} bytes)`);
     } catch (error) {
       this.logger.error(
-        `Evidence export ${exportId} failed at '${phase}' (${error instanceof Error ? error.name : 'error'})${failureLogReason(error)}`,
+        `Evidence export ${exportId} failed at '${phase}' (${errorName(error)})${failureLogReason(error)}`,
       );
       if (partPath) await removeFileLogged(partPath, this.logger, `partial file of evidence export ${exportId}`);
       if (storedAbsolute) await removeFileLogged(storedAbsolute, this.logger, `file of failed evidence export ${exportId}`);

@@ -3,6 +3,8 @@ import { dssAuthorizationHeader, dssRequest } from '../../common/dss/dss-auth';
 import { readDssConfig } from '../../common/dss/dss-config';
 import { LiveStreamProvider } from './live-stream.provider';
 import { dssDaysBackFor } from './recording-range';
+import { isRecord } from '../../common/validation/record';
+import { dssReplyCode, dssVideoUrl, parseDssBody } from '../../common/dss/dss-reply';
 
 export type RecordingFile = { startAt: Date; endAt: Date; durationSeconds: number };
 
@@ -23,18 +25,16 @@ function parseSeconds(value: unknown): Date | null {
   return new Date(Math.round(seconds * 1000));
 }
 
+function recordingRows(payload: unknown): unknown[] {
+  const data = isRecord(payload) ? payload.data : null;
+  const candidates = isRecord(data) ? [data.list, data.records] : [data];
+  return candidates.find((rows) => Array.isArray(rows)) ?? [];
+}
+
 export function parseRecordings(payload: unknown): RecordingFile[] {
-  const data = (payload as { data?: unknown } | null | undefined)?.data;
-  const list: unknown[] = Array.isArray(data)
-    ? data
-    : Array.isArray((data as { list?: unknown } | null)?.list)
-      ? (data as { list: unknown[] }).list
-      : Array.isArray((data as { records?: unknown } | null)?.records)
-        ? (data as { records: unknown[] }).records
-        : [];
   const files: RecordingFile[] = [];
-  for (const item of list) {
-    const row = (item ?? {}) as Record<string, unknown>;
+  for (const row of recordingRows(payload)) {
+    if (!isRecord(row)) continue;
     const startAt = parseSeconds(row.startTime);
     const endAt = parseSeconds(row.endTime);
     if (!startAt || !endAt || endAt.getTime() <= startAt.getTime()) continue;
@@ -90,8 +90,8 @@ export class RecordingProvider {
       body: JSON.stringify({ channelId: `${vendorDeviceId}$${CHANNEL}$0$0`, daysBack: dssDaysBackFor(from) }),
     }, config.timeoutMs);
     if (!response.ok) throw new Error(`DSS recording search returned HTTP ${response.status}`);
-    const payload = parseJson(response.text);
-    const code = (payload as { code?: unknown } | null)?.code;
+    const payload = parseDssBody(response.text);
+    const code = dssReplyCode(payload);
     if (code === DSS_NO_RECORDINGS) return [];
     if (code !== DSS_SUCCESS) throw new Error(`DSS recording search failed (code=${String(code)})`);
     return parseRecordings(payload).filter(overlaps);
@@ -116,20 +116,13 @@ export class RecordingProvider {
       }),
     }, config.timeoutMs);
     if (!response.ok) throw new Error(`DSS playback request returned HTTP ${response.status}`);
-    const payload = parseJson(response.text) as { code?: unknown; data?: { video_url?: unknown } } | null;
-    if (payload?.code === DSS_NO_RECORDINGS) return 'no-recordings';
-    if (payload?.code !== DSS_SUCCESS) throw new Error(`DSS playback failed (code=${String(payload?.code)})`);
-    const videoUrl = payload.data?.video_url;
-    if (typeof videoUrl !== 'string') throw new Error('DSS did not return a playback url');
+    const payload = parseDssBody(response.text);
+    const code = dssReplyCode(payload);
+    if (code === DSS_NO_RECORDINGS) return 'no-recordings';
+    if (code !== DSS_SUCCESS) throw new Error(`DSS playback failed (code=${String(code)})`);
+    const videoUrl = dssVideoUrl(payload);
+    if (videoUrl === null) throw new Error('DSS did not return a playback url');
     this.live.assertAllowed(videoUrl);
     return { vendorUrl: videoUrl, vendorSessionId: channelId };
-  }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error('DSS returned an invalid JSON body');
   }
 }

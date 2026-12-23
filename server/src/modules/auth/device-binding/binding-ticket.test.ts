@@ -6,7 +6,7 @@ import { BINDING_TICKET_TTL_MS, credentialStamp, openBindingTicket, sealBindingT
 
 const key = randomBytes(32);
 const now = new Date('2026-12-15T12:00:00.000Z');
-const payload = { userId: 42n, installationId: 'abc-123', platform: 1, deviceName: 'Galaxy A54', purpose: 'login' as const, stamp: 'st-1' };
+const payload = { userId: 42n, installationId: 'abc-123', platform: 1 as const, deviceName: 'Galaxy A54', purpose: 'login' as const, stamp: 'st-1' };
 
 describe('binding ticket', () => {
   it('opens to the sealed payload before it expires', () => {

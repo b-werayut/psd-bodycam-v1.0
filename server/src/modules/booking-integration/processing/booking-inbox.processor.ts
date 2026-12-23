@@ -15,12 +15,13 @@ import { TeamJobNotifier } from '../../notifications/team-job-notifier';
 import { RealtimeGateway, type LeaderMove } from '../../realtime/realtime.gateway';
 import { userRoom } from '../../realtime/realtime-rooms';
 import { emitWorkOrderChanged } from '../../work-orders/work-order-events';
-import { workOrderTitle, type WoStatus } from '../../work-orders/work-order-rules';
+import { woStatusOf, workOrderTitle } from '../../work-orders/work-order-rules';
 import { WorkOrderWriter, type WorkOrderChange } from '../../work-orders/work-order-writer.service';
 import { validateInboundBody } from '../inbound/inbound-body';
 import { BOOKING_SOURCE, safeErrorSummary } from '../inbound/inbound-call-log.service';
 import { mapV1 } from '../mapper/mapper-v1';
 import { BookingProjectionService } from '../projection/booking-projection.service';
+import type { BookingJobId, InboxId } from '../../../db/ids';
 
 export type InboxOutcome = 'processed' | 'ignored' | 'failed' | 'dead' | 'skipped';
 
@@ -40,7 +41,7 @@ type Committed =
   | { kind: 'ignored' }
   | {
       kind: 'processed';
-      bookingJobId: bigint;
+      bookingJobId: BookingJobId;
       change: WorkOrderChange | null;
       leaderMove: LeaderMove | null;
       notifications: RecordedNotification[];
@@ -59,7 +60,7 @@ export class BookingInboxProcessor {
     @Inject(NOTIFICATION_PUSH_QUEUE) private readonly pushQueue: Queue<NotificationPushJob> | null,
   ) {}
 
-  async process(inboxId: bigint, now: Date = new Date()): Promise<InboxOutcome> {
+  async process(inboxId: InboxId, now: Date = new Date()): Promise<InboxOutcome> {
     let committed: Committed;
     try {
       committed = await this.db.transaction((tx) => this.processLocked(tx, inboxId, now));
@@ -74,7 +75,7 @@ export class BookingInboxProcessor {
     return committed.kind;
   }
 
-  private async processLocked(tx: DrizzleTx, inboxId: bigint, now: Date): Promise<Committed> {
+  private async processLocked(tx: DrizzleTx, inboxId: InboxId, now: Date): Promise<Committed> {
     const [row] = await tx
       .select({ payload: IntegrationInbox.Payload })
       .from(IntegrationInbox)
@@ -121,14 +122,14 @@ export class BookingInboxProcessor {
     return { kind: 'processed', bookingJobId: projected.bookingJobId, change, leaderMove: projected.leaderMove, notifications };
   }
 
-  private async finish(tx: DrizzleTx, inboxId: bigint, status: number): Promise<void> {
+  private async finish(tx: DrizzleTx, inboxId: InboxId, status: number): Promise<void> {
     await tx
       .update(IntegrationInbox)
       .set({ Status: status, ProcessedAt: sql`now()` })
       .where(eq(IntegrationInbox.Id, inboxId));
   }
 
-  private async recordFailure(inboxId: bigint, err: unknown): Promise<InboxOutcome> {
+  private async recordFailure(inboxId: InboxId, err: unknown): Promise<InboxOutcome> {
     const summary = safeErrorSummary(err);
     let counted: { status: number; attempts: number } | undefined;
     try {
@@ -160,7 +161,7 @@ export class BookingInboxProcessor {
     return 'failed';
   }
 
-  private async emitAfterCommit(bookingJobId: bigint, change: WorkOrderChange | null): Promise<void> {
+  private async emitAfterCommit(bookingJobId: BookingJobId, change: WorkOrderChange | null): Promise<void> {
     try {
       const pushed = change ?? (await this.currentAsUpdated(bookingJobId));
       if (pushed) emitWorkOrderChanged(this.realtime, pushed);
@@ -190,7 +191,7 @@ export class BookingInboxProcessor {
     }
   }
 
-  private async currentAsUpdated(bookingJobId: bigint): Promise<WorkOrderChange | null> {
+  private async currentAsUpdated(bookingJobId: BookingJobId): Promise<WorkOrderChange | null> {
     const [wo] = await this.db
       .select({
         id: WorkOrders.Id,
@@ -205,7 +206,7 @@ export class BookingInboxProcessor {
     if (!wo) return null;
     return {
       workOrderId: wo.id,
-      status: wo.status as WoStatus,
+      status: woStatusOf(wo.status),
       needsReview: wo.needsReview,
       rowVersion: wo.rowVersion,
       teamId: wo.teamId,

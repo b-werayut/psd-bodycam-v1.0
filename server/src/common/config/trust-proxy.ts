@@ -59,7 +59,7 @@ export function resolveTrustProxy(env: NodeJS.ProcessEnv): TrustProxyResolution 
 
 function isTrustToken(token: string): boolean {
   if (KEYWORDS.has(token.toLowerCase())) return true;
-  const [addr, prefix, ...rest] = token.split('/');
+  const [addr = '', prefix, ...rest] = token.split('/');
   if (rest.length > 0) return false;
   if (prefix !== undefined && !/^\d{1,3}$/.test(prefix)) return false;
   return isIpv4(addr) || isIpv6(addr);

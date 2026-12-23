@@ -4,13 +4,14 @@ import postgres from 'postgres';
 import { ensureMonthlyPartitions, type PartitionEnsureResult } from '../db/partition-ensure';
 import * as schema from '../db/schema';
 import { redact, resolveTestDbTarget } from './test-db-url';
+import { errorMessage } from '../common/errors/describe-error';
 
 async function ensureOn(url: string): Promise<PartitionEnsureResult> {
   const client = postgres(url, { max: 1, onnotice: () => undefined });
   try {
     return await ensureMonthlyPartitions(drizzle(client, { schema }), new Date(), console);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     throw new Error(`Test database not ready: ${reason}. Run npm run db:prepare:test`);
   } finally {
     await client.end();

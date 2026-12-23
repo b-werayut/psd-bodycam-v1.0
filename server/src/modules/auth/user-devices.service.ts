@@ -9,8 +9,10 @@ import { emitUsersChanged } from '../users/user-events';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
 import type { MobileDeviceDto } from './dto/mobile-device.dto';
 import type { UpdateUserDeviceDto } from './dto/update-user-device.dto';
+import { firstRow } from '../../common/validation/present';
+import type { UserDeviceId, UserId } from '../../db/ids';
 
-export type RegisteredDevice = { id: bigint; installationId: string };
+export type RegisteredDevice = { id: UserDeviceId; installationId: string };
 
 export type UserDeviceView = {
   id: string;
@@ -45,7 +47,7 @@ const deviceColumns = {
 };
 
 type DeviceRecord = {
-  id: bigint;
+  id: UserDeviceId;
   installationId: string;
   platform: number;
   deviceName: string | null;
@@ -78,7 +80,7 @@ export const UNBOUND = { PublicKey: null, RecoveryPublicKey: null, BoundAt: null
 
 const boundDevice = and(eq(UserDevices.IsRevoked, false), isNotNull(UserDevices.BoundAt));
 
-const parseId = (id: string): bigint => {
+const parseId = (id: string): UserDeviceId => {
   if (!/^\d{1,18}$/.test(id)) throw userDeviceNotFound();
   return BigInt(id);
 };
@@ -90,9 +92,9 @@ export class UserDevicesService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  async register(executor: DrizzleExecutor, userId: bigint, device: MobileDeviceDto): Promise<RegisteredDevice> {
+  async register(executor: DrizzleExecutor, userId: UserId, device: MobileDeviceDto): Promise<RegisteredDevice> {
     const installationId = device.installationId.toLowerCase();
-    const [row] = await executor
+    const row = firstRow(await executor
       .insert(UserDevices)
       .values({
         UserId: userId,
@@ -111,11 +113,11 @@ export class UserDevicesService {
           ...(device.deviceName !== undefined ? { DeviceName: device.deviceName } : {}),
         },
       })
-      .returning({ id: UserDevices.Id, installationId: UserDevices.InstallationId });
+      .returning({ id: UserDevices.Id, installationId: UserDevices.InstallationId }));
     return row;
   }
 
-  async revokePushTokensOfDevice(executor: DrizzleExecutor, userDeviceId: bigint): Promise<number> {
+  async revokePushTokensOfDevice(executor: DrizzleExecutor, userDeviceId: UserDeviceId): Promise<number> {
     const rows = await executor
       .update(PushTokens)
       .set({ IsRevoked: true })
@@ -124,7 +126,7 @@ export class UserDevicesService {
     return rows.length;
   }
 
-  async list(userId: bigint): Promise<{ data: UserDeviceView[] }> {
+  async list(userId: UserId): Promise<{ data: UserDeviceView[] }> {
     const rows = await this.db
       .select(deviceColumns)
       .from(UserDevices)
@@ -133,7 +135,7 @@ export class UserDevicesService {
     return { data: rows.map(toView) };
   }
 
-  async listBound(userId: bigint): Promise<{ data: UserDeviceView[] }> {
+  async listBound(userId: UserId): Promise<{ data: UserDeviceView[] }> {
     const rows = await this.db
       .select(deviceColumns)
       .from(UserDevices)
@@ -142,7 +144,7 @@ export class UserDevicesService {
     return { data: rows.map(toView) };
   }
 
-  async revokeBound(userId: bigint, deviceId: bigint, reason: string): Promise<RevokedDevice> {
+  async revokeBound(userId: UserId, deviceId: UserDeviceId, reason: string): Promise<RevokedDevice> {
     const result = await this.db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ id: UserDevices.Id })
@@ -156,7 +158,7 @@ export class UserDevicesService {
     return result;
   }
 
-  async update(userId: bigint, id: string, dto: UpdateUserDeviceDto): Promise<UserDeviceView> {
+  async update(userId: UserId, id: string, dto: UpdateUserDeviceDto): Promise<UserDeviceView> {
     const deviceId = parseId(id);
     const set = {
       ...(dto.deviceName !== undefined ? { DeviceName: dto.deviceName || null } : {}),
@@ -171,7 +173,7 @@ export class UserDevicesService {
     return toView(row);
   }
 
-  async revoke(userId: bigint, id: string): Promise<RevokedDevice> {
+  async revoke(userId: UserId, id: string): Promise<RevokedDevice> {
     const deviceId = parseId(id);
     const result = await this.db.transaction((tx) => this.revokeInTx(tx, userId, deviceId));
     if (!result) throw userDeviceNotFound();
@@ -179,7 +181,7 @@ export class UserDevicesService {
     return result;
   }
 
-  async revokeInTx(executor: DrizzleExecutor, userId: bigint, deviceId: bigint): Promise<RevokedDevice | null> {
+  async revokeInTx(executor: DrizzleExecutor, userId: UserId, deviceId: UserDeviceId): Promise<RevokedDevice | null> {
     const [device] = await executor
       .update(UserDevices)
       .set({ IsRevoked: true, ...UNBOUND })
@@ -194,7 +196,7 @@ export class UserDevicesService {
     };
   }
 
-  async revokeSessionsInTx(executor: DrizzleExecutor, deviceId: bigint): Promise<number> {
+  async revokeSessionsInTx(executor: DrizzleExecutor, deviceId: UserDeviceId): Promise<number> {
     const sessions = await executor
       .update(RefreshTokens)
       .set({ RevokedAt: new Date() })
@@ -203,7 +205,7 @@ export class UserDevicesService {
     return sessions.length;
   }
 
-  disconnect(userDeviceId: bigint, reason: string, code?: 'pin-locked' | 'device-rebound'): void {
+  disconnect(userDeviceId: UserDeviceId, reason: string, code?: 'pin-locked' | 'device-rebound'): void {
     this.realtime.revokeDeviceSessions(userDeviceId, { scope: 'device', userDeviceId: userDeviceId.toString(), reason, ...(code ? { code } : {}) });
     emitUsersChanged(this.realtime);
   }

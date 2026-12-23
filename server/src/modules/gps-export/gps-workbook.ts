@@ -13,9 +13,10 @@ import {
 } from './exceljs-stream-internals';
 import { DAILY_DISTANCE_SHEET_NAME, EXCEL_MAX_DATA_ROWS, SUMMARY_SHEET_NAME, createSheetNamer } from './gps-export-rules';
 import { distanceText, durationText } from './workbook-text';
+import type { DeviceId } from '../../db/ids';
 
 export type GpsPoint = { at: Date; lat: number; lng: number };
-export type WorkbookDevice = { deviceId: bigint; code: string; name: string | null };
+export type WorkbookDevice = { deviceId: DeviceId; code: string; name: string | null };
 export type WorkbookMeta = {
   fromDate: string;
   toDate: string;
@@ -23,7 +24,7 @@ export type WorkbookMeta = {
   generatedAt: Date;
   range?: { startAt: Date; endAt: Date };
 };
-export type WorkbookResult = { rowCount: number; devices: { deviceId: bigint; rows: number; sheets: string[] }[] };
+export type WorkbookResult = { rowCount: number; devices: { deviceId: DeviceId; rows: number; sheets: string[] }[] };
 
 export type WriteGpsWorkbookInput = {
   filePath: string;

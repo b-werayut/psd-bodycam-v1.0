@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { text } from 'node:stream/consumers';
 import postgres from 'postgres';
 import { hashPassword } from '../common/auth/password';
 import { redactUrl } from '../common/config/redact-url';
@@ -10,14 +11,13 @@ import {
   parseInitialAdminArgs,
   passwordFromStdin,
 } from './initial-admin';
+import { errorMessage } from '../common/errors/describe-error';
 
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) {
     throw new InitialAdminInputError('pipe the password into stdin because it is never read from arguments or a prompt');
   }
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString('utf8');
+  return text(process.stdin);
 }
 
 async function main(): Promise<number> {
@@ -48,7 +48,7 @@ main().then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessage(error));
     if (error instanceof InitialAdminInputError) console.error(INITIAL_ADMIN_USAGE);
     process.exitCode = 2;
   },

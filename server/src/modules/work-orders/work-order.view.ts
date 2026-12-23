@@ -1,5 +1,6 @@
 import type { ResolvedDevice } from '../devices/device-refs';
 import type { DisplayStatus } from '../devices/device-status-display.service';
+import type { BookingJobId, TeamId, TrackingSessionId, UserId, WorkOrderId } from '../../db/ids';
 
 export function workWindowOf(
   checkInAt: Date | null,
@@ -75,7 +76,7 @@ export type BookingFull = {
 };
 
 export type WorkOrderRecord = {
-  id: bigint;
+  id: WorkOrderId;
   workOrderNo: string;
   title: string;
   status: number;
@@ -86,13 +87,13 @@ export type WorkOrderRecord = {
   openedAt: Date | null;
   closedAt: Date | null;
   rowVersion: number;
-  teamId: bigint | null;
+  teamId: TeamId | null;
   teamCode: string | null;
   teamName: string | null;
-  leaderId: bigint | null;
+  leaderId: UserId | null;
   leaderFirstName: string | null;
   leaderLastName: string | null;
-  jobId: bigint;
+  jobId: BookingJobId;
   sourceSystem: string;
   externalJobId: string;
   externalJobNo: string | null;
@@ -183,13 +184,13 @@ export function toWorkOrderDetail(r: WorkOrderRecord, cameras: WorkOrderCamera[]
 }
 
 export type WorkOrderEventRecord = {
-  id: bigint;
+  id: WorkOrderId;
   eventType: number;
   fromStatus: number | null;
   toStatus: number | null;
   source: number;
-  actorUserId: bigint | null;
-  trackingSessionId: bigint | null;
+  actorUserId: UserId | null;
+  trackingSessionId: TrackingSessionId | null;
   reason: string | null;
   detail: unknown;
   occurredAt: Date;

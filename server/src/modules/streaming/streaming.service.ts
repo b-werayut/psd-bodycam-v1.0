@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { deviceSessionActive } from '../../common/auth/device-session';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
-import { ROLE_SCOPE, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
+import { isTeamScoped, type PermissionCode, type RoleCode } from '../../common/auth/permission-catalog';
 import { AppException } from '../../common/errors/app-exception';
 import { describeError } from '../../common/errors/describe-error';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -19,6 +19,8 @@ import { RecordingProvider } from './recording-provider';
 import { assertRecordingRange, assertRecordingSearchRange } from './recording-range';
 import { looksLikePlaylist, rewritePlaylist } from './hls-rewrite';
 import { openUrl, sealUrl, streamUrlKey } from './url-seal';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId, StreamingSessionId, UserId } from '../../db/ids';
 
 type SessionRow = typeof Sessions.$inferSelect;
 type Access = { roleCode: RoleCode; grants: PermissionCode[] };
@@ -27,7 +29,7 @@ const LIVE = 1;
 const TEAM_SCOPE_RECHECK_MS = 15_000;
 const gone = () => new AppException(404, 'STREAM_NOT_FOUND', 'จอภาพนี้ปิดหรือหมดอายุแล้ว');
 const deviceNotFound = () => new AppException(404, 'DEVICE_NOT_FOUND', 'ไม่พบกล้อง');
-const teamScoped = (access: Access) => ROLE_SCOPE[access.roleCode] === 'team';
+const teamScoped = (access: Access) => isTeamScoped(access.roleCode);
 const viewerOf = (access: Access): DeviceViewer => ({ roleCode: access.roleCode, permissions: access.grants });
 
 @Injectable()
@@ -92,16 +94,16 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async accessOf(userId: bigint): Promise<Access | null> {
+  private async accessOf(userId: UserId): Promise<Access | null> {
     const [user] = await this.db.select({ roleId: Users.RoleId, roleCode: Roles.Code })
       .from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId))
       .where(and(eq(Users.Id, userId), eq(Users.Status, 1), eq(Users.IsDeleted, false)));
     if (!user) return null;
-    const roleCode = user.roleCode as RoleCode;
+    const roleCode = user.roleCode;
     return { roleCode, grants: await this.permissions.roleGrants(user.roleId, roleCode) };
   }
 
-  private async accessWith(userId: bigint, permission: PermissionCode): Promise<Access | null> {
+  private async accessWith(userId: UserId, permission: PermissionCode): Promise<Access | null> {
     const access = await this.accessOf(userId);
     return access && !teamScoped(access) && access.grants.includes(permission) ? access : null;
   }
@@ -149,27 +151,27 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async reserve(user: AuthUser, deviceId: bigint, channel: number, extra: { sessionType?: number; playbackStartAt?: Date; playbackEndAt?: Date }): Promise<SessionRow> {
+  private async reserve(user: AuthUser, deviceId: DeviceId, channel: number, extra: { sessionType?: number; playbackStartAt?: Date; playbackEndAt?: Date }): Promise<SessionRow> {
     const limit = await this.settings.getInt('streaming.max-concurrent-per-user');
     await this.expireIdle();
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`bwc-stream:${user.id}`}, 0))`);
-      const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(Sessions).where(and(eq(Sessions.UserId, user.id), inArray(Sessions.Status, OPEN)));
+      const count = firstRow(await tx.select({ n: sql<number>`count(*)::int` }).from(Sessions).where(and(eq(Sessions.UserId, user.id), inArray(Sessions.Status, OPEN))));
       if (count.n >= limit) throw new AppException(429, 'STREAM_QUOTA_EXCEEDED', `เปิดดูพร้อมกันได้ไม่เกิน ${limit} จอ`, { limit });
-      const [row] = await tx.insert(Sessions).values({
+      const row = firstRow(await tx.insert(Sessions).values({
         DeviceId: deviceId, UserId: user.id, UserDeviceId: user.userDeviceId ?? null, DeviceSessionVersion: user.userDeviceSessionVersion ?? null, Channel: channel, SessionToken: randomBytes(32).toString('base64url'), Protocol: 1,
         SessionType: extra.sessionType ?? 1, PlaybackStartAt: extra.playbackStartAt, PlaybackEndAt: extra.playbackEndAt,
-      }).returning();
+      }).returning());
       return row;
     });
   }
 
-  private async fail(reservedId: bigint, message: string): Promise<void> {
+  private async fail(reservedId: StreamingSessionId, message: string): Promise<void> {
     await this.db.update(Sessions).set({ Status: 4, EndedAt: new Date(), EndReason: 3, ErrorMessage: message })
       .where(and(eq(Sessions.Id, reservedId), eq(Sessions.Status, 1)));
   }
 
-  private async activate(reservedId: bigint, device: typeof Devices.$inferSelect, channel: number, ticket: { vendorUrl: string; vendorSessionId: string }) {
+  private async activate(reservedId: StreamingSessionId, device: typeof Devices.$inferSelect, channel: number, ticket: { vendorUrl: string; vendorSessionId: string }) {
     const [active] = await this.db.update(Sessions).set({ Status: 2, VendorSessionId: ticket.vendorSessionId, StartedAt: new Date(), LastAccessAt: new Date() })
       .where(and(eq(Sessions.Id, reservedId), eq(Sessions.Status, 1))).returning();
     if (!active) throw gone();

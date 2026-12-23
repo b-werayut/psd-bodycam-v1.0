@@ -5,11 +5,12 @@ import type { DrizzleDB } from '../../db/db.types';
 import { Alerts } from '../../db/schema';
 import { AlertPublisher } from './alert-publisher.service';
 import { ALERT_STATUS, type AlertType } from './alert-types';
+import type { AlertId, DeviceId } from '../../db/ids';
 
 export type RaiseAlertInput = {
   alertType: AlertType;
   severity: 1 | 2 | 3;
-  deviceId?: bigint;
+  deviceId?: DeviceId;
   title: string;
   message: string;
   data?: Record<string, unknown>;
@@ -23,7 +24,7 @@ export class AlertWriterService {
     private readonly publisher: AlertPublisher,
   ) {}
 
-  async raise(input: RaiseAlertInput): Promise<bigint | null> {
+  async raise(input: RaiseAlertInput): Promise<AlertId | null> {
     const [row] = await this.db
       .insert(Alerts)
       .values({

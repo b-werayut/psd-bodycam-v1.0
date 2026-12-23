@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { ROLE_SCOPE, type RoleCode } from '../../../common/auth/permission-catalog';
+import { isSuperAdmin, isTeamScoped, ROLE_CODES, type RoleCode } from '../../../common/auth/permission-catalog';
 
 export const SETUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const SETUP_CODE_LENGTH = 8;
@@ -22,8 +22,8 @@ export function normalizeSetupCode(input: string): string {
   return input.replace(/[\s-]/g, '').toUpperCase();
 }
 
-export function setupCodeApplies(roleCode: string): boolean {
-  return roleCode !== 'SUPER_ADMIN' && ROLE_SCOPE[roleCode as RoleCode] === 'all';
+export function setupCodeApplies(roleCode: RoleCode): boolean {
+  return !isSuperAdmin(roleCode) && !isTeamScoped(roleCode);
 }
 
 export function passwordSetupState(input: { hasPassword: boolean; codeExpiresAt: Date | null; now: Date }): PasswordSetupState {
@@ -37,10 +37,10 @@ export const SETUP_CODE_REQUEST_VISIBLE_MS = 7 * 24 * 3_600_000;
 
 export type SetupCodeRequestSkip = 'unknown-user' | 'not-applicable' | 'inactive' | 'already-requested';
 
-export type SetupCodeRequester = { roleCode: string; active: boolean; requestedAt: Date | null };
+export type SetupCodeRequester = { roleCode: RoleCode; active: boolean; requestedAt: Date | null };
 
 export function setupCodeRoles(): RoleCode[] {
-  return (Object.keys(ROLE_SCOPE) as RoleCode[]).filter(setupCodeApplies);
+  return ROLE_CODES.filter(setupCodeApplies);
 }
 
 export function visibleRequestedAt(requestedAt: Date | null, now: Date): Date | null {

@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { isRecord } from '../validation/record';
+import { parseJson } from '../validation/json';
 
 export type FcmCredentials = {
   projectId: string;
@@ -11,7 +13,7 @@ export function resolveFcmCredentials(env: NodeJS.ProcessEnv = process.env): Fcm
   if (file) return fromJson(readServiceAccountFile(file), `service account file ${file}`);
 
   const inline = env.FCM_SERVICE_ACCOUNT_JSON?.trim();
-  if (inline) return fromJson(parseJson(inline, 'FCM_SERVICE_ACCOUNT_JSON'), 'FCM_SERVICE_ACCOUNT_JSON');
+  if (inline) return fromJson(parseJsonObject(inline, 'FCM_SERVICE_ACCOUNT_JSON'), 'FCM_SERVICE_ACCOUNT_JSON');
 
   return {
     projectId: requireEnv(env, 'FCM_PROJECT_ID'),
@@ -27,15 +29,14 @@ function readServiceAccountFile(path: string): Record<string, unknown> {
   } catch {
     throw new Error(`cannot read the Firebase service account file ${path}. Check FCM_SERVICE_ACCOUNT_FILE`);
   }
-  return parseJson(raw, `service account file ${path}`);
+  return parseJsonObject(raw, `service account file ${path}`);
 }
 
-function parseJson(raw: string, source: string): Record<string, unknown> {
-  try {
-    return JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    throw new Error(`${source} is not valid JSON`);
-  }
+function parseJsonObject(raw: string, source: string): Record<string, unknown> {
+  const parsed = parseJson(raw);
+  if (parsed === undefined) throw new Error(`${source} is not valid JSON`);
+  if (!isRecord(parsed)) throw new Error(`${source} is not a JSON object`);
+  return parsed;
 }
 
 function fromJson(json: Record<string, unknown>, source: string): FcmCredentials {

@@ -1,9 +1,10 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DrizzleExecutor } from '../../db/db.types';
 import { Devices } from '../../db/schema';
+import type { DeviceId } from '../../db/ids';
 
 export type ResolvedDevice = {
-  id: bigint;
+  id: DeviceId;
   deviceCode: string;
   name: string | null;
   vendorDeviceId: string;

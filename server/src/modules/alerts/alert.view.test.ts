@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { audienceOf, visibleAlertTypes } from './alert-types';
-import { actorName, alertActions, toAlertRow } from './alert.view';
+import { actorName, alertActions, toAlertRow, type AlertActor, type AlertViewer } from './alert.view';
 
 const operatorOnly = { 13: 'admin', 4: 'operator', 9: 'operator' } as const;
 
@@ -27,10 +27,10 @@ describe('audienceOf', () => {
   });
 });
 
-const superViewer = { roleCode: 'SUPER_ADMIN', permissions: [] };
-const operator = { roleCode: 'OPERATOR', permissions: ['alerts:view', 'alerts:manage'] };
-const viewer = { roleCode: 'VIEWER', permissions: ['alerts:view'] };
-const superActor = { firstName: 'Dev', lastName: 'Ops', username: 'admin', roleCode: 'SUPER_ADMIN' };
+const superViewer: AlertViewer = { roleCode: 'SUPER_ADMIN', permissions: [] };
+const operator: AlertViewer = { roleCode: 'OPERATOR', permissions: ['alerts:view', 'alerts:manage'] };
+const viewer: AlertViewer = { roleCode: 'VIEWER', permissions: ['alerts:view'] };
+const superActor: AlertActor = { firstName: 'Dev', lastName: 'Ops', username: 'admin', roleCode: 'SUPER_ADMIN' };
 
 describe('actorName', () => {
   it('hides super admin from other roles', () => {

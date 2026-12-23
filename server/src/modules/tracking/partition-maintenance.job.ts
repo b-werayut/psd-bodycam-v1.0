@@ -9,6 +9,7 @@ import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { ensureMonthlyPartitions, type PartitionEnsureResult } from '../../db/partition-ensure';
+import { errorMessage } from '../../common/errors/describe-error';
 
 const LOCK_KEY = 'partition:maintenance';
 const LOCK_TTL_SECONDS = 300;
@@ -49,7 +50,7 @@ export class PartitionMaintenanceJob implements OnApplicationBootstrap, OnApplic
     try {
       await this.runOnce();
     } catch (error) {
-      this.logger.error(`PartitionMaintenance failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.error(`PartitionMaintenance failed: ${errorMessage(error)}`);
     }
     if (this.stopped) return;
     this.timer = setTimeout(() => void this.loop(), PARTITION_MAINTENANCE_INTERVAL_MS);

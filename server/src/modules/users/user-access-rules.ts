@@ -1,8 +1,9 @@
 import { USER_STATUS } from '../auth/lockout';
+import type { UserId } from '../../db/ids';
 
 export type UserAccessBlocker = 'self' | null;
 
-export function userAccessBlockerOf(targetId: bigint, actorId: bigint, enabled: boolean): UserAccessBlocker {
+export function userAccessBlockerOf(targetId: UserId, actorId: UserId, enabled: boolean): UserAccessBlocker {
   return !enabled && targetId === actorId ? 'self' : null;
 }
 

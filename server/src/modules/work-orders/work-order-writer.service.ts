@@ -5,30 +5,34 @@ import { WorkOrderCounters, WorkOrderEvents, WorkOrders } from '../../db/schema'
 import {
   decideWorkOrderStatus,
   formatWorkOrderNo,
+  woCloseReasonOf,
+  woStatusOf,
   workOrderPeriod,
   type JobFacts,
   type WoStatus,
 } from './work-order-rules';
+import { firstRow } from '../../common/validation/present';
+import type { BookingJobId, TeamId, UserId, WorkOrderId } from '../../db/ids';
 
 export type BookingJobPrevious = { plannedStartAt: Date | null; plannedEndAt: Date | null; deviceRefs: string[] };
 
 export type WorkOrderUpsertInput = {
-  bookingJobId: bigint;
+  bookingJobId: BookingJobId;
   title: string;
-  teamId: bigint | null;
-  leaderUserId: bigint | null;
+  teamId: TeamId | null;
+  leaderUserId: UserId | null;
   job: JobFacts & { plannedStartAt: Date | null; plannedEndAt: Date | null; deviceRefs: string[] };
   previous: BookingJobPrevious | null;
   now: Date;
 };
 
 export type WorkOrderChange = {
-  workOrderId: bigint;
+  workOrderId: WorkOrderId;
   status: WoStatus;
   needsReview: boolean;
   rowVersion: number;
-  teamId: bigint | null;
-  leaderUserId: bigint | null;
+  teamId: TeamId | null;
+  leaderUserId: UserId | null;
   change: 'created' | 'statusChanged' | 'updated';
 };
 
@@ -84,9 +88,9 @@ export class WorkOrderWriter {
 
     if (!current) return this.create(tx, input);
 
-    const status = current.status as WoStatus;
+    const status = woStatusOf(current.status);
     const target = decideWorkOrderStatus(
-      { status, closeReason: current.closeReason as 1 | 3 | null, openedAt: current.openedAt, closedAt: current.closedAt },
+      { status, closeReason: woCloseReasonOf(current.closeReason), openedAt: current.openedAt, closedAt: current.closedAt },
       input.job,
       input.now,
     );
@@ -116,7 +120,7 @@ export class WorkOrderWriter {
       sameList(reviewReasons, current.reviewReasons);
     if (unchanged) return null;
 
-    const [updated] = await tx
+    const updated = firstRow(await tx
       .update(WorkOrders)
       .set({
         Title: input.title,
@@ -132,7 +136,7 @@ export class WorkOrderWriter {
         UpdatedAt: sql`now()`,
       })
       .where(eq(WorkOrders.Id, current.id))
-      .returning({ rowVersion: WorkOrders.RowVersion });
+      .returning({ rowVersion: WorkOrders.RowVersion }));
 
     const statusChanged = target.status !== status;
     if (statusChanged) {
@@ -152,16 +156,16 @@ export class WorkOrderWriter {
   private async create(tx: DrizzleTx, input: WorkOrderUpsertInput): Promise<WorkOrderChange> {
     const target = decideWorkOrderStatus(null, input.job, input.now);
     const period = workOrderPeriod(input.now);
-    const [counter] = await tx
+    const counter = firstRow(await tx
       .insert(WorkOrderCounters)
       .values({ Period: period, LastValue: 1 })
       .onConflictDoUpdate({
         target: WorkOrderCounters.Period,
         set: { LastValue: sql`"WorkOrderCounters"."LastValue" + 1` },
       })
-      .returning({ value: WorkOrderCounters.LastValue });
+      .returning({ value: WorkOrderCounters.LastValue }));
 
-    const [row] = await tx
+    const row = firstRow(await tx
       .insert(WorkOrders)
       .values({
         WorkOrderNo: formatWorkOrderNo(period, counter.value),
@@ -174,7 +178,7 @@ export class WorkOrderWriter {
         OpenedAt: target.openedAt,
         ClosedAt: target.closedAt,
       })
-      .returning({ id: WorkOrders.Id, rowVersion: WorkOrders.RowVersion });
+      .returning({ id: WorkOrders.Id, rowVersion: WorkOrders.RowVersion }));
 
     await this.event(tx, row.id, input.bookingJobId, EVENT.CREATED, null, target.status);
     return {
@@ -190,8 +194,8 @@ export class WorkOrderWriter {
 
   private async event(
     tx: DrizzleTx,
-    workOrderId: bigint,
-    bookingJobId: bigint,
+    workOrderId: WorkOrderId,
+    bookingJobId: BookingJobId,
     eventType: number,
     from: WoStatus | null,
     to: WoStatus,

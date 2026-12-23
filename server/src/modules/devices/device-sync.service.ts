@@ -9,6 +9,9 @@ import { Devices, DeviceState } from '../../db/schema';
 import { ALERT_SEVERITY, ALERT_TYPE, vendorMissingDedupeKey } from '../alerts/alert-types';
 import { AlertWriterService } from '../alerts/alert-writer.service';
 import { planDeviceSync, type SyncSkipReason } from './device-sync.plan';
+import { firstRow } from '../../common/validation/present';
+import type { DeviceId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export type DeviceSyncResult = {
   created: number;
@@ -66,7 +69,7 @@ export class DeviceSyncService {
     try {
       return await this.dss.listDevices();
     } catch (error) {
-      throw new DssInventoryError(error instanceof Error ? error.message : String(error));
+      throw new DssInventoryError(errorMessage(error));
     }
   }
 
@@ -94,7 +97,7 @@ export class DeviceSyncService {
       }
 
       for (const create of plan.creates) {
-        const [row] = await tx
+        const row = firstRow(await tx
           .insert(Devices)
           .values({
             DeviceCode: create.deviceCode,
@@ -105,7 +108,7 @@ export class DeviceSyncService {
             Kind: DEVICE_KIND_PRIMARY,
             VendorSeenAt: sql`now()`,
           })
-          .returning({ id: Devices.Id });
+          .returning({ id: Devices.Id }));
         await tx.insert(DeviceState).values({ DeviceId: row.id });
       }
       for (const update of plan.updates) {
@@ -115,7 +118,7 @@ export class DeviceSyncService {
           .where(eq(Devices.Id, update.id));
       }
 
-      let reappeared: { id: bigint; deviceCode: string }[] = [];
+      let reappeared: { id: DeviceId; deviceCode: string }[] = [];
       if (plan.seenIds.length > 0) {
         reappeared = await tx
           .update(Devices)
@@ -125,7 +128,7 @@ export class DeviceSyncService {
         await tx.update(Devices).set({ VendorSeenAt: sql`now()` }).where(inArray(Devices.Id, plan.seenIds));
       }
 
-      let newlyMissing: { id: bigint; deviceCode: string }[] = [];
+      let newlyMissing: { id: DeviceId; deviceCode: string }[] = [];
       if (complete && plan.missingAtVendor.length > 0) {
         newlyMissing = await tx
           .update(Devices)

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { teamRoom, TRACKING_ROOM, userRoom } from '../realtime/realtime-rooms';
 import type { WorkOrderChange } from './work-order-writer.service';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export const WORKORDER_CHANGED = 'workorder:changed';
 
@@ -31,6 +32,6 @@ export function emitWorkOrderChanged(realtime: RealtimeGateway, c: WorkOrderChan
     if (c.leaderUserId !== null) target = target.to(userRoom(c.leaderUserId));
     target.emit(WORKORDER_CHANGED, payload);
   } catch (err) {
-    logger.warn(`Failed to push ${WORKORDER_CHANGED} for work order ${c.workOrderId}: ${err instanceof Error ? err.message : String(err)}`);
+    logger.warn(`Failed to push ${WORKORDER_CHANGED} for work order ${c.workOrderId}: ${errorMessage(err)}`);
   }
 }

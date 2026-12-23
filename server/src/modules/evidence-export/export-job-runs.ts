@@ -1,6 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import type { DrizzleDB } from '../../db/db.types';
 import { markExportFailed, type ExportJobKind } from './export-job-store';
+import { errorName } from '../../common/errors/describe-error';
 
 export type ExportRun = {
   signal: AbortSignal;
@@ -44,6 +45,6 @@ export async function recordExportFailure(
   logger: Logger,
 ): Promise<void> {
   await markExportFailed(db, kind.table, id, message).catch((dbError: unknown) =>
-    logger.error(`Could not record failure of ${kind.label} ${id} (${dbError instanceof Error ? dbError.name : 'error'})`),
+    logger.error(`Could not record failure of ${kind.label} ${id} (${errorName(dbError)})`),
   );
 }

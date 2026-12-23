@@ -14,8 +14,11 @@ import {
   type NotificationNewEvent,
   type SecurityEvent,
 } from './notification-types';
+import { errorMessage } from '../../common/errors/describe-error';
+import { firstRow } from '../../common/validation/present';
+import type { NotificationId, UserDeviceId, UserId } from '../../db/ids';
 
-export type SecurityNotice = { id: bigint; userId: bigint; event: SecurityEvent };
+export type SecurityNotice = { id: NotificationId; userId: UserId; event: SecurityEvent };
 
 const WHAT_HAPPENED: Record<SecurityEvent, string> = {
   'device-bound': 'มีการผูกเครื่องใหม่กับบัญชีของคุณ',
@@ -38,9 +41,9 @@ export class SecurityNotifier {
     @Optional() @Inject(RealtimeGateway) private readonly realtime: RealtimeGateway | null,
   ) {}
 
-  async record(tx: DrizzleTx, userId: bigint, event: SecurityEvent, actingDeviceId: bigint | null): Promise<SecurityNotice> {
+  async record(tx: DrizzleTx, userId: UserId, event: SecurityEvent, actingDeviceId: UserDeviceId | null): Promise<SecurityNotice> {
     const message = securityNoticeMessage(event);
-    const [row] = await tx
+    const row = firstRow(await tx
       .insert(Notifications)
       .values({
         UserId: userId,
@@ -50,7 +53,7 @@ export class SecurityNotifier {
         Data: actingDeviceId === null ? { event } : { event, deviceId: String(actingDeviceId) },
         PushStatus: PUSH_STATUS.PENDING,
       })
-      .returning({ id: Notifications.Id });
+      .returning({ id: Notifications.Id }));
     return { id: row.id, userId, event };
   }
 
@@ -61,13 +64,13 @@ export class SecurityNotifier {
       try {
         await this.pushQueue?.add(NOTIFICATION_PUSH, { notificationId }, { jobId: notificationPushJobId(notice.id) });
       } catch (err) {
-        this.logger.warn(`Failed to queue push for notification ${notificationId}, the sweep will send it: ${(err as Error).message}`);
+        this.logger.warn(`Failed to queue push for notification ${notificationId}, the sweep will send it: ${errorMessage(err)}`);
       }
       try {
         const payload: NotificationNewEvent = { notificationId, type: 'security-notice', event: notice.event };
         this.realtime?.bus?.to(userRoom(notice.userId)).emit(NOTIFICATION_NEW, payload);
       } catch (err) {
-        this.logger.warn(`Failed to push ${NOTIFICATION_NEW} for notification ${notificationId}: ${(err as Error).message}`);
+        this.logger.warn(`Failed to push ${NOTIFICATION_NEW} for notification ${notificationId}: ${errorMessage(err)}`);
       }
     }
   }

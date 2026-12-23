@@ -5,10 +5,11 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { DeviceState, DeviceStatusHistory } from '../../db/schema';
 import { decideObservation, PLATFORM_STATE, STATE_SOURCE, type PlatformState } from './observation';
+import type { DeviceId } from '../../db/ids';
 
-export type Observation = { deviceId: bigint; state: PlatformState };
+export type Observation = { deviceId: DeviceId; state: PlatformState };
 
-export type StateChange = { deviceId: bigint; from: PlatformState | null; to: PlatformState };
+export type StateChange = { deviceId: DeviceId; from: number | null; to: PlatformState };
 
 @Injectable()
 export class DeviceStatusService {
@@ -21,7 +22,7 @@ export class DeviceStatusService {
     items: readonly Observation[],
     source: number = STATE_SOURCE.DSS_LOCATION,
   ): Promise<{ changed: StateChange[] }> {
-    const latest = new Map<bigint, Observation>();
+    const latest = new Map<DeviceId, Observation>();
     for (const item of items) latest.set(item.deviceId, item);
     const ordered = [...latest.values()].sort((x, y) => Number(x.deviceId - y.deviceId));
 
@@ -38,7 +39,7 @@ export class DeviceStatusService {
           .for('update');
         if (!row) return null;
 
-        const decision = decideObservation({ platformState: row.platformState as PlatformState | null }, item.state);
+        const decision = decideObservation(row, item.state);
         await tx
           .update(DeviceState)
           .set({

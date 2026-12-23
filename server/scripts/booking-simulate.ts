@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { readBookingInboundConfig } from '../src/modules/booking-integration/inbound/booking-inbound.config';
 import { signBody } from '../src/modules/booking-integration/inbound/inbound-auth';
 import { buildScenario, SIM_DEFAULTS, SIM_SCENARIOS, type SimScenario } from '../src/modules/booking-integration/simulator/scenarios';
+import { itemAt } from '../src/common/validation/present';
+import { errorMessage } from '../src/common/errors/describe-error';
 
 const USAGE = `Usage: npm run booking:simulate -- <scenario> [--job <jobId>] [--camera <ref>] [--team <ref>] [--leader <ref>] [--url <baseUrl>] [--count <n>] [--dry-run]
 Scenarios: ${SIM_SCENARIOS.join(' | ')}
@@ -12,7 +14,7 @@ function parseArgs(argv: string[]): { scenario: SimScenario; flags: Map<string, 
   let scenario: string | undefined;
   let dryRun = false;
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+    const a = itemAt(argv, i);
     if (a === '--dry-run') dryRun = true;
     else if (a.startsWith('--')) {
       const v = argv[++i];
@@ -21,10 +23,11 @@ function parseArgs(argv: string[]): { scenario: SimScenario; flags: Map<string, 
     } else if (!scenario) scenario = a;
     else throw new Error(`unexpected argument ${a}`);
   }
-  if (!scenario || !(SIM_SCENARIOS as readonly string[]).includes(scenario)) {
+  const known = SIM_SCENARIOS.find((name) => name === scenario);
+  if (!known) {
     throw new Error(`scenario must be one of: ${SIM_SCENARIOS.join(', ')}`);
   }
-  return { scenario: scenario as SimScenario, flags, dryRun };
+  return { scenario: known, flags, dryRun };
 }
 
 async function main(): Promise<void> {
@@ -68,13 +71,13 @@ async function main(): Promise<void> {
       const res = await fetch(url, { method: 'POST', headers, body: rawBody });
       console.log(`${label} -> ${res.status} ${await res.text()}`);
     } catch (e) {
-      throw new Error(`Cannot reach ${url}: ${e instanceof Error ? e.message : String(e)}. Is the api running?`);
+      throw new Error(`Cannot reach ${url}: ${errorMessage(e)}. Is the api running?`);
     }
   }
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   console.error(USAGE);
   process.exit(1);
 });

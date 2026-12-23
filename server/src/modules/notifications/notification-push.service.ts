@@ -4,7 +4,9 @@ import { PUSH_PROVIDER, type PushMessage, type PushProvider, type PushResult } f
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
 import { Notifications, PushTokens, RefreshTokens, UserDevices } from '../../db/schema';
-import { NOTIFICATION_TYPE, NOTIFICATION_TYPE_NAME, parseNotificationData, PUSH_STATUS } from './notification-types';
+import { NOTIFICATION_TYPE, notificationTypeName, parseNotificationData, PUSH_STATUS } from './notification-types';
+import type { NotificationId, PushTokenId, UserId } from '../../db/ids';
+import { errorMessage } from '../../common/errors/describe-error';
 
 export const PUSH_MAX_AGE_MS = 24 * 3_600_000;
 export const PUSH_MAX_ATTEMPTS = 5;
@@ -12,8 +14,8 @@ export const PUSH_MAX_ATTEMPTS = 5;
 export type PushOutcome = 'sent' | 'skipped' | 'failed' | 'retry' | 'gone';
 
 type ClaimedNotification = {
-  id: bigint;
-  userId: bigint;
+  id: NotificationId;
+  userId: UserId;
   type: number;
   title: string;
   body: string;
@@ -22,7 +24,7 @@ type ClaimedNotification = {
   createdAt: Date;
 };
 
-type Target = { id: bigint; token: string };
+type Target = { id: PushTokenId; token: string };
 
 @Injectable()
 export class NotificationPushService {
@@ -33,7 +35,7 @@ export class NotificationPushService {
     @Inject(PUSH_PROVIDER) private readonly provider: PushProvider,
   ) {}
 
-  deliver(notificationId: bigint, now: Date = new Date()): Promise<PushOutcome> {
+  deliver(notificationId: NotificationId, now: Date = new Date()): Promise<PushOutcome> {
     return this.db.transaction(async (tx) => {
       const row = await this.claim(tx, notificationId);
       if (!row) return 'gone';
@@ -53,7 +55,7 @@ export class NotificationPushService {
     });
   }
 
-  private async claim(tx: DrizzleExecutor, id: bigint): Promise<ClaimedNotification | undefined> {
+  private async claim(tx: DrizzleExecutor, id: NotificationId): Promise<ClaimedNotification | undefined> {
     const [row] = await tx
       .select({
         id: Notifications.Id,
@@ -109,7 +111,7 @@ export class NotificationPushService {
         message,
       );
     } catch (err) {
-      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(`Push provider failed for ${targets.length} token(s): ${errorMessage(err)}`);
       return { sent: 0, failed: targets.length, invalidTokens: [] };
     }
   }
@@ -155,7 +157,7 @@ export class NotificationPushService {
     return failed ? 'failed' : 'retry';
   }
 
-  private async finish(tx: DrizzleExecutor, id: bigint, status: number): Promise<void> {
+  private async finish(tx: DrizzleExecutor, id: NotificationId, status: number): Promise<void> {
     await tx.update(Notifications).set({ PushStatus: status }).where(eq(Notifications.Id, id));
   }
 }
@@ -167,7 +169,7 @@ function messageOf(row: ClaimedNotification): PushMessage {
       title: row.title,
       body: row.body,
       data: {
-        type: NOTIFICATION_TYPE_NAME[row.type],
+        type: notificationTypeName(row.type),
         notificationId: String(row.id),
         event: data.event ?? '',
         deviceId: data.deviceId ?? '',
@@ -180,7 +182,7 @@ function messageOf(row: ClaimedNotification): PushMessage {
     title: row.title,
     body: row.body,
     data: {
-      type: NOTIFICATION_TYPE_NAME[row.type],
+      type: notificationTypeName(row.type),
       notificationId: String(row.id),
       workOrderId,
       link: `bodycam://jobs/${workOrderId}`,

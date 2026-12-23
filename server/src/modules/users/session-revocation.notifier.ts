@@ -1,3 +1,5 @@
+import type { UserId } from '../../db/ids';
+
 export const SESSION_REVOCATION_NOTIFIER = Symbol('SESSION_REVOCATION_NOTIFIER');
 
 export type SessionRevocation =
@@ -5,7 +7,7 @@ export type SessionRevocation =
   | { scope: 'device'; userDeviceId: string; reason: string; code?: 'pin-locked' | 'device-rebound' };
 
 export interface SessionRevocationNotifier {
-  notify(userId: bigint, payload: SessionRevocation): void;
+  notify(userId: UserId, payload: SessionRevocation): void;
 }
 
 export const REVOKE_REASON = {

@@ -1,5 +1,6 @@
 import { Controller, Get, Module, type INestApplication } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import supertest from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { configureApp } from '../../bootstrap/configure-app';
@@ -40,7 +41,7 @@ let lastFixtureAddress = 0;
 const nextFixtureIp = () => `198.51.100.${++lastFixtureAddress}`;
 
 async function boot(): Promise<INestApplication> {
-  const app = await NestFactory.create(RateLimitTestModule, { logger: false });
+  const app = await NestFactory.create<NestExpressApplication>(RateLimitTestModule, { logger: false });
   await configureApp(app);
   await app.init();
   return app;

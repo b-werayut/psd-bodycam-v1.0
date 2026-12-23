@@ -1,8 +1,9 @@
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DrizzleTx } from '../../../db/db.types';
 import { BookingJobs, TeamMembers, WorkOrders } from '../../../db/schema';
+import type { BookingJobId, UserId } from '../../../db/ids';
 
-export async function reassignLeaderRef(tx: DrizzleTx, userId: bigint, ref: string | null): Promise<void> {
+export async function reassignLeaderRef(tx: DrizzleTx, userId: UserId, ref: string | null): Promise<void> {
   const jobs = await tx
     .select({ id: BookingJobs.Id, leaderRef: BookingJobs.BookingLeaderRef, leaderUserId: BookingJobs.LeaderUserId })
     .from(BookingJobs)
@@ -28,7 +29,7 @@ export async function reassignLeaderRef(tx: DrizzleTx, userId: bigint, ref: stri
   await setLeader(tx, unlink, null);
 }
 
-async function endActiveLeadership(tx: DrizzleTx, userId: bigint): Promise<void> {
+async function endActiveLeadership(tx: DrizzleTx, userId: UserId): Promise<void> {
   const active = await tx
     .select({ id: TeamMembers.Id })
     .from(TeamMembers)
@@ -42,7 +43,7 @@ async function endActiveLeadership(tx: DrizzleTx, userId: bigint): Promise<void>
     .where(inArray(TeamMembers.Id, active.map((r) => r.id)));
 }
 
-async function setLeader(tx: DrizzleTx, jobIds: bigint[], userId: bigint | null): Promise<void> {
+async function setLeader(tx: DrizzleTx, jobIds: BookingJobId[], userId: UserId | null): Promise<void> {
   if (jobIds.length === 0) return;
   await tx.update(BookingJobs).set({ LeaderUserId: userId }).where(inArray(BookingJobs.Id, jobIds));
   await tx

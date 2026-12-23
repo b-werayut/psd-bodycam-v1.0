@@ -9,6 +9,7 @@ import type { DrizzleDB } from '../../db/db.types';
 import { expireExportFiles, removeStaleParts } from './export-job-files';
 import { failStuckExports, queuedExportIds, readyExportsExpiredBy, type ExportJobKind } from './export-job-store';
 import { requeueExports, type ExportJobData } from './export-job-worker';
+import { errorName } from '../../common/errors/describe-error';
 
 export const EXPORT_CLEANUP_INTERVAL_MS = 60_000;
 export const STUCK_GRACE_MS = 5 * 60_000;
@@ -57,7 +58,7 @@ export abstract class ExportCleanupJob implements OnApplicationBootstrap, Before
     try {
       ids = await queuedExportIds(this.db, this.kind.table, new Date(now.getTime() - REQUEUE_AFTER_MS));
     } catch (error) {
-      this.logger.warn(`Could not list stale queued ${this.kind.label}s: ${error instanceof Error ? error.name : 'error'}`);
+      this.logger.warn(`Could not list stale queued ${this.kind.label}s: ${errorName(error)}`);
       return 0;
     }
     return requeueExports(this.queue, ids, this.kind, this.logger);
@@ -68,7 +69,7 @@ export abstract class ExportCleanupJob implements OnApplicationBootstrap, Before
     this.timer = setTimeout(() => {
       this.running = this.purgeExpired()
         .catch((error: unknown) =>
-          this.logger.warn(`Cleanup of ${this.kind.label}s failed, retrying next round: ${error instanceof Error ? error.name : 'error'}`),
+          this.logger.warn(`Cleanup of ${this.kind.label}s failed, retrying next round: ${errorName(error)}`),
         )
         .finally(() => {
           this.running = null;

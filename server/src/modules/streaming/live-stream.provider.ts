@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { dssAuthorizationHeader, dssRequest } from '../../common/dss/dss-auth';
 import { readDssConfig } from '../../common/dss/dss-config';
+import { dssReplyCode, dssVideoUrl, parseDssBody } from '../../common/dss/dss-reply';
 
 export type MediaResponse = { body: Buffer; contentType: string; url: string; status: number; contentRange: string | null };
 
@@ -11,7 +12,7 @@ export class LiveStreamProvider {
     const explicit = process.env.STREAM_ALLOWED_HOSTS?.trim();
     const hosts = explicit
       ? explicit.split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)
-      : [process.env.STREAM_API_URL, process.env.DSS_BASE_URL].filter(Boolean).map((value) => new URL(value!).hostname.toLowerCase());
+      : [process.env.STREAM_API_URL, process.env.DSS_BASE_URL].flatMap((value) => (value ? [new URL(value).hostname.toLowerCase()] : []));
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !hosts.includes(url.hostname.toLowerCase())) {
       throw new Error('DSS media host is not allowed');
     }
@@ -29,10 +30,11 @@ export class LiveStreamProvider {
       body: JSON.stringify({ User: 'true', deviceCode: vendorDeviceId, channelId }),
     }, config.timeoutMs);
     if (!response.ok) throw new Error(`DSS stream request returned HTTP ${response.status}`);
-    const payload = JSON.parse(response.text) as { code?: number; data?: { video_url?: unknown } };
-    if (payload.code !== 1000 || typeof payload.data?.video_url !== 'string') throw new Error('DSS did not return a live stream');
-    this.assertAllowed(payload.data.video_url);
-    return { vendorUrl: payload.data.video_url, vendorSessionId: channelId };
+    const payload = parseDssBody(response.text);
+    const vendorUrl = dssVideoUrl(payload);
+    if (dssReplyCode(payload) !== 1000 || vendorUrl === null) throw new Error('DSS did not return a live stream');
+    this.assertAllowed(vendorUrl);
+    return { vendorUrl, vendorSessionId: channelId };
   }
 
   async fetchMedia(raw: string, range?: string): Promise<MediaResponse> {

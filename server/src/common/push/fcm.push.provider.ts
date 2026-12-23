@@ -3,6 +3,8 @@ import { createSign } from 'node:crypto';
 import { isRecord } from '../validation/record';
 import { resolveFcmCredentials, type FcmCredentials } from './fcm-credentials';
 import type { PushMessage, PushProvider, PushResult } from './push-provider.interface';
+import { errorMessage } from '../errors/describe-error';
+import { parseJson } from '../validation/json';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -75,7 +77,7 @@ export class FcmPushProvider implements PushProvider {
       this.logger.error(`FCM answered ${res.status}: ${text.slice(0, 300)}`);
       return 'error';
     } catch (error) {
-      this.logger.error(`Sending push failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.error(`Sending push failed: ${errorMessage(error)}`);
       return 'error';
     }
   }
@@ -135,12 +137,8 @@ export function isInvalidTokenError(body: string): boolean {
 }
 
 function parseErrorBody(body: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    return isRecord(parsed) && isRecord(parsed.error) ? parsed.error : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseJson(body);
+  return isRecord(parsed) && isRecord(parsed.error) ? parsed.error : null;
 }
 
 export function signJwt(clientEmail: string, privateKey: string, now = Date.now()): string {

@@ -89,7 +89,7 @@ describe('availableUserActions', () => {
   });
 
   it('web accounts except SUPER_ADMIN offer issue-setup-code', () => {
-    for (const roleCode of ['ADMIN', 'OPERATOR', 'VIEWER']) {
+    for (const roleCode of ['ADMIN', 'OPERATOR', 'VIEWER'] as const) {
       expect(availableUserActions(companyAdmin, { id: 9n, status: 1, roleCode })).toEqual(['edit', 'suspend', 'delete', 'issue-setup-code']);
     }
     expect(availableUserActions(admin, { id: 9n, status: 1, roleCode: 'SUPER_ADMIN' })).not.toContain('issue-setup-code');

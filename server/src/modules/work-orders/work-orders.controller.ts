@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
 import { QueryWorkOrdersDto } from './dto/query-work-orders.dto';
 import { WorkOrdersService } from './work-orders.service';
+import { holdsPermission } from '../../common/auth/permission-catalog';
 
 @ApiTags('work-orders')
 @ApiBearerAuth()
@@ -26,7 +27,7 @@ export class WorkOrdersController {
   @Audit('VIEW_WORK_ORDER', 'WorkOrders')
   @ApiOkResponse({ schema: webResponseSchemas.workOrderDetail })
   detail(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    const fullBooking = user.roleCode === 'SUPER_ADMIN' || user.permissions.includes('booking:read');
+    const fullBooking = holdsPermission(user, 'booking:read');
     return this.workOrders.detail(user, id, fullBooking);
   }
 

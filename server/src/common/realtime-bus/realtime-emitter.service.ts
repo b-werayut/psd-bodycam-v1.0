@@ -49,7 +49,7 @@ export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdo
   }
 
   private use(client: RedisClientType): void {
-    this.emitter = new Emitter(client, { key: REALTIME_REDIS_KEY }).of(REALTIME_NAMESPACE) as unknown as BroadcastBus;
+    this.emitter = new Emitter(client, { key: REALTIME_REDIS_KEY }).of(REALTIME_NAMESPACE);
     this.logger.log(`Realtime push via Redis is ready (namespace ${REALTIME_NAMESPACE})`);
   }
 }

@@ -1,5 +1,7 @@
 export function installBigIntJson(): void {
-  (BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function (this: bigint) {
-    return this.toString();
-  };
+  Object.assign(BigInt.prototype, {
+    toJSON(this: bigint): string {
+      return this.toString();
+    },
+  });
 }

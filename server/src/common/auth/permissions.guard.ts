@@ -5,7 +5,7 @@ import { AuditWriterService } from '../audit/audit-writer.service';
 import { AppException } from '../errors/app-exception';
 import type { AuthUser } from './auth-user';
 import { LOGIN_ONLY_KEY } from './login-only.decorator';
-import { ROLE_SCOPE, type PermissionCode, type RoleCode } from './permission-catalog';
+import { holdsPermission, isTeamScoped, type PermissionCode } from './permission-catalog';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { PERMISSIONS_KEY } from './require-permission.decorator';
 import { TEAM_SCOPED_KEY } from './team-scoped.decorator';
@@ -26,7 +26,7 @@ export class PermissionsGuard implements CanActivate {
     const user = req.user;
     if (!user) throw new AppException(401, 'UNAUTHORIZED', 'ยังไม่ได้เข้าสู่ระบบ');
 
-    if (ROLE_SCOPE[user.roleCode as RoleCode] === 'team' && !this.reflector.getAllAndOverride<boolean>(TEAM_SCOPED_KEY, targets)) {
+    if (isTeamScoped(user.roleCode) && !this.reflector.getAllAndOverride<boolean>(TEAM_SCOPED_KEY, targets)) {
       return this.deny(user, req, { deniedReason: 'team-scope' });
     }
 
@@ -34,9 +34,8 @@ export class PermissionsGuard implements CanActivate {
 
     const required = this.reflector.getAllAndOverride<PermissionCode[] | undefined>(PERMISSIONS_KEY, targets);
     if (!required?.length) return this.deny(user, req, { deniedPermissions: 'no-permission-decorator' });
-    if (user.roleCode === 'SUPER_ADMIN') return true;
 
-    const missing = required.filter((p) => !user.permissions.includes(p));
+    const missing = required.filter((p) => !holdsPermission(user, p));
     if (missing.length) return this.deny(user, req, { deniedPermissions: missing });
     return true;
   }

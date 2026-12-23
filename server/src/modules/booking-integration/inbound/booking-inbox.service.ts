@@ -8,11 +8,12 @@ import type { DrizzleDB } from '../../../db/db.types';
 import { IntegrationInbox, IntegrationSyncState } from '../../../db/schema';
 import { BOOKING_SOURCE, safeErrorSummary } from './inbound-call-log.service';
 import { externalEventIdOf, type InboundEnvelopeV1 } from './inbound-body';
+import type { InboxId } from '../../../db/ids';
 
 const ENQUEUE_TIMEOUT_MS = 1000;
 
 export type ReceiveResult =
-  | { status: 'accepted'; inboxId: bigint; externalJobId: string }
+  | { status: 'accepted'; inboxId: InboxId; externalJobId: string }
   | { status: 'duplicate'; inboxId: null; externalJobId: string };
 
 @Injectable()
@@ -56,7 +57,7 @@ export class BookingInboxService {
     return { status: 'accepted', inboxId, externalJobId };
   }
 
-  private async enqueue(inboxId: bigint): Promise<void> {
+  private async enqueue(inboxId: InboxId): Promise<void> {
     if (!this.queue) return;
     let timer: NodeJS.Timeout | undefined;
     try {

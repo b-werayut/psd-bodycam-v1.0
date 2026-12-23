@@ -71,7 +71,7 @@ Requirements: `docs/requirements/2026-11-12-body-camera-requirements.md`, adopte
 
 Server (`cd server`, NestJS):
 - `npm run start:api:dev` / `npm run start:worker:dev` — two entry points, `main.api.ts` and `main.worker.ts`
-- `npm run lint` / `npm run typecheck`
+- `npm run lint` / `npm run typecheck` (two passes: `tsconfig.json` for everything, then `tsconfig.strict.json` = + `noUncheckedIndexedAccess` without test files; `tsconfig.build.json` extends the strict one). Outside tests, lint also bans `!`, narrowing `as` casts and floating promises: use `common/validation` (`isRecord`, `textOf`, `present`, `itemAt`, `firstRow`, `parseJson` = undefined on bad JSON) and `common/errors/describe-error` (`errorMessage`, `errorName`) instead of writing the same check again
 - `npm test` — Vitest unit tests, `src/**/*.test.ts`
 - `npm run test:int` — integration tests, `src/**/*.int-test.ts`, run serially. The test DB comes from `DATABASE_URL_TEST`, or `DATABASE_URL` + `_test`; its name must end in `_test`. `npm run db:prepare:test` creates it and runs the migrations. The vitest global setup (`src/test/int-global-setup.ts`) creates the current + 2 month-ahead `GpsLocations` / `AuditLogs` partitions on every run, with the same `ensureMonthlyPartitions` (`src/db/partition-ensure.ts`) that `PartitionMaintenance` uses.
 - `npm run ci` — lint + typecheck + unit + integration
@@ -167,6 +167,7 @@ Emit realtime events **only after commit**.
 **Database**
 - Tables and columns are PascalCase and quoted.
 - Primary keys are `bigint` identity, serialized as strings in JSON.
+- Ids are typed per table in `server/src/db/ids.d.ts` (`UserId`, `DeviceId` = camera, `UserDeviceId` = phone, …): the columns carry the type, and parameters, sets and maps of ids use it instead of plain `bigint`. The tag is optional, so a raw `BigInt(…)` still fits every id: name its type where it is parsed. Token ids come from `tokenIds()` (`common/auth/token-ids.ts`).
 - Timestamps are `timestamptz` in UTC and displayed in Asia/Bangkok.
 - Enums are `smallint`, append-only: never renumber them.
 - JSON columns use `jsonb`.
@@ -189,6 +190,7 @@ Emit realtime events **only after commit**.
 - `availableActions` are computed on the server.
 
 **Access**
+- Role checks in server code go through `common/auth/permission-catalog.ts` (`isRoleCode`, `isSuperAdmin`, `isTeamScoped`, `holdsPermission`), never a string comparison. A role outside the catalog is refused: its token gets 401, and the guard treats it as team-scoped.
 - Roles are `SUPER_ADMIN`, `ADMIN`, `OPERATOR` and `VIEWER` (web), plus `TEAM_LEADER` (mobile only, DL47). Never add "Safety" to role names (DL48).
   - `SUPER_ADMIN`: super admin for our dev/ops team, not a customer role (DL55). Bypasses permission and scope checks (still audited). Customer-facing material (Paper brief, diagrams) shows only the 4 customer roles and never the SUPER_ADMIN-only pages (audit log, system settings).
   - `ADMIN` (DL51): company admin, scope `all`, no bypass. Has `OPERATOR`'s permissions plus `org:manage`, `users:read`, `users:manage`. Manages users of every role except `SUPER_ADMIN`. `SUPER_ADMIN` accounts are hidden from every non-`SUPER_ADMIN` caller (DL55): `GET /users`, the Entra page, the employee account picker and `GET /roles` leave them out, and `/users/:id` on an `SUPER_ADMIN` account returns 404. Assigning role `SUPER_ADMIN` ⇒ 403 `SUPER_ADMIN_ACCOUNT_PROTECTED`. Can never hold the `SUPER_ADMIN`-reserved permissions (`audit:view`, `settings:manage`, `roles:manage` — DL53); granting them to any non-`SUPER_ADMIN` role ⇒ 400 `PERMISSION_RESERVED_FOR_SUPER_ADMIN`. Enforce both in the service, not only in the UI.
