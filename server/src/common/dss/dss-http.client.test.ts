@@ -27,7 +27,7 @@ const REAL_OK = {
     updateTime: 1773248077,
   },
 };
-const REAL_NO_FIX = { code: 5000, desc: '', data: null };
+const MIDDLEWARE_ERROR = { code: 5000, desc: '', data: null };
 
 describe('parseDssLocation / parseDssOnline', () => {
   it('gpsX = longitude, gpsY = latitude; updateTime is unix seconds', () => {
@@ -40,10 +40,10 @@ describe('parseDssLocation / parseDssOnline', () => {
     });
   });
 
-  it('code 5000 + data null = offline, no location, not an error', () => {
-    expect(parseDssReading(REAL_NO_FIX, '1000067')).toEqual({
+  it('code 5000 = the middleware failed, so the status is unknown and not offline', () => {
+    expect(parseDssReading(MIDDLEWARE_ERROR, '1000067')).toEqual({
       vendorDeviceId: '1000067',
-      online: false,
+      online: null,
       location: null,
     });
   });
@@ -205,11 +205,11 @@ describe('DssHttpClient.fetchReading', () => {
     for (const call of calls) await verifyDssBearer(call.headers.authorization, KEY);
   });
 
-  it('HTTP 200 with code 5000 ⇒ offline, resolves (not a failure)', async () => {
-    handler = (_req, res) => json(res, REAL_NO_FIX);
+  it('HTTP 200 with code 5000 ⇒ unknown, resolves (not a failure)', async () => {
+    handler = (_req, res) => json(res, MIDDLEWARE_ERROR);
     await expect(client().fetchReading('1000067')).resolves.toEqual({
       vendorDeviceId: '1000067',
-      online: false,
+      online: null,
       location: null,
     });
   });

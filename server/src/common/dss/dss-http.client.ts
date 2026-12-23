@@ -4,7 +4,6 @@ import type { DssClient, VendorDevice, VendorDeviceReading, VendorInventory, Ven
 import type { DssHttpConfig } from './dss-config';
 
 export const DSS_SUCCESS_CODE = 1000;
-export const DSS_DEVICE_OFFLINE_CODE = 5000;
 
 type DssLocationData = {
   deviceCode?: string | null;
@@ -111,8 +110,6 @@ export function parseDssReading(payload: DssLocationBody | undefined, vendorDevi
 }
 
 export function parseDssOnline(payload: DssLocationBody | undefined): boolean | null {
-  if (!isObject(payload)) return null;
-  if (payload.code === DSS_DEVICE_OFFLINE_CODE) return false;
   const data = locationData(payload);
   return data ? parseDssStatus(data.status) : null;
 }
