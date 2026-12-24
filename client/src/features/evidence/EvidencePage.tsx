@@ -92,7 +92,6 @@ export function EvidencePage() {
   const today = bangkokDateOf(now);
   const dates = recordingDatesFromParams(params, now);
   const deviceId = params.get('deviceId')?.trim() ?? '';
-  // Work-order selection changes playback bounds, not the loaded recording list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchRange = useMemo(() => dates ? recordingDateRange(dates, now) : null, [deviceId, dates?.fromDay, dates?.toDay, today]);
   const cameraDateContext = `${deviceId}|${dates?.fromDay ?? ''}|${dates?.toDay ?? ''}|${today}`;

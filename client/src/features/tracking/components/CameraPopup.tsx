@@ -79,14 +79,14 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
           <Button type="button" variant="ghost" size="icon" className="ml-auto size-6 shrink-0 text-muted-foreground"
             aria-label={t('tracking.card.copyCoordinates')} onClick={() => void copyCoordinates(coordinates)}><Copy aria-hidden="true" className="size-3.5" /></Button>
         </div>
-      ) : <div className="text-xs text-muted-foreground">{t('tracking.list.noPosition')}</div>}
+      ) : null}
       {age ? (
         <div className={stale ? 'flex items-center gap-1.5 text-xs font-medium text-warning-foreground' : 'flex items-center gap-1.5 text-xs text-muted-foreground'}>
           {stale ? <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" /> : <Clock aria-hidden="true" className="size-3.5 shrink-0" />}
           <span>{t('tracking.card.positionAge', { age: t(age.key, { n: age.n }) })}</span>
         </div>
       ) : null}
-      <div className="flex flex-col gap-2 border-t border-border pt-2.5">
+      <div className="flex flex-col gap-2 border-t border-border pt-2.5 empty:hidden">
       {canWatch ? (
         <Button type="button" variant="outline" size="sm" className="w-full text-xs"
           disabled={device.platformState !== 'online'} onClick={onWatch}>

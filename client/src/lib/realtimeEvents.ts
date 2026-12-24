@@ -12,7 +12,6 @@ const gpsPointSchema = z.object({
 
 export type GpsPoint = z.infer<typeof gpsPointSchema>;
 
-// The invalidation events only signal that the HTTP snapshot needs refreshing.
 const invalidation = z.unknown().transform(() => undefined);
 const eventSchemas = {
   'gps:batch': z.object({ points: z.array(gpsPointSchema) }),

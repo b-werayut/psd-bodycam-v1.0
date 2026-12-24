@@ -93,20 +93,21 @@ export function LiveMapPage() {
     <CameraDirectoryPanel devices={filtered} total={devices.length} counts={counts} search={search}
       onSearch={(value) => { setSearch(value); setSelectedId(null); }}
       state={state} onState={(value) => { setState(value); setSelectedId(null); }}
-      selectedId={selectedId} onSelect={focusCamera}
-      isPending={isPending} unlocatedDetails={selectedDevice && !hasSelectedPosition ? (
-        <section aria-label={t('tracking.popup.label', { code: selectedDevice.deviceCode })} className="rounded-lg border border-border bg-card p-3">
-          <CameraPopupContent device={selectedDevice} now={now} fixActiveSeconds={fixActiveSeconds}
-            onWatch={() => watchCamera(selectedDevice)} onClose={closeSelected} />
-        </section>
-      ) : null} />
+      selectedId={selectedId} onSelect={focusCamera} onCloseDetails={closeSelected} inDialog={directoryOpen}
+      isPending={isPending} unlocatedDetails={(device) => (
+        <CameraPopupContent device={device} now={now} fixActiveSeconds={fixActiveSeconds}
+          onWatch={() => watchCamera(device)} onClose={closeSelected} />
+      )} />
   );
 
   return (
     <>
-    <Dialog open={directoryOpen} onOpenChange={setDirectoryOpen}>
+    <Dialog open={directoryOpen} onOpenChange={(open) => {
+      setDirectoryOpen(open);
+      if (!open && !hasSelectedPosition) closeSelected();
+    }}>
       <section aria-label={t('navigation.tracking')} aria-busy={isPending} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
-        <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex xl:w-[356px]">{directory}</aside>
+        <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex xl:w-[356px]">{directoryOpen ? null : directory}</aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
         {isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
         <div className="absolute inset-0 z-0" aria-label={t('tracking.list.mapTitle')}>

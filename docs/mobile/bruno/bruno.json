@@ -1,0 +1,14 @@
+{
+  "version": "1",
+  "name": "PSD BWC Mobile - Login",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ],
+  "scripts": {
+    "moduleWhitelist": [
+      "node:crypto"
+    ]
+  }
+}

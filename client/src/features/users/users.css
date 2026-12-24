@@ -67,7 +67,6 @@
   }
 }
 
-/* Keep a single set of account controls even when a row spans several lines. */
 @container (max-width: 70rem) {
   .users-table,
   .users-table tbody {

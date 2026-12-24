@@ -16,7 +16,6 @@ export function earliestExportDay(now: Date = new Date()): string {
 
 export function earliestExportStart(now: Date): Date {
   const earliestDay = Date.parse(dayWindowOf(earliestExportDay(now)).from);
-  // GPS partitions use UTC months. On the first day, the partition cutoff can be later than Bangkok midnight.
   const partitionCutoff = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 3, 1);
   return new Date(Math.max(earliestDay, partitionCutoff));
 }

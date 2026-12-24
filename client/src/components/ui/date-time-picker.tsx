@@ -25,7 +25,6 @@ type DateTimePickerProps = Pick<ComponentProps<typeof Button>, 'id' | 'disabled'
 };
 
 function wallTimeLabel(value: string, language: Language, precision: TimePrecision): string {
-  // Calendar dates represent the displayed day, independent of the browser's time zone.
   const date = new Intl.DateTimeFormat(LOCALE_TAG[language], { dateStyle: 'medium' }).format(parseISO(value.slice(0, 10)));
   return `${date} · ${value.slice(11, precision === 'second' ? 19 : 16)}`;
 }

@@ -1,0 +1,40 @@
+meta {
+  name: 1 Login
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "{{username}}",
+    "password": "{{password}}",
+    "device": {
+      "installationId": "{{installationId}}",
+      "platform": 1,
+      "deviceName": "Bruno"
+    }
+  }
+}
+
+script:pre-request {
+  const { v4: uuid } = require('uuid');
+  
+  if (!bru.getEnvVar('installationId')) bru.setEnvVar('installationId', uuid());
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar('bindingTicket', res.getBody().bindingTicket);
+}
+
+tests {
+  test('200 ได้ bindingTicket', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().bindingTicket).to.be.a('string');
+  });
+}

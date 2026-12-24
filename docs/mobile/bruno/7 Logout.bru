@@ -1,0 +1,21 @@
+meta {
+  name: 7 Logout
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/auth/logout
+  body: none
+  auth: none
+}
+
+headers {
+  x-refresh-token: {{refreshToken}}
+}
+
+tests {
+  test('204', () => {
+    expect(res.getStatus()).to.equal(204);
+  });
+}

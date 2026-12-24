@@ -1,0 +1,46 @@
+meta {
+  name: 4 PIN login
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/auth/pin/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "deviceId": "{{deviceId}}",
+    "challenge": "{{challenge}}",
+    "signature": "{{signature}}",
+    "pin": "{{pin}}"
+  }
+}
+
+script:pre-request {
+  if (bru.isSafeMode()) throw new Error('เปลี่ยน JavaScript Sandbox เป็น Developer Mode ก่อน');
+  const { createPrivateKey, sign } = require('node:crypto');
+  
+  const challenge = bru.getVar('challenge');
+  const privateKey = bru.getEnvVar('devicePrivateKey');
+  if (!challenge || !privateKey) throw new Error('ยิงข้อ 1 ถึง 3 ก่อน');
+  
+  const key = createPrivateKey({ key: Buffer.from(privateKey, 'base64'), type: 'pkcs8', format: 'der' });
+  bru.setVar('signature', sign('sha256', Buffer.from(challenge), key).toString('base64'));
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setEnvVar('accessToken', res.getBody().accessToken);
+    bru.setEnvVar('refreshToken', res.getBody().refreshToken);
+  }
+}
+
+tests {
+  test('200 ได้ token', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().accessToken).to.be.a('string');
+  });
+}

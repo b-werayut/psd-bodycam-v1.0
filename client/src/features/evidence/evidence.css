@@ -142,7 +142,6 @@
 @media (min-width: 1024px) {
   .evidence-page {
     --panel-width: 320px;
-    /* Keep the same three tracks while the controls slide between the panel and toolbar. */
     grid-template-columns: var(--panel-width) minmax(0, 1fr) 0px;
     grid-template-areas: "panel media media" "panel media media" "actions media media";
     grid-template-rows: auto minmax(0, 1fr) auto;

@@ -15,7 +15,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Clip the sidebar, header and page together, including while the page scrolls. */
 #root:has(.app-shell) {
   height: 100dvh;
   background: oklch(0.09 0.015 258);
@@ -78,7 +77,6 @@ body {
   }
 }
 
-/* Paint the application frame while the initial JavaScript bundle loads. */
 html[data-app-entry] #root:empty {
   display: flex;
   background: oklch(var(--background));
@@ -270,7 +268,6 @@ html[data-app-entry] #root:empty::after {
   filter: grayscale(1);
 }
 
-/* Leaflet writes a vertical stacking order inline on each marker. */
 .tracking-marker-icon:has(.tracking-marker[data-selected]) {
   z-index: 10000 !important;
 }

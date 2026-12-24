@@ -169,7 +169,7 @@ describe('CameraPopupContent details', () => {
   it('a camera without name or position shows its code and no coordinates', () => {
     renderContent(device({ name: '  ', lat: null, lng: null, lastFixAt: null }));
     expect(screen.getByText('1000027')).toBeInTheDocument();
-    expect(screen.getAllByText('ไม่มีพิกัด')).toHaveLength(1);
+    expect(screen.getAllByText(/ไม่มีพิกัด/)).toHaveLength(1);
     expect(screen.getByText('GPS: ไม่มีพิกัด')).toBeInTheDocument();
     expect(screen.queryByText(/พิกัดล่าสุด/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'คัดลอกพิกัด' })).not.toBeInTheDocument();

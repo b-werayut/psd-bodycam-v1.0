@@ -87,7 +87,6 @@
     --font-sans: 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
   }
 
-  /* Include portalled dialogs in the signed-in colour scheme. */
   :root:not(.dark) body:has(.app-shell) {
     --primary: var(--brand-navy);
     --chart-1: var(--brand-navy);

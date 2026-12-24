@@ -1,0 +1,28 @@
+meta {
+  name: 3 PIN challenge
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/auth/pin/challenge
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "deviceId": "{{deviceId}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar('challenge', res.getBody().challenge);
+}
+
+tests {
+  test('200 ได้ challenge', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().challenge).to.be.a('string');
+  });
+}

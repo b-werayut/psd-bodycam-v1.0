@@ -1,0 +1,29 @@
+meta {
+  name: 6 Refresh token
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/auth/refresh
+  body: none
+  auth: none
+}
+
+headers {
+  x-refresh-token: {{refreshToken}}
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setEnvVar('accessToken', res.getBody().accessToken);
+    bru.setEnvVar('refreshToken', res.getBody().refreshToken);
+  }
+}
+
+tests {
+  test('200 ได้ token ชุดใหม่', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().refreshToken).to.be.a('string');
+  });
+}

@@ -8,6 +8,7 @@ import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { cn } from '@/lib/utils';
@@ -24,8 +25,10 @@ interface CameraDirectoryPanelProps {
   onState: (value: DeviceStateFilterValue) => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onCloseDetails: () => void;
+  inDialog?: boolean;
   isPending: boolean;
-  unlocatedDetails?: ReactNode;
+  unlocatedDetails: (device: LiveDevice) => ReactNode;
 }
 
 export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
@@ -75,13 +78,14 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
                 const selected = device.id === props.selectedId;
                 const name = normalizedDeviceName(device.name) ?? device.deviceCode;
                 const code = `${t('tracking.card.code', { code: device.deviceCode })} · Bodycam`;
-                return (
-                  <li key={device.id}>
+                const unlocated = device.lat === null || device.lng === null;
+                const label = t(unlocated ? 'tracking.popup.label' : 'tracking.card.viewOnMap', { code: device.deviceCode });
+                const row = (
                     <button
                       type="button"
-                      aria-label={t('tracking.card.viewOnMap', { code: device.deviceCode })}
+                      aria-label={label}
                       aria-pressed={selected}
-                      onClick={() => props.onSelect(device.id)}
+                      onClick={unlocated ? undefined : () => props.onSelect(device.id)}
                       className={cn(
                         'flex w-full items-center gap-2 border-l-[3px] px-2 py-3 text-left transition-colors motion-reduce:transition-none',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
@@ -100,7 +104,19 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
                       </span>
                       <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-link" />
                     </button>
-                    {selected && props.unlocatedDetails ? <div className="py-2">{props.unlocatedDetails}</div> : null}
+                );
+                return (
+                  <li key={device.id}>
+                    {unlocated ? (
+                      <Popover open={selected} onOpenChange={(open) => open ? props.onSelect(device.id) : props.onCloseDetails()}>
+                        <PopoverTrigger asChild>{row}</PopoverTrigger>
+                        <PopoverContent aria-label={label} side={props.inDialog ? 'top' : 'right'}
+                          sideOffset={props.inDialog ? 8 : 28} collisionPadding={12} hideWhenDetached
+                          className="w-fit p-3.5">
+                          {props.unlocatedDetails(device)}
+                        </PopoverContent>
+                      </Popover>
+                    ) : row}
                   </li>
                 );
               })}

@@ -1,0 +1,59 @@
+meta {
+  name: 2 Device binding
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/auth/device-binding
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "bindingTicket": "{{bindingTicket}}",
+    "publicKey": "{{publicKey}}",
+    "recoveryPublicKey": "{{recoveryPublicKey}}",
+    "pin": "{{pin}}"
+  }
+}
+
+script:pre-request {
+  if (bru.isSafeMode()) throw new Error('เปลี่ยน JavaScript Sandbox เป็น Developer Mode ก่อน');
+  const { generateKeyPairSync } = require('node:crypto');
+  
+  const newKeyPair = () => generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+    publicKeyEncoding: { type: 'spki', format: 'der' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'der' },
+  });
+  const device = newKeyPair();
+  const recovery = newKeyPair();
+  
+  bru.setVar('newDevicePrivateKey', device.privateKey.toString('base64'));
+  bru.setVar('publicKey', device.publicKey.toString('base64'));
+  bru.setVar('recoveryPublicKey', recovery.publicKey.toString('base64'));
+  
+  const replaceDeviceId = bru.getEnvVar('replaceDeviceId');
+  if (replaceDeviceId) req.setBody({ ...req.getBody(), replaceDeviceId: String(replaceDeviceId) });
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    const { accessToken, refreshToken, device } = res.getBody();
+    bru.setEnvVar('accessToken', accessToken);
+    bru.setEnvVar('refreshToken', refreshToken);
+    bru.setEnvVar('deviceId', device.id);
+    bru.setEnvVar('devicePrivateKey', bru.getVar('newDevicePrivateKey'));
+    bru.setEnvVar('replaceDeviceId', '');
+  }
+}
+
+tests {
+  test('200 ได้ token และ device.id', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().accessToken).to.be.a('string');
+    expect(res.getBody().device.id).to.be.a('string');
+  });
+}

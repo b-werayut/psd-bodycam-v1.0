@@ -10,9 +10,8 @@ import { LiveMapPage } from './LiveMapPage';
 import type { LiveDevice } from './liveMerge';
 
 const map = vi.hoisted(() => ({
-  fitBounds: vi.fn(), flyToBounds: vi.fn(), getSize: () => ({ x: 728, y: 664 }),
-  getZoom: () => 13, getMaxZoom: () => 18,
-  latLngToContainerPoint: () => ({ x: 100, y: 100 }),
+  fitBounds: vi.fn(), stop: vi.fn(), panBy: vi.fn(), getSize: () => ({ x: 728, y: 664 }),
+  latLngToContainerPoint: () => ({ x: 100, y: 500 }),
 }));
 
 vi.mock('@/components/map/MapCanvas', () => ({
@@ -71,6 +70,14 @@ const device = (id: string, extra: Partial<LiveDevice> = {}): LiveDevice => ({
   ...extra,
 });
 
+function animateByDataState() {
+  const computedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+    Object.defineProperty(computedStyle(element, pseudo), 'animationName', {
+      get: () => element.getAttribute('data-state') ?? 'none',
+    }));
+}
+
 const renderPage = () =>
   renderWithProviders(
     <MemoryRouter>
@@ -80,8 +87,11 @@ const renderPage = () =>
 
 describe('LiveMapPage', () => {
   beforeEach(() => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 400, 300, 72));
     map.fitBounds.mockClear();
-    map.flyToBounds.mockClear();
+    map.panBy.mockClear();
     live.isPending = false;
     live.isError = false;
     live.refetch.mockClear();
@@ -92,17 +102,54 @@ describe('LiveMapPage', () => {
     ];
     signIn(['tracking:view', 'tracking:history', 'streaming:view-live']);
   });
-  afterEach(() => signOut());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    signOut();
+  });
 
   it('opens an offline camera without a position from its row', async () => {
     const user = userEvent.setup();
     renderPage();
-    const card = within(screen.getByRole('list', { name: 'รายการกล้อง' })).getByRole('button', { name: 'แสดง SIM-0002 บนแผนที่' });
+    const card = within(screen.getByRole('list', { name: 'รายการกล้อง' })).getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' });
     expect(within(card).getByText('ออฟไลน์')).toBeInTheDocument();
     expect(screen.queryByText('กล้องออฟไลน์ ตำแหน่งอาจไม่เป็นปัจจุบัน')).not.toBeInTheDocument();
     await user.click(card);
     expect(card).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
+    expect(map.panBy).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(card).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens one floating card inside the mobile directory and clears it on close', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'รายการกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' }));
+    const details = screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0002' });
+    expect(screen.getByRole('list', { name: 'รายการกล้อง' })).not.toContainElement(details);
+    await user.click(within(details).getByRole('button', { name: 'ปิดรายละเอียดกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'ปิดรายการกล้อง' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a card without a position keeps its own camera details while it fades out', async () => {
+    animateByDataState();
+    live.devices = ['2', '4'].map((id) => device(id, { lat: null, lng: null, lastFixAt: null }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' }));
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0004' }));
+    const fading = screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0002' });
+    expect(fading).toHaveAttribute('data-state', 'closed');
+    expect(within(fading).getByText('รหัส SIM-0002')).toBeInTheDocument();
+    const open = screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0004' });
+    expect(within(open).getByText('รหัส SIM-0004')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(open).toHaveAttribute('data-state', 'closed');
+    expect(within(open).getByText('รหัส SIM-0004')).toBeInTheDocument();
   });
 
   it('keeps the camera list expanded and searches it without a collapse control', async () => {
@@ -133,7 +180,7 @@ describe('LiveMapPage', () => {
     expect(markers[0].dataset.html).not.toContain('data-stale');
     expect(markers[1].dataset.html).toContain('data-stale');
     const list = screen.getByRole('list', { name: 'รายการกล้อง' });
-    expect(within(list).getAllByRole('button', { name: /แสดง .* บนแผนที่/ })).toHaveLength(3);
+    expect(within(list).getAllByRole('button')).toHaveLength(3);
   });
 
   it('filters the list by status and by search', async () => {
@@ -141,11 +188,11 @@ describe('LiveMapPage', () => {
     renderPage();
     await user.click(screen.getByRole('tab', { name: 'ออฟไลน์' }));
     const list = screen.getByRole('list', { name: 'รายการกล้อง' });
-    expect(within(list).getAllByRole('button', { name: /แสดง .* บนแผนที่/ })).toHaveLength(1);
-    expect(within(list).getByRole('button', { name: 'แสดง SIM-0002 บนแผนที่' })).toBeInTheDocument();
+    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    expect(within(list).getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'ทั้งหมด' }));
     await user.type(screen.getByLabelText('ค้นหากล้อง'), '0003');
-    expect(within(list).getAllByRole('button', { name: /แสดง .* บนแผนที่/ })).toHaveLength(1);
+    expect(within(list).getAllByRole('button')).toHaveLength(1);
   });
 
   it('opens details above the selected marker inside the map, with no bottom overlay', async () => {
@@ -168,16 +215,16 @@ describe('LiveMapPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'marker SIM-0001' }));
     expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0001' })).toBeInTheDocument();
-    expect(map.flyToBounds).not.toHaveBeenCalled();
+    expect(map.panBy).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'แสดง SIM-0001 บนแผนที่' }));
-    expect(map.flyToBounds).toHaveBeenCalledOnce();
-    expect(map.flyToBounds.mock.calls[0][1]).toMatchObject({ maxZoom: 15 });
-    map.flyToBounds.mockClear();
+    expect(map.panBy).toHaveBeenCalledOnce();
+    expect(map.panBy.mock.calls[0][0]).toEqual([-264, 2]);
+    map.panBy.mockClear();
 
     await user.click(screen.getByRole('button', { name: 'marker SIM-0003' }));
     expect(screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0003' })).toBeInTheDocument();
-    expect(map.flyToBounds).not.toHaveBeenCalled();
+    expect(map.panBy).not.toHaveBeenCalled();
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
@@ -307,11 +354,11 @@ describe('LiveMapPage', () => {
   it('can select a camera without coordinates and enforces live-view permissions', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('button', { name: 'แสดง SIM-0002 บนแผนที่' }));
-    const card = screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0002' });
-    expect(screen.getByRole('complementary', { name: 'รายการกล้อง' })).toContainElement(card);
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' }));
+    const card = screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0002' });
+    expect(screen.getByRole('complementary', { name: 'รายการกล้อง' })).not.toContainElement(card);
     expect(screen.queryByTestId('camera-popup')).not.toBeInTheDocument();
-    expect(within(card).getByText('ไม่มีพิกัด')).toBeInTheDocument();
+    expect(within(card).getByText('GPS: ไม่มีพิกัด')).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'คัดลอกพิกัด' })).not.toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'ดูภาพสด' })).toBeDisabled();
     act(() => signIn(['tracking:view']));
@@ -332,8 +379,8 @@ describe('LiveMapPage', () => {
     live.devices = [device('4', { lat: null, lng: null, lastFixAt: null })];
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('button', { name: 'แสดง SIM-0004 บนแผนที่' }));
-    const card = screen.getByRole('region', { name: 'ข้อมูลกล้อง SIM-0004' });
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0004' }));
+    const card = screen.getByRole('dialog', { name: 'ข้อมูลกล้อง SIM-0004' });
     await user.click(within(card).getByRole('button', { name: 'ดูภาพสด' }));
     const dialog = await screen.findByRole('dialog', { name: /กล้องจำลอง 4/ });
     expect(within(dialog).getByTestId('player')).toHaveTextContent('SIM-0004');

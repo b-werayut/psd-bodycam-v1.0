@@ -35,6 +35,8 @@ function renderPanel(patch: Partial<Props> = {}) {
     onState: vi.fn(),
     selectedId: null,
     onSelect: vi.fn(),
+    onCloseDetails: vi.fn(),
+    unlocatedDetails: (camera) => <p>รายละเอียดกล้อง {camera.deviceCode}</p>,
     isPending: false,
     ...patch,
   };
@@ -66,16 +68,16 @@ describe('CameraDirectoryPanel', () => {
   });
 
   it('marks the selected card and shows its extra details only there', () => {
-    renderPanel({ selectedId: '2', unlocatedDetails: <p>รายละเอียดกล้อง</p> });
-    expect(screen.getByRole('button', { name: 'แสดง BC-002 บนแผนที่' })).toHaveAttribute('aria-pressed', 'true');
+    renderPanel({ devices: [device('1'), device('2', { lng: null })], selectedId: '2' });
+    expect(screen.getByRole('button', { name: 'ข้อมูลกล้อง BC-002' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'แสดง BC-001 บนแผนที่' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getAllByText('รายละเอียดกล้อง')).toHaveLength(1);
+    expect(screen.getByRole('list')).not.toContainElement(screen.getByText('รายละเอียดกล้อง BC-002'));
   });
 
-  it('a selected card without extra details shows none', () => {
+  it('a selected card with a position shows no extra details', () => {
     renderPanel({ selectedId: '1' });
     expect(screen.getByRole('button', { name: 'แสดง BC-001 บนแผนที่' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('รายละเอียดกล้อง')).not.toBeInTheDocument();
+    expect(screen.queryByText(/รายละเอียดกล้อง/)).not.toBeInTheDocument();
   });
 
   it('while loading shows placeholders, dashes for totals and disables the filters', () => {

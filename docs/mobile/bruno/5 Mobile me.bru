@@ -1,0 +1,22 @@
+meta {
+  name: 5 Mobile me
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/mobile/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test('200 ได้ข้อมูลหัวหน้าทีม', () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().user.username).to.be.a('string');
+  });
+}
