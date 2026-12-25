@@ -2,10 +2,13 @@ import { Logger } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuditWriterService } from '../../common/audit/audit-writer.service';
 import type { AuthUser } from '../../common/auth/auth-user';
+import type { BroadcastTarget } from '../../common/realtime-bus/realtime-bus.types';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { eventually } from '../../test/int-helpers';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { userRoom } from '../realtime/realtime-rooms';
 import { TALK_PROVIDER, TalkProviderError, type TalkProvider } from './provider/talk-provider.interface';
 import { TALK_CLOSE_CODE, TALK_END_REASON, TALK_MESSAGE, TALK_STATUS, talkBusyMessage } from './talk-constants';
 import { bootTalkKit, type TalkKit } from '../../test/talk-kit';
@@ -54,6 +57,67 @@ async function startFor(who: 'owner' | 'other') {
   expect(res.status).toBe(200);
   return { device, liveToken, body: res.body, id: BigInt(res.body.talkSessionId as string) };
 }
+
+describe('talk occupancy', () => {
+  const occupancy = (auth: string) => kit.ctx.http.get('/api/talk/occupancy').set('Authorization', auth);
+
+  it('notifies live viewers without names and returns the current speaker only on their open cameras', async () => {
+    const device = await kit.makeDevice();
+    const mine = await kit.openLive(kit.auth.owner, device.code);
+    await kit.openLive(kit.auth.other, device.code);
+    const emit = vi.fn();
+    const to = vi.fn((): BroadcastTarget => ({ emit, to }));
+    vi.spyOn(kit.ctx.app.get(RealtimeGateway), 'bus', 'get').mockReturnValue({ to });
+    const expected = { deviceCode: device.code, speakerName: `Test ${PREFIX}owner` };
+    const start = provider.start.bind(provider);
+    vi.spyOn(provider, 'start').mockImplementationOnce(async (input) => {
+      expect((await occupancy(kit.auth.other)).body).toEqual([{ ...expected, connecting: true }]);
+      expect(emit).toHaveBeenCalledTimes(2);
+      return start(input);
+    });
+    const call = await kit.startTalk(kit.auth.owner, mine);
+    expect(call.status).toBe(200);
+    const snapshot = await occupancy(kit.auth.other);
+    expect(snapshot.headers['cache-control']).toContain('no-store');
+    expect(snapshot.body).toEqual([{ ...expected, connecting: false }]);
+    expect((await occupancy(kit.auth.viewer)).status).toBe(403);
+    expect((await occupancy(kit.auth.leader)).status).toBe(403);
+    expect((await kit.stopTalk(kit.auth.owner, call.body.talkSessionId)).status).toBe(200);
+    expect((await occupancy(kit.auth.other)).body).toEqual([]);
+    expect(emit.mock.calls).toEqual(Array(6).fill(['talk:changed']));
+    expect(to.mock.calls.flat().sort()).toEqual(
+      [userRoom(String(kit.ids.owner)), userRoom(String(kit.ids.other))].flatMap((room) => [room, room, room]).sort(),
+    );
+  });
+
+  it('handles late viewers, disabled streaming and revoked permissions without leaking a name', async () => {
+    const { device } = await startFor('owner');
+    expect((await occupancy(kit.auth.other)).body).toEqual([]);
+    await kit.openLive(kit.auth.other, device.code);
+    expect((await occupancy(kit.auth.other)).body).toHaveLength(1);
+    await kit.revokeTalk('OPERATOR');
+    expect((await occupancy(kit.auth.other)).body).toEqual([]);
+    await kit.grantTalk('OPERATOR');
+    await setting('streaming.enabled', 'false');
+    expect((await occupancy(kit.auth.other)).body).toEqual([]);
+  });
+
+  it('allows starting and releasing a call even when realtime is missing or delivery fails', async () => {
+    const device = await kit.makeDevice();
+    const liveToken = await kit.openLive(kit.auth.owner, device.code);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue(undefined);
+    vi.spyOn(kit.ctx.app.get(RealtimeGateway), 'bus', 'get')
+      .mockReturnValueOnce(null)
+      .mockReturnValue({ to: () => { throw new Error('push offline'); } });
+    const call = await kit.startTalk(kit.auth.owner, liveToken);
+    expect(call.status).toBe(200);
+    expect((await occupancy(kit.auth.owner)).body).toHaveLength(1);
+    expect((await kit.stopTalk(kit.auth.owner, call.body.talkSessionId)).status).toBe(200);
+    expect((await occupancy(kit.auth.owner)).body).toEqual([]);
+    const failures = warn.mock.calls.filter(([message]) => String(message).startsWith('Talk notification failed'));
+    expect(failures).toHaveLength(2);
+  });
+});
 
 describe('start', () => {
   it('does not contact DSS when the database cannot create a talk session', async () => {

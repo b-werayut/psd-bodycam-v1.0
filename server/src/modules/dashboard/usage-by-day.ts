@@ -67,7 +67,6 @@ export function usageByDay(
   const windowStartMs = itemAt(windows, 0).from.getTime();
   const windowEndMs = Math.min(itemAt(windows, windows.length - 1).to.getTime(), nowMs);
   const perDeviceMap = new Map<DeviceId, { ms: number; sessions: number }>();
-  // Each session overlaps the whole window once, even when it spans several days.
   let totalSessions = 0;
   for (const s of sessions) {
     const start = Math.max(s.startedAt.getTime(), windowStartMs);

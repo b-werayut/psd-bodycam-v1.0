@@ -1,5 +1,5 @@
 import { Camera, Search, TriangleAlert } from 'lucide-react';
-import { useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { CameraGroupHeading } from '@/components/status/CameraGroupHeading';
@@ -16,7 +16,7 @@ import type { WallDevice } from '../streaming.api';
 export const WALL_CAMERA_MIME = 'application/x-bodycam-device';
 const rank = { online: 0, unknown: 1, offline: 2 };
 
-export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, onPick, selectedIndex, children }: {
+export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, onPick, selectedIndex }: {
   devices: readonly WallDevice[] | undefined;
   isLoading: boolean;
   error: string | null;
@@ -24,7 +24,6 @@ export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, 
   slots: WallSlots;
   onPick: (code: string) => void;
   selectedIndex?: number;
-  children?: ReactNode;
 }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState('');
@@ -109,7 +108,6 @@ export function LiveWallCameraList({ devices, isLoading, error, onRetry, slots, 
           </>
         )}
       </div>
-      {children}
     </aside>
   );
 }

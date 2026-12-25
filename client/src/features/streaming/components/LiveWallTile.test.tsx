@@ -103,6 +103,16 @@ describe('LiveWallTile states', () => {
     unmount();
     expect(handlers.onLiveSessionChange).toHaveBeenLastCalledWith('CAM-1', null);
   });
+
+  it('keeps an isolated tile in place when no grid or media element is available', () => {
+    const ready = device();
+    renderTile({ kind: 'ready', code: 'CAM-1', device: ready, target: { deviceCode: ready.deviceCode, deviceName: ready.name } });
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดเป็นหน้าต่างลอย' }));
+    expect(screen.getByRole('region')).not.toHaveAttribute('data-floating');
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดเสียงกล้อง' }));
+    fireEvent.volumeChange(screen.getByText('Playing CAM-1'), { bubbles: true });
+    expect(screen.getByRole('button', { name: 'เปิดเสียงกล้อง' })).toBeEnabled();
+  });
 });
 
 describe('LiveWallTile interaction', () => {
@@ -125,6 +135,8 @@ describe('LiveWallTile interaction', () => {
     fireEvent.dragOver(tile, { dataTransfer });
     expect(dataTransfer.dropEffect).toBe('move');
     expect(screen.getByText('วางกล้องที่จอนี้')).toBeInTheDocument();
+    expect(tile).toHaveClass('border-info');
+    fireEvent(tile, new MouseEvent('dragleave', { bubbles: true, relatedTarget: tile.querySelector('header') }));
     expect(tile).toHaveClass('border-info');
     fireEvent.dragLeave(tile);
     expect(screen.queryByText('วางกล้องที่จอนี้')).toBeNull();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiErrorCode } from '@/lib/apiError';
 
 import type { PcmFrame } from './audio/pcm';
 import { createTalkAudio, type TalkAudio } from './audio/talkAudio';
@@ -31,7 +32,7 @@ export type TalkSession = {
   muted: boolean;
   micLevel: number;
   readLevel: () => number;
-  start: () => void;
+  start: (token?: string) => void;
   hangUp: () => void;
   stop: () => void;
   toggleMute: () => void;
@@ -94,7 +95,7 @@ async function teardownCall(call: Call, restStop: RestStop): Promise<void> {
   }
 }
 
-export function useTalkSession(streamSessionToken: string | null): TalkSession {
+export function useTalkSession(streamSessionToken: string | null, onDeviceBusy?: () => void): TalkSession {
   const [state, setState] = useState<TalkState>('idle');
   const [notice, setNotice] = useState<TalkNotice | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -113,7 +114,7 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
   }, []);
 
   const finish = useCallback(
-    (call: Call, next: TalkNotice, final: 'idle' | 'ended' | 'error', restStop: RestStop) => {
+    (call: Call, next: TalkNotice | null, final: 'idle' | 'ended' | 'error', restStop: RestStop) => {
       if (callRef.current !== call) return;
       callRef.current = null;
       setMicLevel(0);
@@ -132,8 +133,7 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
     [moveTo],
   );
 
-  const start = useCallback(() => {
-    const token = streamSessionToken;
+  const start = useCallback((token = streamSessionToken) => {
     if (!token || callRef.current || !STARTABLE.has(stateRef.current)) return;
 
     const call: Call = {
@@ -223,6 +223,11 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
       try {
         session = await talkApi.start(token);
       } catch (error) {
+        if (current() && onDeviceBusy && apiErrorCode(error) === 'TALK_DEVICE_BUSY') {
+          finish(call, null, 'idle', 'none');
+          onDeviceBusy();
+          return;
+        }
         finish(
           call,
           startFailureNotice(error),
@@ -262,7 +267,7 @@ export function useTalkSession(streamSessionToken: string | null): TalkSession {
         finish(call, { key: 'talk.error.timeout' }, 'error', 'background');
       }, TALK_READY_TIMEOUT_MS);
     })();
-  }, [streamSessionToken, finish, moveTo]);
+  }, [streamSessionToken, finish, moveTo, onDeviceBusy]);
 
   const hangUp = useCallback(() => {
     const call = callRef.current;

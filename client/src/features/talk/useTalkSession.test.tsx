@@ -103,6 +103,18 @@ async function talk() {
 }
 
 describe('useTalkSession — เริ่มสาย', () => {
+  it('starts on an explicitly chosen wall stream and keeps the call bound to that token', async () => {
+    const { result, rerender } = renderTalk(null);
+    act(() => result.current.start('live-2'));
+    rerender({ token: 'live-2' });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    expect(talkApi.start).toHaveBeenCalledExactlyOnceWith('live-2');
+    act(() => FakeWebSocket.latest().ready());
+    expect(result.current.state).toBe('active');
+    rerender({ token: null });
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+  });
+
   it('เริ่มที่ idle ยังไม่แตะไมค์', () => {
     const { result } = renderTalk();
 

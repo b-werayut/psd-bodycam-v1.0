@@ -1,6 +1,12 @@
 export const talk = {
   'talk.start': 'เริ่มการสนทนา',
   'talk.startToCamera': 'เริ่มพูดไปที่กล้อง',
+  'talk.checking': 'กำลังตรวจสอบสาย…',
+  'talk.checkFailed': 'ตรวจสอบสายไม่ได้ กำลังลองอีกครั้ง…',
+  'talk.alreadyTaken': 'เริ่มพูดไม่ได้ เนื่องจากกล้องติดสายแล้ว',
+  'talk.speakerConnecting': '{name} กำลังเชื่อมต่อเสียง',
+  'talk.speakerActive': '{name} กำลังคุยอยู่',
+  'talk.unknownSpeaker': 'ผู้ใช้อื่น',
   'talk.headsetHint': 'แนะนำให้ใช้หูฟังเพื่อป้องกันเสียงสะท้อน',
   'talk.requestingMic': 'กำลังขอสิทธิ์ใช้ไมโครโฟน…',
   'talk.connecting': 'กำลังเชื่อมต่อเสียง…',

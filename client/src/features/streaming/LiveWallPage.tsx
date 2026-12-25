@@ -1,26 +1,26 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useQuery } from '@tanstack/react-query';
-import { AnimatePresence, LazyMotion, domMax, m } from 'motion/react';
-import { Eye, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Eye, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, PhoneOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { TalkControl } from '@/features/talk/TalkControl';
 import { browserSupportsTalk, TALK_PERMISSION, talkBlockerOf } from '@/features/talk/talkRules';
+import { useTalkOccupancy } from '@/features/talk/useTalkOccupancy';
 import { isTalkBusy, useTalkSession } from '@/features/talk/useTalkSession';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { usePermission } from '@/lib/usePermission';
-import { LAYOUT_TRANSITION, sidePanelSlide, tileVariants } from '@/lib/motion';
+import { sidePanelSlide } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { LayoutGlyph } from './components/LayoutGlyph';
 import { LiveWallCameraList } from './components/LiveWallCameraList';
 import { LiveWallTile } from './components/LiveWallTile';
 import { gridShapeFor, layoutBlocker, LIVE_WALL_LAYOUTS, nextEmptySlot, paramsWithSlots, slotsFromParams, wallCameraBlocker, wallSlotState, withCameraPlaced, withLayout, withSlot, type WallSlots } from './liveWall';
 import { streamingApi, type LiveSession } from './streaming.api';
+import './components/live-wall.css';
 
 export function LiveWallPage() {
   const { t } = useLanguage();
@@ -29,6 +29,7 @@ export function LiveWallPage() {
   const [params, setParams] = useSearchParams();
   const slots = useMemo(() => slotsFromParams(params), [params]);
   const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const selectedIndex = Math.min(selected, slots.length - 1);
   const devices = useQuery({ queryKey: ['devices', 'live-wall'], queryFn: streamingApi.devices, refetchInterval: 30_000 });
   const sessions = useQuery({ queryKey: ['streamSessions'], queryFn: streamingApi.mySessions, refetchInterval: 10_000, retry: false });
@@ -41,6 +42,7 @@ export function LiveWallPage() {
     return Boolean(device && !wallCameraBlocker(device));
   };
   const pickCamera = (code: string) => {
+    setExpanded(null);
     const existing = slots.indexOf(code);
     if (existing !== -1) return setSelected(existing);
     if (!placeable(code)) return;
@@ -62,23 +64,30 @@ export function LiveWallPage() {
     });
   }, []);
   const [callToken, setCallToken] = useState<string | null>(null);
-  const selectedCode = slots[selectedIndex] ?? null;
   const callCode = callToken
-    ? Object.entries(liveByCode).find(([, session]) => session.sessionToken === callToken)?.[0] ?? null
+    ? slots.find((code) => code && liveByCode[code]?.sessionToken === callToken) ?? null
     : null;
-  const selectedSession = selectedCode ? (liveByCode[selectedCode] ?? null) : null;
-  const talkToken = callToken ? (callCode ? callToken : null) : (selectedSession?.sessionToken ?? null);
-  const talk = useTalkSession(talkToken);
-  const talkBusy = isTalkBusy(talk.state);
-  useEffect(() => {
-    if (talkBusy) setCallToken((previous) => previous ?? talkToken);
-    else setCallToken(null);
-  }, [talkBusy, talkToken]);
   const canTalk = usePermission(TALK_PERMISSION);
-  const talkCode = talkBusy ? callCode : selectedCode;
-  const talkSlotNo = talkCode ? slots.indexOf(talkCode) + 1 : 0;
-  const talkDevice = talkCode ? devices.data?.find((row) => row.deviceCode === talkCode) : undefined;
-  const talkBlocker = talkBlockerOf({ canTalk, supported: browserSupportsTalk(window), liveReady: talkToken !== null, targetMissing: !talkBusy && !selectedCode });
+  const occupancy = useTalkOccupancy(canTalk ? Object.keys(liveByCode) : []);
+  const talk = useTalkSession(canTalk && callCode ? callToken : null, occupancy.onDeviceBusy);
+  const talkBusy = isTalkBusy(talk.state);
+  const talkSupported = browserSupportsTalk(window);
+  const callDevice = devices.data?.find((row) => row.deviceCode === callCode);
+  const talkFor = (code: string | null) => {
+    const session = code && liveByCode[code];
+    if (!canTalk || !session) return null;
+    const blocker = talkBusy && callCode !== code ? 'liveWall.talk.busy' as const
+      : talkBlockerOf({ canTalk, supported: talkSupported, liveReady: true });
+    return {
+      session: callCode === code ? talk : null,
+      busyLabel: occupancy.labelFor(session.device.deviceCode),
+      blocker,
+      onStart: () => {
+        setCallToken(session.sessionToken);
+        talk.start(session.sessionToken);
+      },
+    };
+  };
 
   const wallRef = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -118,10 +127,11 @@ export function LiveWallPage() {
     const existing = slots.indexOf(code);
     const index = existing === -1 ? selectedIndex : existing;
     requestAnimationFrame(() => {
-      const target = gridRef.current?.children[index]?.querySelector('h2 button');
+      const screen = gridRef.current?.querySelector<HTMLElement>(`[data-screen="${index}"]`);
+      const target = screen?.querySelector('h2 button');
       if (target instanceof HTMLElement) {
         target.focus({ preventScroll: true });
-        gridRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+        screen?.scrollIntoView({ block: 'nearest' });
       }
     });
   };
@@ -137,7 +147,18 @@ export function LiveWallPage() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     else void wallRef.current?.requestFullscreen?.().catch(() => undefined);
   };
-  const { columns, rows } = gridShapeFor(slots.length);
+  useEffect(() => {
+    if (!expanded) return;
+    const restore = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setExpanded(null);
+    };
+    window.addEventListener('keydown', restore);
+    return () => window.removeEventListener('keydown', restore);
+  }, [expanded]);
+  const { columns, rows } = gridShapeFor(expanded ? 1 : slots.length);
+  const screens = useMemo(() => slots.map((code, index) => ({
+    code, index, key: code ? 'camera-' + code : 'empty-' + index,
+  })).sort((a, b) => a.key < b.key ? -1 : 1), [slots]);
   const gridStyle: CSSProperties & { '--wall-cols': number; '--wall-rows': number } = {
     '--wall-cols': columns,
     '--wall-rows': rows,
@@ -145,22 +166,6 @@ export function LiveWallPage() {
 
   const listLabel = t(showList ? 'liveWall.list.hide' : 'liveWall.list.show');
   const fullscreenLabel = t(fullscreen ? 'liveWall.fullscreen.exit' : 'liveWall.fullscreen.enter');
-  const talkPanel = canTalk ? (
-    <div data-slot="live-wall-talk" className={cn(
-      'shrink-0 border-t border-border bg-card px-4 py-2.5 short-panel:sticky short-panel:bottom-0 short-panel:mt-auto',
-      !talkBusy && !selectedSession && 'short-panel:hidden',
-    )}>
-      <div className="flex items-baseline gap-2">
-        <h2 className="shrink-0 text-sm font-semibold text-ink">{t('liveWall.talk.title')}</h2>
-        {talkCode && talkSlotNo > 0 ? (
-          <p className="truncate text-xs text-muted-foreground">
-            {t('liveWall.talk.target', { n: talkSlotNo, camera: normalizedDeviceName(talkDevice?.name) ?? talkCode })}
-          </p>
-        ) : null}
-      </div>
-      <div className="mt-1.5"><TalkControl talk={talk} blocker={talkBlocker} /></div>
-    </div>
-  ) : null;
 
   return (
     <section ref={wallRef} aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
@@ -176,6 +181,13 @@ export function LiveWallPage() {
             <Eye aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 truncate">{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
           </span>
         </div>
+        {talkBusy && callCode ? (
+          <Button type="button" size="sm" variant="destructive" onClick={talk.hangUp}
+            disabled={talk.state === 'ending'} title={t('talk.hangUp')} className="max-w-52">
+            <PhoneOff aria-hidden="true" /><span className="sr-only">{t('talk.hangUp')}</span>
+            <span className="truncate">{t('liveWall.talk.target', { n: slots.indexOf(callCode) + 1, camera: normalizedDeviceName(callDevice?.name) ?? callCode })}</span>
+          </Button>
+        ) : null}
         <div className="flex items-center gap-2 max-md:order-last max-md:w-full short-landscape:!order-none short-landscape:!w-auto">
           <div role="group" aria-label={t('liveWall.layout.label')} className="flex min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 max-md:flex-1">
             {LIVE_WALL_LAYOUTS.map((count) => {
@@ -184,7 +196,7 @@ export function LiveWallPage() {
               return (
                 <button key={count} type="button" aria-label={label} aria-pressed={slots.length === count}
                   title={blocker ? t(blocker.key, blocker.params) : label} disabled={Boolean(blocker)}
-                  onClick={() => { updateSlots((previous) => withLayout(previous, count)); setSelected((current) => Math.min(current, count - 1)); }}
+                  onClick={() => { setExpanded(null); updateSlots((previous) => withLayout(previous, count)); setSelected((current) => Math.min(current, count - 1)); }}
                   className={cn(
                     'flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-control font-semibold tabular-nums text-muted-foreground enabled:hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 max-md:flex-1 md:min-w-11 [@media(pointer:fine)]:min-h-8',
                     slots.length === count && 'bg-primary text-primary-foreground enabled:hover:bg-primary',
@@ -195,7 +207,7 @@ export function LiveWallPage() {
             })}
           </div>
           <Button type="button" variant="outline" size="sm" className="border-border bg-card px-2.5 text-control hover:text-destructive"
-            disabled={!slots.some(Boolean)} onClick={() => updateSlots((previous) => previous.map(() => null))}>
+            disabled={!slots.some(Boolean)} onClick={() => { setExpanded(null); updateSlots((previous) => previous.map(() => null)); }}>
             {t('liveWall.closeAll')}
           </Button>
         </div>
@@ -216,6 +228,7 @@ export function LiveWallPage() {
           )}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && compact) {
+              event.preventDefault();
               setShowList(false);
               toggleRef.current?.focus();
             }
@@ -223,28 +236,31 @@ export function LiveWallPage() {
           <div className="h-full lg:w-[288px] lg:shrink-0 xl:w-[312px] 2xl:w-80">
             <LiveWallCameraList devices={devices.data} isLoading={devices.isPending}
               error={devices.isError ? apiErrorOf(devices.error, t).message : null}
-              onRetry={() => void devices.refetch()} slots={slots} onPick={handlePick} selectedIndex={selectedIndex}>
-              {showList || (!compact && !talkBusy) ? talkPanel : null}
-            </LiveWallCameraList>
+              onRetry={() => void devices.refetch()} slots={slots} onPick={handlePick} selectedIndex={selectedIndex} />
           </div>
         </div>
-        <LazyMotion features={domMax}>
-          <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', compact && showList && 'invisible')}>
-            <div ref={gridRef} role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
-              className={cn('live-wall-grid relative grid grid-cols-1 gap-1.5 p-2', slots.length > 1 && 'sm:grid-cols-2')}>
-              <AnimatePresence initial={false} mode="popLayout">
-                {slots.map((code, index) => <m.div key={index} layout variants={tileVariants} initial="hidden" animate="visible" exit="exit" transition={{ layout: LAYOUT_TRANSITION }} className="min-h-0 min-w-0 self-start lg:self-stretch">
-                  <LiveWallTile slotNo={index + 1} state={wallSlotState(code, devices.data)} selected={index === selectedIndex}
-                    talking={talkBusy && code !== null && code === callCode} muteAll={talkBusy} onLiveSessionChange={onLiveSessionChange}
-                    onChoose={() => chooseForSlot(index)} onSelect={() => setSelected(index)} onClear={() => updateSlots((previous) => withSlot(previous, index, null))}
-                    onDropCamera={(dropped) => { if (!placeable(dropped)) return; updateSlots((previous) => withCameraPlaced(previous, index, dropped)); setSelected(index); }} />
-                </m.div>)}
-              </AnimatePresence>
-            </div>
+        <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', compact && showList && 'invisible')}>
+          <div ref={gridRef} role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
+            className={cn('live-wall-grid relative grid grid-cols-1 gap-1.5 p-2', columns > 1 && 'sm:grid-cols-2')}>
+            {screens.map(({ key, code, index }) => (
+              <div key={key} data-screen={index} style={{ order: index }} hidden={!!expanded && expanded !== code}
+                className="min-h-0 min-w-0 self-start lg:self-stretch">
+                <LiveWallTile slotNo={index + 1} state={wallSlotState(code, devices.data)} selected={index === selectedIndex}
+                  talking={talkBusy && code !== null && code === callCode} talk={talkFor(code)} muteAll={talkBusy}
+                  expanded={!!code && expanded === code} onExpand={() => { setSelected(index); setExpanded(expanded ? null : code); }}
+                  onLiveSessionChange={onLiveSessionChange} onChoose={() => chooseForSlot(index)} onSelect={() => setSelected(index)}
+                  onClear={() => { if (expanded === code) setExpanded(null); updateSlots((previous) => withSlot(previous, index, null)); }}
+                  onDropCamera={(dropped) => {
+                    if (!placeable(dropped)) return;
+                    setExpanded(null);
+                    updateSlots((previous) => withCameraPlaced(previous, index, dropped));
+                    setSelected(index);
+                  }} />
+              </div>
+            ))}
           </div>
-        </LazyMotion>
+        </div>
       </div>
-      {!showList && (talkBusy || (compact && selectedSession)) ? talkPanel : null}
     </section>
   );
 }

@@ -2,18 +2,33 @@ import { useEffect } from 'react';
 import { deviceCodeSchema, deviceIdSchema } from '@/lib/deviceIdentity';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { parse } from 'postcss';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TalkSession, TalkState } from '@/features/talk/useTalkSession';
+import { talkApi } from '@/features/talk/talk.api';
 import { renderWithProviders, signIn } from '@/test/renderPage';
 import { LiveWallPage } from './LiveWallPage';
 import { streamingApi, type WallDevice } from './streaming.api';
 import { WALL_CAMERA_MIME } from './components/LiveWallCameraList';
+import liveWallCss from './components/live-wall.css?raw';
 
 vi.mock('./streaming.api', async (original) => ({
   ...await original<typeof import('./streaming.api')>(),
   streamingApi: { devices: vi.fn(), mySessions: vi.fn() },
 }));
+const realtime = vi.hoisted(() => {
+  const listeners = new Map<string, () => void>();
+  return {
+    listeners,
+    connected: true,
+    subscribe: (event: string, listener: () => void) => {
+      listeners.set(event, listener);
+      return () => listeners.delete(event);
+    },
+  };
+});
+vi.mock('@/providers/RealtimeProvider', () => ({ useRealtime: () => realtime }));
 const wallPlayer = vi.hoisted(() => ({ silent: new Set<string>(), sessions: new Map<string, unknown>() }));
 vi.mock('./components/StreamPlayer', () => ({
   StreamPlayer: ({ device, onSessionChange, forceMuted }: { device: { deviceCode: string }; onSessionChange?: (session: unknown) => void; forceMuted?: boolean }) => {
@@ -23,11 +38,11 @@ vi.mock('./components/StreamPlayer', () => ({
       wallPlayer.sessions.set(device.deviceCode, session);
       onSessionChange?.(session);
     }, [device.deviceCode, onSessionChange, forceMuted]);
-    return <output>Playing {device.deviceCode}</output>;
+    return <><output>Playing {device.deviceCode}</output><video muted /></>;
   },
 }));
 vi.mock('@/features/talk/talkRules', async (original) => ({ ...await original<typeof import('@/features/talk/talkRules')>(), browserSupportsTalk: () => true }));
-const talk = vi.hoisted(() => ({ stateByToken: new Map<string, string>(), lastToken: null as string | null, starts: 0 }));
+const talk = vi.hoisted(() => ({ stateByToken: new Map<string, string>(), lastToken: null as string | null, start: vi.fn(), hangUp: vi.fn(), mute: vi.fn() }));
 vi.mock('@/features/talk/useTalkSession', async (original) => ({
   ...await original<typeof import('@/features/talk/useTalkSession')>(),
   useTalkSession: (token: string | null): TalkSession => {
@@ -35,7 +50,7 @@ vi.mock('@/features/talk/useTalkSession', async (original) => ({
     return {
       state: ((token && talk.stateByToken.get(token)) || 'idle') as TalkState,
       notice: null, elapsedSeconds: 0, maxSeconds: null, muted: false, micLevel: 0, readLevel: () => 0,
-      start: () => { talk.starts += 1; }, hangUp: () => undefined, toggleMute: () => undefined, stop: () => undefined,
+      start: talk.start, hangUp: talk.hangUp, toggleMute: talk.mute, stop: talk.hangUp,
     };
   },
 }));
@@ -48,7 +63,9 @@ beforeEach(() => {
   wallPlayer.sessions.clear();
   talk.stateByToken.clear();
   talk.lastToken = null;
-  talk.starts = 0;
+  vi.clearAllMocks();
+  realtime.listeners.clear();
+  vi.spyOn(talkApi, 'occupancy').mockResolvedValue([]);
   signIn(['streaming:talk']);
   window.localStorage.setItem('bodycam.language', 'th');
   vi.mocked(streamingApi.devices).mockResolvedValue([camera('1'), camera('2'), camera('3', 'offline')]);
@@ -172,29 +189,301 @@ describe('LiveWallPage', () => {
   });
 });
 
+describe('LiveWallPage — camera windows', () => {
+  const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name });
+  const viewport = (scope: HTMLElement) => scope.querySelector<HTMLElement>('[data-slot="wall-viewport"]')!;
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const pointer = (target: Element, type: string, clientX = 0, clientY = 0, button = 0) =>
+    fireEvent(target, new MouseEvent(type, { bubbles: true, button, clientX, clientY }));
+
+  it('drags a playing picture to another camera, then to a blank screen without replacing either player', async () => {
+    renderWall('?c=CAM-1&c=CAM-2&c=&c=');
+    const first = await screen.findByText('Playing CAM-1');
+    const second = screen.getByText('Playing CAM-2');
+    const region = (slot: number, camera: number) => screen.getByRole('region', { name: `จอ ${slot} · Camera ${camera}` });
+    const dataTransfer = { types: [WALL_CAMERA_MIME], setData: vi.fn(), getData: () => 'CAM-1', effectAllowed: '' };
+    fireEvent.dragStart(viewport(region(1, 1)), { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith(WALL_CAMERA_MIME, 'CAM-1');
+    expect(dataTransfer.effectAllowed).toBe('move');
+    fireEvent.drop(region(2, 2), { dataTransfer });
+    expect(region(2, 1)).toContainElement(first);
+    expect(region(1, 2)).toContainElement(second);
+    fireEvent.click(button(region(2, 1), 'ซูมเข้า'));
+    expect(viewport(region(2, 1))).toHaveAttribute('draggable', 'false');
+    fireEvent.dragStart(button(region(2, 1), 'จอ 2 · Camera 1'), { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledTimes(2);
+    fireEvent.drop(screen.getByRole('region', { name: 'จอ 4' }), { dataTransfer });
+    expect(region(4, 1)).toContainElement(first);
+    expect(button(region(4, 1), 'รีเซ็ตการซูม')).toHaveTextContent('1.5×');
+    expect(button(region(1, 2), 'รีเซ็ตการซูม')).toHaveTextContent('1×');
+  });
+
+  it('zooms, expands on double click, restores on Escape and docks without stopping playback', async () => {
+    renderWall('?c=CAM-1&c=CAM-2&c=&c=');
+    const player = await screen.findByText('Playing CAM-1');
+    const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
+    const second = screen.getByText('Playing CAM-2');
+    const area = viewport(first);
+    const level = button(first, 'รีเซ็ตการซูม');
+    fireEvent.wheel(area, { deltaY: -40, ctrlKey: true });
+    expect(level).toHaveTextContent('1×');
+    fireEvent.wheel(area, { deltaY: -40 });
+    expect(level).toHaveTextContent('1.5×');
+    fireEvent.wheel(area, { deltaY: 40 });
+    expect(level).toHaveTextContent('1×');
+    fireEvent.click(button(first, 'ซูมเข้า'));
+    fireEvent.click(button(first, 'ซูมออก'));
+    expect(level).toHaveTextContent('1×');
+    fireEvent.click(button(first, 'ซูมเข้า'));
+    fireEvent.doubleClick(area);
+    expect(second).not.toBeVisible();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(second).not.toBeVisible();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(second).toBeVisible();
+    fireEvent.click(button(first, 'เปิดเป็นหน้าต่างลอย'));
+    expect(first).toHaveAttribute('data-floating', 'true');
+    fireEvent.click(button(first, 'ขยายภาพ'));
+    fireEvent.click(button(first, 'กลับไปดูหลายจอ'));
+    expect(first).toHaveAttribute('data-floating', 'true');
+    fireEvent.click(button(first, 'กลับเข้าตาราง'));
+    expect(first).not.toHaveAttribute('data-floating');
+    expect(level).toHaveTextContent('1.5×');
+    fireEvent.click(level);
+    expect(level).toHaveTextContent('1×');
+    expect(first).toContainElement(player);
+    fireEvent.click(button(first, 'ขยายภาพ'));
+    fireEvent.click(button(first, 'ปิดภาพจอ 1'));
+    expect(second).toBeVisible();
+  });
+
+  it('pans only while zoomed and clamps floating windows against resized grid edges', async () => {
+    const observers = new Map<Element, () => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private resize: () => void) {}
+      observe(el: Element) { observers.set(el, this.resize); }
+      disconnect() {}
+    });
+    renderWall('?c=CAM-1&c=&c=&c=');
+    const player = await screen.findByText('Playing CAM-1');
+    const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
+    const grid = screen.getByRole('group', { name: 'จอภาพสด' });
+    const area = viewport(first);
+    const video = first.querySelector('video')!;
+    Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+    act(() => observers.get(area)!());
+    vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 225));
+    act(() => observers.get(area)!());
+    pointer(area, 'pointerdown');
+    pointer(area, 'pointermove', 10, 10);
+    fireEvent.click(button(first, 'ซูมเข้า'));
+    pointer(area, 'pointerdown', 0, 0, 2);
+    pointer(area, 'pointerdown');
+    pointer(area, 'pointermove', 15, 20);
+    expect(player.parentElement?.style.transform).toContain('translate(15px, 20px)');
+    pointer(area, 'pointerup');
+    pointer(area, 'pointercancel');
+    pointer(area, 'lostpointercapture');
+    fireEvent.click(button(first, 'เปิดเสียงกล้อง'));
+    expect(video.muted).toBe(false);
+    fireEvent.volumeChange(video);
+    fireEvent.click(button(first, 'ปิดเสียงกล้อง'));
+    expect(video.muted).toBe(true);
+
+    const bounds = vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 600));
+    fireEvent.click(button(first, 'เปิดเป็นหน้าต่างลอย'));
+    const title = button(first, 'จอ 1 · Camera 1');
+    pointer(title, 'pointerdown', 0, 0, 2);
+    pointer(title, 'pointermove');
+    pointer(title, 'pointerdown');
+    pointer(title, 'pointerdown', 40, 40);
+    const missingGrid = vi.spyOn(first, 'closest').mockReturnValueOnce(null);
+    pointer(title, 'pointermove', 300, 200);
+    expect(first).toHaveStyle({ left: '24px', top: '40px' });
+    missingGrid.mockRestore();
+    pointer(title, 'pointermove', 100, 80);
+    pointer(title, 'pointerup');
+    expect(first).toHaveStyle({ left: '124px', top: '120px' });
+    const grip = within(first).getByTitle('ลากเพื่อปรับขนาด');
+    pointer(grip, 'pointerdown');
+    pointer(grip, 'pointermove', 60, 300);
+    expect(first).toHaveStyle({ width: '400px', height: '480px' });
+    pointer(grip, 'pointercancel');
+    pointer(grip, 'lostpointercapture');
+    bounds.mockReturnValue(new DOMRect());
+    act(() => observers.get(grid)!());
+    expect(first).toHaveStyle({ width: '400px' });
+    bounds.mockReturnValue(new DOMRect(0, 0, 320, 200));
+    act(() => observers.get(grid)!());
+    expect(first).toHaveStyle({ width: '320px', height: '200px', left: '0px', top: '0px' });
+  });
+
+  it('takes the pointer on the whole resize corner and never selects page text when a drag misses it', async () => {
+    renderWall('?c=CAM-1&c=&c=&c=');
+    await screen.findByText('Playing CAM-1');
+    const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
+    fireEvent.click(button(first, 'เปิดเป็นหน้าต่างลอย'));
+    const grip = within(first).getByTitle('ลากเพื่อปรับขนาด');
+    expect(getComputedStyle(grip).cursor).toBe('nwse-resize');
+    expect(getComputedStyle(grip).clipPath).toBe('');
+    expect(getComputedStyle(screen.getByRole('group', { name: 'จอภาพสด' })).userSelect).toBe('none');
+  });
+
+  it('moves the label left in the slot to the side that the floating window does not cover', async () => {
+    renderWall('?c=CAM-1&c=&c=&c=');
+    await screen.findByText('Playing CAM-1');
+    const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
+    const home = () => screen.getByRole('button', { name: 'จอ 1 · Camera 1 กลับเข้าตาราง' });
+    vi.spyOn(screen.getByRole('group', { name: 'จอภาพสด' }), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 600));
+    const slot = vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 220, 150));
+    fireEvent.click(button(first, 'เปิดเป็นหน้าต่างลอย'));
+    expect(home()).toHaveAttribute('data-label', 'top');
+    fireEvent.click(home());
+    expect(first).not.toHaveAttribute('data-floating');
+    slot.mockReturnValue(new DOMRect(660, 450, 220, 150));
+    fireEvent.click(button(first, 'เปิดเป็นหน้าต่างลอย'));
+    expect(home()).toHaveAttribute('data-label', 'bottom');
+  });
+
+  it('lets small touch screens leave out spare tools but always keeps the zoom reset while zoomed', async () => {
+    renderWall('?c=CAM-1&c=&c=&c=');
+    await screen.findByText('Playing CAM-1');
+    const first = screen.getByRole('region', { name: 'จอ 1 · Camera 1' });
+    const spare = () => within(first).getAllByRole('button').filter((item) => item.classList.contains('wall-spare')).map((item) => item.getAttribute('aria-label'));
+    expect(spare()).toEqual(['ซูมออก', 'รีเซ็ตการซูม', 'ซูมเข้า', 'เปิดหน้าต่างแยกเพื่อลากไปอีกจอ']);
+    fireEvent.click(button(first, 'ซูมเข้า'));
+    expect(spare()).toEqual(['ซูมออก', 'ซูมเข้า', 'เปิดหน้าต่างแยกเพื่อลากไปอีกจอ']);
+  });
+
+  it('gives the resize corner its own pressed style so touch browsers do not hand the finger to the next button', () => {
+    const selectors: string[] = [];
+    parse(liveWallCss).walkRules((rule) => { selectors.push(...rule.selectors); });
+    expect(selectors).toEqual(expect.arrayContaining(['.wall-resize:hover', '.wall-resize:active']));
+  });
+
+  it('keeps the original player and zoom when closing, docking or clearing the pop-up', async () => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const child = frame.contentWindow!;
+    const close = vi.spyOn(child, 'close').mockImplementation(() => undefined);
+    const focus = vi.spyOn(child, 'focus').mockImplementation(() => undefined);
+    vi.spyOn(window, 'open').mockReturnValue(child);
+    const doc = child.document;
+    const request = vi.fn().mockRejectedValue(new Error('denied'));
+    const exit = vi.fn().mockRejectedValue(new Error('denied'));
+    doc.documentElement.requestFullscreen = request;
+    doc.exitFullscreen = exit;
+    const { unmount } = renderWall('?c=CAM-1');
+    try {
+      const player = await screen.findByText('Playing CAM-1');
+      Object.assign(screen.getByRole('region', { name: 'จอ 1 · Camera 1' }).querySelector('video')!, {
+        captureStream: () => ({ getVideoTracks: () => [{}], getTracks: () => [] }),
+      });
+      const pop = () => fireEvent.click(screen.getByRole('button', { name: /เปิดหน้าต่างแยก/ }));
+      pop();
+      expect(doc.title).toBe('จอ 1 · Camera 1');
+      fireEvent.click(screen.getByRole('button', { name: 'ไปที่หน้าต่างแยก' }));
+      expect(focus).toHaveBeenCalledOnce();
+      fireEvent.click(button(doc.body, 'ซูมเข้า'));
+      fireEvent.click(button(doc.body, 'แสดงเต็มจอ'));
+      expect(request).toHaveBeenCalledOnce();
+      Object.defineProperty(doc, 'fullscreenElement', { value: doc.documentElement });
+      fireEvent.doubleClick(viewport(doc.body));
+      expect(exit).toHaveBeenCalledOnce();
+      fireEvent.click(button(doc.body, 'กลับเข้าตาราง'));
+      expect(close).toHaveBeenCalledOnce();
+      expect(screen.getByRole('button', { name: 'รีเซ็ตการซูม' })).toHaveTextContent('1.5×');
+      pop();
+      fireEvent(child, new Event('pagehide'));
+      expect(screen.getByText('Playing CAM-1')).toBe(player);
+      pop();
+      fireEvent(window, new Event('pagehide'));
+      expect(close).toHaveBeenCalledTimes(3);
+      fireEvent.click(screen.getByRole('button', { name: 'ปิดทุกจอ' }));
+      expect(close).toHaveBeenCalledTimes(4);
+    } finally {
+      unmount();
+      frame.remove();
+    }
+  });
+
+  it('leaves the picture in place when a pop-up is blocked', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    renderWall('?c=CAM-1');
+    const player = await screen.findByText('Playing CAM-1');
+    fireEvent.click(screen.getByRole('button', { name: /เปิดหน้าต่างแยก/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent('อนุญาตป๊อปอัป');
+    fireEvent.click(button(screen.getByRole('alert'), 'ปิด'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(player).toBeVisible();
+  });
+});
+
 describe('LiveWallPage — talk through the camera', () => {
   const talkPanel = () => document.querySelector<HTMLElement>('[data-slot="live-wall-talk"]')!;
   const tile = (n: number) => screen.getByRole('region', { name: new RegExp(`^จอ ${n}(?![0-9])`) });
   const selectButton = (n: number) => within(tile(n)).getByRole('button', { name: new RegExp(`^จอ ${n}(?![0-9])`) });
 
-  it('shows the selected screen camera in the panel and the no-target hint on an empty screen', async () => {
-    renderWall('?c=CAM-1&c=');
-    await screen.findByText('Playing CAM-1');
-    expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeInTheDocument();
-    const button = within(talkPanel()).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
-    expect(talk.starts).toBe(1);
-    fireEvent.click(selectButton(2));
-    expect(within(talkPanel()).getByText('เลือกจอที่มีภาพสดก่อน')).toBeInTheDocument();
+  it('rechecks an occupied camera immediately when the realtime connection recovers', async () => {
+    realtime.connected = false;
+    try {
+      vi.mocked(talkApi.occupancy).mockResolvedValueOnce([
+        { deviceCode: deviceCodeSchema.parse('CAM-1'), speakerName: 'สมชาย ใจดี', connecting: false },
+      ]);
+      renderWall('?c=CAM-1&c=');
+      await screen.findByText('สมชาย ใจดี กำลังคุยอยู่');
+      realtime.connected = true;
+      fireEvent.click(selectButton(2));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeEnabled());
+      expect(screen.queryByText(/สมชาย/)).toBeNull();
+    } finally {
+      realtime.connected = true;
+    }
   });
 
-  it('gives the talk panel space to the camera list on short screens until a live picture can be talked to', async () => {
+  it('locks only the occupied camera, follows the speaker through swaps, and unlocks on hangup', async () => {
+    const code = deviceCodeSchema.parse('CAM-2');
+    const call = { deviceCode: code, speakerName: 'สมชาย ใจดี', connecting: true };
+    vi.mocked(talkApi.occupancy).mockResolvedValue([call]);
+    renderWall('?c=CAM-1&c=CAM-2&c=&c=');
+    const mic = (n: number) => within(tile(n)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    await screen.findByText('สมชาย ใจดี กำลังเชื่อมต่อเสียง');
+    expect(mic(1)).toBeEnabled();
+    expect(mic(2)).toBeDisabled();
+    fireEvent.click(mic(2));
+    expect(talk.start).not.toHaveBeenCalled();
+    vi.mocked(talkApi.occupancy).mockResolvedValue([{ ...call, connecting: false }]);
+    act(() => realtime.listeners.get('talk:changed')!());
+    await screen.findByText('สมชาย ใจดี กำลังคุยอยู่');
+    fireEvent.drop(tile(1), { dataTransfer: { getData: () => code, types: [WALL_CAMERA_MIME] } });
+    expect(mic(1)).toBeDisabled();
+    expect(mic(1)).toHaveAccessibleDescription('สมชาย ใจดี กำลังคุยอยู่');
+    expect(mic(2)).toBeEnabled();
+    vi.mocked(talkApi.occupancy).mockResolvedValue([]);
+    act(() => realtime.listeners.get('talk:changed')!());
+    await waitFor(() => expect(mic(1)).toBeEnabled());
+    expect(screen.queryByText(/สมชาย/)).toBeNull();
+    fireEvent.click(mic(1));
+    expect(talk.start).toHaveBeenCalledWith('tok-CAM-2');
+  });
+
+  it('binds the microphone to the clicked video even when another slot is selected', async () => {
+    renderWall('?c=CAM-1&c=CAM-2&c=');
+    await screen.findByText('Playing CAM-2');
+    expect(screen.getAllByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toHaveLength(2);
+    expect(within(tile(3)).queryByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeNull();
+    expect(tile(1)).toHaveAttribute('data-selected', 'true');
+    await waitFor(() => expect(within(tile(2)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeEnabled());
+    fireEvent.click(within(tile(2)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' }));
+    expect(talk.start).toHaveBeenCalledExactlyOnceWith('tok-CAM-2');
+    expect(talk.lastToken).toBe('tok-CAM-2');
+  });
+
+  it('keeps the camera list free of microphone controls', async () => {
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
-    await waitFor(() => expect(talkPanel()).not.toHaveClass('short-panel:hidden'));
+    expect(screen.getByRole('complementary')).not.toContainElement(talkPanel());
     fireEvent.click(selectButton(2));
-    expect(talkPanel()).toHaveClass('short-panel:hidden');
+    expect(tile(1)).toContainElement(talkPanel());
   });
 
   it('hides the talk panel without streaming:talk while tiles still render', async () => {
@@ -202,27 +491,43 @@ describe('LiveWallPage — talk through the camera', () => {
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
     expect(talkPanel()).toBeNull();
+    expect(talkApi.occupancy).not.toHaveBeenCalled();
     expect(tile(1)).toBeInTheDocument();
   });
 
   it('keeps the call on its original tile when the selection moves during a call', async () => {
     talk.stateByToken.set('tok-CAM-1', 'active');
     renderWall('?c=CAM-1&c=CAM-2');
+    await screen.findByText('Playing CAM-1');
+    await waitFor(() => expect(within(tile(1)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeEnabled());
+    fireEvent.click(within(tile(1)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' }));
     await within(tile(1)).findByText('กำลังคุย');
+    vi.mocked(talkApi.occupancy).mockResolvedValue([
+      { deviceCode: deviceCodeSchema.parse('CAM-1'), speakerName: 'ผู้ใช้งานปัจจุบัน', connecting: false },
+    ]);
+    await act(async () => realtime.listeners.get('talk:changed')!());
     fireEvent.click(selectButton(2));
     await screen.findByText('Playing CAM-2');
     await waitFor(() => expect(talk.lastToken).toBe('tok-CAM-1'));
-    expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeInTheDocument();
+    expect(within(tile(2)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeDisabled();
     expect(within(tile(1)).getByText('กำลังคุย')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'ซ่อนรายชื่อกล้อง' }));
-    expect(within(talkPanel()).getByText('จอ 1 · Camera 1')).toBeVisible();
+    fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดไมโครโฟน' }));
+    expect(talk.mute).toHaveBeenCalledOnce();
+    fireEvent.click(within(tile(1)).getByRole('button', { name: 'จบการสนทนา' }));
+    expect(talk.hangUp).toHaveBeenCalledOnce();
     expect(talk.lastToken).toBe('tok-CAM-1');
   });
 
   it('hands null to the hook when the talking tile is closed', async () => {
     talk.stateByToken.set('tok-CAM-1', 'active');
+    vi.mocked(streamingApi.devices).mockResolvedValue([{ ...camera('1'), name: null }]);
     renderWall('?c=CAM-1&c=');
+    const mic = await screen.findByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    await waitFor(() => expect(mic).toBeEnabled());
+    fireEvent.click(mic);
     await within(tile(1)).findByText('กำลังคุย');
+    expect(screen.getByText('จอ 1 · CAM-1')).toBeVisible();
     fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดภาพจอ 1' }));
     await waitFor(() => expect(talk.lastToken).toBeNull());
   });
@@ -253,7 +558,7 @@ describe('LiveWallPage — edge cases', () => {
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
     expect(screen.getByText('เปิดดูอยู่ 0 จาก 2 จอ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeNull();
     fireEvent.click(within(tile(1)).getByRole('button', { name: 'ปิดภาพจอ 1' }));
     await waitFor(() => expect(screen.queryByText('Playing CAM-1')).not.toBeInTheDocument());
     expect(talk.lastToken).toBeNull();
@@ -373,7 +678,7 @@ describe('LiveWallPage — small screen', () => {
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
     const panel = list()!.closest<HTMLElement>('[tabindex="-1"]')!;
-    const talkButton = within(panel).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    const talkButton = within(tile(1)).getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     expect(panel).toHaveClass('lg:w-[288px]');
     expect(panel).not.toHaveClass('invisible');
 
@@ -382,7 +687,8 @@ describe('LiveWallPage — small screen', () => {
     expect(panel).toHaveClass('invisible', 'lg:w-0');
     expect(panel).not.toHaveAttribute('hidden');
     expect(panel.firstElementChild).toHaveClass('lg:w-[288px]');
-    expect(panel).toContainElement(talkButton);
+    expect(panel).not.toContainElement(talkButton);
+    expect(talkButton).toBeVisible();
 
     openList();
     expect(list()).toBeInTheDocument();
@@ -403,13 +709,14 @@ describe('LiveWallPage — small screen', () => {
     expect(list()).toBeInTheDocument();
   });
 
-  it('keeps talk under the wall for a selected live camera while the list is hidden', async () => {
+  it('keeps talk on the live camera while the list is hidden', async () => {
     screenWidth(true);
     renderWall('?c=CAM-1&c=');
     await screen.findByText('Playing CAM-1');
-    expect(await screen.findByText('จอ 1 · Camera 1', { selector: 'p' })).toBeVisible();
+    const button = await screen.findByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
     fireEvent.click(heading(2));
-    expect(screen.queryByRole('button', { name: 'เริ่มพูดไปที่กล้อง' })).toBeNull();
+    expect(tile(1)).toContainElement(button);
+    expect(button).toBeVisible();
   });
 });
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { api, API_BASE } from '@/lib/apiClient';
+import { deviceCodeSchema } from '@/lib/deviceIdentity';
 import { useAuthStore } from '@/stores/authStore';
 
 export const TALK_CLOSE_CODE = {
@@ -17,6 +18,12 @@ export const TALK_CLOSE_CODE = {
 } as const;
 
 export const TALK_START_TIMEOUT_MS = 35_000;
+
+const occupancySchema = z.array(z.object({
+  deviceCode: deviceCodeSchema,
+  speakerName: z.string(),
+  connecting: z.boolean(),
+}));
 
 const talkStartSchema = z.object({
   talkSessionId: z.string().min(1),
@@ -38,6 +45,8 @@ export type TalkStartResponse = z.infer<typeof talkStartSchema>;
 export type TalkStopResponse = z.infer<typeof talkStopSchema>;
 
 export const talkApi = {
+  occupancy: (signal: AbortSignal) =>
+    api.get<unknown>('/talk/occupancy', { signal }).then(({ data }) => occupancySchema.parse(data)),
   start: (streamSessionToken: string) =>
     api
       .post<unknown>(

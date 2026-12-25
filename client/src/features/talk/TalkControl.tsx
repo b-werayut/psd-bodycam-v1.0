@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Loader2, Mic, MicOff } from 'lucide-react';
+import { Loader2, Mic, MicOff, PhoneCall } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { TranslationKey } from '@/i18n/locales/th';
@@ -20,9 +20,11 @@ type PillState = 'idle' | 'busy' | 'listening';
 export function TalkControl({
   talk,
   blocker,
+  busyLabel,
 }: {
   talk: TalkSession;
   blocker: TranslationKey | null;
+  busyLabel?: string | null;
 }) {
   const { t } = useLanguage();
   const hintId = useId();
@@ -49,11 +51,11 @@ export function TalkControl({
           className="voice-pill voice-pill--labeled"
           data-state={pillState}
           data-muted={listening && talk.muted ? '' : undefined}
-          disabled={pillState === 'busy' || (pillState === 'idle' && blocker !== null)}
+          disabled={pillState === 'busy' || (pillState === 'idle' && (blocker !== null || !!busyLabel))}
           aria-label={pillLabel}
           title={pillLabel}
           aria-describedby={pillState === 'idle' ? hintId : undefined}
-          onClick={listening ? talk.hangUp : talk.start}
+          onClick={listening ? talk.hangUp : () => talk.start()}
         >
           <span className="voice-pill__capsule" aria-hidden="true" />
           <span className="voice-pill__label" aria-hidden="true">{pillLabel}</span>
@@ -117,6 +119,11 @@ export function TalkControl({
             </Button>
           ) : null}
         </>
+      ) : busyLabel ? (
+        <span id={hintId} role="status" className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-300">
+          <PhoneCall aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate" title={busyLabel}>{busyLabel}</span>
+        </span>
       ) : (
         <div id={hintId} className="min-w-0 text-xs">
           {notice ? (

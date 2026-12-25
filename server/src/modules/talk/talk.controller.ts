@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
 import { Audit } from '../../common/audit/audit.decorator';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -11,6 +11,13 @@ import { TalkService } from './talk.service';
 @Controller('talk')
 export class TalkController {
   constructor(private readonly talk: TalkService) {}
+
+  @Get('occupancy')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermission('streaming:view-live', 'streaming:talk')
+  occupancy(@CurrentUser() user: AuthUser) {
+    return this.talk.occupancy(user);
+  }
 
   @Post('sessions')
   @HttpCode(200)

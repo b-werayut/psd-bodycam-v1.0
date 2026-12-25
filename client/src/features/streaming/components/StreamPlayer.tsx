@@ -34,6 +34,7 @@ export function StreamPlayer({
   className,
   onSessionChange,
   forceMuted = false,
+  nativeControls = true,
   compact = false,
   fill = false,
   hideIdleHint = false,
@@ -48,6 +49,7 @@ export function StreamPlayer({
   className?: string;
   onSessionChange?: (session: LiveSession | null) => void;
   forceMuted?: boolean;
+  nativeControls?: boolean;
   compact?: boolean;
   fill?: boolean;
   hideIdleHint?: boolean;
@@ -181,7 +183,7 @@ export function StreamPlayer({
     });
   }, [session, subscribe, t]);
 
-  const liveSession = !playback && session && mediaReady && !ended ? session : null;
+  const liveSession = !playback && session && mediaReady && !ended && !playbackError ? session : null;
   useEffect(() => {
     onSessionChange?.(liveSession);
   }, [liveSession, onSessionChange]);
@@ -357,7 +359,7 @@ export function StreamPlayer({
           <video
             ref={videoRef}
             className="absolute inset-0 size-full object-contain"
-            controls={mediaReady}
+            controls={nativeControls && mediaReady}
             autoPlay
             muted
             playsInline

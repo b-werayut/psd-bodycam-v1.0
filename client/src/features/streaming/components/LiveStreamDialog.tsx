@@ -12,6 +12,7 @@ import {
 import { TalkControl } from '@/features/talk/TalkControl';
 import { browserSupportsTalk, TALK_PERMISSION, talkBlockerOf } from '@/features/talk/talkRules';
 import { useTalkSession } from '@/features/talk/useTalkSession';
+import { useTalkOccupancy } from '@/features/talk/useTalkOccupancy';
 import { useLanguage } from '@/i18n/useLanguage';
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { usePermission } from '@/lib/usePermission';
@@ -32,7 +33,8 @@ export function LiveStreamDialog({ device, onClose, locationPanel, headerContext
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
   const [headerStatusSlot, setHeaderStatusSlot] = useState<HTMLDivElement | null>(null);
   const canTalk = usePermission(TALK_PERMISSION);
-  const talk = useTalkSession(liveSession?.sessionToken ?? null);
+  const occupancy = useTalkOccupancy(canTalk && liveSession ? [liveSession.device.deviceCode] : []);
+  const talk = useTalkSession(liveSession?.sessionToken ?? null, occupancy.onDeviceBusy);
   const talkBlocker = talkBlockerOf({
     canTalk,
     supported: browserSupportsTalk(window),
@@ -103,7 +105,7 @@ export function LiveStreamDialog({ device, onClose, locationPanel, headerContext
           locationPanel && 'work-order-live-dialog__footer',
         )}>
           <div className="live-stream-dialog__talk">
-            {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} /> : null}
+            {canTalk ? <TalkControl talk={talk} blocker={talkBlocker} busyLabel={occupancy.labelFor(device.deviceCode)} /> : null}
           </div>
           <Button variant={locationPanel ? 'default' : 'outline'} onClick={onClose} className="min-w-24 shrink-0">
             {t('streaming.close')}

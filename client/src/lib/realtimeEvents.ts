@@ -17,6 +17,7 @@ const eventSchemas = {
   'gps:batch': z.object({ points: z.array(gpsPointSchema) }),
   'alert:new': z.object({ title: z.string().catch(''), message: z.string().catch('') }),
   'alert:changed': invalidation,
+  'talk:changed': invalidation,
   'stream:status': z.object({
     sessionToken: z.string(),
     deviceId: z.string(),
@@ -77,6 +78,7 @@ export function createRealtimeSubscribe(source: EventSource): RealtimeSubscribe 
     'gps:batch': channel('gps:batch'),
     'alert:new': channel('alert:new'),
     'alert:changed': channel('alert:changed'),
+    'talk:changed': channel('talk:changed'),
     'stream:status': channel('stream:status'),
     'workorder:changed': channel('workorder:changed'),
     'workorder:camera-status-changed': channel('workorder:camera-status-changed'),

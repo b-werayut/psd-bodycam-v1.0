@@ -6,8 +6,6 @@ import { verifyPassword } from '../common/auth/password';
 import * as migrationCheck from './migration-check';
 import { applyPendingMigrations } from './migration-run';
 
-// The integration setup has already loaded dotenv. Keep its fallback from
-// reloading a developer's DATABASE_URL when testing a missing configuration.
 vi.mock('dotenv/config', () => ({}));
 
 const testUrl = process.env.DATABASE_URL;
@@ -59,7 +57,6 @@ function adminInput(isTTY = false) {
 }
 
 function interceptExit() {
-  // The CLI has already logged the failure by the time it terminates.
   return vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 }
 

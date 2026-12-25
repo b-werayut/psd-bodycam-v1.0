@@ -1,53 +1,15 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
-import { Loader2, Mic, TriangleAlert, Video, VideoOff, X } from 'lucide-react';
+import { useId, useState, type DragEvent } from 'react';
+import { ArrowDownLeft, GripVertical, Loader2, Maximize, Mic, Minimize, PanelsTopLeft, PictureInPicture2, TriangleAlert, Video, VideoOff, X } from 'lucide-react';
 
 import { normalizedDeviceName } from '@/lib/deviceName';
 import { useLanguage } from '@/i18n/useLanguage';
 import { cn } from '@/lib/utils';
-import type { LiveTarget } from '../livePlayer';
 import type { WallSlotState } from '../liveWall';
 import type { LiveSession } from '../streaming.api';
 import { WALL_CAMERA_MIME } from './LiveWallCameraList';
-import { StreamPlayer } from './StreamPlayer';
-
-function LiveWallScreen({
-  target,
-  muteAll,
-  onLiveChange,
-  onLiveSessionChange,
-}: {
-  target: LiveTarget;
-  muteAll: boolean;
-  onLiveChange: (live: boolean) => void;
-  onLiveSessionChange: (deviceCode: string, session: LiveSession | null) => void;
-}) {
-  const { deviceCode } = target;
-  const callbacks = useRef({ onLiveChange, onLiveSessionChange });
-  callbacks.current = { onLiveChange, onLiveSessionChange };
-  const [onSessionChange] = useState(() => (session: LiveSession | null) => {
-    callbacks.current.onLiveChange(session !== null);
-    callbacks.current.onLiveSessionChange(deviceCode, session);
-  });
-
-  useEffect(
-    () => () => {
-      callbacks.current.onLiveChange(false);
-      callbacks.current.onLiveSessionChange(deviceCode, null);
-    },
-    [deviceCode],
-  );
-
-  return (
-    <StreamPlayer
-      compact
-      fill
-      quietErrors
-      device={target}
-      onSessionChange={onSessionChange}
-      forceMuted={muteAll}
-    />
-  );
-}
+import { useFloatingTile } from './useFloatingTile';
+import type { WallTalkProps } from './WallTalk';
+import { WallVideo } from './WallVideo';
 
 function hasCamera(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes(WALL_CAMERA_MIME);
@@ -58,6 +20,9 @@ export function LiveWallTile({
   state,
   selected,
   talking,
+  talk = null,
+  expanded = false,
+  onExpand,
   muteAll,
   onSelect,
   onChoose,
@@ -69,6 +34,9 @@ export function LiveWallTile({
   state: WallSlotState;
   selected: boolean;
   talking: boolean;
+  talk?: WallTalkProps | null;
+  expanded?: boolean;
+  onExpand?: () => void;
   muteAll: boolean;
   onSelect: () => void;
   onChoose?: () => void;
@@ -80,15 +48,35 @@ export function LiveWallTile({
   const headingId = useId();
   const [live, setLive] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const floating = useFloatingTile(expanded, slotNo);
 
   const code = state.kind === 'empty' ? null : state.code;
   const name =
     state.kind === 'ready' || state.kind === 'blocked' || state.kind === 'offline'
       ? (normalizedDeviceName(state.device.name) ?? state.code)
-      : code;
+      : code ?? '';
 
+  const dragCamera = state.kind === 'ready' && !expanded ? (event: DragEvent) => {
+    event.dataTransfer.setData(WALL_CAMERA_MIME, state.code);
+    event.dataTransfer.effectAllowed = 'move';
+  } : undefined;
+  const floatLabel = t(floating.floating ? 'liveWall.dock' : 'liveWall.float');
+  const expandLabel = t(expanded ? 'liveWall.restore' : 'liveWall.expand');
   return (
+    <>
+    {floating.floating && (
+      <button type="button" className="wall-home" data-label={floating.labelAt} onClick={floating.toggle}>
+        <span className="wall-home-label">
+          <PanelsTopLeft aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{t('liveWall.slot', { n: slotNo })} · {name}</span>{' '}
+          <span className="wall-home-dock">{t('liveWall.dock')}</span>
+        </span>
+      </button>
+    )}
     <section
+      ref={floating.tile}
+      style={floating.style}
+      data-floating={floating.floating || undefined}
       aria-labelledby={headingId}
       data-slot="live-wall-tile"
       data-selected={selected ? 'true' : undefined}
@@ -99,7 +87,9 @@ export function LiveWallTile({
         event.dataTransfer.dropEffect = 'move';
         setDragOver(true);
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragOver(false);
+      }}
       onDrop={(event) => {
         setDragOver(false);
         if (!hasCamera(event)) return;
@@ -122,8 +112,15 @@ export function LiveWallTile({
             type="button"
             aria-pressed={selected}
             onClick={onSelect}
-            className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={floating.floating ? t('liveWall.move') : dragCamera ? t('liveWall.swap') : undefined}
+            draggable={!floating.floating && !!dragCamera}
+            onDragStart={floating.floating ? undefined : dragCamera}
+            onDoubleClick={state.kind === 'ready' ? onExpand : undefined}
+            {...(floating.floating ? floating.move : {})}
+            className={cn("flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              floating.floating ? 'touch-none cursor-move' : dragCamera && 'cursor-grab active:cursor-grabbing')}
           >
+            {dragCamera && <GripVertical aria-hidden="true" className="wall-grip size-4 shrink-0 text-slate-400" />}
             <span className={cn('shrink-0 rounded px-1.5 py-0.5 tabular-nums', selected ? 'bg-blue-100 text-blue-950' : 'text-slate-300')}>{t('liveWall.slot', { n: slotNo })}</span>
             {name ? (
               <span title={name} className="min-w-0 truncate font-medium text-slate-100">· {name}</span>
@@ -142,6 +139,16 @@ export function LiveWallTile({
             <span>{t('liveWall.live')}</span>
           </span>
         ) : null}
+        {!expanded && (live || floating.floating) && (
+          <button type="button" className="wall-tool wall-float" onClick={floating.toggle} title={floatLabel} aria-label={floatLabel}>
+            {floating.floating ? <ArrowDownLeft /> : <PictureInPicture2 />}
+          </button>
+        )}
+        {(live || expanded) && (
+          <button type="button" className="wall-tool" onClick={onExpand} aria-label={expandLabel} title={expandLabel}>
+            {expanded ? <Minimize /> : <Maximize />}
+          </button>
+        )}
         <button
           type="button"
           aria-label={t('liveWall.clearScreen', { n: slotNo })}
@@ -161,9 +168,14 @@ export function LiveWallTile({
       <div className="relative aspect-video lg:aspect-auto lg:min-h-0 lg:flex-1">
         <div className="absolute inset-0">
           {state.kind === 'ready' ? (
-            <LiveWallScreen
+            <WallVideo
               key={state.code}
               target={state.target}
+              name={t('liveWall.talk.target', { n: slotNo, camera: name })}
+              talk={talk}
+              live={live}
+              onDragStart={dragCamera}
+              onExpand={() => onExpand?.()}
               muteAll={muteAll}
               onLiveChange={setLive}
               onLiveSessionChange={onLiveSessionChange}
@@ -234,7 +246,11 @@ export function LiveWallTile({
             {t('liveWall.dropHere')}
           </div>
         ) : null}
+        {floating.floating && (
+          <div className="wall-resize" title={t('liveWall.resize')} {...floating.resize} />
+        )}
       </div>
     </section>
+    </>
   );
 }

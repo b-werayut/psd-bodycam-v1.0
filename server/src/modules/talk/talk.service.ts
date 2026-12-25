@@ -11,6 +11,8 @@ import type { DrizzleDB } from '../../db/db.types';
 import { Devices, Roles, StreamingSessions, TalkSessions, Users } from '../../db/schema';
 import { USER_STATUS } from '../auth/lockout';
 import { hiddenFrom, visibleDeviceCondition, type DeviceViewer } from '../devices/device-visibility';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { userRoom } from '../realtime/realtime-rooms';
 import {
   TALK_PROVIDER,
   TalkProviderError,
@@ -47,6 +49,18 @@ const LIVE_ACTIVE = 2;
 const IDLE_SWEEP_MS = 30_000;
 const DEVICE_OPEN_INDEX = 'UX_Talk_Device_Open';
 const USER_OPEN_INDEX = 'UX_Talk_User_Open';
+
+const activeLive = () => and(
+  eq(StreamingSessions.SessionType, LIVE_SESSION_TYPE),
+  eq(StreamingSessions.Status, LIVE_ACTIVE),
+);
+
+const ownVisibleLive = (userId: UserId, viewer: DeviceViewer) => and(
+  activeLive(),
+  eq(StreamingSessions.UserId, userId),
+  eq(Devices.IsDeleted, false),
+  visibleDeviceCondition(viewer),
+);
 
 export type TalkClosedBy = 'browser' | 'vendor' | 'system';
 
@@ -95,6 +109,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
     private readonly settings: SettingsService,
     private readonly permissions: PermissionCheckService,
     private readonly audit: AuditWriterService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   onModuleInit(): void {
@@ -108,6 +123,48 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy(): void {
     clearInterval(this.idleTimer);
+  }
+
+  async occupancy(user: AuthUser) {
+    if (!(await this.settings.getBool('streaming.enabled'))) return [];
+    const viewer = await this.talkViewer(user.id);
+    if (!viewer?.permissions.includes('streaming:view-live')) return [];
+    const calls = await this.db
+      .selectDistinct({
+        deviceCode: Devices.DeviceCode,
+        firstName: Users.FirstName,
+        lastName: Users.LastName,
+        status: TalkSessions.Status,
+      })
+      .from(StreamingSessions)
+      .innerJoin(Devices, eq(Devices.Id, StreamingSessions.DeviceId))
+      .innerJoin(TalkSessions, eq(TalkSessions.DeviceId, Devices.Id))
+      .innerJoin(Users, eq(Users.Id, TalkSessions.UserId))
+      .where(and(
+        ownVisibleLive(user.id, viewer),
+        eq(Devices.StreamingEnabled, true),
+        ne(Devices.Status, DEVICE_RETIRED),
+        inArray(TalkSessions.Status, TALK_OPEN_STATUSES),
+      ));
+    return calls.map((call) => ({
+      deviceCode: call.deviceCode,
+      speakerName: fullName(call).trim(),
+      connecting: call.status === TALK_STATUS.REQUESTED,
+    }));
+  }
+
+  private async notifyViewers(deviceId: DeviceId): Promise<void> {
+    try {
+      const bus = this.realtime.bus;
+      if (!bus) return;
+      const viewers = await this.db
+        .selectDistinct({ id: StreamingSessions.UserId })
+        .from(StreamingSessions)
+        .where(and(activeLive(), eq(StreamingSessions.DeviceId, deviceId)));
+      for (const viewer of viewers) bus.to(userRoom(viewer.id)).emit('talk:changed');
+    } catch (error) {
+      this.logger.warn(`Talk notification failed: ${describeError(error)}`);
+    }
   }
 
   async start(user: AuthUser, streamSessionToken: string): Promise<StartTalkResult> {
@@ -127,6 +184,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
 
     const maxSeconds = await this.settings.getInt('streaming.talk-max-seconds');
     const requested = await this.insertRequested(live, user.id);
+    await this.notifyViewers(live.deviceId);
 
     let started: TalkStartResult;
     try {
@@ -155,6 +213,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       await this.stopVendor(started.talkId);
       throw new AppException(502, 'TALK_START_FAILED', TALK_MESSAGE.SYSTEM_ERROR);
     }
+    await this.notifyViewers(live.deviceId);
 
     return {
       talkSessionId: requested.Id.toString(),
@@ -266,6 +325,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       })
       .where(and(eq(TalkSessions.Id, row.Id), inArray(TalkSessions.Status, TALK_OPEN_STATUSES)))
       .returning();
+    if (updated) await this.notifyViewers(updated.DeviceId);
     return updated ?? null;
   }
 
@@ -340,11 +400,7 @@ export class TalkService implements OnModuleInit, OnModuleDestroy {
       .where(
         and(
           eq(StreamingSessions.SessionToken, token),
-          eq(StreamingSessions.UserId, userId),
-          eq(StreamingSessions.SessionType, LIVE_SESSION_TYPE),
-          eq(StreamingSessions.Status, LIVE_ACTIVE),
-          eq(Devices.IsDeleted, false),
-          visibleDeviceCondition(viewer),
+          ownVisibleLive(userId, viewer),
         ),
       )
       .limit(1);

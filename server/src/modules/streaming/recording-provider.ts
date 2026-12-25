@@ -14,7 +14,6 @@ const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
 const CHANNEL = 1;
 const SEARCH_RETRY_DELAY_MS = 500;
-// A cold DSS search can take ~19 seconds. Keep both attempts within the client's 35-second timeout.
 const SEARCH_TIMEOUT_MS = 30_000;
 
 function parseSeconds(value: unknown): Date | null {

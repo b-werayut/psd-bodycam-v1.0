@@ -58,7 +58,6 @@ export class TokensService {
       if (!candidate || !(await ssoSessionActive(tx, candidate.UserId, candidate.SsoVersion, true))) {
         return { kind: 'invalid' as const };
       }
-      // Use the same account -> device -> refresh-token lock order as binding and PIN lock.
       if (candidate.UserDeviceId != null) {
         await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, candidate.UserId)).for('share');
       }

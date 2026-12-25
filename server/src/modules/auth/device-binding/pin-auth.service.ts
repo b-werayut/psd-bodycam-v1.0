@@ -148,7 +148,6 @@ export class PinAuthService {
       if (!device.biometricPublicKey) throw biometricNotEnabled();
       this.verifyBiometricChallenge(device, dto, device.biometricPublicKey);
       if (device.lockedAt !== null) throw devicePinLocked();
-      // Rotating the version under the device lock invalidates every outstanding challenge for this key.
       await tx
         .update(UserDevices)
         .set({ BiometricChallengeVersion: randomUUID(), LastSeenAt: sql`now()` })

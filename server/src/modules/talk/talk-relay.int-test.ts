@@ -349,9 +349,9 @@ describe('WS /api/talk/ws', () => {
     expect((await talkRow(talk.id)).Status).toBe(TALK_STATUS.ACTIVE);
   });
 
-  it('/socket.io upgrades still reach Socket.IO (relay ignores other paths)', async () => {
+  it('keeps Socket.IO working alongside the relay and tells another viewer when the caller disconnects', async () => {
     const client = ioClient(`http://127.0.0.1:${port}/realtime`, {
-      auth: { token: kit.auth.viewer.replace(/^Bearer /, '') },
+      auth: { token: kit.auth.other.replace(/^Bearer /, '') },
       transports: ['websocket'],
       forceNew: true,
       reconnection: false,
@@ -365,6 +365,24 @@ describe('WS /api/talk/ws', () => {
         3_000,
       );
       expect(client.connected).toBe(true);
+      const device = await kit.makeDevice();
+      await kit.openLive(kit.auth.other, device.code);
+      const token = await kit.openLive(kit.auth.owner, device.code);
+      const changed = vi.fn();
+      client.on('talk:changed', changed);
+      const call = await kit.startTalk(kit.auth.owner, token);
+      expect(call.status).toBe(200);
+      const probe = openWs(call.body.wsUrl as string);
+      await waitReady(probe);
+      await eventually(async () => changed.mock.calls.length === 2);
+      const occupancy = () => kit.ctx.http.get('/api/talk/occupancy').set('Authorization', kit.auth.other);
+      expect((await occupancy()).body).toEqual([
+        { deviceCode: device.code, speakerName: `Test ${PREFIX}owner`, connecting: false },
+      ]);
+      probe.ws.terminate();
+      await eventually(async () => changed.mock.calls.length === 3);
+      expect(changed.mock.calls).toEqual([[], [], []]);
+      expect((await occupancy()).body).toEqual([]);
     } finally {
       client.disconnect();
     }

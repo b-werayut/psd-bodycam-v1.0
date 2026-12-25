@@ -19,8 +19,8 @@ import {
 import { STREAM_END_REASON, STREAM_STATUS, streamingApi, type LiveSession } from '../streaming.api';
 import { LiveStreamDialog } from './LiveStreamDialog';
 
-const feedback = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock('@/components/ui/action-toast', () => ({ actionToast: { error: feedback.error } }));
+const feedback = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
+vi.mock('@/components/ui/action-toast', () => ({ actionToast: feedback }));
 
 const realtime = vi.hoisted(() => {
   const listeners = new Map<string, (payload: unknown) => void>();
@@ -64,7 +64,7 @@ vi.mock('@/features/talk/talk.api', async () => {
   );
   return {
     ...actual,
-    talkApi: { start: vi.fn(), stop: vi.fn(), stopOnUnload: vi.fn() },
+    talkApi: { occupancy: vi.fn(), start: vi.fn(), stop: vi.fn(), stopOnUnload: vi.fn() },
   };
 });
 
@@ -133,6 +133,7 @@ beforeEach(() => {
   vi.mocked(streamingApi.stopLive).mockResolvedValue({ success: true });
   vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 4 });
   vi.mocked(talkApi.start).mockResolvedValue(TALK);
+  vi.mocked(talkApi.occupancy).mockResolvedValue([]);
   vi.mocked(talkApi.stop).mockResolvedValue({
     talkSessionId: '77',
     status: 3,
@@ -149,6 +150,62 @@ afterEach(() => {
 });
 
 describe('LiveStreamDialog — คุยผ่านกล้อง', () => {
+  it('refreshes after a simultaneous attempt loses the lock and clears the old speaker on release', async () => {
+    const call = { deviceCode: DEVICE.deviceCode, speakerName: 'สมชาย ใจดี', connecting: false };
+    vi.mocked(talkApi.start).mockRejectedValueOnce(
+      apiError(409, { code: 'TALK_DEVICE_BUSY', message: 'สมชาย ใจดี กำลังคุยอยู่' }),
+    );
+    renderDialog();
+    fireEvent.loadedData(await screen.findByLabelText('ภาพสดจากกล้อง'));
+    const mic = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    await waitFor(() => expect(mic).toBeEnabled());
+    vi.mocked(talkApi.occupancy).mockResolvedValueOnce([call]);
+    await userEvent.click(mic);
+    await screen.findByText('สมชาย ใจดี กำลังคุยอยู่');
+    expect(feedback.warning).toHaveBeenCalledOnce();
+    expect(mic).toBeDisabled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    act(() => realtime.listeners.get('talk:changed')!(undefined));
+    await waitFor(() => expect(mic).toBeEnabled());
+    expect(screen.queryByText(/สมชาย/)).toBeNull();
+  });
+
+  it('keeps the button disabled if status is unavailable and recovers on the next update', async () => {
+    vi.mocked(talkApi.occupancy).mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce([{ deviceCode: DEVICE.deviceCode, speakerName: '', connecting: false }]);
+    renderDialog();
+    fireEvent.loadedData(await screen.findByLabelText('ภาพสดจากกล้อง'));
+    await screen.findByText(/ตรวจสอบสายไม่ได้/);
+    const mic = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    expect(mic).toBeDisabled();
+    act(() => realtime.listeners.get('talk:changed')!(undefined));
+    await screen.findByText('ผู้ใช้อื่น กำลังคุยอยู่');
+    expect(mic).toBeDisabled();
+    act(() => realtime.listeners.get('talk:changed')!(undefined));
+    await waitFor(() => expect(mic).toBeEnabled());
+  });
+
+  it('blocks a new call until the latest occupancy snapshot clears, ignoring a stale response', async () => {
+    const first = deferred<Awaited<ReturnType<typeof talkApi.occupancy>>>();
+    const call = { deviceCode: DEVICE.deviceCode, speakerName: 'สมชาย ใจดี', connecting: false };
+    vi.mocked(talkApi.occupancy).mockReturnValueOnce(first.promise).mockResolvedValue([call]);
+    renderDialog();
+    fireEvent.loadedData(await screen.findByLabelText('ภาพสดจากกล้อง'));
+    await waitFor(() => expect(talkApi.occupancy).toHaveBeenCalledOnce());
+    const mic = screen.getByRole('button', { name: 'เริ่มพูดไปที่กล้อง' });
+    expect(mic).toBeDisabled();
+    act(() => realtime.listeners.get('talk:changed')!(undefined));
+    await screen.findByText('สมชาย ใจดี กำลังคุยอยู่');
+    await act(async () => first.resolve([]));
+    expect(mic).toBeDisabled();
+    expect(mic).toHaveAccessibleDescription('สมชาย ใจดี กำลังคุยอยู่');
+    expect(talkApi.start).not.toHaveBeenCalled();
+    vi.mocked(talkApi.occupancy).mockResolvedValue([]);
+    act(() => realtime.listeners.get('talk:changed')!(undefined));
+    await waitFor(() => expect(mic).toBeEnabled());
+    expect(screen.queryByText(/สมชาย/)).toBeNull();
+  });
+
   it('uses a toast for live errors and keeps retry available without an inline alert', async () => {
     vi.mocked(streamingApi.startLive).mockRejectedValueOnce(
       apiError(502, { code: 'LIVE_START_FAILED', message: 'ติดต่อกล้องไม่ได้' }),

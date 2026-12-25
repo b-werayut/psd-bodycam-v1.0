@@ -1,6 +1,12 @@
 export const talk = {
   'talk.start': 'Start conversation',
   'talk.startToCamera': 'Start talking to camera',
+  'talk.checking': 'Checking call status…',
+  'talk.checkFailed': 'Could not check call status. Retrying…',
+  'talk.alreadyTaken': 'Could not start the call. The camera was already busy.',
+  'talk.speakerConnecting': '{name} is connecting',
+  'talk.speakerActive': '{name} is on a call',
+  'talk.unknownSpeaker': 'Another user',
   'talk.headsetHint': 'Use a headset to prevent echo',
   'talk.requestingMic': 'Requesting microphone access…',
   'talk.connecting': 'Connecting audio…',

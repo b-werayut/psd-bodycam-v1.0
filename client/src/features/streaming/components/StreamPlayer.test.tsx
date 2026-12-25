@@ -322,10 +322,16 @@ describe('StreamPlayer — จอย่อยและการคืนโค�
     withMediaSource();
     vi.mocked(HTMLMediaElement.prototype.canPlayType).mockReturnValue('');
     hls.FakeHls.isSupported.mockReturnValue(true);
-    render(<StreamPlayer device={DEVICE} compact fill quietErrors />, { wrapper });
+    const onSessionChange = vi.fn();
+    render(<StreamPlayer device={DEVICE} compact fill quietErrors nativeControls={false} onSessionChange={onSessionChange} />, { wrapper });
     await waitFor(() => expect(hls.FakeHls.latest?.attachMedia).toHaveBeenCalled());
+    const video = screen.getByLabelText('ภาพสดจากกล้อง');
+    fireEvent.loadedData(video);
+    expect(video).not.toHaveAttribute('controls');
+    expect(onSessionChange).toHaveBeenLastCalledWith(SESSION);
 
     act(() => hls.FakeHls.latest?.emit('hlsError', { fatal: true, details: 'manifestLoadError' }));
+    expect(onSessionChange).toHaveBeenLastCalledWith(null);
 
     expect(await screen.findByText('ไม่พบสัญญาณ')).toBeInTheDocument();
     expect(screen.queryByText(/manifestLoadError/)).toBeNull();

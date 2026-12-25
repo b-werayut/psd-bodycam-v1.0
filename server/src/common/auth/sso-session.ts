@@ -3,7 +3,6 @@ import type { DrizzleExecutor } from '../../db/db.types';
 import { Users } from '../../db/schema';
 import type { UserId } from '../../db/ids';
 
-// Local credentials use null. Legacy sessions without a recorded login method use zero.
 export function ssoVersionMatches(enabled: boolean, current: number, version: number | null | undefined): boolean {
   return version === null || (enabled && ((version === undefined || version === 0) ? current === 1 : version === current));
 }

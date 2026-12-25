@@ -27,6 +27,16 @@ afterEach(() => {
 });
 
 describe('talkApi', () => {
+  it('fetches current speakers with cancellation and validates the returned camera codes', async () => {
+    const signal = new AbortController().signal;
+    const call = { deviceCode: 'BC-001', speakerName: 'สมชาย ใจดี', connecting: false };
+    const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ data: [call] })
+      .mockResolvedValueOnce({ data: [{ ...call, deviceCode: '' }] });
+    await expect(talkApi.occupancy(signal)).resolves.toEqual([call]);
+    expect(get).toHaveBeenCalledWith('/talk/occupancy', { signal });
+    await expect(talkApi.occupancy(signal)).rejects.toThrow();
+  });
+
   it('start: POST /talk/sessions ด้วย sessionToken ของภาพสด และรอได้ 35 วินาที (มากกว่า start timeout 30 วินาทีของ server)', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: START } as never);
 
