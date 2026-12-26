@@ -50,7 +50,8 @@ describe('LiveMapViewport selection requests', () => {
 
   it('honors reduced motion when focusing a camera', () => {
     vi.mocked(window.matchMedia).mockReturnValue({ ...window.matchMedia(''), matches: true });
-    render(<LiveMapViewport markers={markers} selectedId="1" />);
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId={null} />);
+    rerender(<LiveMapViewport markers={markers} selectedId="1" focusRequest={1} />);
     expect(map.panBy.mock.calls[0][1]).toMatchObject({ animate: false });
   });
 
@@ -62,7 +63,21 @@ describe('LiveMapViewport selection requests', () => {
     const [offset, options] = map.panBy.mock.calls[0];
     expect(offset).toEqual([-264, -332]);
     expect(options.animate).toBe(true);
-    expect(options.duration).toBeGreaterThan(0);
+    expect(options.duration).toBeGreaterThan(0.45);
+    expect(options.duration).toBeLessThan(1.1);
+  });
+
+  it('allows more time for longer pans from the camera list, up to 1.1 seconds', () => {
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId={null} />);
+    const durations = [20, 500, 2000].map((distance, index) => {
+      map.latLngToContainerPoint.mockReturnValue({ x: 364 + distance, y: 498 });
+      rerender(<LiveMapViewport markers={markers} selectedId="1" focusRequest={index + 1} />);
+      return map.panBy.mock.calls[index][1].duration;
+    });
+    expect(durations[0]).toBeGreaterThanOrEqual(0.45);
+    expect(durations[1]).toBeGreaterThan(durations[0]);
+    expect(durations[2]).toBeGreaterThan(durations[1]);
+    expect(durations[2]).toBe(1.1);
   });
 
   it('pans at the current scale when switching cameras, even during another pan', () => {
@@ -102,7 +117,7 @@ describe('LiveMapViewport selection requests', () => {
     const { rerender } = render(<LiveMapViewport markers={markers} selectedId={null} topPadding={80} />);
     rerender(<LiveMapViewport markers={markers} selectedId="1" topPadding={80} />);
     expect(map.panBy).toHaveBeenCalledOnce();
-    expect(map.panBy.mock.calls[0][0]).toEqual([0, -260]);
+    expect(map.panBy).toHaveBeenCalledWith([0, -260], expect.objectContaining({ duration: 0.2 }));
   });
 
   it('keeps an opened marker above the bottom edge of a short map', () => {

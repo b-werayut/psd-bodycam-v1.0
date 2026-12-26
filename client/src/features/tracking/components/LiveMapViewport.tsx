@@ -37,7 +37,7 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomP
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       map.panBy([dx, dy], {
         animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        duration: 0.2,
+        duration: focusRequested ? Math.min(1.1, 0.45 + Math.hypot(dx, dy) / 1_400) : 0.2,
       });
     } else {
       const bounds = L.latLngBounds(markers.map((point) => [point.lat, point.lng]));

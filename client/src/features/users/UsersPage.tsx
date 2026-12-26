@@ -395,7 +395,7 @@ export function UsersPage() {
                   <TableRow key={user.id} className="hover:bg-muted/50 focus-within:bg-accent/50">
                     <TableCell className="users-account font-semibold text-ink">{user.username}</TableCell>
                     <TableCell className="users-name">
-                      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="flex flex-col gap-0.5">
                         <span className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
                         {user.employeeCode ? (
                           <span className="nwl-mono text-caption text-muted-foreground">{user.employeeCode}</span>
