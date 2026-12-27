@@ -4,7 +4,7 @@ import { DSS_CLIENT, type DssClient, type VendorInventory } from '../../common/d
 import { AppException } from '../../common/errors/app-exception';
 import { RedisLockService } from '../../common/lock/redis-lock.service';
 import { DRIZZLE } from '../../db/db.constants';
-import type { DrizzleDB } from '../../db/db.types';
+import type { DrizzleDB, DrizzleTx } from '../../db/db.types';
 import { Devices, DeviceState } from '../../db/schema';
 import { ALERT_SEVERITY, ALERT_TYPE, vendorMissingDedupeKey } from '../alerts/alert-types';
 import { AlertWriterService } from '../alerts/alert-writer.service';
@@ -111,6 +111,7 @@ export class DeviceSyncService {
           .returning({ id: Devices.Id }));
         await tx.insert(DeviceState).values({ DeviceId: row.id });
       }
+      const restoredCodes = await this.restoreMissingStates(tx);
       for (const update of plan.updates) {
         await tx
           .update(Devices)
@@ -144,12 +145,15 @@ export class DeviceSyncService {
           )
           .returning({ id: Devices.Id, deviceCode: Devices.DeviceCode });
       }
-      return { plan, reappeared, newlyMissing, complete };
+      return { plan, reappeared, newlyMissing, complete, restoredCodes };
     });
 
     await this.reconcileAlerts();
 
-    const { plan } = outcome;
+    const { plan, restoredCodes } = outcome;
+    if (restoredCodes.length > 0) {
+      this.logger.warn(`DeviceSync restored the missing DeviceState row of ${restoredCodes.length} camera(s): ${restoredCodes.join(', ')}`);
+    }
     if (plan.skips.length > 0) {
       const sample = plan.skips.slice(0, 5).map((s) => `${s.vendorDeviceId}: ${s.message}`);
       this.logger.warn(`DeviceSync skipped ${plan.skips.length} item(s): ${sample.join('; ')}`);
@@ -171,6 +175,18 @@ export class DeviceSyncService {
       reappearedCodes: outcome.reappeared.map((device) => device.deviceCode),
       skippedItems: plan.skips.map(({ vendorDeviceId, reason }) => ({ vendorDeviceId, reason })),
     };
+  }
+
+  private async restoreMissingStates(tx: DrizzleTx): Promise<string[]> {
+    const stateless = await tx
+      .select({ id: Devices.Id, deviceCode: Devices.DeviceCode })
+      .from(Devices)
+      .leftJoin(DeviceState, eq(DeviceState.DeviceId, Devices.Id))
+      .where(and(eq(Devices.IsDeleted, false), isNull(DeviceState.DeviceId)))
+      .orderBy(asc(Devices.Id));
+    if (stateless.length === 0) return [];
+    await tx.insert(DeviceState).values(stateless.map((device) => ({ DeviceId: device.id }))).onConflictDoNothing();
+    return stateless.map((device) => device.deviceCode);
   }
 
   private async reconcileAlerts(): Promise<void> {

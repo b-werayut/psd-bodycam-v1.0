@@ -9,19 +9,23 @@ export function LiveMapViewport({ markers, selectedId, focusRequest = 0, bottomP
   const initialized = useRef(false);
   const previousSelectedId = useRef(selectedId);
   const previousFocusRequest = useRef(focusRequest);
+  const awaitingFocusId = useRef<string | null>(null);
   const previousPadding = useRef(bottomPadding);
   const previousTopPadding = useRef(topPadding);
 
   useLayoutEffect(() => {
     const selectionChanged = previousSelectedId.current !== selectedId;
     previousSelectedId.current = selectedId;
-    const focusRequested = focusRequest !== previousFocusRequest.current;
+    if (focusRequest !== previousFocusRequest.current) awaitingFocusId.current = selectedId;
+    else if (selectionChanged) awaitingFocusId.current = null;
     previousFocusRequest.current = focusRequest;
     const paddingChanged = previousPadding.current !== bottomPadding;
     previousPadding.current = bottomPadding;
     const topPaddingChanged = previousTopPadding.current !== topPadding;
     previousTopPadding.current = topPadding;
     const selected = selectedId ? markers.find((marker) => marker.id === selectedId) : undefined;
+    const focusRequested = selected !== undefined && awaitingFocusId.current === selected.id;
+    if (focusRequested) awaitingFocusId.current = null;
     const mustFrame = !initialized.current || topPaddingChanged || (selected && (paddingChanged || focusRequested));
     const openedFromMarker = selected && selectionChanged;
     if ((!mustFrame && !openedFromMarker) || markers.length === 0) return;

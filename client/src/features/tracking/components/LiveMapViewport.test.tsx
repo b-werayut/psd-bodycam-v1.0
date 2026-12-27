@@ -91,6 +91,30 @@ describe('LiveMapViewport selection requests', () => {
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
+  it('pans once to a camera chosen from the list when its first position arrives later', () => {
+    const second = { ...markers[0], id: '2', lat: 14.2 };
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId={null} focusRequest={0} />);
+    rerender(<LiveMapViewport markers={markers} selectedId="2" focusRequest={1} />);
+    expect(map.panBy).not.toHaveBeenCalled();
+
+    rerender(<LiveMapViewport markers={[...markers, second]} selectedId="2" focusRequest={1} />);
+    expect(map.latLngToContainerPoint).toHaveBeenLastCalledWith([14.2, 99.92336]);
+    expect(map.panBy).toHaveBeenCalledOnce();
+    expect(map.panBy.mock.calls[0][1].duration).toBeGreaterThan(0.45);
+
+    rerender(<LiveMapViewport markers={[...markers, { ...second, lat: 14.3 }]} selectedId="2" focusRequest={1} />);
+    expect(map.panBy).toHaveBeenCalledOnce();
+  });
+
+  it('drops a waiting list choice once its details are closed', () => {
+    map.latLngToContainerPoint.mockReturnValue({ x: 100, y: 450 });
+    const { rerender } = render(<LiveMapViewport markers={markers} selectedId={null} focusRequest={0} />);
+    rerender(<LiveMapViewport markers={markers} selectedId="2" focusRequest={1} />);
+    rerender(<LiveMapViewport markers={markers} selectedId={null} focusRequest={1} />);
+    rerender(<LiveMapViewport markers={[...markers, { ...markers[0], id: '2' }]} selectedId="2" focusRequest={1} />);
+    expect(map.panBy).not.toHaveBeenCalled();
+  });
+
   it('does not reset a manual pan on ordinary realtime position updates', () => {
     const { rerender } = render(<LiveMapViewport markers={markers} selectedId="1" focusRequest={1} />);
     vi.clearAllMocks();

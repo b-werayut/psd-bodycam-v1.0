@@ -438,7 +438,7 @@ Constraints: `CK_TeamMembers_Window` (`ValidTo IS NULL OR ValidTo > ValidFrom`) 
 | VendorSeenAt / VendorMissingSince | timestamptz | | จาก `DeviceSync` · DSS ไม่ส่งเครื่องนี้มา ⇒ ตั้ง `VendorMissingSince` (ไม่ลบ) + alert `DEVICE_VENDOR_MISSING` · ตั้งได้เฉพาะเมื่อ device list ครบ (`totalCount` ≤ จำนวนแถวที่ได้) — list ที่แบ่งหน้า / ไม่ครบไม่ตั้งให้ใคร · กล้องกลับมาใน list ⇒ ล้างค่า + resolve alert · มีค่า ⇒ กล้องซ่อนจากผู้ที่ไม่ใช่ผู้ดูแล (เห็นเฉพาะ `SUPER_ADMIN` และ role scope `all` ที่มี `org:manage`) ทุก endpoint ที่อ่าน / ใช้กล้อง และแดชบอร์ดตัดออกสำหรับทุกคน (DL114) |
 | AUDIT, SOFT | | | IX `(Status)` |
 
-**DeviceState** — hot row 1:1 · **1 แถวต่อกล้อง สร้างโดย `DeviceSync` ใน transaction เดียวกับการ insert `Devices`** · observation ใช้ `UPDATE` อย่างเดียว (ไม่ upsert) — transaction สั้น 1 ต่อกล้อง เรียงตาม `DeviceId` · ไม่เขียน null · `StateSince` เปลี่ยนเฉพาะเมื่อสถานะเปลี่ยน · เวลาสถานะใช้ DB `now()` (DL67)
+**DeviceState** — hot row 1:1 · **1 แถวต่อกล้อง สร้างโดย `DeviceSync` ใน transaction เดียวกับการ insert `Devices`** · ทุกรอบ `DeviceSync` สร้างแถวที่หายไปของกล้องที่ยังไม่ถูกลบคืนให้ (แถวว่าง + log เตือน) · observation ใช้ `UPDATE` อย่างเดียว (ไม่ upsert) — transaction สั้น 1 ต่อกล้อง เรียงตาม `DeviceId` · ไม่เขียน null · `StateSince` เปลี่ยนเฉพาะเมื่อสถานะเปลี่ยน · เวลาสถานะใช้ DB `now()` (DL67)
 | Column | Type | Null | หมายเหตุ |
 |---|---|---|---|
 | DeviceId | bigint | PK | FK → Devices |

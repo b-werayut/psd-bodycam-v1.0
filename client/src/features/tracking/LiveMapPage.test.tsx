@@ -85,6 +85,11 @@ const renderPage = () =>
     </MemoryRouter>,
   );
 
+async function receivePosition(id: string, extra: Partial<LiveDevice> = {}) {
+  live.devices = live.devices.map((d) => (d.id === id ? device(id, extra) : d));
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+}
+
 describe('LiveMapPage', () => {
   beforeEach(() => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280);
@@ -103,6 +108,7 @@ describe('LiveMapPage', () => {
     signIn(['tracking:view', 'tracking:history', 'streaming:view-live']);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     signOut();
   });
@@ -132,6 +138,28 @@ describe('LiveMapPage', () => {
     await user.click(within(details).getByRole('button', { name: 'ปิดรายละเอียดกล้อง' }));
     await user.click(screen.getByRole('button', { name: 'ปิดรายการกล้อง' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes the mobile directory to show the map when the chosen camera gets its first position', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'รายการกล้อง' }));
+    await user.click(screen.getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' }));
+    await receivePosition('2');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('camera-popup')).getByText('รหัส SIM-0002')).toBeInTheDocument();
+    expect(map.panBy).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a reopened mobile directory open while the selected camera moves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'marker SIM-0001' }));
+    await user.click(screen.getByRole('button', { name: 'รายการกล้อง' }));
+    await receivePosition('1', { lat: 13.8 });
+    expect(screen.getByRole('button', { name: 'ปิดรายการกล้อง' })).toBeInTheDocument();
   });
 
   it('a card without a position keeps its own camera details while it fades out', async () => {

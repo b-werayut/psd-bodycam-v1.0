@@ -1,6 +1,6 @@
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { ListFilter, RotateCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cameraMarkerIcon } from '@/components/map/cameraMarkerIcon';
 import { MapCanvas } from '@/components/map/MapCanvas';
@@ -88,6 +88,11 @@ export function LiveMapPage() {
   for (const device of devices) counts[device.platformState] += 1;
   const selectedDevice = selectedId ? filtered.find((device) => device.id === selectedId) : undefined;
   const hasSelectedPosition = selectedDevice && selectedDevice.lat !== null && selectedDevice.lng !== null;
+  const awaitingPosition = useRef(false);
+  useEffect(() => {
+    if (hasSelectedPosition && awaitingPosition.current) setDirectoryOpen(false);
+    awaitingPosition.current = hasSelectedPosition === false;
+  }, [hasSelectedPosition]);
   const closeSelected = () => setSelectedId((current) => current === selectedDevice?.id ? null : current);
   const directory = (
     <CameraDirectoryPanel devices={filtered} total={devices.length} counts={counts} search={search}

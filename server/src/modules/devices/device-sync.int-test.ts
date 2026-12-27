@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DssClient, VendorInventory } from '../../common/dss/dss-client';
 import { DssMockClient } from '../../common/dss/dss-mock.client';
@@ -80,6 +81,28 @@ describe('DeviceSyncService.syncOnce', () => {
 
     const second = await service.syncOnce();
     expect(second).toMatchObject({ created: 0, updated: 0, missing: 0 });
+  });
+
+  it('restores the DeviceState row of a camera that lost it, leaving other cameras and deleted ones alone', async () => {
+    const { service } = build(new ScriptedDss({ ...full, devices: full.devices.slice(0, 3) }));
+    await service.syncOnce();
+    const [lost, deleted, kept] = await Promise.all(['SIM-0001', 'SIM-0002', 'SIM-0003'].map(deviceRow));
+    await ctx.sql`delete from "DeviceState" where "DeviceId" in (${lost.Id}, ${deleted.Id})`;
+    await ctx.sql`update "Devices" set "IsDeleted" = true, "DeletedAt" = now() where "Id" = ${deleted.Id}`;
+    await ctx.sql`update "DeviceState" set "LastLat" = 13.75, "LastLng" = 100.5 where "DeviceId" = ${kept.Id}`;
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(await service.syncOnce()).toMatchObject({ created: 0, missing: 0 });
+      const states = await ctx.sql`select "DeviceId", "LastLat" from "DeviceState" order by "DeviceId"`;
+      expect(states.map((s) => [s.DeviceId, s.LastLat])).toEqual([[lost.Id, null], [kept.Id, 13.75]]);
+      expect(warn).toHaveBeenCalledWith('DeviceSync restored the missing DeviceState row of 1 camera(s): SIM-0001');
+
+      warn.mockClear();
+      await service.syncOnce();
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('restored the missing DeviceState'));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('fills absent vendor metadata while keeping the local name and skipping unsupported cameras', async () => {
