@@ -136,7 +136,7 @@ export function createSheetNamer(reserved: readonly string[]): (wanted: string) 
       .filter((char) => !FORBIDDEN_SHEET_CHARS.includes(char))
       .join('')
       .trim()
-      .replace(/^'+|'+$/g, '')
+      .replace(/(?:^'+)|(?:'+$)/g, '')
       .trim();
     const base = fitSheetName(cleaned === '' ? FALLBACK_SHEET_NAME : cleaned, MAX_SHEET_NAME_LENGTH);
     let candidate = base;
@@ -160,7 +160,7 @@ export function gpsExportFileName(input: {
       .map((char) => (ASCII_FILE_CHARS.test(char) ? char : '-'))
       .join('')
       .replace(/-+/g, '-')
-      .replace(/^[-.]+|[-.]+$/g, '');
+      .replace(/(?:^[-.]+)|(?:[-.]+$)/g, '');
     if (code !== '') {
       return `gps-history_${code}_${span}.xlsx`;
     }

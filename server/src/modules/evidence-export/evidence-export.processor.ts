@@ -11,7 +11,14 @@ import { LiveStreamProvider } from '../streaming/live-stream.provider';
 import { RecordingProvider } from '../streaming/recording-provider';
 import { evidenceExportEnv } from './evidence-export-env';
 import { ExportFailure, failureLogReason, failureUserMessage } from './evidence-export-failure';
-import { EVIDENCE_EXPORT_STATUS, EXPORT_TTL_MS, exportFileName, segmentProgress } from './evidence-export-rules';
+import {
+  EVIDENCE_EXPORT_STATUS,
+  EXPORT_TTL_MS,
+  exportFileName,
+  isIncompleteMedia,
+  requestedSecondsOf,
+  segmentProgress,
+} from './evidence-export-rules';
 import { EVIDENCE_EXPORT_JOBS } from './evidence-export-recovery';
 import { evidenceStorage } from './evidence-storage';
 import {
@@ -104,8 +111,9 @@ export class EvidenceExportProcessor {
       if (ticket === 'no-recordings') throw new ExportFailure('ไม่พบไฟล์บันทึกในช่วงเวลานี้', 'no recordings in range');
 
       phase = 'collect';
-      const requestedSeconds = (claimed.EndAt.getTime() - claimed.StartAt.getTime()) / 1000;
+      const requestedSeconds = requestedSecondsOf(claimed);
       const media = await collectSegments(ticket.vendorUrl, requestedSeconds, this.mediaDeps, run.signal);
+      const mediaSeconds = Math.round(coveredSeconds(media.segments));
 
       phase = 'remux';
       tempDir = await mkdtemp(join(tmpdir(), 'bodycam-evidence-'));
@@ -153,7 +161,7 @@ export class EvidenceExportProcessor {
           FileName: fileName,
           FileSizeBytes: BigInt(digest.size),
           Checksum: digest.sha256,
-          MediaSeconds: Math.round(coveredSeconds(media.segments)),
+          MediaSeconds: mediaSeconds,
           CompletedAt: completedAt,
           ExpiresAt: new Date(completedAt.getTime() + EXPORT_TTL_MS),
         })
@@ -164,6 +172,9 @@ export class EvidenceExportProcessor {
         storedAbsolute = null;
       }
       this.logger.log(`Evidence export ${exportId} ready (${media.segments.length} segments, ${digest.size} bytes)`);
+      if (isIncompleteMedia({ ...claimed, MediaSeconds: mediaSeconds })) {
+        this.logger.warn(`Evidence export ${exportId} is shorter than requested: ${mediaSeconds} of ${requestedSeconds} seconds`);
+      }
     } catch (error) {
       this.logger.error(
         `Evidence export ${exportId} failed at '${phase}' (${errorName(error)})${failureLogReason(error)}`,

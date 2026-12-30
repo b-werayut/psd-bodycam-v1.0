@@ -69,6 +69,21 @@ afterEach(() => {
 });
 
 describe('AuditLogsPage', () => {
+  it('says the action list failed to load and loads it again on retry', async () => {
+    let fail = true;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/audit-logs') return Promise.resolve({ data: { data: [row({})], page: 1, pageSize: 50, total: 1 } });
+      return fail ? Promise.reject(new Error('network')) : Promise.resolve({ data: { data: ['CREATE_USER'], total: 1 } });
+    });
+    renderWithProviders(<AuditLogsPage />);
+    expect(await screen.findByText(t('common.optionsLoadFailed'))).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
+    await waitFor(() => expect(screen.queryByText(t('common.optionsLoadFailed'))).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('combobox', { name: t('audit.filter.action') }));
+    expect(await screen.findByRole('option', { name: 'CREATE_USER' })).toBeInTheDocument();
+  });
+
   it('renders rows and requests page 1 with no filters', async () => {
     renderWithProviders(<AuditLogsPage />);
     expect(await screen.findByText('10.0.0.5')).toBeInTheDocument();

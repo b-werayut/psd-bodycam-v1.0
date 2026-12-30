@@ -8,8 +8,14 @@ import {
 } from 'react';
 
 import { createRealtimeSubscribe, type RealtimeSubscribe } from '@/lib/realtimeEvents';
-import { connectRealtime, REALTIME_UNAUTHORIZED, type RealtimeSocket } from '@/lib/socket';
-import { refreshToken } from '@/lib/apiClient';
+import {
+  connectRealtime,
+  DROPPED_BY_SERVER,
+  REALTIME_UNAUTHORIZED,
+  RECONNECT_SPREAD_MS,
+  type RealtimeSocket,
+} from '@/lib/socket';
+import { refreshSession, refreshToken } from '@/lib/apiClient';
 import { revokedNoticeKey, shouldSignOutWeb } from '@/features/auth/sessionRevoked';
 import { signOutLocally } from '@/features/auth/signOutLocally';
 import { useAuthStore } from '@/stores/authStore';
@@ -41,8 +47,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     const nextSocket = connectRealtime(() => useAuthStore.getState().accessToken);
     let disposed = false;
+    let returning: ReturnType<typeof setTimeout> | undefined;
+    const comeBackWithCurrentRights = async () => {
+      const { kind } = await refreshSession();
+      if (disposed || nextSocket.active) return;
+      if (kind === 'ok' || kind === 'unreachable') nextSocket.connect();
+    };
     const onConnect = () => setConnected(true);
-    const onDisconnect = () => setConnected(false);
+    const onDisconnect = (reason: unknown) => {
+      setConnected(false);
+      if (reason !== DROPPED_BY_SERVER) return;
+      clearTimeout(returning);
+      returning = setTimeout(() => void comeBackWithCurrentRights(), Math.random() * RECONNECT_SPREAD_MS);
+    };
     const onConnectError = (err: unknown) => {
       const rejected = err instanceof Error && err.message === REALTIME_UNAUTHORIZED;
       if (!rejected) return;
@@ -64,6 +81,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     return () => {
       disposed = true;
+      clearTimeout(returning);
       nextSocket.off('connect', onConnect);
       nextSocket.off('disconnect', onDisconnect);
       nextSocket.off('connect_error', onConnectError);

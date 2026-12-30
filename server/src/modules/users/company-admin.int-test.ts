@@ -79,6 +79,14 @@ describe('ADMIN never sees SUPER_ADMIN accounts', () => {
   });
 });
 
+it('a name that belongs to a hidden SUPER_ADMIN account is refused in the same words as any other taken name', async () => {
+  const create = (username: string) =>
+    http.post('/api/users').set('Authorization', company).send({ username, firstName: 'x', lastName: '', roleCode: 'VIEWER', employeeCode: 'T7C-NEW' });
+  const [hidden, visible] = [await create(`${PREFIX}admin`), await create(`${PREFIX}operator`)];
+  expect(hidden.body.code).toBe('USERNAME_TAKEN');
+  expect({ ...hidden.body, correlationId: null }).toEqual({ ...visible.body, correlationId: null });
+});
+
 describe('ADMIN cannot hand out SUPER_ADMIN', () => {
   it('POST /users with roleCode SUPER_ADMIN ⇒ 403 SUPER_ADMIN_ACCOUNT_PROTECTED, nothing created', async () => {
     const r = await http

@@ -49,6 +49,7 @@ import { usersTabOf, USERS_TAB_PARAM, type UsersTab } from './usersTab';
 import { UserFormDialog } from './components/UserFormDialog';
 import { passwordSetupBadge } from './passwordSetup';
 import { USER_STATUS, usersApi, type UserAccountType, type UserRow } from './users.api';
+import { hasUsablePhone } from './userForm';
 import { USERS_REFETCH_MS } from './userRefresh';
 import './users.css';
 
@@ -218,6 +219,7 @@ export function UsersPage() {
   const rows = query.data?.data ?? [];
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (query.data && page > pageCount) setPage(pageCount);
 
   const asyncCopy = {
     loadingLabel: t('common.loading'),
@@ -423,7 +425,11 @@ export function UsersPage() {
                       </span>
                     </TableCell>
                     <TableCell className="users-email text-caption">{user.email ?? '—'}</TableCell>
-                    <TableCell className="users-phone text-caption">{user.phone || '—'}</TableCell>
+                    <TableCell className="users-phone text-caption">
+                      {isMobileUser && !hasUsablePhone(user.phone)
+                        ? <StatusBadge tone="warning">{t('users.phoneMissing')}</StatusBadge>
+                        : user.phone || '—'}
+                    </TableCell>
                     <TableCell className="users-ms" data-label={t('users.column.azure')}>
                       <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
                         {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
@@ -450,7 +456,7 @@ export function UsersPage() {
                               title: t('users.sso.disableTitle'),
                               description: [
                                 t('users.sso.disableBody', { name: user.username }),
-                                user.passwordSetup?.state !== 'set' ? t('users.sso.noPassword') : '',
+                                user.hasPassword ? '' : t('users.sso.noPassword'),
                               ].filter(Boolean).join(' '),
                               confirmLabel: t('users.sso.disableConfirm'),
                               tone: 'destructive',

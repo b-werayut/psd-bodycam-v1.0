@@ -6,6 +6,13 @@ export const SETUP_CODE_LENGTH = 8;
 export const SETUP_CODE_TTL_MS = 72 * 3_600_000;
 export const SETUP_CODE_MAX_ATTEMPTS = 5;
 
+export const NO_SETUP_CODE = {
+  SetupCodeHash: null,
+  SetupCodeExpiresAt: null,
+  SetupCodeAttempts: 0,
+  SetupCodeRequestedAt: null,
+} as const;
+
 const GROUP = SETUP_CODE_LENGTH / 2;
 
 export type PasswordSetupState = 'set' | 'pending' | 'expired' | 'none';

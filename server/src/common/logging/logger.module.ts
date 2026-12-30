@@ -3,12 +3,13 @@ import type { DestinationStream } from 'pino';
 import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
 import { resolveCorrelationId } from '../context/request-context';
+import { loggedPath } from './logged-path';
 
 type LoggedRequest = IncomingMessage & { ip?: string; originalUrl?: string };
 
 function requestLine(req: LoggedRequest, res: ServerResponse, responseTime?: number): string {
   const aborted = req.readableAborted || !res.writableEnded ? ' aborted' : '';
-  return `${req.method} ${req.originalUrl ?? req.url} ${res.statusCode} ${responseTime}ms${aborted}`;
+  return `${req.method} ${loggedPath(req.originalUrl ?? req.url)} ${res.statusCode} ${responseTime}ms${aborted}`;
 }
 
 function requestFields(req: LoggedRequest): { ip: string | undefined } {

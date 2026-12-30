@@ -18,13 +18,12 @@ import { LiveStreamProvider } from './live-stream.provider';
 import { RecordingProvider } from './recording-provider';
 import { assertRecordingRange, assertRecordingSearchRange } from './recording-range';
 import { looksLikePlaylist, rewritePlaylist } from './hls-rewrite';
+import { emitStreamStatus, OPEN_STREAM_STATUSES as OPEN, secondsWatched, type StreamSessionRow as SessionRow } from './stream-session';
 import { openUrl, sealUrl, streamUrlKey } from './url-seal';
 import { firstRow } from '../../common/validation/present';
 import type { DeviceId, StreamingSessionId, UserId } from '../../db/ids';
 
-type SessionRow = typeof Sessions.$inferSelect;
 type Access = { roleCode: RoleCode; grants: PermissionCode[] };
-const OPEN = [1, 2];
 const LIVE = 1;
 const TEAM_SCOPE_RECHECK_MS = 15_000;
 const gone = () => new AppException(404, 'STREAM_NOT_FOUND', 'จอภาพนี้ปิดหรือหมดอายุแล้ว');
@@ -60,8 +59,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void { clearInterval(this.timer); }
 
   private notify(row: SessionRow): void {
-    try { this.realtime.bus?.to(`user:${row.UserId}`).emit('stream:status', { sessionToken: row.SessionToken, deviceId: String(row.DeviceId), status: row.Status, endReason: row.EndReason }); }
-    catch { this.logger.warn('failed to push stream status via realtime'); }
+    emitStreamStatus(this.realtime, row);
   }
 
   private async currentAccess(row: SessionRow, vendorMissingSince: Date | null): Promise<boolean> {
@@ -230,7 +228,7 @@ export class StreamingService implements OnModuleInit, OnModuleDestroy {
 
   async expireIdle(): Promise<void> {
     const seconds = await this.settings.getInt('streaming.url-ttl-seconds');
-    const expired = await this.db.update(Sessions).set({ Status: 3, EndReason: 2, EndedAt: new Date(), DurationSeconds: sql`greatest(0, extract(epoch from (now() - coalesce(${Sessions.StartedAt}, ${Sessions.RequestedAt})))::int)` })
+    const expired = await this.db.update(Sessions).set({ Status: 3, EndReason: 2, EndedAt: new Date(), DurationSeconds: secondsWatched })
       .where(and(inArray(Sessions.Status, OPEN), sql`coalesce(${Sessions.LastAccessAt}, ${Sessions.StartedAt}, ${Sessions.RequestedAt}) < now() - ${seconds} * interval '1 second'`)).returning();
     for (const row of expired) this.notify(row);
   }

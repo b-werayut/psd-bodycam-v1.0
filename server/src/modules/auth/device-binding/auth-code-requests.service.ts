@@ -3,8 +3,14 @@ import type { Queue } from 'bullmq';
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword } from '../../../common/auth/password';
 import { AppException } from '../../../common/errors/app-exception';
-import { authCodePushJobId, NOTIFICATION_PUSH, type NotificationPushJob } from '../../../common/queue/queue.constants';
+import {
+  authCodePushJobId,
+  ENQUEUE_LIMIT_MS,
+  NOTIFICATION_PUSH,
+  type NotificationPushJob,
+} from '../../../common/queue/queue.constants';
 import { NOTIFICATION_PUSH_QUEUE } from '../../../common/queue/queue.module';
+import { withinTime } from '../../../common/time-limit';
 import type { DrizzleTx } from '../../../db/db.types';
 import { AuthCodeRequests, Users } from '../../../db/schema';
 import { PUSH_STATUS } from '../../notifications/notification-types';
@@ -99,14 +105,22 @@ export class AuthCodeRequestsService {
   }
 
   async enqueueAfterCommit(requestId: AuthCodeRequestId): Promise<void> {
+    const job = { authCodeRequestId: String(requestId) };
+    const options = { jobId: authCodePushJobId(requestId) };
     try {
-      await this.pushQueue?.add(NOTIFICATION_PUSH, { authCodeRequestId: String(requestId) }, { jobId: authCodePushJobId(requestId) });
+      if (this.pushQueue) await withinTime(ENQUEUE_LIMIT_MS, this.pushQueue.add(NOTIFICATION_PUSH, job, options));
     } catch (err) {
       this.logger.warn(`Failed to queue push for code request ${requestId}, the sweep will send it: ${errorMessage(err)}`);
     }
   }
 
+  async lockOwner(tx: DrizzleTx, requestId: AuthCodeRequestId): Promise<void> {
+    const owner = tx.select({ id: AuthCodeRequests.UserId }).from(AuthCodeRequests).where(eq(AuthCodeRequests.Id, requestId));
+    await tx.select({ id: Users.Id }).from(Users).where(inArray(Users.Id, owner)).for('update');
+  }
+
   async verify(tx: DrizzleTx, i: VerifyCode): Promise<CodeVerdict> {
+    await this.lockOwner(tx, i.requestId);
     const [row] = await tx
       .select({
         id: AuthCodeRequests.Id,

@@ -40,6 +40,7 @@ export const tracking = {
   'tracking.list.status': 'Status',
   'tracking.list.all': 'All',
   'tracking.list.empty': 'No cameras in the system yet',
+  'tracking.list.loadFailed': 'Could not load the cameras',
   'tracking.list.noMatch': 'No camera matches the filter',
   'tracking.list.count': '{shown} of {total} cameras',
   'tracking.list.noPosition': 'No position',

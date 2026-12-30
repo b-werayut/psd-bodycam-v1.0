@@ -411,6 +411,24 @@ describe('HistoryPage', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('keeps an open work order selected after its route is shown, whatever the milliseconds of the clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(`${d1}T10:15:32.456+07:00`));
+      const user = userEvent.setup();
+      signIn(['tracking:history', 'devices:read', 'work-orders:read']);
+      vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('OPEN', `${d1}T03:10:12.789Z`, null)], page: 1, pageSize: 100, total: 1 });
+      renderAt('?deviceId=1');
+      const picker = screen.getByRole('combobox', { name: 'ใบงานของกล้อง' });
+      await waitFor(() => expect(picker).toBeEnabled());
+      await user.click(picker);
+      await user.click(screen.getByRole('option', { name: /WO-OPEN/ }));
+      await user.click(screen.getByRole('button', { name: 'ดูเส้นทาง' }));
+      await waitFor(() => expect(historyApi.history).toHaveBeenCalledOnce());
+      expect(picker).toHaveValue('WO-OPEN · ตรวจอาคาร OPEN');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a work period over 35 days fills its whole range and keeps the 35-day map limit', async () => {
     const user = userEvent.setup();
     signIn(['tracking:history', 'devices:read', 'work-orders:read']);

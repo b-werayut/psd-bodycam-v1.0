@@ -24,7 +24,7 @@ function attributes(line: string): Record<string, string> {
   const out: Record<string, string> = {};
   const body = line.slice(line.indexOf(':') + 1);
   for (const match of body.matchAll(ATTR)) {
-    out[itemAt(match, 1)] = itemAt(match, 2).replace(/^"|"$/g, '');
+    out[itemAt(match, 1)] = itemAt(match, 2).replace(/(?:^")|(?:"$)/g, '');
   }
   return out;
 }

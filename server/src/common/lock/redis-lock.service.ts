@@ -1,11 +1,13 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type BeforeApplicationShutdown } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { RedisClientType } from 'redis';
 import { REDIS_CLIENT } from '../redis/redis.module';
+import { withinTime } from '../time-limit';
 import { lockKey } from './lock-key';
 import { errorMessage } from '../errors/describe-error';
 
 const TOKEN_BYTES = 16;
+const SHUTDOWN_WAIT_MS = 10_000;
 
 const RELEASE_SCRIPT = `
 if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -24,9 +26,14 @@ export type LockLease = {
   release(): Promise<void>;
 };
 
+type HeldLock = { key: string; release(): Promise<void> };
+
 @Injectable()
-export class RedisLockService {
+export class RedisLockService implements BeforeApplicationShutdown {
   private readonly logger = new Logger(RedisLockService.name);
+  private readonly running = new Set<Promise<unknown>>();
+  private readonly held = new Map<string, HeldLock>();
+  private closing = false;
   private warnedNoRedis = false;
 
   constructor(@Inject(REDIS_CLIENT) private readonly client: RedisClientType | null) {}
@@ -35,9 +42,30 @@ export class RedisLockService {
     return this.client?.isReady === true;
   }
 
+  async beforeApplicationShutdown(): Promise<void> {
+    this.closing = true;
+    const allEnded = Promise.allSettled(this.running);
+    const inTime = await withinTime(SHUTDOWN_WAIT_MS, allEnded).then(() => true, () => false);
+    if (inTime) return;
+    for (const [token, { key }] of [...this.held]) {
+      this.logger.warn(`Job '${key}' did not finish in ${SHUTDOWN_WAIT_MS} ms, so its lock is released without it`);
+      await this.letGo(token);
+    }
+  }
+
   async withLock<T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T | null> {
+    const work = this.runLocked(key, ttlSeconds, run);
+    this.running.add(work);
+    try {
+      return await work;
+    } finally {
+      this.running.delete(work);
+    }
+  }
+
+  private async runLocked<T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T | null> {
     const client = this.readyClient(key);
-    if (!client) return null;
+    if (!client || this.closing) return null;
 
     const fullKey = lockKey(key);
     const token = randomBytes(TOKEN_BYTES).toString('hex');
@@ -46,11 +74,18 @@ export class RedisLockService {
       return null;
     }
 
+    this.held.set(token, { key, release: () => this.release(client, fullKey, token, key, ttlSeconds) });
     try {
-      return await run();
+      return this.closing ? null : await run();
     } finally {
-      await this.release(client, fullKey, token, key, ttlSeconds);
+      await this.letGo(token);
     }
+  }
+
+  private async letGo(token: string): Promise<void> {
+    const lock = this.held.get(token);
+    this.held.delete(token);
+    await lock?.release();
   }
 
   async acquireLease(key: string, ttlSeconds: number, onLost?: () => void): Promise<LockLease | null> {

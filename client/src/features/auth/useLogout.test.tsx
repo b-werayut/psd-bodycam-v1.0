@@ -9,6 +9,7 @@ import { resetRefreshState, waitForPendingRefresh } from '@/lib/apiClient';
 import { resetQueryCache } from '@/lib/queryClient';
 import { useAppNavigate } from '@/lib/useAppNavigate';
 import { signIn, signOut } from '@/test/renderPage';
+import { stopOpenStreams } from '@/features/streaming/streamStops';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from './auth.api';
 import { useLogout } from './useLogout';
@@ -19,6 +20,7 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 vi.mock('@/lib/queryClient', () => ({ resetQueryCache: vi.fn() }));
 vi.mock('@/lib/useAppNavigate', () => ({ useAppNavigate: vi.fn() }));
+vi.mock('@/features/streaming/streamStops', () => ({ stopOpenStreams: vi.fn() }));
 vi.mock('./auth.api', () => ({ authApi: { logout: vi.fn() } }));
 vi.mock('@/components/ui/action-toast', () => ({ actionToast: { error: vi.fn() } }));
 
@@ -53,6 +55,20 @@ describe('useLogout', () => {
     expect(navigate).toHaveBeenCalledWith('/login', { replace: true, state: { signedOut: true } });
     await waitFor(() => expect(authApi.logout).toHaveBeenCalledWith('token'));
     expect(actionToast.error).not.toHaveBeenCalled();
+  });
+
+  it('stops the open video while the session can still authorise it, so the next sign-in has the whole quota', () => {
+    signIn([]);
+    let tokenAtStop: string | null = null;
+    vi.mocked(stopOpenStreams).mockImplementation(() => {
+      tokenAtStop = useAuthStore.getState().accessToken;
+    });
+    const { result } = renderHook(() => useLogout(), { wrapper });
+
+    act(() => result.current());
+
+    expect(tokenAtStop).toBe('token');
+    expect(useAuthStore.getState().accessToken).toBeNull();
   });
 
   it('runs only once even when pressed twice', async () => {

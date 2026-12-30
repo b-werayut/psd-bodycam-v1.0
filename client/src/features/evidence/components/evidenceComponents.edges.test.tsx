@@ -7,6 +7,7 @@ import { translate } from '@/i18n/translate';
 import { signIn, signOut } from '@/test/renderPage';
 import type { RecordingFile } from '../../streaming/streaming.api';
 import type { WorkOrderRow } from '../../work-orders/workOrders.api';
+import type { EvidenceExportView } from '../evidenceExports.api';
 import type { useEvidenceDownload } from '../useEvidenceDownload';
 import { EvidenceDownloadStatus } from './EvidenceDownloadStatus';
 import { EvidenceExportDialog } from './EvidenceExportDialog';
@@ -51,15 +52,44 @@ describe('EvidenceExportDialog', () => {
 describe('EvidenceDownloadStatus', () => {
   afterEach(() => signOut());
 
+  const readyDownload = (extra: Partial<EvidenceExportView> = {}) => ({
+    state: 'ready', progress: 100, error: null, requesting: false, downloading: false,
+    view: {
+      id: '7', status: 3, progress: 100, fileName: 'a.mp4', fileSizeBytes: null, expiresAt: null, errorMessage: null,
+      startAt: '2026-11-25T03:00:00.000Z', endAt: '2026-11-25T03:10:00.000Z', mediaSeconds: null, incomplete: false, ...extra,
+    },
+    request: vi.fn(), download: vi.fn(), reset: vi.fn(),
+  } satisfies ReturnType<typeof useEvidenceDownload>);
+
   it('names a ready file without a size when the size is unknown', () => {
     signIn(['evidence:download']);
-    const download = {
-      state: 'ready', progress: 100, error: null, requesting: false, downloading: false,
-      view: { id: '7', status: 3, progress: 100, fileName: 'a.mp4', fileSizeBytes: null, startAt: '', endAt: '', expiresAt: null, errorMessage: null },
-      request: vi.fn(), download: vi.fn(), reset: vi.fn(),
-    } satisfies ReturnType<typeof useEvidenceDownload>;
-    withLanguage(<EvidenceDownloadStatus download={download} name="a.mp4" blocked={false} onRequest={vi.fn()} />);
+    withLanguage(<EvidenceDownloadStatus download={readyDownload()} name="a.mp4" blocked={false} onRequest={vi.fn()} />);
     expect(screen.getByRole('button', { name: translate('th', 'evidence.download.file', { name: 'a.mp4' }) })).toBeInTheDocument();
+  });
+
+  it('says how much of the chosen range a short file holds and offers another export', () => {
+    signIn(['evidence:download']);
+    const onRequest = vi.fn();
+    const { rerender } = withLanguage(
+      <EvidenceDownloadStatus download={readyDownload({ mediaSeconds: 125.6, incomplete: true })} name="a.mp4" blocked={false} onRequest={onRequest} />,
+    );
+    expect(screen.getByText(translate('th', 'evidence.download.incomplete', { got: '2:05', asked: '10:00' }))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate('th', 'evidence.download.file', { name: 'a.mp4' }) })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: translate('th', 'evidence.download.again') }));
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    rerender(
+      <LanguageProvider>
+        <EvidenceDownloadStatus download={readyDownload({ mediaSeconds: 125.6, incomplete: true })} name="a.mp4" blocked onRequest={onRequest} />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole('button', { name: translate('th', 'evidence.download.again') })).toBeDisabled();
+  });
+
+  it('says nothing about the length of a file that covers the chosen range', () => {
+    signIn(['evidence:download']);
+    withLanguage(<EvidenceDownloadStatus download={readyDownload({ mediaSeconds: 598 })} name="a.mp4" blocked={false} onRequest={vi.fn()} />);
+    expect(screen.queryByText(/10:00/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: translate('th', 'evidence.download.again') })).not.toBeInTheDocument();
   });
 });
 

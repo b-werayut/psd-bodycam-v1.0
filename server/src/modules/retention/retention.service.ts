@@ -31,6 +31,7 @@ export const RETENTION_TABLES = [
   'Alerts',
   'Notifications',
   'AuthCodeRequests',
+  'RefreshTokens',
   'DeviceStatusHistory',
   'TalkSessions',
   'StreamingSessions',
@@ -49,7 +50,7 @@ type Due = (table: SQLWrapper, cutoffs: RetentionCutoffs) => SQL;
 type BatchOutcome = { deleted: number; more: boolean; cascaded?: ReturnType<typeof noCascade> };
 type PartitionInfo = { name: string; upperBound: Date | null; estimatedRows: number };
 type PartitionedTable = Extract<RetentionTable, 'GpsLocations' | 'AuditLogs'>;
-type BatchTable = Exclude<RetentionTable, PartitionedTable | 'WorkOrders' | 'TrackingSessions'>;
+type BatchTable = Exclude<RetentionTable, PartitionedTable | 'WorkOrders' | 'TrackingSessions' | 'RefreshTokens'>;
 
 const ROWS_PER_RUN = RETENTION_BATCH_SIZE * RETENTION_MAX_BATCHES;
 const PARTITION_LOCK_TIMEOUT = sql`set local lock_timeout = '3s'`;
@@ -93,6 +94,8 @@ const workOrderDue: Due = (t, c) => sql`${t}."Status" in (${WORK_ORDER_CLOSED}, 
 
 const sessionDue: Due = (t, c) =>
   sql`${t}."WorkOrderId" is null and ${t}."EndedAt" < ${at(c.sessions)} and ${hasNewerClosedSession(t)}`;
+
+const refreshTokenDue: Due = (t, c) => sql`${t}."ExpiresAt" < ${at(c.refreshTokens)}`;
 
 const noCascade = () => ({ BookingJobs: 0, WorkOrderEvents: 0, TrackingSessions: 0 });
 
@@ -224,6 +227,8 @@ export class RetentionService {
         return this.workOrders(mode, cutoffs, result);
       case 'TrackingSessions':
         return this.trackingSessions(mode, cutoffs, result);
+      case 'RefreshTokens':
+        return this.refreshTokens(mode, cutoffs, result);
       case 'GpsLocations':
       case 'AuditLogs':
         return this.partitioned(table, mode, cutoffs, result);
@@ -264,6 +269,25 @@ export class RetentionService {
         ),
       ),
     );
+  }
+
+  private async refreshTokens(mode: Mode, cutoffs: RetentionCutoffs, result: RetentionTableResult): Promise<void> {
+    const t = sql.identifier('RefreshTokens');
+    const due = refreshTokenDue(t, cutoffs);
+    if (mode === 'plan') {
+      result.rows = await this.countDue(t, due);
+      return;
+    }
+    await this.inBatches(result, async (tx) => {
+      const picked = await tx.execute<{ Id: string }>(
+        sql`select "Id" from ${t} where ${due} order by "Id" limit ${RETENTION_BATCH_SIZE}`,
+      );
+      const tokens = idArray(picked.map((row) => String(row.Id)));
+      await tx.execute(sql`
+        update "RefreshTokens" set "ReplacedByTokenId" = null
+        where "ReplacedByTokenId" = any(${tokens}) and "Id" <> all(${tokens})`);
+      return fullBatch(await affected(tx, sql`delete from "RefreshTokens" where "Id" = any(${tokens})`));
+    });
   }
 
   private async workOrders(mode: Mode, cutoffs: RetentionCutoffs, result: RetentionTableResult): Promise<void> {

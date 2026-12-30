@@ -11,7 +11,7 @@ export function useTalkOccupancy(liveCodes: string[]) {
   const userId = useAuthStore((state) => state.user?.id);
   const { connected, subscribe } = useRealtime();
   const enabled = liveCodes.length > 0;
-  const codesKey = JSON.stringify([...liveCodes].sort());
+  const codesKey = JSON.stringify([...liveCodes].sort((a, b) => a.localeCompare(b)));
   const { data, refetch, isFetched, isError } = useQuery({
     queryKey: ['talkOccupancy', userId, codesKey],
     queryFn: ({ signal }) => talkApi.occupancy(signal),

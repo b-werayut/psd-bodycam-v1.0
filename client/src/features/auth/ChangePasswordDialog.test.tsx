@@ -81,29 +81,29 @@ describe('ChangePasswordDialog', () => {
     await events.click(submit);
     expect(authApi.changePassword).not.toHaveBeenCalled();
     const checklist = screen.getByRole('list');
-    expect(within(checklist).getByText(`${t('auth.change.lengthRequired')} (0/11)`)).toBeInTheDocument();
+    expect(within(checklist).getByText(`${t('auth.change.lengthRequired')} (0/10)`)).toBeInTheDocument();
     expect(within(checklist).getByText(t('auth.change.matchRequired'))).toBeInTheDocument();
     expect(screen.getByLabelText(t('auth.setup.confirmPassword')).compareDocumentPosition(checklist))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(checklist.compareDocumentPosition(submit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('updates the grouped checklist and input borders while typing and requires 11 characters', async () => {
+  it('updates the grouped checklist and input borders while typing and requires 10 characters', async () => {
     const events = userEvent.setup();
     renderDialog();
     const current = screen.getByLabelText(t('auth.change.current'));
     const password = screen.getByLabelText(t('auth.setup.newPassword'));
     const confirmation = screen.getByLabelText(t('auth.setup.confirmPassword'));
     const submit = screen.getByRole('button', { name: t('auth.change.submit') });
-    await events.type(password, '1234567890');
-    await events.type(confirmation, '1234567890');
-    expect(screen.getByText(`${t('auth.change.lengthRequired')} (10/11)`).closest('li')).toHaveClass('text-destructive');
+    await events.type(password, '123456789');
+    await events.type(confirmation, '123456789');
+    expect(screen.getByText(`${t('auth.change.lengthRequired')} (9/10)`).closest('li')).toHaveClass('text-destructive');
     expect(password).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText(t('auth.change.matchPassed')).closest('li')).toHaveClass('text-success');
     expect(submit).toBeDisabled();
 
     await events.type(password, '1');
-    expect(screen.getByText(`${t('auth.change.lengthPassed')} (11/11)`).closest('li')).toHaveClass('text-success');
+    expect(screen.getByText(`${t('auth.change.lengthPassed')} (10/10)`).closest('li')).toHaveClass('text-success');
     expect(password).toHaveClass('border-success');
     expect(confirmation).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText(t('auth.change.matchRequired')).closest('li')).toHaveClass('text-destructive');

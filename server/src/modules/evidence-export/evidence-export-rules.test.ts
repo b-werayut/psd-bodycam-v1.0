@@ -5,6 +5,7 @@ import {
   EXPORT_TTL_MS,
   assertExportRange,
   exportFileName,
+  isIncompleteMedia,
   isReusableExport,
   segmentProgress,
 } from './evidence-export-rules';
@@ -54,21 +55,48 @@ describe('assertExportRange', () => {
   });
 });
 
+const requested = (seconds: number, MediaSeconds: number | null) => ({
+  StartAt: NOW,
+  EndAt: new Date(NOW.getTime() + seconds * 1000),
+  MediaSeconds,
+});
+
+describe('isIncompleteMedia', () => {
+  it.each([
+    [600, null, false],
+    [600, 640, false],
+    [600, 600, false],
+    [600, 590, false],
+    [600, 589, true],
+    [600, 2, true],
+    [20, 18, false],
+    [20, 17, true],
+  ])('%i seconds requested, %s received: %s', (seconds, received, incomplete) => {
+    expect(isIncompleteMedia(requested(seconds, received))).toBe(incomplete);
+  });
+});
+
 describe('isReusableExport', () => {
   const future = new Date(NOW.getTime() + 1000);
   const past = new Date(NOW.getTime() - 1000);
+  const row = (Status: number, ExpiresAt: Date | null, received: number | null = 600) => ({
+    ...requested(600, received), Status, ExpiresAt,
+  });
   it('queued and processing are reusable', () => {
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.QUEUED, ExpiresAt: null }, NOW)).toBe(true);
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.PROCESSING, ExpiresAt: null }, NOW)).toBe(true);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.QUEUED, null, null), NOW)).toBe(true);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.PROCESSING, null, null), NOW)).toBe(true);
   });
   it('ready only while unexpired', () => {
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.READY, ExpiresAt: future }, NOW)).toBe(true);
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.READY, ExpiresAt: past }, NOW)).toBe(false);
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.READY, ExpiresAt: null }, NOW)).toBe(false);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.READY, future), NOW)).toBe(true);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.READY, past), NOW)).toBe(false);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.READY, null), NOW)).toBe(false);
+  });
+  it('ready only when the video covers the range', () => {
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.READY, future, 120), NOW)).toBe(false);
   });
   it('failed and expired never', () => {
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.FAILED, ExpiresAt: future }, NOW)).toBe(false);
-    expect(isReusableExport({ Status: EVIDENCE_EXPORT_STATUS.EXPIRED, ExpiresAt: future }, NOW)).toBe(false);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.FAILED, future), NOW)).toBe(false);
+    expect(isReusableExport(row(EVIDENCE_EXPORT_STATUS.EXPIRED, future), NOW)).toBe(false);
   });
 });
 
@@ -81,6 +109,11 @@ describe('exportFileName / segmentProgress / constants', () => {
   it('sanitises the device code', () => {
     expect(exportFileName({ deviceCode: 'cam 1/x', startAt: new Date('2026-11-25T10:06:30Z') })).toBe(
       'evidence_cam-1-x_20261125-170630.mp4',
+    );
+  });
+  it('leaves no dash at either end of the device code', () => {
+    expect(exportFileName({ deviceCode: '(cam 1)', startAt: new Date('2026-11-25T10:06:30Z') })).toBe(
+      'evidence_cam-1_20261125-170630.mp4',
     );
   });
   it('segmentProgress caps at 95', () => {

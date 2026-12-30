@@ -38,6 +38,8 @@ function renderPanel(patch: Partial<Props> = {}) {
     onCloseDetails: vi.fn(),
     unlocatedDetails: (camera) => <p>รายละเอียดกล้อง {camera.deviceCode}</p>,
     isPending: false,
+    failed: false,
+    onRetry: vi.fn(),
     ...patch,
   };
   render(<LanguageProvider><MemoryRouter><CameraDirectoryPanel {...props} /></MemoryRouter></LanguageProvider>);

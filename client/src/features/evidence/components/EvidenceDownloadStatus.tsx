@@ -1,9 +1,10 @@
-import { Download } from 'lucide-react';
+import { Download, TriangleAlert } from 'lucide-react';
 
 import { Can } from '@/components/Can';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/useLanguage';
 import { formatFileSize } from '../evidenceDownload';
+import { formatDuration } from '../evidenceRange';
 import type { useEvidenceDownload } from '../useEvidenceDownload';
 
 export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
@@ -14,6 +15,7 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
 }) {
   const { t } = useLanguage();
   const fileSize = formatFileSize(download.view?.fileSizeBytes ?? null);
+  const short = download.view?.incomplete ? download.view : null;
 
   if (!download.requesting && download.state === 'idle') return null;
 
@@ -38,6 +40,17 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
         {download.state === 'ready' ? (
           <div className="flex min-w-0 flex-col items-start gap-2">
             <p className="font-medium">{t('evidence.download.ready')}</p>
+            {short ? (
+              <p className="flex items-start gap-2 text-caption">
+                <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning-foreground" />
+                <span className="min-w-0 break-words">
+                  {t('evidence.download.incomplete', {
+                    got: formatDuration(short.mediaSeconds),
+                    asked: formatDuration((Date.parse(short.endAt) - Date.parse(short.startAt)) / 1000),
+                  })}
+                </span>
+              </p>
+            ) : null}
             <Can permission="evidence:download"
               fallback={<p className="text-muted-foreground">{t('evidence.download.noPermission')}</p>}>
               <Button type="button" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
@@ -49,6 +62,11 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
                 </span>
               </Button>
             </Can>
+            {short ? (
+              <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onRequest} disabled={blocked}>
+                {t('evidence.download.again')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {download.state === 'failed' ? (

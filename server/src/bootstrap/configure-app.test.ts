@@ -28,4 +28,15 @@ describe('configureApp', () => {
       await app.close();
     }
   });
+
+  it('refuses to start production with the token secret of the example file', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'CHANGE_ME_random_at_least_32_characters');
+    const app = await NestFactory.create<NestExpressApplication>(EmptyModule, { logger: false });
+    try {
+      await expect(configureApp(app)).rejects.toThrow('JWT_ACCESS_SECRET still holds the CHANGE_ME value');
+    } finally {
+      await app.close();
+    }
+  });
 });

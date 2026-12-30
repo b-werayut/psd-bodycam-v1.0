@@ -53,6 +53,20 @@ describe('checkProdEnv', () => {
     expect(level({ ...base, JWT_ACCESS_SECRET: 'short' }, 'JWT_ACCESS_SECRET')).toBe('fail');
   });
 
+  it.each([
+    ['JWT_ACCESS_SECRET', 'CHANGE_ME_random_at_least_32_characters'],
+    ['CORS_ORIGINS', 'https://CHANGE_ME_WEB_DOMAIN'],
+    ['DATABASE_URL', 'postgres://CHANGE_ME_USER:CHANGE_ME@db:5432/app'],
+    ['REDIS_URL', 'redis://CHANGE_ME_REDIS_HOST:6379'],
+    ['DSS_BASE_URL', 'http://CHANGE_ME_DSS_HOST:3004'],
+    ['STREAM_URL_SECRET', 'change_me_random_secret'],
+    ['GRAPH_CLIENT_SECRET', 'CHANGE_ME'],
+  ])('fails %s once while it still holds the example value, without printing it', (id, value) => {
+    const found = checkProdEnv({ ...base, [id]: value }).filter((c) => c.id === id);
+    expect(found).toEqual([{ id, level: 'fail', message: expect.stringContaining('CHANGE_ME value from the example file') }]);
+    expect(found[0].message).not.toContain(value === 'CHANGE_ME' ? 'CHANGE_ME_' : value);
+  });
+
   it('fails wildcard and missing CORS origins', () => {
     expect(level({ ...base, CORS_ORIGINS: '*' }, 'CORS_ORIGINS')).toBe('fail');
     expect(level({ ...base, CORS_ORIGINS: '' }, 'CORS_ORIGINS')).toBe('fail');

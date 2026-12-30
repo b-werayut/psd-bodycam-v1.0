@@ -32,6 +32,11 @@ const DIALOG_MOTION = {
   ),
 } as const;
 
+function pressedNotification({ detail }: CustomEvent<{ originalEvent: Event }>): boolean {
+  const { target } = detail.originalEvent;
+  return target instanceof Element && target.closest('[data-sonner-toaster]') !== null;
+}
+
 export interface DialogContentProps
   extends ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   closeLabel: string;
@@ -42,7 +47,7 @@ export interface DialogContentProps
 export const DialogContent = forwardRef<
   ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, closeLabel, variant = 'modal', hideClose = false, ...props }, ref) => (
+>(({ className, children, closeLabel, variant = 'modal', hideClose = false, onInteractOutside, ...props }, ref) => (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className={cn('fixed inset-0 z-drawer-backdrop bg-structural/45 dark:bg-black/60', overlayFade)} />
     <DialogPrimitive.Content
@@ -53,6 +58,10 @@ export const DialogContent = forwardRef<
         DIALOG_MOTION[variant],
         className,
       )}
+      onInteractOutside={(event) => {
+        if (pressedNotification(event)) event.preventDefault();
+        else onInteractOutside?.(event);
+      }}
       {...props}
     >
       {children}

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
+import { createClient } from 'redis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { lockKey } from './lock-key';
 import { LockModule } from './lock.module';
 import { RedisLockService } from './redis-lock.service';
 import { RedisModule } from '../redis/redis.module';
@@ -42,6 +44,32 @@ describe('RedisLockService with Redis', () => {
     const key = `t:${randomUUID()}`;
     await lock.withLock(key, 5, async () => 1);
     expect(await lock.withLock(key, 5, async () => 2)).toBe(2);
+  });
+
+  it('closing the process in the middle of a job lets the job finish and leaves no lock behind', async () => {
+    const key = `t:${randomUUID()}`;
+    const closingApp = await NestFactory.createApplicationContext(LockTestModule, { logger: false });
+    const done: string[] = [];
+    let started = () => undefined as void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const job = closingApp.get(RedisLockService).withLock(key, 300, async () => {
+      started();
+      await sleep(300);
+      done.push('job');
+    });
+    await running;
+    await closingApp.close();
+    done.push('closed');
+    await job;
+    expect(done).toEqual(['job', 'closed']);
+
+    const redis = createClient({ url: process.env.REDIS_URL });
+    await redis.connect();
+    try {
+      expect(await redis.ttl(lockKey(key))).toBe(-2);
+    } finally {
+      await redis.quit();
+    }
   });
 
   it('a lease blocks others until released', async () => {

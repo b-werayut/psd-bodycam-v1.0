@@ -6,7 +6,7 @@ import { normalizeUsername } from '../../../common/auth/username';
 import type { RoleCode } from '../../../common/auth/permission-catalog';
 import { AppException } from '../../../common/errors/app-exception';
 import { DRIZZLE } from '../../../db/db.constants';
-import type { DrizzleDB, DrizzleExecutor } from '../../../db/db.types';
+import type { DrizzleDB, DrizzleExecutor, DrizzleTx } from '../../../db/db.types';
 import { Roles, Users } from '../../../db/schema';
 import { TokensService } from '../../auth/tokens.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
@@ -20,6 +20,7 @@ import type { SetupPasswordDto } from './dto/setup-password.dto';
 import {
   formatSetupCode,
   generateSetupCode,
+  NO_SETUP_CODE,
   normalizeSetupCode,
   SETUP_CODE_MAX_ATTEMPTS,
   SETUP_CODE_TTL_MS,
@@ -28,13 +29,6 @@ import {
 import type { UserId } from '../../../db/ids';
 
 export type IssuedSetupCode = { setupCode: string; setupCodeExpiresAt: string };
-
-export const NO_SETUP_CODE = {
-  SetupCodeHash: null,
-  SetupCodeExpiresAt: null,
-  SetupCodeAttempts: 0,
-  SetupCodeRequestedAt: null,
-} as const;
 
 type FailureReason = 'unknown-user' | 'not-applicable' | 'no-code' | 'expired' | 'wrong-code' | 'wrong-code-cleared';
 
@@ -110,7 +104,7 @@ export class SetupCodeService {
     this.notifier.notify(user.Id, { scope: 'account', reason: REVOKE_REASON.SETUP_PASSWORD, code: 'password-setup' });
   }
 
-  private async consume(tx: DrizzleExecutor, username: string, code: string, newPassword: string): Promise<Outcome> {
+  private async consume(tx: DrizzleTx, username: string, code: string, newPassword: string): Promise<Outcome> {
     const [user] = await tx
       .select({
         Id: Users.Id,

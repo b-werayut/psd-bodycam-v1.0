@@ -128,6 +128,27 @@ it('falls back to disconnect when destroying a reconnecting driver throws', asyn
 });
 
 describe('openOptionalRedis', () => {
+  it('names the unreachable server without its password', async () => {
+    const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    vi.stubEnv('REDIS_URL', 'redis://:redis-secret@127.0.0.1:1');
+    vi.stubEnv('REDIS_CONNECT_TIMEOUT_MS', '500');
+    try {
+      const client = await openOptionalRedis(logger as unknown as Logger, {
+        label: 'cache',
+        connected: 'connected',
+        fallback: 'the cache is off',
+        recovered: 'recovered',
+      });
+      if (client) await closeRedis(client);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(logger.error).toHaveBeenCalledWith(
+      'Cannot connect to Redis (cache) yet (redis://:***@127.0.0.1:1), so the cache is off',
+    );
+    expect(JSON.stringify([logger.log.mock.calls, logger.warn.mock.calls])).not.toContain('redis-secret');
+  });
+
   it('ไม่ตั้ง REDIS_URL -> คืน null ไม่สร้าง client และไม่ log', async () => {
     const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
     vi.stubEnv('REDIS_URL', '  ');

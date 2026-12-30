@@ -34,6 +34,7 @@ export type UserRowView = {
   employeeCode: string | null;
   mobileAccess: MobileAccessView | null;
   passwordSetup: PasswordSetupView;
+  hasPassword: boolean;
   availableActions: UserAction[];
 };
 
@@ -110,6 +111,7 @@ export function toUserRow(row: UserJoinedRow, actor: AuthUser, now = new Date())
     employeeCode: row.EmployeeCode,
     mobileAccess: mobileAccessOf(row),
     passwordSetup: passwordSetupOf(row, now),
+    hasPassword: row.HasPassword,
     availableActions: availableUserActions(actor, {
       id: row.Id,
       status: row.Status,

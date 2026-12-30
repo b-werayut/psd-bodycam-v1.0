@@ -178,6 +178,11 @@ describe('LiveWallPage', () => {
     await user.click(screen.getByRole('button', { name: 'แบ่ง 1 จอ' }));
     expect(screen.getByText('เปิดดูอยู่ 1 จาก 1 จอ')).toBeInTheDocument();
   });
+  it('lets the browser follow the screens in the order shown, not in the order of the page', async () => {
+    renderWall('?c=CAM-2&c=CAM-1');
+    await screen.findByText('Playing CAM-1');
+    expect(screen.getByRole('group', { name: 'จอภาพสด' })).toHaveClass('[reading-flow:grid-rows]');
+  });
   it('blocks a layout beyond the quota and lets the camera list be searched', async () => {
     vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 6 });
     const user = userEvent.setup();

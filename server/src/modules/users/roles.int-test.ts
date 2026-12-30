@@ -75,6 +75,19 @@ describe('roles API (SUPER_ADMIN)', () => {
     expect(await operatorGrants()).toEqual(['dashboard:view', 'tracking:view']);
   });
 
+  it('two saves at the same moment leave the grants of one of them, never a mix or an error', async () => {
+    const save = (permissions: string[]) =>
+      http.put(`/api/roles/${roleId.OPERATOR}/permissions`).set('Authorization', admin).send({ permissions });
+    const first = ['dashboard:view', 'tracking:view'];
+    const second = ['alerts:view', 'dashboard:view', 'devices:read'];
+
+    for (let round = 0; round < 8; round++) {
+      const saved = await Promise.all([save(first), save(second), save(first), save(second)]);
+      expect(saved.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+      expect([first, second]).toContainEqual(await operatorGrants());
+    }
+  });
+
   it('PUT an empty list removes every grant of the role', async () => {
     const r = await http.put(`/api/roles/${roleId.OPERATOR}/permissions`).set('Authorization', admin).send({ permissions: [] });
     expect(r.status).toBe(200);

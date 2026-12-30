@@ -1,7 +1,13 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { NOTIFICATION_PUSH, notificationPushJobId, type NotificationPushJob } from '../../common/queue/queue.constants';
+import {
+  ENQUEUE_LIMIT_MS,
+  NOTIFICATION_PUSH,
+  notificationPushJobId,
+  type NotificationPushJob,
+} from '../../common/queue/queue.constants';
 import { NOTIFICATION_PUSH_QUEUE } from '../../common/queue/queue.module';
+import { withinTime } from '../../common/time-limit';
 import type { DrizzleTx } from '../../db/db.types';
 import { Notifications } from '../../db/schema';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -61,8 +67,9 @@ export class SecurityNotifier {
     if (notices.length > 0) emitUsersChanged(this.realtime);
     for (const notice of notices) {
       const notificationId = String(notice.id);
+      const options = { jobId: notificationPushJobId(notice.id) };
       try {
-        await this.pushQueue?.add(NOTIFICATION_PUSH, { notificationId }, { jobId: notificationPushJobId(notice.id) });
+        if (this.pushQueue) await withinTime(ENQUEUE_LIMIT_MS, this.pushQueue.add(NOTIFICATION_PUSH, { notificationId }, options));
       } catch (err) {
         this.logger.warn(`Failed to queue push for notification ${notificationId}, the sweep will send it: ${errorMessage(err)}`);
       }

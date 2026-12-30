@@ -1,0 +1,1 @@
+CREATE INDEX "IX_RefreshTokens_ReplacedBy" ON "RefreshTokens" USING btree ("ReplacedByTokenId") WHERE "RefreshTokens"."ReplacedByTokenId" is not null;

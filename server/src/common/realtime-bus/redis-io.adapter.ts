@@ -3,8 +3,10 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { createClient, type RedisClientType } from 'redis';
 import type { ServerOptions } from 'socket.io';
+import { redactUrl } from '../config/redact-url';
 import { closeRedis, connectWithDeadline, redisUrl } from '../redis/redis-connect';
 import { REALTIME_REDIS_KEY } from './realtime-bus.types';
+import { socketIoPublisher, socketIoSubscriber } from './socket-io-redis';
 
 export class RedisIoAdapter extends IoAdapter {
   private static readonly logger = new Logger(RedisIoAdapter.name);
@@ -33,20 +35,22 @@ export class RedisIoAdapter extends IoAdapter {
       });
     }
     this.clients = [pubClient, subClient];
+    this.adapterConstructor = createAdapter(
+      socketIoPublisher(pubClient, RedisIoAdapter.logger),
+      socketIoSubscriber(subClient, RedisIoAdapter.logger),
+      { key: REALTIME_REDIS_KEY },
+    );
 
     const connected = await Promise.all([connectWithDeadline(pubClient), connectWithDeadline(subClient)]);
     if (connected.every(Boolean)) {
-      this.adapterConstructor = createAdapter(pubClient, subClient, { key: REALTIME_REDIS_KEY });
-      RedisIoAdapter.logger.log('Socket.IO is using the Redis adapter, so it receives worker events and can scale out');
+      RedisIoAdapter.logger.log('Socket.IO is connected to Redis, so it receives worker events and can scale out');
       return true;
     }
 
     RedisIoAdapter.logger.warn(
-      `Cannot connect to Redis (${url}), so Socket.IO uses the in-memory adapter. Events from the worker will not reach users ` +
-        'until Redis is up and the api process is restarted',
+      `Cannot connect to Redis yet (${redactUrl(url)}). Events from the worker will reach users once it connects`,
     );
-    await Promise.all(this.clients.map((client) => closeRedis(client)));
-    this.clients = [];
+    subClient.once('ready', () => RedisIoAdapter.logger.log('Redis connected, so Socket.IO receives worker events'));
     return false;
   }
 

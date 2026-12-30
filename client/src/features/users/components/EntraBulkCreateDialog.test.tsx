@@ -100,7 +100,7 @@ describe('EntraBulkCreateDialog', () => {
     created.resolve({ data: {
       id: '25', username: 'somchai', firstName: 'somchai', lastName: '', email: 'somchai@psd.co.th',
       phone: null, roleId: '3', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่ปฏิบัติการ',
-      status: 1, lastLoginAt: null, azureLinked: true, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: ['edit'],
+      status: 1, lastLoginAt: null, azureLinked: true, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: null, mobileAccess: null, passwordSetup: null, hasPassword: false, availableActions: ['edit'],
     } });
     const summary = await within(dialog).findByText(
       t('users.entraSync.bulk.doneSummary', { created: 1, failed: 0 }),
@@ -112,6 +112,62 @@ describe('EntraBulkCreateDialog', () => {
     const closeButtons = within(dialog).getAllByRole('button', { name: t('common.close') });
     await user.click(closeButtons[closeButtons.length - 1]!);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the roles failed to load and loads them again on retry', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockReset()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue({ data: { data: [{ id: '3', code: 'OPERATOR', name: 'เจ้าหน้าที่ปฏิบัติการ', isSystem: true }], total: 1 } });
+    renderWithProviders(<EntraBulkCreateDialog rows={[directoryRow('somchai@psd.co.th')]} onClose={vi.fn()} />);
+    expect(await screen.findByText(t('common.optionsLoadFailed'))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByRole('option', { name: 'เจ้าหน้าที่ปฏิบัติการ' })).toBeInTheDocument();
+    expect(screen.queryByText(t('common.optionsLoadFailed'))).not.toBeInTheDocument();
+  });
+
+  it('asks for the phone of every account only when the group becomes team leaders', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        data: [
+          { id: '3', code: 'OPERATOR', name: 'เจ้าหน้าที่ปฏิบัติการ', isSystem: true },
+          { id: '5', code: 'TEAM_LEADER', name: 'หัวหน้าทีม', isSystem: true },
+        ],
+        total: 2,
+        reservedPermissions: [],
+      },
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    renderWithProviders(
+      <EntraBulkCreateDialog
+        rows={[
+          directoryRow('somchai@psd.co.th', { employeeId: 'EMP-1', mobilePhone: '0812345678' }),
+          directoryRow('somsri@psd.co.th', { employeeId: 'EMP-2' }),
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+    const role = screen.getByLabelText(t('users.form.role'));
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
+    const confirm = screen.getByRole('button', { name: t('users.entraSync.bulk.confirm', { count: 2 }) });
+    await user.selectOptions(role, 'OPERATOR');
+    expect(screen.queryAllByLabelText(t('users.form.phone'))).toHaveLength(0);
+    expect(confirm).toBeEnabled();
+
+    await user.selectOptions(role, 'TEAM_LEADER');
+    const phones = screen.getAllByLabelText(t('users.form.phone'));
+    expect(phones.map((field) => (field as HTMLInputElement).value)).toEqual(['0812345678', '']);
+    expect(phones[1]).toHaveAccessibleDescription(t('users.form.errorPhoneRequired'));
+    expect(confirm).toBeDisabled();
+    await user.type(phones[1]!, '0898765432');
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      expect.objectContaining({ username: 'somchai', roleCode: 'TEAM_LEADER', phone: '0812345678' }),
+      expect.objectContaining({ username: 'somsri', roleCode: 'TEAM_LEADER', phone: '0898765432' }),
+    ]);
   });
 
   it('closes on Escape while idle', async () => {

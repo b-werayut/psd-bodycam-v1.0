@@ -3,10 +3,20 @@ import { useAuthStore } from '@/stores/authStore';
 import { streamingApi } from './streaming.api';
 
 const pending = new Set<Promise<void>>();
+const openStreams = new Set<string>();
 
 export const SETTLE_STOPS_CAP_MS = 5_000;
 
+export function trackStream(token: string): void {
+  openStreams.add(token);
+}
+
+export function forgetStream(token: string): void {
+  openStreams.delete(token);
+}
+
 export function stopStream(token: string): Promise<void> {
+  if (!openStreams.delete(token) || !useAuthStore.getState().accessToken) return Promise.resolve();
   const request = new Promise<unknown>((resolve) => resolve(streamingApi.stopLive(token))).then(
     () => undefined,
     () => undefined,
@@ -28,7 +38,12 @@ export async function settlePendingStops(capMs = SETTLE_STOPS_CAP_MS): Promise<v
   clearTimeout(timer);
 }
 
+export function stopOpenStreams(): void {
+  for (const token of openStreams) stopStreamOnPageHide(token);
+}
+
 export function stopStreamOnPageHide(token: string): void {
+  openStreams.delete(token);
   const accessToken = useAuthStore.getState().accessToken;
   if (!accessToken || typeof fetch !== 'function') return;
   try {

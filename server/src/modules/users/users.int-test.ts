@@ -6,14 +6,17 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import {
+  accountLock,
   bearerFor,
   bootHttpContext,
   createTestUsers,
   dropTestUsers,
   eventually,
+  queuedBehind,
   type HttpContext,
   type TestSql,
 } from '../../test/int-helpers';
+import { UsersService } from './users.service';
 
 const PASSWORD = 'Test@12345';
 const PREFIX = 't7u_';
@@ -50,7 +53,8 @@ afterAll(async () => {
 });
 
 const post = (body: { username: string } & Record<string, unknown>) =>
-  http.post('/api/users').set('Authorization', admin).send({ employeeCode: body.username.trim().toLowerCase(), ...body });
+  http.post('/api/users').set('Authorization', admin)
+    .send({ employeeCode: body.username.trim().toLowerCase(), phone: '0810000000', ...body });
 
 describe('POST /api/users', () => {
   it('requires a non-blank employee code when creating any role', async () => {
@@ -144,6 +148,52 @@ describe('POST /api/users', () => {
     expect((await post({ username: `${PREFIX}x`, firstName: 'x', lastName: '', roleCode: 'VIEWER', password: 'short' })).body.code).toBe(
       'VALIDATION_FAILED',
     );
+  });
+});
+
+describe('phone of a team leader account', () => {
+  const patch = (id: string | bigint, body: object) => http.patch(`/api/users/${id}`).set('Authorization', admin).send(body);
+  const newLeader = { username: `${PREFIX}phone`, firstName: 'หัวหน้า', lastName: '', roleCode: 'TEAM_LEADER' };
+  const phoneOf = async (id: string | bigint) => {
+    const [row] = await sql`select u."Phone", r."Code" as "Role" from "Users" u join "Roles" r on r."Id" = u."RoleId" where u."Id" = ${id}`;
+    return row;
+  };
+
+  it.each([null, '', '   ', 'ไม่มีเบอร์', undefined])('refuses to create a team leader with the phone %j', async (phone) => {
+    const created = await post({ ...newLeader, phone });
+    expect([created.status, created.body.code]).toEqual([400, 'PHONE_REQUIRED']);
+    expect(created.body.message).toBe('หัวหน้าทีมต้องมีเบอร์โทร เพราะใช้ยืนยันตัวตนตอนเปิดใช้งานแอป');
+    expect(await sql`select 1 from "Users" where "Username" = ${newLeader.username}`).toHaveLength(0);
+  });
+
+  it('still creates other roles without a phone', async () => {
+    const created = await post({ ...newLeader, roleCode: 'OPERATOR', phone: undefined });
+    expect([created.status, created.body.phone]).toEqual([201, null]);
+  });
+
+  it('refuses to clear the phone of a team leader', async () => {
+    const { body } = await post(newLeader);
+    for (const phone of [null, '', 'ไม่มีเบอร์']) {
+      const cleared = await patch(body.id, { phone });
+      expect([cleared.status, cleared.body.code]).toEqual([400, 'PHONE_REQUIRED']);
+    }
+    expect(await phoneOf(body.id)).toEqual({ Phone: '0810000000', Role: 'TEAM_LEADER' });
+    expect((await patch(body.id, { phone: '0899999999' })).status).toBe(200);
+  });
+
+  it('makes an account a team leader only with a phone', async () => {
+    const id = ids.get(`${PREFIX}victim`)!;
+    const refused = await patch(id, { roleCode: 'TEAM_LEADER' });
+    expect([refused.status, refused.body.code]).toEqual([400, 'PHONE_REQUIRED']);
+    expect(await phoneOf(id)).toEqual({ Phone: null, Role: 'OPERATOR' });
+    expect((await patch(id, { roleCode: 'TEAM_LEADER', phone: '0822222222' })).status).toBe(200);
+    expect(await phoneOf(id)).toEqual({ Phone: '0822222222', Role: 'TEAM_LEADER' });
+  });
+
+  it('still edits an older team leader account that has no phone', async () => {
+    const { body } = await post(newLeader);
+    await sql`update "Users" set "Phone" = null where "Id" = ${body.id}`;
+    expect((await patch(body.id, { firstName: 'ชื่อใหม่', roleCode: 'TEAM_LEADER' })).status).toBe(200);
   });
 });
 
@@ -343,6 +393,22 @@ describe('PATCH /api/users/:id', () => {
     expect(r.body).toMatchObject({ firstName: 'Renamed', lastName: '', email: null, roleCode: 'VIEWER' });
   });
 
+  it('changing your own role ⇒ 400 CANNOT_CHANGE_OWN_ROLE and the rest of the request is not saved', async () => {
+    const own = `/api/users/${ids.get(`${PREFIX}admin`)}`;
+    const refused = await http.patch(own).set('Authorization', admin).send({ firstName: 'Changed', roleCode: 'VIEWER' });
+    expect([refused.status, refused.body.code]).toEqual([400, 'CANNOT_CHANGE_OWN_ROLE']);
+    const saved = await http.patch(own).set('Authorization', admin).send({ lastName: 'Changed', roleCode: 'SUPER_ADMIN' });
+    expect([saved.status, saved.body.firstName, saved.body.lastName, saved.body.roleCode]).toEqual([200, 'Test', 'Changed', 'SUPER_ADMIN']);
+  });
+
+  it('a new password for a SUPER_ADMIN account lifts its password lockout', async () => {
+    const extra = await createTestUsers(sql, [{ username: `${PREFIX}root2`, role: 'SUPER_ADMIN' }], await hashPassword(PASSWORD));
+    const id = extra.get(`${PREFIX}root2`)!;
+    await sql`update "Users" set "FailedLoginCount" = 3, "LockedUntil" = now() + interval '15 minutes' where "Id" = ${id}`;
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ password: 'Reset-Password-1' })).status).toBe(200);
+    expect((await http.post('/api/auth/login').send({ username: `${PREFIX}root2`, password: 'Reset-Password-1' })).status).toBe(200);
+  });
+
   it('a new password for a SUPER_ADMIN account cuts every session of the user', async () => {
     const extra = await createTestUsers(sql, [{ username: `${PREFIX}root2`, role: 'SUPER_ADMIN' }], await hashPassword(PASSWORD));
     const id = extra.get(`${PREFIX}root2`)!;
@@ -352,6 +418,22 @@ describe('PATCH /api/users/:id', () => {
     expect(r.status).toBe(200);
     expect((await http.post('/api/auth/refresh').set('Cookie', cookie)).status).toBe(401);
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}root2`, password: 'Reset-Password-1' })).status).toBe(200);
+  });
+});
+
+describe('cutting every session of an account', () => {
+  it('includes the session a refresh is creating', async () => {
+    const id = ids.get(`${PREFIX}victim`)!;
+    const login = await http.post('/api/auth/login').send({ username: `${PREFIX}victim`, password: PASSWORD });
+    const cookie = ([] as string[]).concat(login.headers['set-cookie']).find((c) => c.startsWith('refresh_token='))!.split(';')[0];
+
+    await queuedBehind<unknown>(ctx, accountLock(id), [
+      () => http.post('/api/auth/refresh').set('Cookie', cookie),
+      () => ctx.app.get(UsersService).cutAllSessions(id, 'test'),
+    ]);
+
+    const [{ live }] = await sql`select count(*)::int as live from "RefreshTokens" where "UserId" = ${id} and "RevokedAt" is null`;
+    expect(live).toBe(0);
   });
 });
 
@@ -388,6 +470,50 @@ describe('PATCH /api/users/:id/access', () => {
     await sql`update "Users" set "FailedLoginCount" = 3, "LockedUntil" = now() + interval '15 minutes' where "Id" = ${id}`;
     await http.patch(`/api/users/${id}/access`).set('Authorization', admin).send({ enabled: true });
     expect((await http.post('/api/auth/login').send({ username: `${PREFIX}victim`, password: PASSWORD })).status).toBe(200);
+  });
+});
+
+describe('the last SUPER_ADMIN', () => {
+  const request = (token: string, id: bigint, how: string) => {
+    if (how === 'delete') return http.delete(`/api/users/${id}`).set('Authorization', token);
+    if (how === 'suspend') return http.patch(`/api/users/${id}/access`).set('Authorization', token).send({ enabled: false });
+    return http.patch(`/api/users/${id}`).set('Authorization', token).send({ roleCode: 'VIEWER' });
+  };
+  const activeSuperAdmins = () =>
+    sql`select u."Id" from "Users" u join "Roles" r on r."Id" = u."RoleId" and r."Code" = 'SUPER_ADMIN' where u."Status" = 1 and not u."IsDeleted"`;
+
+  it.each(['demote', 'suspend', 'delete'])('two SUPER_ADMIN accounts that %s each other at the same time leave one', async (how) => {
+    const extra = await createTestUsers(sql, [{ username: `${PREFIX}root2`, role: 'SUPER_ADMIN' }], await hashPassword(PASSWORD));
+    const pair = [ids.get(`${PREFIX}admin`)!, extra.get(`${PREFIX}root2`)!];
+    const second = await bearerFor(http, `${PREFIX}root2`, PASSWORD);
+    const others = await sql`update "Users" set "Status" = 2 where "Id" in (select u."Id" from "Users" u join "Roles" r on r."Id" = u."RoleId"
+      where r."Code" = 'SUPER_ADMIN' and u."Status" = 1) and "Id" not in ${sql(pair)} returning "Id"`;
+    let release = () => undefined as void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    try {
+      let locked = () => undefined as void;
+      const holding = new Promise<void>((resolve) => (locked = resolve));
+      const holder = sql.begin(async (tx) => {
+        await tx`select "Id" from "Users" where "Id" in ${tx(pair)} for update`;
+        locked();
+        await released;
+      });
+      await holding;
+      const both = [request(admin, pair[1], how).then((r) => r), request(second, pair[0], how).then((r) => r)];
+      await eventually(async () => {
+        const [{ n }] = await sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`;
+        return n >= 2 || undefined;
+      });
+      release();
+      await holder;
+      const answers = await Promise.all(both);
+      expect(answers.map(({ status, body }) => body.code ?? status).sort()).toEqual([how === 'delete' ? 204 : 200, 'LAST_SUPER_ADMIN']);
+      expect(answers.find(({ status }) => status >= 400)?.status).toBe(409);
+      expect(await activeSuperAdmins()).toHaveLength(1);
+    } finally {
+      release();
+      if (others.length) await sql`update "Users" set "Status" = 1 where "Id" in ${sql(others.map(({ Id }) => Id))}`;
+    }
   });
 });
 
@@ -431,6 +557,7 @@ describe('employee ref of team leader accounts', () => {
   };
   const patch = (id: string | bigint, body: object, token = admin) =>
     http.patch(`/api/users/${id}`).set('Authorization', token).send(body);
+  const activeTeamsOf = (id: string) => sql`select 1 from "TeamMembers" where "UserId" = ${id} and "ValidTo" is null`;
   const createLeader = async (suffix: string, ref?: string) => {
     const r = await post({
       username: `${PREFIX}${suffix}`,
@@ -479,6 +606,82 @@ describe('employee ref of team leader accounts', () => {
     expect(updated.body.code).toBe('EMPLOYEE_REF_TAKEN');
   });
 
+  it('only a team leader account can be given an employee ref', async () => {
+    const created = await post({ username: `${PREFIX}op1`, firstName: 'op', lastName: '', roleCode: 'OPERATOR', bookingEmployeeRef: 'T5U-EMP-1' });
+    expect(created.status).toBe(400);
+    expect(created.body).toMatchObject({ code: 'EMPLOYEE_REF_NOT_APPLICABLE', message: 'รหัสอ้างอิง Booking ใช้ได้เฉพาะบัญชีหัวหน้าทีม' });
+
+    const operator = await post({ username: `${PREFIX}op1`, firstName: 'op', lastName: '', roleCode: 'OPERATOR' });
+    expect((await patch(operator.body.id, { bookingEmployeeRef: 'T5U-EMP-1' })).body.code).toBe('EMPLOYEE_REF_NOT_APPLICABLE');
+
+    const leader = await createLeader('lead1', 'T5U-EMP-1');
+    for (const bookingEmployeeRef of ['T5U-EMP-1', 'T5U-EMP-2']) {
+      expect((await patch(leader, { roleCode: 'OPERATOR', bookingEmployeeRef })).body.code).toBe('EMPLOYEE_REF_NOT_APPLICABLE');
+    }
+    const { body } = await http.get(`/api/users/${leader}`).set('Authorization', admin);
+    expect(body).toMatchObject({ roleCode: 'TEAM_LEADER', bookingEmployeeRef: 'T5U-EMP-1' });
+  });
+
+  it('moving a team leader to another role clears the ref, the jobs and the team, so the next leader can use the ref', async () => {
+    const former = await createLeader('lead1', 'T5U-EMP-1');
+    const job = { status: 'IN_PROGRESS', teamRef: 'T5U-TEAM-A', leaderRef: 'T5U-EMP-1', checkInAt: '2097-08-10T02:00:00Z' } as const;
+    const earlier = await ingest({ jobId: 'T5U-J5', ...job });
+    expect(await leaderOf(earlier)).toEqual({ wo: BigInt(former), job: BigInt(former) });
+    expect(await activeTeamsOf(former)).toHaveLength(1);
+
+    const moved = await patch(former, { roleCode: 'OPERATOR' });
+
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({ roleCode: 'OPERATOR', bookingEmployeeRef: null });
+    expect(await leaderOf(earlier)).toEqual({ wo: null, job: null });
+    expect(await activeTeamsOf(former)).toHaveLength(0);
+    const later = await ingest({ jobId: 'T5U-J6', ...job });
+    expect(await leaderOf(later)).toEqual({ wo: null, job: null });
+
+    const next = await createLeader('lead2', 'T5U-EMP-1');
+    for (const workOrderId of [earlier, later]) {
+      expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(next), job: BigInt(next) });
+    }
+  });
+
+  it('a ref saved while the role is being changed does not outlive the change', async () => {
+    const id = await createLeader('lead1');
+    const workOrderId = await ingest({ jobId: 'T5U-J7', leaderRef: 'T5U-EMP-1' });
+
+    const [saved, moved] = await queuedBehind(ctx, accountLock(BigInt(id)), [
+      () => patch(id, { bookingEmployeeRef: 'T5U-EMP-1' }),
+      () => patch(id, { roleCode: 'OPERATOR' }),
+    ]);
+
+    expect([saved.status, moved.status]).toEqual([200, 200]);
+    expect(moved.body).toMatchObject({ roleCode: 'OPERATOR', bookingEmployeeRef: null });
+    expect(await leaderOf(workOrderId)).toEqual({ wo: null, job: null });
+  });
+
+  it('a ref saved right after the role was changed is refused', async () => {
+    const id = await createLeader('lead1');
+    const workOrderId = await ingest({ jobId: 'T5U-J8', leaderRef: 'T5U-EMP-1' });
+
+    const [moved, saved] = await queuedBehind(ctx, accountLock(BigInt(id)), [
+      () => patch(id, { roleCode: 'OPERATOR' }),
+      () => patch(id, { bookingEmployeeRef: 'T5U-EMP-1' }),
+    ]);
+
+    expect([moved.status, saved.status, saved.body.code]).toEqual([200, 400, 'EMPLOYEE_REF_NOT_APPLICABLE']);
+    const { body } = await http.get(`/api/users/${id}`).set('Authorization', admin);
+    expect(body).toMatchObject({ roleCode: 'OPERATOR', bookingEmployeeRef: null });
+    expect(await leaderOf(workOrderId)).toEqual({ wo: null, job: null });
+  });
+
+  it('a ref still held by an account of another role stays until it is cleared by hand', async () => {
+    const id = ids.get(`${PREFIX}victim`)!;
+    await sql`update "Users" set "BookingEmployeeRef" = 'T5U-EMP-1' where "Id" = ${id}`;
+    const renamed = await patch(id, { firstName: 'ใหม่', bookingEmployeeRef: 'T5U-EMP-1' });
+    expect([renamed.status, renamed.body.bookingEmployeeRef]).toEqual([200, 'T5U-EMP-1']);
+    const cleared = await patch(id, { bookingEmployeeRef: null });
+    expect([cleared.status, cleared.body.bookingEmployeeRef]).toEqual([200, null]);
+  });
+
   it('employee ref longer than 64 characters is 400', async () => {
     const id = await createLeader('lead1');
     expect((await patch(id, { bookingEmployeeRef: 'x'.repeat(65) })).status).toBe(400);
@@ -494,6 +697,17 @@ describe('employee ref of team leader accounts', () => {
     expect(r.status).toBe(200);
     expect(r.body.bookingEmployeeRef).toBe('T5U-EMP-1');
     expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
+  });
+
+  it('a ref given in the save that makes an account a team leader links existing jobs', async () => {
+    const workOrderId = await ingest({ jobId: 'T5U-J9', leaderRef: 'T5U-EMP-1' });
+    const id = ids.get(`${PREFIX}victim`)!;
+
+    const r = await patch(id, { roleCode: 'TEAM_LEADER', phone: '0812345678', bookingEmployeeRef: 'T5U-EMP-1' });
+
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ roleCode: 'TEAM_LEADER', bookingEmployeeRef: 'T5U-EMP-1' });
+    expect(await leaderOf(workOrderId)).toEqual({ wo: id, job: id });
   });
 
   it('a new account created with the ref links existing jobs too', async () => {
@@ -512,21 +726,23 @@ describe('employee ref of team leader accounts', () => {
       checkInAt: '2097-08-10T02:00:00Z',
     });
     expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
-    expect(await sql`select 1 from "TeamMembers" where "UserId" = ${id} and "ValidTo" is null`).toHaveLength(1);
+    expect(await activeTeamsOf(id)).toHaveLength(1);
 
     const r = await patch(id, { bookingEmployeeRef: 'T5U-EMP-9' });
 
     expect(r.status).toBe(200);
     expect(await leaderOf(workOrderId)).toEqual({ wo: null, job: null });
-    expect(await sql`select 1 from "TeamMembers" where "UserId" = ${id} and "ValidTo" is null`).toHaveLength(0);
+    expect(await activeTeamsOf(id)).toHaveLength(0);
     expect((await patch(id, { bookingEmployeeRef: '' })).body.bookingEmployeeRef).toBeNull();
   });
 
   it('a patch without the ref leaves links alone', async () => {
     const id = await createLeader('lead1', 'T5U-EMP-1');
     const workOrderId = await ingest({ jobId: 'T5U-J4', leaderRef: 'T5U-EMP-1' });
-    expect((await patch(id, { phone: '0800000000' })).status).toBe(200);
-    expect((await patch(id, { bookingEmployeeRef: 'T5U-EMP-1' })).status).toBe(200);
+    for (const unchanged of [{ phone: '0800000000' }, { roleCode: 'TEAM_LEADER' }, { bookingEmployeeRef: 'T5U-EMP-1' }]) {
+      const saved = await patch(id, unchanged);
+      expect([saved.status, saved.body.bookingEmployeeRef]).toEqual([200, 'T5U-EMP-1']);
+    }
     expect(await leaderOf(workOrderId)).toEqual({ wo: BigInt(id), job: BigInt(id) });
   });
 

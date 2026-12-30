@@ -115,6 +115,7 @@ beforeEach(() => {
   vi.mocked(streamingApi.startPlayback).mockResolvedValue({ ...SESSION, sessionToken: 'tok-pb' });
   vi.mocked(streamingApi.stopLive).mockResolvedValue({ success: true });
   vi.mocked(streamingApi.mySessions).mockResolvedValue({ data: [], limit: 4 });
+  useAuthStore.setState({ accessToken: 'access-1' });
 });
 
 afterEach(() => {
@@ -564,6 +565,31 @@ describe('StreamPlayer — remaining edges', () => {
     } finally {
       useAuthStore.setState({ accessToken: null });
     }
+  });
+
+  it.each([
+    ['before', ['status', 'player']],
+    ['after', ['player', 'status']],
+  ])('keeps the reason given by the server when it arrives %s the player notices the video is gone', async (_order, events) => {
+    withMediaSource();
+    hls.FakeHls.isSupported.mockReturnValue(true);
+    renderPlayer();
+    await screen.findByLabelText('ภาพสดจากกล้อง');
+    await waitFor(() => expect(hls.FakeHls.latest).not.toBeNull());
+    const happen: Record<string, () => void> = {
+      status: () => realtime.listeners.get('stream:status')?.({
+        sessionToken: SESSION.sessionToken,
+        deviceId: SESSION.device.id,
+        status: STREAM_STATUS.ENDED,
+        endReason: STREAM_END_REASON.POLICY_DISABLED,
+      }),
+      player: () => hls.FakeHls.latest?.emit('hlsError', { fatal: true, details: 'levelLoadError' }),
+    };
+
+    for (const event of events) act(() => happen[event]!());
+
+    expect(screen.getByText('ผู้ดูแลระบบปิดสิทธิ์ดูภาพของบทบาทคุณ จอนี้จึงถูกปิด')).toBeInTheDocument();
+    expect(screen.queryByText(/levelLoadError/)).toBeNull();
   });
 
   it('ignores status events of other sessions and statuses other than ended', async () => {

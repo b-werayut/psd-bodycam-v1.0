@@ -35,6 +35,8 @@ const view = (status: number, extra: Partial<EvidenceExportView> = {}): Evidence
   endAt: '',
   expiresAt: null,
   errorMessage: null,
+  mediaSeconds: null,
+  incomplete: false,
   ...extra,
 });
 const READY = view(3, {
@@ -289,6 +291,26 @@ describe('EvidencePage download', () => {
     expect(await screen.findByText('พร้อมดาวน์โหลด')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: DOWNLOAD_LABEL })).toBeNull();
     expect(screen.getByText('ไม่มีสิทธิ์ดาวน์โหลดไฟล์')).toBeInTheDocument();
+  });
+
+  it('exports a short file again with the range that was confirmed', async () => {
+    const short = view(3, {
+      fileName: 'evidence_CAM-1_20261125-100000.mp4', fileSizeBytes: '1048576',
+      startAt: new Date(`${DAY}T10:00:00+07:00`).toISOString(), endAt: new Date(`${DAY}T10:30:00+07:00`).toISOString(),
+      mediaSeconds: 95, incomplete: true,
+    });
+    vi.mocked(evidenceExportsApi.request).mockResolvedValueOnce(short).mockResolvedValueOnce(view(1, { id: '8' }));
+    await renderPage();
+    setRange('10:00:00', '10:30:00');
+    fireEvent.click(exportButton()!);
+    confirmExport();
+    const status = await screen.findByRole('region', { name: 'สถานะดาวน์โหลด MP4' });
+    expect(await within(status).findByText(/1:35.*30:00/)).toBeInTheDocument();
+    expect(within(status).getByRole('button', { name: /^ดาวน์โหลด .*\.mp4/ })).toBeEnabled();
+    await userEvent.click(within(status).getByRole('button', { name: 'ส่งออกอีกครั้ง' }));
+    confirmExport();
+    expect(await within(status).findByText('รอคิว')).toBeInTheDocument();
+    expect(vi.mocked(evidenceExportsApi.request).mock.calls[1]).toEqual(vi.mocked(evidenceExportsApi.request).mock.calls[0]);
   });
 
   it('shows the failure message and retries with a new request', async () => {

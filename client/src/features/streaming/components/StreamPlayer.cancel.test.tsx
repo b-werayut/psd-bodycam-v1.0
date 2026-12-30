@@ -5,6 +5,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
+import { useAuthStore } from '@/stores/authStore';
 import { streamingApi, type LiveSession } from '../streaming.api';
 import { StreamPlayer } from './StreamPlayer';
 
@@ -61,6 +62,7 @@ afterEach(() => {
 describe('StreamPlayer closed while hls.js is still loading', () => {
   it('does not create a player for a screen that is already gone', async () => {
     window.localStorage.setItem('bodycam.language', 'th');
+    useAuthStore.setState({ accessToken: 'access-1' });
     vi.stubGlobal('MediaSource', class {});
     vi.mocked(streamingApi.startLive).mockResolvedValue(SESSION);
     vi.mocked(streamingApi.stopLive).mockResolvedValue({ success: true });

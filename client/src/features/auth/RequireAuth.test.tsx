@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +43,7 @@ function renderAt(entry: string) {
 describe('RequireAuth', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    useAuthStore.setState({ accessToken: null, user: null });
+    useAuthStore.setState(useAuthStore.getInitialState());
     vi.mocked(refreshSession).mockResolvedValue({ kind: 'unauthenticated' });
   });
 
@@ -56,6 +56,33 @@ describe('RequireAuth', () => {
 
     expect(await screen.findByText('at:/login|null')).toBeInTheDocument();
     expect(refreshSession).toHaveBeenCalled();
+  });
+
+  it('tells /login that the user signed out, so it does not restore the session being ended', async () => {
+    useAuthStore.setState({ accessToken: 'token' });
+    renderAt('/users');
+
+    act(() => useAuthStore.getState().clear());
+
+    expect(await screen.findByText('at:/login|{"signedOut":true}')).toBeInTheDocument();
+    expect(refreshSession).not.toHaveBeenCalled();
+  });
+
+  it('does not restore the session on a page opened after the user signed out', async () => {
+    useAuthStore.getState().clear();
+    renderAt('/users');
+
+    expect(await screen.findByText('at:/login|{"signedOut":true}')).toBeInTheDocument();
+    expect(refreshSession).not.toHaveBeenCalled();
+  });
+
+  it('a session the server ended goes to /login with empty router state', async () => {
+    useAuthStore.setState({ accessToken: 'token' });
+    renderAt('/users');
+
+    act(() => useAuthStore.getState().clear({ key: 'auth.sessionExpired' }));
+
+    expect(await screen.findByText('at:/login|null')).toBeInTheDocument();
   });
 
   it('does not refresh while the URL carries the Azure redirect response, and forwards it to /login', async () => {

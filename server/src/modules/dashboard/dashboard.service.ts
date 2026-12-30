@@ -34,15 +34,14 @@ export type DashboardOverview = {
 const USAGE_DAYS = 7;
 const TOP_CAMERAS = 5;
 const RETIRED = 4;
-const CACHE_TTL_MS = 5000;
+const SHARE_MS = 2000;
 
 const WORK_ORDER_STATUS = { OPEN: 1, CLOSED: 2, CANCELLED: 3, PLANNED: 6 } as const;
 
 @Injectable()
 export class DashboardService {
   private readonly logger = new Logger(DashboardService.name);
-  private inflight: Promise<DashboardOverview> | null = null;
-  private cached: { at: number; value: DashboardOverview } | null = null;
+  private latest: { startedAt: number; overview: Promise<DashboardOverview> } | null = null;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
@@ -50,23 +49,18 @@ export class DashboardService {
   ) {}
 
   clearCache(): void {
-    this.cached = null;
-    this.inflight = null;
+    this.latest = null;
   }
 
   overview(): Promise<DashboardOverview> {
-    if (this.cached && Date.now() - this.cached.at < CACHE_TTL_MS) return Promise.resolve(this.cached.value);
-    if (this.inflight) return this.inflight;
-    const run: Promise<DashboardOverview> = this.compute()
-      .then((value) => {
-        if (this.inflight === run) this.cached = { at: Date.now(), value };
-        return value;
-      })
-      .finally(() => {
-        if (this.inflight === run) this.inflight = null;
-      });
-    this.inflight = run;
-    return run;
+    const startedAt = Date.now();
+    if (this.latest && startedAt - this.latest.startedAt < SHARE_MS) return this.latest.overview;
+    const run = { startedAt, overview: this.compute() };
+    this.latest = run;
+    run.overview.catch(() => {
+      if (this.latest === run) this.latest = null;
+    });
+    return run.overview;
   }
 
   private async compute(): Promise<DashboardOverview> {

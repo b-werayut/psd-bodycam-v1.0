@@ -3,10 +3,12 @@ import supertest from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../../common/auth/password';
 import { NOTIFICATION_PUSH_QUEUE } from '../../../common/queue/queue.module';
-import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../../test/int-helpers';
+import { accountLock, bootHttpContext, createTestUsers, dropTestUsers, queuedBehind, type HttpContext } from '../../../test/int-helpers';
 import { deviceBody, mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../../test/mobile-session';
 import { streamUrlKey } from '../../streaming/url-seal';
-import { openAuthCode } from './auth-code';
+import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS, openAuthCode } from './auth-code';
+import { AuthCodeRequestsService } from './auth-code-requests.service';
+import { PASSWORD_RESET_CODE_TTL_MS } from './limits';
 
 const PREFIX = 't7r_';
 const PASSWORD = 'Test@12345';
@@ -192,6 +194,30 @@ describe('password reset by the team leader', () => {
 
     const again = await verify(body.requestId, b.device.installationId, code, 'Another@Pass2026');
     expect([again.status, again.body.code]).toEqual([400, 'CODE_INVALID']);
+  });
+
+  it('a code checked while a newer one is being issued answers CODE_INVALID and leaves the newer one open', async () => {
+    const b = await bind();
+    const { body } = await request(b.device.installationId);
+    const code = await sentCode(body.requestId);
+
+    const [checked] = await queuedBehind(
+      ctx,
+      accountLock(leaderId),
+      [() => verify(body.requestId, b.device.installationId, code)],
+      (tx) =>
+        ctx.app.get(AuthCodeRequestsService).open(tx, {
+          userId: leaderId,
+          purpose: AUTH_CODE_PURPOSE.PASSWORD_RESET,
+          installationId: b.device.installationId,
+          status: AUTH_CODE_STATUS.CODE_SENT,
+          codeTtlMs: PASSWORD_RESET_CODE_TTL_MS,
+        }),
+    );
+
+    expect([checked.status, checked.body.code]).toEqual([400, 'CODE_INVALID']);
+    const rows = await ctx.sql`select "Status" from "AuthCodeRequests" where "UserId" = ${leaderId} order by "Id"`;
+    expect(rows.map((r) => r.Status)).toEqual([AUTH_CODE_STATUS.SUPERSEDED, AUTH_CODE_STATUS.CODE_SENT]);
   });
 
   it('fourth request within an hour answers CODE_RATE_LIMITED', async () => {

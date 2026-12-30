@@ -5,6 +5,7 @@ export { DataTableFrame } from './DataTableFrame';
 export { DataToolbar } from './DataToolbar';
 export { EntitySummary } from './EntitySummary';
 export { MetricSummary } from './MetricSummary';
+export { OptionsLoadError } from './OptionsLoadError';
 export { PageHeader } from './PageHeader';
 export { RowActionItem, RowActionsMenu } from './RowActionsMenu';
 export { StatusBadge, type StatusTone } from './StatusBadge';

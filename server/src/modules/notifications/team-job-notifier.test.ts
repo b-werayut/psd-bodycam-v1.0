@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DrizzleTx } from '../../db/db.types';
-import { Users, WorkOrders } from '../../db/schema';
+import { RolePermissions, Users, WorkOrders } from '../../db/schema';
 import type { WorkOrderChange } from '../work-orders/work-order-writer.service';
 import { TeamJobNotifier } from './team-job-notifier';
 
@@ -18,6 +18,7 @@ const queryResult = (rows: unknown[]): unknown => {
 describe('TeamJobNotifier', () => {
   it('records nothing when the new work order can no longer be read', async () => {
     const rowsByTable = new Map<unknown, unknown[]>([
+      [RolePermissions, [{ roleId: 5n }]],
       [Users, [{ id: 31n }]],
       [WorkOrders, []],
     ]);

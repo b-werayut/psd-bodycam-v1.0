@@ -138,7 +138,8 @@ export function HistoryPage({ viewSwitch = false }: { viewSwitch?: boolean } = {
     if (!order.workWindow) return null;
     const from = Math.max(Date.parse(order.workWindow.from), earliest.getTime());
     const to = Math.min(order.workWindow.to ? Date.parse(order.workWindow.to) : now.getTime(), now.getTime());
-    return to > from ? { from: new Date(from).toISOString(), to: new Date(to).toISOString() } : null;
+    const range = windowOfFields(rangeFieldsOf({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }));
+    return range && range.to > range.from ? range : null;
   };
   const availableWorkOrders = (cameraWorkOrders.data ?? []).flatMap((order) => {
     if (!order.cameras.some((camera) => camera.deviceId === query.deviceId)) return [];

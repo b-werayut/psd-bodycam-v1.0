@@ -190,7 +190,7 @@ function endedOtherThanStatusUnknownAt(session: SessionRow, at: Date): boolean {
 function checkNoOverlap(sessions: SessionRow[]): Violation[] {
   const violations: Violation[] = [];
   for (let i = 1; i < sessions.length; i++) {
-    const earlier = sessions.slice(0, i).reduce((latest, s) => (endMs(s) > endMs(latest) ? s : latest));
+    const earlier = sessions.slice(1, i).reduce((latest, s) => (endMs(s) > endMs(latest) ? s : latest), itemAt(sessions, 0));
     const later = itemAt(sessions, i);
     if (later.startedAt.getTime() < endMs(earlier)) {
       const openBoth = earlier.endedAt === null && later.endedAt === null;

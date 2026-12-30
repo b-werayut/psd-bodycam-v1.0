@@ -209,6 +209,24 @@ describe('DevicesPage', () => {
     expect(fallback).toHaveTextContent('DSS ไม่ตอบ แสดงสถานะล่าสุดในระบบ');
   });
 
+  it('shows how old the statuses are and says so while refreshing keeps failing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      signIn(['devices:read']);
+      renderPage();
+      await screen.findByText('BC-001');
+      expect(screen.queryByText('อัปเดตสถานะกล้องไม่สำเร็จ แสดงข้อมูลล่าสุดที่มี')).not.toBeInTheDocument();
+      vi.mocked(devicesApi.all).mockRejectedValue(apiError(503, { code: 'SERVICE_UNAVAILABLE', message: 'ระบบยังไม่พร้อม' }));
+
+      await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+
+      expect(tableRows()[0]).toHaveTextContent('สถานะเมื่อ 5 นาทีที่แล้ว');
+      expect(screen.getByText('อัปเดตสถานะกล้องไม่สำเร็จ แสดงข้อมูลล่าสุดที่มี')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hides sync without org:manage', async () => {
     signIn(['devices:read']);
     renderPage();

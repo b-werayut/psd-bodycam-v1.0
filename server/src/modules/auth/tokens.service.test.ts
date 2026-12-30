@@ -42,6 +42,7 @@ it('rejects a refresh token deleted between lookup and locking without issuing a
   const insert = vi.fn();
   const select = vi.fn()
     .mockReturnValueOnce(queryResult([{ Id: 7n, UserId: 31n, SsoVersion: null }]))
+    .mockReturnValueOnce(queryResult([{ id: 31n }]))
     .mockReturnValueOnce(queryResult([]));
   const tx = { select, insert };
   const db = { transaction: (run: (executor: unknown) => Promise<unknown>) => run(tx) };

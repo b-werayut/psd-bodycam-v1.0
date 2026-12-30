@@ -12,6 +12,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Permissions, RolePermissions, Roles } from '../../db/schema';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { assertGrantablePermissions, canSeeUser } from './admin-protection';
 import type { RoleId } from '../../db/ids';
 
@@ -19,7 +20,10 @@ const notFound = () => new AppException(404, 'NOT_FOUND', 'ไม่พบบท
 
 @Injectable()
 export class RolesService {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: DrizzleDB,
+    private readonly realtime: RealtimeGateway,
+  ) {}
 
   async list(actor: AuthUser) {
     const rows = await this.db
@@ -52,6 +56,7 @@ export class RolesService {
     assertGrantablePermissions(role.Code, codes);
 
     await this.db.transaction(async (tx) => {
+      await tx.select({ Id: Roles.Id }).from(Roles).where(eq(Roles.Id, roleId)).for('update');
       await tx.delete(RolePermissions).where(eq(RolePermissions.RoleId, roleId));
       if (!codes.length) return;
       const permissionRows = await tx
@@ -60,6 +65,7 @@ export class RolesService {
         .where(inArray(Permissions.Code, codes));
       await tx.insert(RolePermissions).values(permissionRows.map((p) => ({ RoleId: roleId, PermissionId: p.Id })));
     });
+    this.realtime.dropRoleSockets(role.Code);
     const data = await this.grants(roleId);
     return { data, total: data.length };
   }

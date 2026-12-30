@@ -21,7 +21,7 @@ const REQUEST_FAILED = translate('th', 'evidence.download.requestFailed');
 const TICKET_FAILED = translate('th', 'evidence.download.ticketFailed');
 const view = (status: number, extra: Partial<EvidenceExportView> = {}): EvidenceExportView => ({
   id: '7', status, progress: 0, fileName: null, fileSizeBytes: null,
-  startAt: RANGE.startAt, endAt: RANGE.endAt, expiresAt: null, errorMessage: null, ...extra,
+  startAt: RANGE.startAt, endAt: RANGE.endAt, expiresAt: null, errorMessage: null, mediaSeconds: null, incomplete: false, ...extra,
 });
 const wrapper = ({ children }: { children: ReactNode }) => <LanguageProvider>{children}</LanguageProvider>;
 const renderDownload = () => renderHook(() => useEvidenceDownload('a.mp4'), { wrapper });

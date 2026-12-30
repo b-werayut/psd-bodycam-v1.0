@@ -10,6 +10,7 @@ export type RetentionCutoffs = {
   alerts: Date;
   notifications: Date;
   authCodeRequests: Date;
+  refreshTokens: Date;
   inbox: Date;
   callLogs: Date;
 };
@@ -63,6 +64,7 @@ export function retentionCutoffs(now: Date): RetentionCutoffs {
     alerts: daysAgo(now, 90),
     notifications: daysAgo(now, 90),
     authCodeRequests: daysAgo(now, 30),
+    refreshTokens: daysAgo(now, 30),
     inbox: daysAgo(now, 30),
     callLogs: daysAgo(now, 30),
   };

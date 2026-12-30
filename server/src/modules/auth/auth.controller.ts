@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs
 import { ApiBearerAuth, ApiExtraModels, ApiHeader, ApiNoContentResponse, ApiOkResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Audit } from '../../common/audit/audit.decorator';
+import { bearerToken } from '../../common/auth/access-token';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { LoginOnly } from '../../common/auth/login-only.decorator';
@@ -102,6 +103,7 @@ export class AuthController {
   @ApiNoContentResponse()
   async logout(@Req() req: Request, @Body() _dto: RefreshDto, @Res({ passthrough: true }) res: Response): Promise<void> {
     const source = readRefreshToken(req);
+    if (source?.mode === 'cookie' && (await this.auth.isSessionOfAnotherAccount(source.raw, bearerToken(req.headers)))) return;
     await this.auth.logout(source?.raw);
     if (source?.mode === 'body') return;
     this.clearRefreshCookie(res);
@@ -109,7 +111,7 @@ export class AuthController {
 
   @LoginOnly()
   @Get('me')
-  @TeamScoped()
+  @TeamScoped('any')
   @ApiBearerAuth()
   @ApiOkResponse({ type: AuthUserDto })
   @ApiErrorResponses({ 401: 'UNAUTHORIZED' })
@@ -119,7 +121,7 @@ export class AuthController {
 
   @LoginOnly()
   @Post('change-password')
-  @TeamScoped()
+  @TeamScoped('any')
   @Audit('CHANGE_PASSWORD', 'Users')
   @HttpCode(204)
   @ApiBearerAuth()

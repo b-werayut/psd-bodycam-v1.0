@@ -26,7 +26,7 @@ import {
   streamingApi,
   type LiveSession,
 } from '../streaming.api';
-import { settlePendingStops, stopStream, stopStreamOnPageHide } from '../streamStops';
+import { forgetStream, settlePendingStops, stopStream, stopStreamOnPageHide, trackStream } from '../streamStops';
 
 export function StreamPlayer({
   device,
@@ -108,6 +108,7 @@ export function StreamPlayer({
         : streamingApi.startLive({ DeviceCode: device.deviceCode });
     },
     onSuccess: (data) => {
+      trackStream(data.sessionToken);
       if (!mounted.current) {
         void stopStream(data.sessionToken);
         return;
@@ -171,6 +172,7 @@ export function StreamPlayer({
     return subscribe('stream:status', (event) => {
       if (event.sessionToken !== session.sessionToken) return;
       if (event.status !== STREAM_STATUS.ENDED) return;
+      forgetStream(event.sessionToken);
       tokenRef.current = null;
       setEnded(true);
       setPlaybackError(
@@ -194,8 +196,9 @@ export function StreamPlayer({
 
     let player: HlsType | null = null;
     let cancelled = false;
-    const onNativeError = () =>
-      setPlaybackError(playbackErrorText(t('streaming.playbackFailed'), video.error?.message));
+    const failWith = (detail: string | undefined) =>
+      setPlaybackError((shown) => shown ?? playbackErrorText(t('streaming.playbackFailed'), detail));
+    const onNativeError = () => failWith(video.error?.message);
 
     void (async () => {
       const Hls = hasMediaSource(window) ? (await import('hls.js')).default : null;
@@ -218,9 +221,7 @@ export function StreamPlayer({
 
       player = new Hls({ enableWorker: true });
       player.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          setPlaybackError(playbackErrorText(t('streaming.playbackFailed'), data.details));
-        }
+        if (data.fatal) failWith(data.details);
       });
       player.on(Hls.Events.MANIFEST_PARSED, () => {
         void video.play().catch(() => undefined);

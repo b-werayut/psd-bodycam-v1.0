@@ -226,6 +226,7 @@ export const RefreshTokens = pgTable(
   (t) => [
     index('IX_RefreshTokens_User').on(t.UserId, t.ExpiresAt),
     index('IX_RefreshTokens_UserDevice').on(t.UserDeviceId),
+    index('IX_RefreshTokens_ReplacedBy').on(t.ReplacedByTokenId).where(sql`${t.ReplacedByTokenId} is not null`),
   ],
 );
 

@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 
 import { actionToast } from '@/components/ui/action-toast';
+import { stopOpenStreams } from '@/features/streaming/streamStops';
 import { useLanguage } from '@/i18n/useLanguage';
 import { resetRefreshState, waitForPendingRefresh } from '@/lib/apiClient';
 import { resetQueryCache } from '@/lib/queryClient';
@@ -25,6 +26,7 @@ export function useLogout(): () => void {
 
     const pendingRefresh = waitForPendingRefresh();
 
+    stopOpenStreams();
     clear();
     resetRefreshState();
     resetQueryCache();

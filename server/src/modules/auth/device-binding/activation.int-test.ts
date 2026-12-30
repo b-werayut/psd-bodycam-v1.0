@@ -1,12 +1,15 @@
 import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  accountLock,
   bearerFor,
   bootHttpContext,
   createTestUsers,
   dropTestUsers,
   eventually,
+  queuedBehind,
   recordingGateway,
+  withOneFreeConnection,
   type HttpContext,
 } from '../../../test/int-helpers';
 import { hashPassword } from '../../../common/auth/password';
@@ -16,7 +19,8 @@ import { bindDevice, deviceBody, TEST_PIN, testDevice, type TestDevice } from '.
 import type { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { streamUrlKey } from '../../streaming/url-seal';
 import { ActivationRequestPublisher } from './activation-request.publisher';
-import { openAuthCode } from './auth-code';
+import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS, openAuthCode } from './auth-code';
+import { AuthCodeRequestsService } from './auth-code-requests.service';
 
 const PREFIX = 't8a_';
 const PASSWORD = 'Test@12345';
@@ -156,6 +160,12 @@ describe('first activation from the app', () => {
   it('request with an unknown employee code answers SELF_SERVICE_INVALID', async () => {
     const r = await askActivation(testDevice(), { employeeCode: 'NOBODY-1' });
     expect([r.status, r.body.code]).toEqual([400, 'SELF_SERVICE_INVALID']);
+  });
+
+  it('request needs only one free database connection, so many at once cannot block the whole API', async () => {
+    const r = await withOneFreeConnection(ctx, () => askActivation(testDevice()).timeout(5_000));
+
+    expect(r.status).toBe(200);
   });
 
   it('status from another installation answers NOT_FOUND', async () => {
@@ -299,6 +309,28 @@ describe('first activation from the app', () => {
     await ctx.sql`update "Users" set "PasswordHash" = 'set-elsewhere' where "Id" = ${leaderId}`;
     const r = await approve(requestId);
     expect([r.status, r.body.code]).toEqual([409, 'ACTIVATION_REQUEST_STATE_CONFLICT']);
+  });
+
+  it('a resend that meets a new request of the same account answers 409 and leaves the new one open', async () => {
+    const { device, requestId } = await requested();
+    await approve(requestId);
+
+    const [resent] = await queuedBehind(
+      ctx,
+      accountLock(leaderId),
+      [() => http.post(`/api/auth/activation/${requestId}/resend`).send({ installationId: device.installationId })],
+      (tx) =>
+        ctx.app.get(AuthCodeRequestsService).open(tx, {
+          userId: leaderId,
+          purpose: AUTH_CODE_PURPOSE.ACTIVATION,
+          installationId: testDevice().installationId,
+          status: AUTH_CODE_STATUS.PENDING_APPROVAL,
+        }),
+    );
+
+    expect([resent.status, resent.body.code]).toEqual([409, 'ACTIVATION_REQUEST_STATE_CONFLICT']);
+    const rows = await ctx.sql`select "Status" from "AuthCodeRequests" where "UserId" = ${leaderId} order by "Id"`;
+    expect(rows.map((r) => r.Status)).toEqual([AUTH_CODE_STATUS.SUPERSEDED, AUTH_CODE_STATUS.PENDING_APPROVAL]);
   });
 
   it('resend from another installation answers NOT_FOUND', async () => {

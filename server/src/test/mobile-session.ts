@@ -66,3 +66,13 @@ export async function mobileSignIn(
   }
   return bindDevice(http, login.body.bindingTicket, device, extra);
 }
+
+export async function phoneBearerFor(
+  http: ReturnType<typeof supertest>,
+  username: string,
+  password: string,
+): Promise<string> {
+  const session = await mobileSignIn(http, username, password);
+  if (session.status !== 200) throw new Error(`device binding failed: ${session.status} ${JSON.stringify(session.body)}`);
+  return `Bearer ${session.body.accessToken as string}`;
+}

@@ -93,6 +93,8 @@ export const evidence = {
   'evidence.download.queued': 'รอคิว',
   'evidence.download.processing': 'กำลังแปลงไฟล์ {n}%',
   'evidence.download.ready': 'พร้อมดาวน์โหลด',
+  'evidence.download.incomplete':
+    'ไฟล์นี้มีวิดีโอ {got} จากช่วงที่เลือก {asked} กล้องอาจไม่ได้บันทึกบางช่วง ถ้าคิดว่าควรได้มากกว่านี้ ให้ส่งออกอีกครั้ง',
   'evidence.download.file': 'ดาวน์โหลด {name}',
   'evidence.download.noPermission': 'ไม่มีสิทธิ์ดาวน์โหลดไฟล์',
   'evidence.download.failed': 'ล้มเหลว',

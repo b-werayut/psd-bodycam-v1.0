@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, type SQL } from 'drizzle-orm';
 import { devicePinLocked, deviceSessionRevoked, deviceSessionState } from '../../common/auth/device-session';
 import { ssoSessionActive } from '../../common/auth/sso-session';
 import { AppException } from '../../common/errors/app-exception';
 import { refreshTtlMs, resolveRefreshTtl } from '../../common/config/refresh-ttl';
 import { DRIZZLE } from '../../db/db.constants';
-import type { DrizzleDB, DrizzleExecutor } from '../../db/db.types';
+import type { DrizzleDB, DrizzleExecutor, DrizzleTx } from '../../db/db.types';
 import { RefreshTokens, UserDevices, Users } from '../../db/schema';
+import { endWebStreams, type StreamSessionRow } from '../streaming/stream-session';
 import { refreshTokenState } from './refresh-reuse';
 import { firstRow } from '../../common/validation/present';
 import type { UserDeviceId, UserId } from '../../db/ids';
@@ -44,7 +45,7 @@ export class TokensService {
       await executor.insert(RefreshTokens).values(values);
     } else {
       await executor.transaction(async (tx) => {
-        if (!(await ssoSessionActive(tx, userId, ssoVersion, true))) throw invalid();
+        if (!(await ssoSessionActive(tx, userId, ssoVersion))) throw invalid();
         await tx.insert(RefreshTokens).values(values);
       });
     }
@@ -55,12 +56,10 @@ export class TokensService {
     const outcome = await this.db.transaction(async (tx) => {
       const [candidate] = await tx.select({ Id: RefreshTokens.Id, UserId: RefreshTokens.UserId, SsoVersion: RefreshTokens.SsoVersion, UserDeviceId: RefreshTokens.UserDeviceId })
         .from(RefreshTokens).where(eq(RefreshTokens.TokenHash, hashToken(raw))).limit(1);
-      if (!candidate || !(await ssoSessionActive(tx, candidate.UserId, candidate.SsoVersion, true))) {
+      if (!candidate || !(await ssoSessionActive(tx, candidate.UserId, candidate.SsoVersion))) {
         return { kind: 'invalid' as const };
       }
-      if (candidate.UserDeviceId != null) {
-        await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, candidate.UserId)).for('share');
-      }
+      await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, candidate.UserId)).for('share');
       const device = candidate.UserDeviceId != null
         ? await deviceSessionState(tx, candidate.UserId, candidate.UserDeviceId, undefined, true)
         : null;
@@ -127,7 +126,7 @@ export class TokensService {
       case 'race':
         throw new AppException(401, 'REFRESH_RACE', 'session ถูกต่ออายุจากอีกแท็บพร้อมกัน ลองใหม่');
       case 'reuse':
-        await this.revokeAllForUser(outcome.userId);
+        await this.db.transaction((tx) => this.revokeAllForUser(outcome.userId, tx));
         this.logger.warn(`Refresh token reused by user ${outcome.userId}, revoking all of the user's sessions`);
         throw invalid('ตรวจพบการใช้ session ซ้ำ ระบบยกเลิกการเข้าสู่ระบบทั้งหมดของบัญชีนี้ ให้เข้าสู่ระบบใหม่');
       case 'invalid':
@@ -135,20 +134,25 @@ export class TokensService {
     }
   }
 
-  async revoke(
-    raw: string,
-    executor: DrizzleExecutor = this.db,
-  ): Promise<{ userId: UserId; userDeviceId: UserDeviceId | null } | null> {
-    const [row] = await executor
-      .update(RefreshTokens)
-      .set({ RevokedAt: new Date() })
-      .where(and(eq(RefreshTokens.TokenHash, hashToken(raw)), isNull(RefreshTokens.RevokedAt)))
-      .returning({ userId: RefreshTokens.UserId, userDeviceId: RefreshTokens.UserDeviceId });
-    return row ?? null;
+  async ownerOf(raw: string): Promise<UserId | null> {
+    const [row] = await this.db
+      .select({ userId: RefreshTokens.UserId })
+      .from(RefreshTokens)
+      .where(eq(RefreshTokens.TokenHash, hashToken(raw)));
+    return row?.userId ?? null;
   }
 
-  async revokeAllForUser(userId: UserId, executor: DrizzleExecutor = this.db, keepRaw?: string): Promise<number> {
-    const rows = await executor
+  async endSession(raw: string, tx: DrizzleTx): Promise<{ userId: UserId; userDeviceId: UserDeviceId | null } | null> {
+    let token = await lockToken(tx, eq(RefreshTokens.TokenHash, hashToken(raw)));
+    while (token && token.replacedBy !== null) token = await lockToken(tx, eq(RefreshTokens.Id, token.replacedBy));
+    if (!token || token.revokedAt) return null;
+    await tx.update(RefreshTokens).set({ RevokedAt: new Date() }).where(eq(RefreshTokens.Id, token.id));
+    return { userId: token.userId, userDeviceId: token.userDeviceId };
+  }
+
+  async revokeAllForUser(userId: UserId, tx: DrizzleTx, keepRaw?: string): Promise<number> {
+    await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, userId)).for('no key update');
+    const rows = await tx
       .update(RefreshTokens)
       .set({ RevokedAt: new Date() })
       .where(
@@ -159,13 +163,30 @@ export class TokensService {
         ),
       )
       .returning({ Id: RefreshTokens.Id });
+    await endWebStreams(tx, userId);
     return rows.length;
   }
 
-  async revokeSsoForUser(userId: UserId, executor: DrizzleExecutor): Promise<void> {
+  async revokeSsoForUser(userId: UserId, executor: DrizzleExecutor): Promise<StreamSessionRow[]> {
     await executor.update(RefreshTokens).set({ RevokedAt: new Date() })
       .where(and(eq(RefreshTokens.UserId, userId), isNotNull(RefreshTokens.SsoVersion), isNull(RefreshTokens.RevokedAt)));
+    return endWebStreams(executor, userId);
   }
+}
+
+async function lockToken(tx: DrizzleTx, which: SQL) {
+  const [token] = await tx
+    .select({
+      id: RefreshTokens.Id,
+      userId: RefreshTokens.UserId,
+      userDeviceId: RefreshTokens.UserDeviceId,
+      revokedAt: RefreshTokens.RevokedAt,
+      replacedBy: RefreshTokens.ReplacedByTokenId,
+    })
+    .from(RefreshTokens)
+    .where(which)
+    .for('update');
+  return token;
 }
 
 function newRawToken(): string {

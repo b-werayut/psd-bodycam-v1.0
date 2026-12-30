@@ -5,8 +5,9 @@ import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
 import { paged, type Paged } from '../../common/http/paged';
-import { gpsExportJobId, type GpsExportJob } from '../../common/queue/queue.constants';
+import { ENQUEUE_LIMIT_MS, gpsExportJobId, type GpsExportJob } from '../../common/queue/queue.constants';
 import { GPS_EXPORT_QUEUE } from '../../common/queue/queue.module';
+import { withinTime } from '../../common/time-limit';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, GpsExports } from '../../db/schema';
@@ -145,7 +146,7 @@ export class GpsExportService {
   private async enqueue(id: GpsExportId): Promise<void> {
     try {
       if (!this.queue) throw new Error('queue not configured because REDIS_URL is missing');
-      await this.queue.add('export', { exportId: String(id) }, { jobId: gpsExportJobId(id) });
+      await withinTime(ENQUEUE_LIMIT_MS, this.queue.add('export', { exportId: String(id) }, { jobId: gpsExportJobId(id) }));
     } catch (error) {
       this.logger.warn(`Failed to enqueue GPS export ${id}: ${error instanceof Error ? error.message : 'unknown error'}`);
     }

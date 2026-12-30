@@ -130,11 +130,12 @@ worker เดิม: เพิ่ม `env` ใน manifest
 จุดที่พลาดง่าย
 - **ทุก role ต้องมี Deployment เสมอ** ระบบไม่เตือนถ้าขาด: ขาด `tracking` = สถานะกล้อง / แผนที่ / session หยุด · ขาด `integration` = ใบงานค้าง `Pending` ใน inbox (ไม่หาย ทำต่อเมื่อ role กลับมา) · ขาด `media` = export ค้าง `Queued`
 - **pod ที่รัน `media` ต้อง mount PVC ตัวเดียวกับ api** ไม่งั้นไฟล์ MP4 อยู่ในดิสก์ของ worker ที่ api มองไม่เห็น ⇒ ดาวน์โหลดได้ 404 `EXPORT_EXPIRED`
-- **image tag**: pipeline ของ backend อัปเดต tag ใน gitops ให้ Deployment ที่มันรู้จักเท่านั้น ⇒ `worker-media` ต้องใช้ค่า tag เดียวกับ api (เช่นอ้าง values key เดียวกัน) ไม่งั้นค้าง image เก่า แล้ว boot ไม่ผ่านเมื่อ migration ใหม่ลงแล้ว
+- **image tag**: pipeline ของ backend อัปเดต tag ใน gitops ให้ Deployment ที่มันรู้จักเท่านั้น ⇒ `worker-media` ต้องใช้ค่า tag เดียวกับ api (เช่นอ้าง values key เดียวกัน) ไม่งั้นค้าง image เก่า · image เก่ายัง boot ได้เมื่อ DB ใหม่กว่า (มีแค่ log เตือน) แต่คำสั่งที่อ่านตารางหรือคอลัมน์ที่ migration ใหม่ลบไปแล้วจะล้มเหลว (§7.1)
 - **label / selector** ของ `worker-media` ต้องไม่ซ้ำกับ worker เดิม (copy มาแล้วลืมเปลี่ยน ⇒ สอง Deployment แย่ง pod กัน)
 - **env** ทุก worker ใช้ชุดเดียวกับ api (worker ทุกตัวโหลด `AppModule` ทั้งก้อน) ต่างกันแค่ `WORKER_ROLES` · ชื่อ role ผิด ⇒ worker ไม่ boot (`WORKER_ROLES has unknown role(s)`)
 - **apply ทั้งสองตัวใน commit เดียว**: ช่วงที่ไม่มี role `media` export ค้าง `Queued` · `worker-media` ส่งงาน `Queued` เข้า queue ใหม่เองตอนเริ่ม
 - **PVC ReadWriteOnce** ใช้ร่วมกับ api ได้เพราะมี node เดียว (Part 9 R16)
+- **`terminationGracePeriodSeconds` ของ worker ต้องไม่ต่ำกว่า 30** (ค่าเริ่มต้นของ Kubernetes): ตอนปิด worker รองานที่กำลังทำได้ไม่เกิน 10 วินาทีแล้วคืน lock · ถ้าถูก kill ก่อน lock ค้างจนหมดอายุ งาน GPS และสถานะกล้องหยุดได้ถึง 5 นาที
 - worker ไม่เปิด port ⇒ ไม่มี HTTP probe · ถ้า migrate เป็น initContainer ของ api: worker อาจ restart สองสามรอบจนกว่า migrate เสร็จ (ตั้งใจ — `DB_MIGRATION_CHECK=enforce`)
 
 ## 4. env ของ api / worker (checklist)
@@ -183,7 +184,7 @@ worker เดิม: เพิ่ม `env` ใน manifest
 - ไม่มี road matching / MinIO / webhook เดิม: `OSRM_*`, `ROAD_MATCH_DRIVER`, `MINIO_*`, `INTEGRATION_WEBHOOK_SECRET`, `INTEGRATION_WEBHOOK_TOKEN`, `WEBHOOK_RATE_LIMIT_PER_MIN`, `UPLOAD_RATE_LIMIT_PER_HOUR`, `MAX_IMAGE_UPLOAD_MB`
 - อื่น ๆ: `STORAGE_DRIVER` (มีแต่ local disk · ไม่อ่านแล้ว), `GPS_POLL_MAX_DEVICES`, `GPS_POLL_TIMEOUT_MS`, `EVIDENCE_EXPORT_WORKER_ENABLED`, `QUEUE_PREFIX`, `LOCK_PREFIX` (ระบบนี้ตั้ง prefix จากชื่อ DB เอง), `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `DATABASE_URL_TEST`
 
-ตรวจชุดค่าก่อน apply ได้บนเครื่อง dev: ใส่ค่าลง shell (ไม่ใช่ไฟล์ที่ commit) แล้วรัน `npm run prod:check` ใน `server/`
+ตรวจชุดค่าก่อน apply ได้บนเครื่อง dev: ใส่ค่าลง shell (ไม่ใช่ไฟล์ที่ commit) แล้วรัน `npm run prod:check` ใน `server/` · ตัวแปรใดยังมีคำว่า `CHANGE_ME` จากไฟล์ตัวอย่าง ผลเป็น `fail` ทุกตัว · api ที่รันด้วย `NODE_ENV=production` ไม่ยอม boot เมื่อ `JWT_ACCESS_SECRET` หรือ `STREAM_URL_SECRET` ยังเป็นค่าตัวอย่าง เพราะคนที่เห็นไฟล์ตัวอย่างจะสร้าง token เข้าระบบเป็นใครก็ได้
 
 ## 5. ลำดับ deploy
 
@@ -240,6 +241,13 @@ $pw = Read-Host 'password' -AsSecureString; [System.Net.NetworkCredential]::new(
 1. gitops: เปลี่ยน image tag ของ `web` / `api` / worker กลับเป็น tag เดิมใน Harbor · env กลับเป็นชุดเดิม (`DATABASE_URL` = DB เดิม) · ลบ Deployment `worker-media` ที่เพิ่มใหม่
 2. ถ้าต้อง build ระบบเดิมใหม่: checkout tag `pre-psd-bodycam` ใน repo บน Azure
 3. DB เดิมยังอยู่ครบ ไม่ต้อง restore · DB ใหม่ไม่ต้องลบ (ระบบเดิมไม่แตะ)
+
+### 7.1 ถอย image ของระบบนี้เอง (DB ใหม่ตัวเดิม)
+
+1. ดูเลข migration ล่าสุดใน DB (`drizzle.__drizzle_migrations`) เทียบกับไฟล์ใน `server/drizzle/` ของ image ที่จะถอยไป
+2. **ห้ามถอยไป image ที่เก่ากว่า `0030_drop_depots`** หลัง migration นี้ลงแล้ว: โค้ดเก่ายังอ่านตาราง `Depots` และคอลัมน์ `DeviceState.IsAtDepot` ⇒ แผนที่และ session กล้องหยุดทำงาน แม้ api / worker boot ผ่าน
+3. ถอยข้าม migration ที่เพิ่มอย่างเดียว (ตาราง คอลัมน์ index ใหม่) ทำได้ · log ตอน boot เตือนว่า DB ใหม่กว่า image เป็นเรื่องปกติในกรณีนี้
+4. ถอย api กับ worker ทุกตัวพร้อมกันให้ใช้ tag เดียวกัน
 
 ## 8. ยังค้าง
 

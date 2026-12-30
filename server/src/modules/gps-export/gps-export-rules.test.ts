@@ -122,6 +122,10 @@ describe('createSheetNamer', () => {
     expect(truncated).toBe('A'.repeat(31));
   });
 
+  it('falls back to the default name when only quotes and spaces are left', () => {
+    expect(createSheetNamer([])("' '")).toBe('กล้อง');
+  });
+
   it('keeps names within 31 characters without forbidden characters', () => {
     const name = createSheetNamer([]);
     for (const wanted of ['[a]:b*c?d/e\\f', 'x'.repeat(100), 'x'.repeat(100)]) {
@@ -171,6 +175,10 @@ describe('gpsExportFileName ascii', () => {
 
   it('drops non-ascii characters from the code', () => {
     expect(gpsExportFileName({ ...span, deviceCodes: ['กล้อง-01'] })).toBe('gps-history_01_20260903-20261203.xlsx');
+  });
+
+  it('leaves no dash or dot at either end of the code', () => {
+    expect(gpsExportFileName({ ...span, deviceCodes: ['.(cam.01).'] })).toBe('gps-history_cam.01_20260903-20261203.xlsx');
   });
 
   it('falls back to the no-code form when nothing safe remains', () => {

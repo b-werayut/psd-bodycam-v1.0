@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import supertest from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyAccessToken } from '../../common/auth/access-token';
 import { hashPassword } from '../../common/auth/password';
-import { bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { Users } from '../../db/schema';
+import {
+  accountLock,
+  bootHttpContext,
+  createTestUsers,
+  dropTestUsers,
+  queuedBehind,
+  withOneFreeConnection,
+  type HttpContext,
+} from '../../test/int-helpers';
 import { mobileSignIn, testDevice, type TestDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { UsersService } from '../users/users.service';
 
 const PREFIX = 't5a_';
 const PASSWORD = 'Test@12345';
@@ -103,6 +114,24 @@ describe('mobile login', () => {
     expect(codes).toEqual(['INVALID_CREDENTIALS', 'INVALID_CREDENTIALS', 'ACCOUNT_LOCKED_TEMPORARY']);
   });
 
+  it('gives no binding ticket when the password changes while it is being checked', async () => {
+    const newHash = await hashPassword('New-Password-1');
+    try {
+      const [late] = await queuedBehind(ctx, accountLock(leaderId), [() => rawLogin(leader)], (tx) =>
+        tx.update(Users).set({ PasswordHash: newHash }).where(eq(Users.Id, leaderId)),
+      );
+      expect([late.status, late.body.code]).toEqual([401, 'INVALID_CREDENTIALS']);
+    } finally {
+      await ctx.sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)} where "Id" = ${leaderId}`;
+    }
+  });
+
+  it('sign-in needs only one free database connection', async () => {
+    const r = await withOneFreeConnection(ctx, () => rawLogin(leader).timeout(5_000));
+
+    expect(r.status).toBe(200);
+  });
+
   it('invalid device payload is 400', async () => {
     const r = await rawLogin(leader, { installationId: 'not-a-uuid', platform: 3, deviceName: 'x' });
     expect(r.status).toBe(400);
@@ -140,6 +169,17 @@ describe('mobile refresh', () => {
 
     expect((await refreshHeader(login.body.refreshToken)).body.code).toBe('REFRESH_INVALID');
     expect((await refreshHeader(next.body.refreshToken)).status).toBe(401);
+  });
+
+  it('a refresh and a cut of every session both finish, and the cut ends the refreshed session', async () => {
+    const session = await mobileLogin(leader);
+
+    const [refreshed, cut] = await queuedBehind<{ status?: number; revokedSessions?: number }>(ctx, accountLock(leaderId), [
+      () => refreshHeader(session.body.refreshToken),
+      () => ctx.app.get(UsersService).cutAllSessions(leaderId, 'test'),
+    ]);
+
+    expect([refreshed.status, cut.revokedSessions]).toEqual([200, 1]);
   });
 
   it('refresh with body refreshToken works', async () => {

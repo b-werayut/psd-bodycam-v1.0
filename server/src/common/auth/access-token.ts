@@ -1,4 +1,7 @@
-import { SignJWT, jwtVerify } from 'jose';
+import type { IncomingHttpHeaders } from 'node:http';
+import { errors, jwtVerify, SignJWT } from 'jose';
+import type { UserId } from '../../db/ids';
+import { isBigIntId } from '../pipes/bigint-id';
 import type { JwtPayload } from './auth-user';
 import { isPermissionCode, isRoleCode } from './permission-catalog';
 import { present } from '../validation/present';
@@ -56,6 +59,24 @@ export async function verifyAccessToken(
     };
   } catch {
     return null;
+  }
+}
+
+export function bearerToken(headers: IncomingHttpHeaders): string | null {
+  const header = headers.authorization;
+  return header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : null;
+}
+
+export async function accessTokenOwner(token: string, env: NodeJS.ProcessEnv = process.env): Promise<UserId | null> {
+  const subject = await signedSubject(token, env);
+  return isBigIntId(subject) ? BigInt(subject) : null;
+}
+
+async function signedSubject(token: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  try {
+    return (await jwtVerify(token, key(env), { algorithms: ['HS256'] })).payload.sub;
+  } catch (error) {
+    return error instanceof errors.JWTExpired ? error.payload.sub : undefined;
   }
 }
 

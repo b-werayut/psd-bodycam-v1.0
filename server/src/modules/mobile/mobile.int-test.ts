@@ -9,6 +9,7 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
+import { phoneBearerFor } from '../../test/mobile-session';
 
 const PREFIX = 'T5M-';
 const USER_PREFIX = 't5m_';
@@ -101,8 +102,8 @@ beforeAll(async () => {
       values (${code}, ${code}, ${`กล้อง ${code}`}, 1) returning "Id"`;
     cams[key] = row.Id as bigint;
   }
-  tokenA = await bearerFor(ctx.http, leadA, PASSWORD);
-  tokenB = await bearerFor(ctx.http, leadB, PASSWORD);
+  tokenA = await phoneBearerFor(ctx.http, leadA, PASSWORD);
+  tokenB = await phoneBearerFor(ctx.http, leadB, PASSWORD);
   operatorToken = await bearerFor(ctx.http, operator, PASSWORD);
 });
 
@@ -185,8 +186,7 @@ describe('GET /api/mobile/me', () => {
       values (${cams.one}, '2097-04-10T02:59:30Z', 13.7563, 100.5018, true)`;
     await setLeaderGrant('tracking:view', false);
     try {
-      const token = await bearerFor(ctx.http, leadA, PASSWORD);
-      const r = await get('/api/mobile/me', token);
+      const r = await get('/api/mobile/me', tokenA);
       expect(r.body.cameras).toMatchObject([{ deviceCode: 'T5M-CAM-1', lastPosition: null }]);
     } finally {
       await setLeaderGrant('tracking:view', true);
@@ -211,8 +211,7 @@ describe('GET /api/mobile/me', () => {
     await setLeaderGrant('devices:read', false);
     try {
       const spy = vi.spyOn(ctx.app.get<DssClient>(DSS_CLIENT), 'listDevices');
-      const token = await bearerFor(ctx.http, leadA, PASSWORD);
-      const r = await get('/api/mobile/me', token);
+      const r = await get('/api/mobile/me', tokenA);
       expect(r.body.cameras).toMatchObject([{ deviceCode: 'T5M-CAM-1', platformState: null, platformStatusFetchedAt: null }]);
       expect(spy).not.toHaveBeenCalled();
     } finally {
@@ -396,8 +395,7 @@ describe('GET /api/mobile/jobs/:id', () => {
     const id = await ingest({ jobId: 'T5M-J15', leaderRef: 'T5M-EMP-A', doNo: 'DO-T5M-S' });
     await setLeaderGrant('booking:read', false);
     try {
-      const token = await bearerFor(ctx.http, leadA, PASSWORD);
-      const r = await get(`/api/mobile/jobs/${id}`, token);
+      const r = await get(`/api/mobile/jobs/${id}`, tokenA);
       expect(r.status).toBe(200);
       expect(r.body.booking).toEqual({
         id: expect.any(String),
@@ -484,8 +482,7 @@ describe('cameras missing from DSS', () => {
     await ctx.sql`update "Devices" set "VendorMissingSince" = now() where "Id" = ${cams.two}`;
     await setLeaderGrant('org:manage', true);
     try {
-      const token = await bearerFor(ctx.http, leadA, PASSWORD);
-      expect(deviceIdsOf((await get('/api/mobile/me', token)).body.cameras)).toEqual([String(cams.one)]);
+      expect(deviceIdsOf((await get('/api/mobile/me', tokenA)).body.cameras)).toEqual([String(cams.one)]);
     } finally {
       await setLeaderGrant('org:manage', false);
     }

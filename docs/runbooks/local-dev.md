@@ -319,6 +319,7 @@ cd server; npm run ci
 |---|---|
 | `password authentication failed for user "bwc"` | role ยังไม่ถูกสร้าง หรือรหัสใน `DATABASE_URL` ไม่ตรง (ข้อ 3, 4) |
 | api / worker ไม่สตาร์ต พร้อม log ว่า migration ค้าง | `npm run db:migrate` · ชั่วคราวตั้ง `DB_MIGRATION_CHECK=warn` ได้ แต่ schema ที่ไม่ตรงจะกลายเป็น 500 |
+| api / worker ไม่สตาร์ต พร้อม log `migrations were skipped` ทั้งที่ migrate ครบแล้ว | ไฟล์ `server/drizzle/*.sql` ขึ้นบรรทัดต่างจากตอนที่ migrate (CRLF กับ LF) hash จึงไม่ตรงกับที่ DB จำไว้ · checkout ใหม่ได้ LF เสมอ (`server/.gitattributes`) · checkout เก่าดูไฟล์ที่ยังเป็น `w/crlf` ด้วย `git ls-files --eol server/drizzle` แล้วเขียนใหม่จากรากของ repo ด้วย `Remove-Item (git ls-files 'server/drizzle/*.sql')` ตามด้วย `git checkout -- 'server/drizzle/*.sql'` · DB dev ที่เคย migrate ด้วยไฟล์ CRLF ให้ล้างแล้วเริ่มใหม่ (แถว "อยากล้าง DB เริ่มใหม่") |
 | integration test บอกว่าชื่อ database ต้องลงท้าย `_test` | `DATABASE_URL_TEST` ชี้ DB ผิด — ต้องเป็น `bwc_test` |
 | login ไม่ได้ ขึ้นว่าบัญชีถูกล็อก | รอ 15 นาที · หรือ `admin` กด คืนสิทธิ์ ที่หน้า ผู้ใช้ระบบ · หรือ `npm run db:seed` (บัญชีทดสอบ) |
 | `/api/health/redis` ตอบ 503 | Redis ไม่ขึ้น (ข้อ 2) — ระบบยัง login ได้ |

@@ -1,8 +1,10 @@
 import { Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { Emitter } from '@socket.io/redis-emitter';
 import { createClient, type RedisClientType } from 'redis';
+import { redactUrl } from '../config/redact-url';
 import { closeRedis, connectWithDeadline, redisUrl } from '../redis/redis-connect';
 import { REALTIME_NAMESPACE, REALTIME_REDIS_KEY, type BroadcastBus } from './realtime-bus.types';
+import { socketIoPublisher } from './socket-io-redis';
 
 @Injectable()
 export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdown {
@@ -34,7 +36,7 @@ export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdo
       this.use(client);
       return;
     }
-    this.logger.error(`Cannot connect to Redis yet (${url}). Realtime push is off until it connects, data is still written to the DB`);
+    this.logger.error(`Cannot connect to Redis yet (${redactUrl(url)}). Realtime push is off until it connects, data is still written to the DB`);
     client.once('ready', () => {
       warned = false;
       this.use(client);
@@ -49,7 +51,7 @@ export class RealtimeEmitterService implements OnModuleInit, OnApplicationShutdo
   }
 
   private use(client: RedisClientType): void {
-    this.emitter = new Emitter(client, { key: REALTIME_REDIS_KEY }).of(REALTIME_NAMESPACE);
+    this.emitter = new Emitter(socketIoPublisher(client, this.logger), { key: REALTIME_REDIS_KEY }).of(REALTIME_NAMESPACE);
     this.logger.log(`Realtime push via Redis is ready (namespace ${REALTIME_NAMESPACE})`);
   }
 }

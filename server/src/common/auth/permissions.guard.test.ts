@@ -6,20 +6,27 @@ import type { AuditWriterService } from '../audit/audit-writer.service';
 import type { AuthUser } from './auth-user';
 import { PermissionsGuard } from './permissions.guard';
 import { RequirePermission } from './require-permission.decorator';
+import { TeamScoped } from './team-scoped.decorator';
 
 class FixtureController {
   @RequirePermission('work-orders:read')
   list(): void {
     return undefined;
   }
+
+  @TeamScoped()
+  @RequirePermission('work-orders:read')
+  phoneList(): void {
+    return undefined;
+  }
 }
 
-function fixture(request: object, type = 'http') {
+function fixture(request: object, type = 'http', handler: () => void = FixtureController.prototype.list) {
   const insert = vi.fn<AuditWriterService['insert']>().mockResolvedValue(undefined);
   const guard = new PermissionsGuard(new Reflector(), { insert } as unknown as AuditWriterService);
   const context = {
     getType: () => type,
-    getHandler: () => FixtureController.prototype.list,
+    getHandler: () => handler,
     getClass: () => FixtureController,
     switchToHttp: () => ({ getRequest: () => request }),
   } as unknown as ExecutionContext;
@@ -57,6 +64,16 @@ describe('PermissionsGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ changes: { deniedReason: 'team-scope' } }));
+  });
+
+  it('lets a team leader into a team route only from a bound phone', async () => {
+    const { phoneList } = FixtureController.prototype;
+    const phone = fixture({ method: 'GET', url: '/mobile/jobs', user: { ...teamLeader, userDeviceId: 9n } }, 'http', phoneList);
+    const web = fixture({ method: 'GET', url: '/mobile/jobs', user: { ...teamLeader, userDeviceId: null } }, 'http', phoneList);
+
+    await expect(phone.guard.canActivate(phone.context)).resolves.toBe(true);
+    await expect(web.guard.canActivate(web.context)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(web.insert).toHaveBeenCalledWith(expect.objectContaining({ changes: { deniedReason: 'phone-required' } }));
   });
 
   it('audits a denial with the request url when the original url is not set', async () => {

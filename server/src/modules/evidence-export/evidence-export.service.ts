@@ -4,16 +4,17 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { PermissionCheckService } from '../../common/auth/permission-check.service';
 import { AppException } from '../../common/errors/app-exception';
-import type { EvidenceExportJob } from '../../common/queue/queue.constants';
+import { ENQUEUE_LIMIT_MS, type EvidenceExportJob } from '../../common/queue/queue.constants';
 import { EVIDENCE_EXPORT_QUEUE } from '../../common/queue/queue.module';
 import { SettingsService } from '../../common/settings/settings.service';
+import { withinTime } from '../../common/time-limit';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { Devices, EvidenceExports } from '../../db/schema';
 import { visibleDeviceCondition } from '../devices/device-visibility';
 import { streamUrlKey } from '../streaming/url-seal';
 import { openDownloadTicket, sealDownloadTicket } from './download-ticket';
-import { EVIDENCE_EXPORT_STATUS, assertExportRange, isReusableExport } from './evidence-export-rules';
+import { EVIDENCE_EXPORT_STATUS, assertExportRange, isIncompleteMedia, isReusableExport } from './evidence-export-rules';
 import { exportNotFound, resolveReadyFile, userHasLiveGrant } from './export-download';
 import { firstRow } from '../../common/validation/present';
 import type { EvidenceExportId } from '../../db/ids';
@@ -28,6 +29,8 @@ export type EvidenceExportView = {
   fileSizeBytes: string | null;
   startAt: string;
   endAt: string;
+  mediaSeconds: number | null;
+  incomplete: boolean;
   expiresAt: string | null;
   errorMessage: string | null;
 };
@@ -41,6 +44,8 @@ function toView(row: ExportRow): EvidenceExportView {
     fileSizeBytes: row.FileSizeBytes === null ? null : String(row.FileSizeBytes),
     startAt: row.StartAt.toISOString(),
     endAt: row.EndAt.toISOString(),
+    mediaSeconds: row.MediaSeconds,
+    incomplete: isIncompleteMedia(row),
     expiresAt: row.ExpiresAt ? row.ExpiresAt.toISOString() : null,
     errorMessage: row.ErrorMessage,
   };
@@ -118,7 +123,7 @@ export class EvidenceExportService {
   private async enqueue(id: EvidenceExportId): Promise<void> {
     try {
       if (!this.queue) throw new Error('queue not configured because REDIS_URL is missing');
-      await this.queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` });
+      await withinTime(ENQUEUE_LIMIT_MS, this.queue.add('export', { exportId: String(id) }, { jobId: `evidence-export-${id}` }));
     } catch (error) {
       this.logger.warn(`Failed to enqueue evidence export ${id}: ${error instanceof Error ? error.message : 'unknown error'}`);
     }

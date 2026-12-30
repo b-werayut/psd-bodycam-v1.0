@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { signAccessToken } from '../../common/auth/access-token';
+import { accessTokenOwner, signAccessToken } from '../../common/auth/access-token';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { devicePinLocked } from '../../common/auth/device-session';
 import { hashPassword, verifyPassword } from '../../common/auth/password';
@@ -20,6 +20,7 @@ import type { MobileDeviceDto } from './dto/mobile-device.dto';
 import { deviceRevoked, TokensService } from './tokens.service';
 import { UserDevicesService } from './user-devices.service';
 import { REVOKE_REASON } from '../users/session-revocation.notifier';
+import { NO_SETUP_CODE } from '../users/setup-code/setup-code';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { firstRow } from '../../common/validation/present';
 import type { UserDeviceId, UserId } from '../../db/ids';
@@ -60,6 +61,8 @@ export type AuthAuditEvent = {
 export const AUTH_AUDIT = Symbol('AUTH_AUDIT');
 export type AuthAudit = (event: AuthAuditEvent) => void;
 
+type LoginAttempt = { kind: 'locked'; retryAfterMinutes: number } | { kind: 'counted'; locksForMinutes: number | null };
+
 const invalidCredentials = () => new AppException(401, 'INVALID_CREDENTIALS', 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
 const disabled = () => new AppException(401, 'ACCOUNT_DISABLED', 'บัญชีนี้ถูกปิดใช้งาน ติดต่อผู้ดูแลระบบ');
 const mobileRoleNotAllowed = () =>
@@ -91,7 +94,6 @@ export class AuthService {
         ...userColumns,
         PasswordHash: Users.PasswordHash,
         Status: Users.Status,
-        LockedUntil: Users.LockedUntil,
       })
       .from(Users)
       .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
@@ -104,47 +106,43 @@ export class AuthService {
       throw invalidCredentials();
     }
 
-    const gate = checkLoginGate({ status: USER_STATUS.ACTIVE, lockedUntil: user.LockedUntil }, new Date());
-    if (!gate.ok && gate.reason === 'temporary') {
-      this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'locked' } });
-      throw locked(gate.retryAfterMinutes);
-    }
+    const refuse = (reason: string, error: AppException): never => {
+      this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason } });
+      throw error;
+    };
 
-    const passwordOk = user.PasswordHash !== null && (await verifyPassword(user.PasswordHash, password));
-    if (!passwordOk) {
-      const lockMinutes = await this.registerFailure(user.Id);
-      this.audit({
-        action: 'LOGIN_FAILED',
-        userId: user.Id,
-        username,
-        role: user.RoleCode,
-        result: 2,
-        changes: { reason: lockMinutes ? 'wrong-password-locked' : 'wrong-password' },
-      });
-      throw lockMinutes ? locked(lockMinutes) : invalidCredentials();
-    }
+    const attempt = await this.countAsFailedUntilProven(user.Id);
+    if (attempt.kind === 'locked') return refuse('locked', locked(attempt.retryAfterMinutes));
 
-    if (user.Status !== USER_STATUS.ACTIVE) {
-      this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'disabled' } });
-      throw disabled();
-    }
+    const wrongPassword = () =>
+      attempt.locksForMinutes === null
+        ? refuse('wrong-password', invalidCredentials())
+        : refuse('wrong-password-locked', locked(attempt.locksForMinutes));
+    const checkedHash = user.PasswordHash;
+    const matches = await verifyPassword(checkedHash ?? (await this.dummyHash()), password);
+    if (checkedHash === null || !matches) return wrongPassword();
 
-    if (device && !isTeamScoped(user.RoleCode)) {
-      this.audit({ action: 'LOGIN_FAILED', userId: user.Id, username, role: user.RoleCode, result: 2, changes: { reason: 'mobile-role' } });
-      throw mobileRoleNotAllowed();
-    }
-
-    await this.db
-      .update(Users)
-      .set({ FailedLoginCount: 0, LockedUntil: null, LastLoginAt: new Date() })
-      .where(eq(Users.Id, user.Id));
-
-    if (device) {
-      this.audit({ action: 'LOGIN', userId: user.Id, username, role: user.RoleCode, result: 1, changes: { bindingTicket: true } });
-      return bindingRequiredFor(this.db, user.Id, device, 'login');
-    }
-    const signedIn = await this.signIn(user);
-    this.audit({ action: 'LOGIN', userId: user.Id, username, role: user.RoleCode, result: 1 });
+    const enabled = user.Status === USER_STATUS.ACTIVE;
+    const allowedHere = !device || isTeamScoped(user.RoleCode);
+    const signedIn = await this.db.transaction(async (tx) => {
+      const [unchanged] = await tx
+        .update(Users)
+        .set({ FailedLoginCount: 0, LockedUntil: null, ...(enabled && allowedHere ? { LastLoginAt: new Date() } : {}) })
+        .where(and(eq(Users.Id, user.Id), eq(Users.PasswordHash, checkedHash)))
+        .returning({ id: Users.Id });
+      if (!unchanged) return wrongPassword();
+      if (!enabled || !allowedHere) return null;
+      return device ? bindingRequiredFor(tx, user.Id, device, 'login') : this.signIn(user, null, tx);
+    });
+    if (signedIn === null) return enabled ? refuse('mobile-role', mobileRoleNotAllowed()) : refuse('disabled', disabled());
+    this.audit({
+      action: 'LOGIN',
+      userId: user.Id,
+      username,
+      role: user.RoleCode,
+      result: 1,
+      changes: device ? { bindingTicket: true } : undefined,
+    });
     return signedIn;
   }
 
@@ -262,7 +260,7 @@ export class AuthService {
     const { userId, newRaw, userDeviceId, ssoVersion, deviceSessionVersion } = await this.tokens.rotate(raw);
     const user = await this.activeUser(userId);
     if (!user) {
-      await this.tokens.revokeAllForUser(userId);
+      await this.db.transaction((tx) => this.tokens.revokeAllForUser(userId, tx));
       throw disabled();
     }
     if (userDeviceId && !isTeamScoped(user.RoleCode)) {
@@ -278,18 +276,31 @@ export class AuthService {
     };
   }
 
+  async isSessionOfAnotherAccount(raw: string, accessToken: string | null): Promise<boolean> {
+    const askedBy = accessToken === null ? null : await accessTokenOwner(accessToken);
+    if (askedBy === null) return false;
+    const owner = await this.tokens.ownerOf(raw);
+    return owner !== null && owner !== askedBy;
+  }
+
   async logout(raw: string | undefined): Promise<void> {
     if (!raw) return;
-    const owner = await this.db.transaction(async (tx) => {
-      const revoked = await this.tokens.revoke(raw, tx);
-      if (revoked?.userDeviceId && !(await isBound(tx, revoked.userDeviceId))) {
-        await this.devices.revokePushTokensOfDevice(tx, revoked.userDeviceId);
+    const ended = await this.db.transaction(async (tx) => {
+      const session = await this.tokens.endSession(raw, tx);
+      if (session === null) return null;
+      if (session.userDeviceId && !(await isBound(tx, session.userDeviceId))) {
+        await this.devices.revokePushTokensOfDevice(tx, session.userDeviceId);
       }
-      return revoked;
+      const owner = firstRow(await tx
+        .select({ username: Users.Username, role: Roles.Code })
+        .from(Users)
+        .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
+        .where(eq(Users.Id, session.userId)));
+      return { ...session, ...owner };
     });
-    if (owner === null) return;
-    this.audit({ action: 'LOGOUT', userId: owner.userId, username: null, result: 1 });
-    if (owner.userDeviceId) this.devices.disconnect(owner.userDeviceId, REVOKE_REASON.LOGOUT);
+    if (ended === null) return;
+    this.audit({ action: 'LOGOUT', userId: ended.userId, username: ended.username, role: ended.role, result: 1 });
+    if (ended.userDeviceId) this.devices.disconnect(ended.userDeviceId, REVOKE_REASON.LOGOUT);
   }
 
   async me(userId: UserId): Promise<AuthUserView> {
@@ -343,9 +354,7 @@ export class AuthService {
           UpdatedAt: new Date(),
           FailedLoginCount: 0,
           LockedUntil: null,
-          SetupCodeHash: null,
-          SetupCodeExpiresAt: null,
-          SetupCodeAttempts: 0,
+          ...NO_SETUP_CODE,
         })
         .where(eq(Users.Id, actor.id));
       await this.tokens.revokeAllForUser(actor.id, tx, deviceSession ? currentRaw : undefined);
@@ -365,7 +374,7 @@ export class AuthService {
     throw new AppException(400, 'INVALID_CURRENT_PASSWORD', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
   }
 
-  private async registerFailure(userId: UserId): Promise<number | null> {
+  private async countAsFailedUntilProven(userId: UserId): Promise<LoginAttempt> {
     const policy = await this.settings.getLockoutPolicy();
     return this.db.transaction(async (tx) => {
       const row = firstRow(await tx
@@ -374,18 +383,20 @@ export class AuthService {
         .where(eq(Users.Id, userId))
         .for('update'));
       const now = new Date();
+      const gate = checkLoginGate({ status: USER_STATUS.ACTIVE, lockedUntil: row.LockedUntil }, now);
+      if (!gate.ok && gate.reason === 'temporary') return { kind: 'locked', retryAfterMinutes: gate.retryAfterMinutes };
       const next = decideFailure({ failedCount: row.FailedLoginCount, lockedUntil: row.LockedUntil }, policy, now);
       await tx
         .update(Users)
         .set({ FailedLoginCount: next.failedCount, LockedUntil: next.lockedUntil })
         .where(eq(Users.Id, userId));
-      return next.lockedUntil ? policy.lockMinutes : null;
+      return { kind: 'counted', locksForMinutes: next.lockedUntil ? policy.lockMinutes : null };
     });
   }
 
-  private async signIn(user: UserWithRole, ssoVersion: number | null = null): Promise<SignedIn> {
-    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode);
-    const refreshToken = await this.tokens.issueRefreshToken(user.Id, this.db, null, ssoVersion);
+  private async signIn(user: UserWithRole, ssoVersion: number | null = null, executor: DrizzleExecutor = this.db): Promise<SignedIn> {
+    const permissions = await this.permissions.roleGrants(user.RoleId, user.RoleCode, executor);
+    const refreshToken = await this.tokens.issueRefreshToken(user.Id, executor, null, ssoVersion);
     return {
       accessToken: await this.accessToken(user, permissions, null, ssoVersion),
       refreshToken,

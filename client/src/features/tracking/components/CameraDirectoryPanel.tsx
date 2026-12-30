@@ -1,10 +1,11 @@
-import { Camera, ChevronRight, Search, Video, Wifi, WifiOff } from 'lucide-react';
+import { Camera, ChevronRight, RotateCw, Search, TriangleAlert, Video, Wifi, WifiOff } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 
 import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { CameraGroupHeading } from '@/components/status/CameraGroupHeading';
 import { DeviceStateFilter, type DeviceStateFilterValue } from '@/components/status/DeviceStateFilter';
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -28,12 +29,15 @@ interface CameraDirectoryPanelProps {
   onCloseDetails: () => void;
   inDialog?: boolean;
   isPending: boolean;
+  failed: boolean;
+  onRetry: () => void;
   unlocatedDetails: (device: LiveDevice) => ReactNode;
 }
 
 export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
   const { t } = useLanguage();
   const searchId = useId();
+  const unavailable = props.isPending || props.failed;
   const summary = [
     { label: t('tracking.summary.total'), value: props.counts.all, icon: Video, tone: 'text-primary' },
     { label: t('tracking.state.online'), value: props.counts.online, icon: Wifi, tone: 'text-success' },
@@ -50,7 +54,7 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
         <dl className="grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-card">
           {summary.map(({ label, value, icon: Icon, tone }) => <div key={label} className="flex min-w-0 flex-col gap-0.5 px-2 py-2">
             <dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon aria-hidden="true" className={cn('size-3 shrink-0', tone)} />{label}</dt>
-            <dd className="pl-4 text-subheading font-semibold tabular-nums text-ink lg:text-heading">{props.isPending ? '—' : value}</dd>
+            <dd className="pl-4 text-subheading font-semibold tabular-nums text-ink lg:text-heading">{unavailable ? '—' : value}</dd>
           </div>)}
         </dl>
         <Field>
@@ -58,14 +62,22 @@ export function CameraDirectoryPanel(props: CameraDirectoryPanelProps) {
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input id={searchId} type="search" value={props.search} onChange={(event) => props.onSearch(event.target.value)}
-              disabled={props.isPending} placeholder={t('tracking.list.searchPlaceholder')} className="pl-9" />
+              disabled={unavailable} placeholder={t('tracking.list.searchPlaceholder')} className="pl-9" />
           </div>
         </Field>
-        <DeviceStateFilter value={props.state} onValueChange={props.onState} disabled={props.isPending} />
+        <DeviceStateFilter value={props.state} onValueChange={props.onState} disabled={unavailable} />
       </div>
-      <p className="sr-only" aria-live="polite">{t('tracking.list.count', { shown: props.devices.length, total: props.total })}</p>
+      <p className="sr-only" aria-live="polite">{unavailable ? '' : t('tracking.list.count', { shown: props.devices.length, total: props.total })}</p>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4 lg:px-4 [@media(max-height:600px)]:flex-none [@media(max-height:600px)]:overflow-visible">
-        {props.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} /> : props.devices.length === 0 ? (
+        {props.isPending ? <LoadingSkeleton loadingLabel={t('common.loading')} /> : props.failed ? (
+          <Empty className="px-1 py-8"><EmptyHeader>
+            <EmptyMedia variant="icon"><TriangleAlert aria-hidden="true" /></EmptyMedia>
+            <EmptyDescription>{t('tracking.list.loadFailed')}</EmptyDescription>
+            <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
+              <RotateCw aria-hidden="true" />{t('tracking.retry')}
+            </Button>
+          </EmptyHeader></Empty>
+        ) : props.devices.length === 0 ? (
           <Empty className="px-1 py-8"><EmptyHeader>
             <EmptyMedia variant="icon"><Camera aria-hidden="true" /></EmptyMedia>
             <EmptyDescription>{t(props.total === 0 ? 'tracking.list.empty' : 'tracking.list.noMatch')}</EmptyDescription>

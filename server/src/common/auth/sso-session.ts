@@ -11,13 +11,12 @@ export async function ssoSessionActive(
   db: DrizzleExecutor,
   userId: UserId,
   version: number | null | undefined,
-  lock = false,
 ): Promise<boolean> {
   if (version === null) return true;
-  const query = db.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion })
+  const [user] = await db.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion })
     .from(Users)
     .where(and(eq(Users.Id, userId), eq(Users.IsDeleted, false)))
-    .limit(1);
-  const [user] = await (lock ? query.for('share') : query);
+    .limit(1)
+    .for('share');
   return Boolean(user && ssoVersionMatches(user.enabled, user.version, version));
 }

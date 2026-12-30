@@ -1,4 +1,6 @@
 import { Logger } from '@nestjs/common';
+import { teamLeadersHold } from '../../common/auth/team-leader-grants';
+import type { DrizzleDB } from '../../db/db.types';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { teamRoom, TRACKING_ROOM, userRoom } from '../realtime/realtime-rooms';
 import type { WorkOrderChange } from './work-order-writer.service';
@@ -16,7 +18,7 @@ export type WorkOrderChangedEvent = {
 
 const logger = new Logger('WorkOrderEvents');
 
-export function emitWorkOrderChanged(realtime: RealtimeGateway, c: WorkOrderChange): void {
+export async function emitWorkOrderChanged(db: DrizzleDB, realtime: RealtimeGateway, c: WorkOrderChange): Promise<void> {
   try {
     const bus = realtime.bus;
     if (!bus) return;
@@ -28,8 +30,10 @@ export function emitWorkOrderChanged(realtime: RealtimeGateway, c: WorkOrderChan
       change: c.change,
     };
     let target = bus.to(TRACKING_ROOM);
-    if (c.teamId !== null) target = target.to(teamRoom(c.teamId));
-    if (c.leaderUserId !== null) target = target.to(userRoom(c.leaderUserId));
+    if (await teamLeadersHold(db, 'work-orders:read')) {
+      if (c.teamId !== null) target = target.to(teamRoom(c.teamId));
+      if (c.leaderUserId !== null) target = target.to(userRoom(c.leaderUserId));
+    }
     target.emit(WORKORDER_CHANGED, payload);
   } catch (err) {
     logger.warn(`Failed to push ${WORKORDER_CHANGED} for work order ${c.workOrderId}: ${errorMessage(err)}`);

@@ -93,6 +93,8 @@ export const evidence = {
   'evidence.download.queued': 'Queued',
   'evidence.download.processing': 'Converting file {n}%',
   'evidence.download.ready': 'Ready to download',
+  'evidence.download.incomplete':
+    'This file holds {got} of the {asked} you chose. The camera may not have recorded some parts. Export again if you expected more',
   'evidence.download.file': 'Download {name}',
   'evidence.download.noPermission': 'You do not have permission to download the file',
   'evidence.download.failed': 'Failed',

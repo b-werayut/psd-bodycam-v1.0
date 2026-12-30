@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { teamLeadersHold } from '../../common/auth/team-leader-grants';
 import type { DrizzleTx } from '../../db/db.types';
 import { BookingJobs, Notifications, Roles, TeamMembers, Users, WorkOrders } from '../../db/schema';
 import type { WorkOrderChange } from '../work-orders/work-order-writer.service';
@@ -15,6 +16,7 @@ const ACTIVE = 1;
 export class TeamJobNotifier {
   async record(tx: DrizzleTx, change: WorkOrderChange): Promise<RecordedNotification[]> {
     if (change.change !== 'created' || !ANNOUNCED_STATUSES.has(change.status)) return [];
+    if (!(await teamLeadersHold(tx, 'notifications:read'))) return [];
 
     const recipients = await this.recipients(tx, change);
     if (!recipients.length) return [];

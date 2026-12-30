@@ -103,6 +103,17 @@ describe('canSubmitBulk / bulkSummary', () => {
     expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(false);
   });
 
+  it('requires a phone for every account only when the chosen role is a team leader', () => {
+    const plan = planBulkCreate([
+      row({ employeeId: 'EMP-1', mobilePhone: '0812345678' }),
+      row({ id: 'oid-2', userPrincipalName: 'somsri@psd.co.th', employeeId: 'EMP-2' }),
+    ]);
+    expect(canSubmitBulk(plan, { roleCode: 'OPERATOR' })).toBe(true);
+    expect(canSubmitBulk(plan, { roleCode: 'TEAM_LEADER' })).toBe(false);
+    plan[1].values.phone = '0898765432';
+    expect(canSubmitBulk(plan, { roleCode: 'TEAM_LEADER' })).toBe(true);
+  });
+
   it('ไม่มีแถวที่สร้างได้ = กดยืนยันไม่ได้ (กดแล้วไม่เกิดอะไรดูเหมือนพัง)', () => {
     const plan = planBulkCreate([row({ status: 'linked' })]);
 

@@ -23,6 +23,8 @@ const evidenceExportSchema = z.object({
   endAt: z.string(),
   expiresAt: z.string().nullable(),
   errorMessage: z.string().nullable(),
+  mediaSeconds: z.number().nullable().default(null),
+  incomplete: z.boolean().default(false),
 });
 const policySchema = z.object({ maxMinutes: z.number().int().positive() });
 export const downloadTicketSchema = z.object({ url: z.string().min(1), fileName: z.string().min(1) });

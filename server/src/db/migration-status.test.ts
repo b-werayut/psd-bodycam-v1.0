@@ -147,7 +147,10 @@ describe('describeMigrationStatus', () => {
       compareMigrations([M0], [applied(M0), applied(M2)]),
     );
     expect(report.level).toBe('warn');
-    expect(report.lines.join('\n')).toContain('rollback');
+    const text = report.lines.join('\n');
+    expect(text).toContain('rollback');
+    expect(text).toContain('will fail');
+    expect(text).not.toContain('safe');
   });
 });
 

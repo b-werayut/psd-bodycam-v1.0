@@ -54,7 +54,7 @@ const row = (over: Partial<UserRow>): UserRow => ({
   ssoEnabled: true,
   bookingEmployeeRef: null,
   employeeCode: null,
-  mobileAccess: null, passwordSetup: null,
+  mobileAccess: null, passwordSetup: null, hasPassword: false,
   availableActions: ['edit', 'suspend', 'delete'],
   ...over,
 });
@@ -202,6 +202,25 @@ describe('UsersPage', () => {
     );
   });
 
+  it('goes back to the last page with accounts when the open page has become empty', async () => {
+    signIn(['users:read']);
+    let total = 51;
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url !== '/users') return Promise.reject(new Error(`unmocked GET ${url}`));
+      const page = (config?.params as UserQuery).page;
+      if (page === 2) total = 50;
+      return Promise.resolve({ data: { data: page === 1 ? ROWS : [], page, pageSize: 50, total } });
+    });
+    renderUsersPage();
+    await screen.findByText('field1');
+    await userEvent.click(screen.getByRole('button', {
+      name: t('common.pagination.nextPage', { label: t('users.tableCaption') }),
+    }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users', { params: { page: 2, pageSize: 50 } }));
+    expect(await screen.findByText('field1')).toBeInTheDocument();
+    expect(screen.queryByText(t('users.empty'))).not.toBeInTheDocument();
+  });
+
   it('shows only device count and last binding time for mobile accounts regardless of the Booking ref', async () => {
     signIn(['users:read']);
     const boundAt = '2026-11-01T12:00:00Z';
@@ -230,6 +249,24 @@ describe('UsersPage', () => {
     const linkedCell = within(screen.getByText('lead_linked').closest('tr')!).getAllByRole('cell')[3]!;
     expect(Array.from(linkedCell.querySelectorAll('[data-tone]'), (badge) => badge.textContent)).toEqual(expectedBadges);
     expect(within(screen.getByText('operator_plain').closest('tr')!).getAllByRole('cell')[3]).toHaveTextContent(/^—$/);
+  });
+
+  it('marks a team leader who has no phone number to verify with', async () => {
+    signIn(['users:read']);
+    mockUsers([
+      row({ id: '21', username: 'lead_without', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม' }),
+      row({ id: '22', username: 'lead_dash', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', phone: '-' }),
+      row({ id: '23', username: 'lead_with', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', phone: '0812345678' }),
+      row({ id: '24', username: 'operator_without' }),
+    ]);
+    renderUsersPage();
+    await screen.findByText('lead_without');
+    const phoneOf = (username: string) => within(screen.getByText(username).closest('tr')!).getAllByRole('cell')[5]!;
+    for (const username of ['lead_without', 'lead_dash']) {
+      expect(within(phoneOf(username)).getByText(t('users.phoneMissing'))).toHaveAttribute('data-tone', 'warning');
+    }
+    expect(phoneOf('lead_with')).toHaveTextContent(/^0812345678$/);
+    expect(phoneOf('operator_without')).toHaveTextContent(/^—$/);
   });
 
   it('shows the last login in Bangkok time', async () => {
@@ -491,7 +528,7 @@ describe('UsersPage row details and actions', () => {
 
   it('disables SSO in its own column with confirmation, and re-enables it directly', async () => {
     signIn(['users:read', 'users:manage']);
-    const user = row({ azureLinked: true, passwordSetup: { state: 'set', expiresAt: null, requestedAt: null } });
+    const user = row({ azureLinked: true, hasPassword: true, passwordSetup: { state: 'pending', expiresAt: '2026-12-30T00:00:00.000Z', requestedAt: null } });
     const another = row({ id: '8', username: 'field2', ssoEnabled: false });
     mockUsers([user, another]);
     vi.mocked(api.patch).mockImplementation(async (_url, payload) => {

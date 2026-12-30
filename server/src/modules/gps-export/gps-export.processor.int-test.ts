@@ -457,7 +457,7 @@ describe('GpsExportProcessor.process', () => {
 
     const running = processor.process(id);
     await writing;
-    expect(exportFiles().filter((name) => name.endsWith('.part'))).toHaveLength(1);
+    await vi.waitFor(() => expect(exportFiles().filter((name) => name.endsWith('.part'))).toHaveLength(1));
     processor.abortActive();
     await running;
 

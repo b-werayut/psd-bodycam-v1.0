@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, TriangleAlert } from 'lucide-react';
 
+import { OptionsLoadError } from '@/components/command-center';
 import { actionToast } from '@/components/ui/action-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAssignableRoles } from '../useAssignableRoles';
 import {
   emptyUserForm,
+  employeeRefApplies,
   passwordApplies,
   TEAM_LEADER_ROLE,
   toCreatePayload,
@@ -75,16 +77,31 @@ export function UserFormDialog({
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usernameTaken, setUsernameTaken] = useState<string | null>(null);
+  const [usernameOpen, setUsernameOpen] = useState(!microsoftLinked || (ssoOnly && !original.username));
   const [issued, setIssued] = useState<{ code: string; expiresAt: string; username: string } | null>(null);
 
   const roles = useAssignableRoles();
+  const actorId = useAuthStore((state) => state.user?.id);
+  const ownAccount = user !== undefined && user.id === actorId;
 
-  const errors = validateUserForm(values, { requirePassword: mode === 'create', requireEmployeeCode: mode === 'create' });
+  useEffect(() => {
+    if (usernameTaken) document.getElementById('user-username')?.focus();
+  }, [usernameTaken]);
+
+  const isTeamLeader = values.roleCode === TEAM_LEADER_ROLE;
+  const showEmployeeRef = employeeRefApplies(values, original);
+  const clearsEmployeeRef = !showEmployeeRef && Boolean(original.employeeRef && values.roleCode);
+  const roleHint = ownAccount ? t('users.form.ownRoleLocked') : undefined;
+  const errors = validateUserForm(values, {
+    requirePassword: mode === 'create',
+    requireEmployeeCode: mode === 'create',
+    originalEmployeeRef: showEmployeeRef ? original.employeeRef : '',
+    requirePhone: mode === 'create' || values.roleCode !== original.roleCode || values.phone.trim() !== original.phone.trim(),
+  });
   const hasErrors = Object.keys(errors).length > 0;
   const unchanged = mode === 'edit' && Object.keys(toUpdatePayload(values, original)).length === 0;
   const set = <K extends keyof UserFormValues>(key: K, value: UserFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: value }));
-  const showEmployeeRef = values.roleCode === 'TEAM_LEADER' || Boolean(original.employeeRef);
   const showPassword = passwordApplies(values);
   const errorOf = (key: keyof UserFormValues) =>
     touched && errors[key] ? t(errors[key]) : undefined;
@@ -119,7 +136,7 @@ export function UserFormDialog({
       const info = apiErrorOf(mutationError, t);
       if (info.code === 'USERNAME_TAKEN') {
         setUsernameTaken(info.message);
-        document.getElementById('user-username')?.focus();
+        setUsernameOpen(true);
       } else setError(info.message);
       actionToast.error(t('users.form.failed'), info.message);
     },
@@ -141,10 +158,7 @@ export function UserFormDialog({
     submit.mutate();
   };
 
-  const passwordNote =
-    values.roleCode === TEAM_LEADER_ROLE
-      ? t('users.form.teamLeaderPasswordHint')
-      : null;
+  const passwordNote = isTeamLeader ? t('users.form.teamLeaderPasswordHint') : null;
 
   if (issued) {
     return <SetupCodeDialog code={issued.code} expiresAt={issued.expiresAt} username={issued.username} onClose={onClose} />;
@@ -176,7 +190,7 @@ export function UserFormDialog({
             <FormField
               id="user-username"
               label={t('users.form.username')}
-              hint={microsoftLinked ? t('users.form.usernameLocked') : undefined}
+              hint={microsoftLinked ? t(usernameOpen ? 'users.form.usernameUnusable' : 'users.form.usernameLocked') : undefined}
               error={usernameTaken ?? errorOf('username')}
             >
               <Input
@@ -189,21 +203,22 @@ export function UserFormDialog({
                 }}
                 maxLength={USERNAME_MAX + 10}
                 autoComplete="off"
-                disabled={microsoftLinked}
+                disabled={!usernameOpen}
                 className="min-h-11"
               />
             </FormField>
             <FormField
               id="user-role"
               label={t('users.form.role')}
-              error={errorOf('roleCode')}
+              hint={clearsEmployeeRef ? t('users.form.employeeRefCleared') : roleHint}
+              error={roles.loadFailed ? <OptionsLoadError onRetry={roles.retry} /> : errorOf('roleCode')}
             >
               <Select
                 id="user-role"
                 className="min-h-11"
                 value={values.roleCode}
                 onChange={(e) => set('roleCode', e.target.value)}
-                disabled={roles.isPending}
+                disabled={roles.isPending || roles.loadFailed || ownAccount}
               >
                 <option value="">{t('users.form.select')}</option>
                 {roles.roles.map((role) => (
@@ -267,12 +282,14 @@ export function UserFormDialog({
             <FormField
               id="user-phone"
               label={t('users.form.phone')}
-              optionalText={t('common.optional')}
+              optionalText={isTeamLeader ? undefined : t('common.optional')}
+              hint={isTeamLeader ? t('users.form.phoneTeamLeaderHint') : undefined}
               error={errorOf('phone')}
             >
               <Input
                 id="user-phone"
                 type="tel"
+                required={isTeamLeader}
                 placeholder={t('users.form.phonePlaceholder')}
                 autoComplete="tel"
                 value={values.phone}

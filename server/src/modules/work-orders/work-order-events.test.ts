@@ -1,8 +1,15 @@
 import { Logger } from '@nestjs/common';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { teamLeadersHold } from '../../common/auth/team-leader-grants';
+import type { DrizzleDB } from '../../db/db.types';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import { emitWorkOrderChanged, WORKORDER_CHANGED } from './work-order-events';
 import type { WorkOrderChange } from './work-order-writer.service';
+
+vi.mock('../../common/auth/team-leader-grants', () => ({ teamLeadersHold: vi.fn() }));
+
+const db = {} as DrizzleDB;
+const forATeam = { workOrderId: 13n, teamId: 5n, leaderUserId: 9n, needsReview: true, change: 'updated' } as const;
 
 const change = (over: Partial<WorkOrderChange> = {}): WorkOrderChange => ({
   workOrderId: 12n,
@@ -29,21 +36,25 @@ const failingRealtime = (failure: unknown) =>
   ({ bus: { to: () => { throw failure; } } }) as unknown as RealtimeGateway;
 
 describe('emitWorkOrderChanged', () => {
+  beforeEach(() => {
+    vi.mocked(teamLeadersHold).mockResolvedValue(true);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('does nothing without a realtime bus', () => {
+  it('does nothing without a realtime bus', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    expect(() => emitWorkOrderChanged({ bus: null } as unknown as RealtimeGateway, change())).not.toThrow();
+    await expect(emitWorkOrderChanged(db, { bus: null } as unknown as RealtimeGateway, change())).resolves.toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('pushes to tracking, plus the team and leader rooms when the work order has them', () => {
+  it('pushes to tracking, plus the team and leader rooms when the work order has them', async () => {
     const { realtime, sent } = recordingRealtime();
 
-    emitWorkOrderChanged(realtime, change());
-    emitWorkOrderChanged(realtime, change({ workOrderId: 13n, teamId: 5n, leaderUserId: 9n, needsReview: true, change: 'updated' }));
+    await emitWorkOrderChanged(db, realtime, change());
+    await emitWorkOrderChanged(db, realtime, change(forATeam));
 
     expect(sent).toEqual([
       {
@@ -59,11 +70,20 @@ describe('emitWorkOrderChanged', () => {
     ]);
   });
 
-  it('logs a failed push instead of throwing, whatever was thrown', () => {
+  it('leaves the phones out while team leaders may not read work orders', async () => {
+    vi.mocked(teamLeadersHold).mockImplementation(async (_db, permission) => permission !== 'work-orders:read');
+    const { realtime, sent } = recordingRealtime();
+
+    await emitWorkOrderChanged(db, realtime, change(forATeam));
+
+    expect(sent.map(({ rooms }) => rooms)).toEqual([['tracking']]);
+  });
+
+  it('logs a failed push instead of throwing, whatever was thrown', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-    emitWorkOrderChanged(failingRealtime(new Error('adapter offline')), change());
-    emitWorkOrderChanged(failingRealtime('redis closed'), change({ workOrderId: 14n }));
+    await emitWorkOrderChanged(db, failingRealtime(new Error('adapter offline')), change());
+    await emitWorkOrderChanged(db, failingRealtime('redis closed'), change({ workOrderId: 14n }));
 
     expect(warn.mock.calls.map(([message]) => message)).toEqual([
       'Failed to push workorder:changed for work order 12: adapter offline',

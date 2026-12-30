@@ -1,6 +1,6 @@
 import { decodeJwt, SignJWT, type JWTPayload } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { accessTokenSecret, signAccessToken, verifyAccessToken } from './access-token';
+import { accessTokenOwner, accessTokenSecret, signAccessToken, verifyAccessToken } from './access-token';
 import type { JwtPayload } from './auth-user';
 
 const payload: JwtPayload = {
@@ -34,6 +34,15 @@ describe('access token', () => {
   it('rejects an expired token', async () => {
     const token = await signAccessToken(payload, { ...env, ACCESS_TOKEN_TTL: '1s' }, new Date(Date.now() - 60_000));
     expect(await verifyAccessToken(token, env)).toBeNull();
+  });
+
+  it('still names the owner of an expired token, but of no token it did not sign', async () => {
+    const anHourAgo = new Date(Date.now() - 3_600_000);
+    expect(await accessTokenOwner(await signAccessToken(payload, env), env)).toBe(42n);
+    expect(await accessTokenOwner(await signAccessToken(payload, env, anHourAgo), env)).toBe(42n);
+    expect(await accessTokenOwner(await signAccessToken(payload, { JWT_ACCESS_SECRET: 'y'.repeat(40) }, anHourAgo), env)).toBeNull();
+    expect(await accessTokenOwner(await signAccessToken({ ...payload, sub: 'operator1' }, env), env)).toBeNull();
+    expect(await accessTokenOwner('not.a.jwt', env)).toBeNull();
   });
 
   it('rejects garbage', async () => {

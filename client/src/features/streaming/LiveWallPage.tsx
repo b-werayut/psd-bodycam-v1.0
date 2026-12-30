@@ -241,7 +241,7 @@ export function LiveWallPage() {
         </div>
         <div className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', compact && showList && 'invisible')}>
           <div ref={gridRef} role="group" aria-label={t('liveWall.gridLabel')} data-columns={columns} data-rows={rows} style={gridStyle}
-            className={cn('live-wall-grid relative grid grid-cols-1 gap-1.5 p-2', columns > 1 && 'sm:grid-cols-2')}>
+            className={cn('live-wall-grid relative grid grid-cols-1 gap-1.5 p-2 [reading-flow:grid-rows]', columns > 1 && 'sm:grid-cols-2')}>
             {screens.map(({ key, code, index }) => (
               <div key={key} data-screen={index} style={{ order: index }} hidden={!!expanded && expanded !== code}
                 className="min-h-0 min-w-0 self-start lg:self-stretch">

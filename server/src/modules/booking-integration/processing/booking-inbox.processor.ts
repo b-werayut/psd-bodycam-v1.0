@@ -164,7 +164,7 @@ export class BookingInboxProcessor {
   private async emitAfterCommit(bookingJobId: BookingJobId, change: WorkOrderChange | null): Promise<void> {
     try {
       const pushed = change ?? (await this.currentAsUpdated(bookingJobId));
-      if (pushed) emitWorkOrderChanged(this.realtime, pushed);
+      if (pushed) await emitWorkOrderChanged(this.db, this.realtime, pushed);
     } catch (err) {
       this.logger.warn(`Failed to push workorder:changed for BookingJobs ${bookingJobId}: ${safeErrorSummary(err)}`);
     }

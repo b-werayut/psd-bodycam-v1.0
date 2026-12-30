@@ -30,6 +30,10 @@ describe('retention rules', () => {
     expect(iso(retentionCutoffs(new Date('2026-12-01T05:00:00.000Z')).authCodeRequests)).toBe('2026-11-01T05:00:00.000Z');
   });
 
+  it('refresh tokens cutoff is 30 days', () => {
+    expect(iso(retentionCutoffs(new Date('2026-12-01T05:00:00.000Z')).refreshTokens)).toBe('2026-11-01T05:00:00.000Z');
+  });
+
   it('notifications cutoff is 90 days', () => {
     expect(iso(retentionCutoffs(new Date('2026-12-01T05:00:00.000Z')).notifications)).toBe('2026-09-02T05:00:00.000Z');
   });

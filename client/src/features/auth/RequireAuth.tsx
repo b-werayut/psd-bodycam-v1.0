@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { AppStartupShell } from '@/components/layout/AppStartupShell';
@@ -14,7 +14,9 @@ type BootState = 'checking' | 'done' | 'unreachable';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const accessToken = useAuthStore((s) => s.accessToken);
-  const [boot, setBoot] = useState<BootState>(accessToken ? 'done' : 'checking');
+  const userId = useAuthStore((s) => s.user?.id);
+  const signedOut = useAuthStore((s) => s.signedOut);
+  const [boot, setBoot] = useState<BootState>(accessToken || signedOut ? 'done' : 'checking');
   const alive = useRef(true);
   const loc = useLocation();
   const { t } = useLanguage();
@@ -35,7 +37,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     alive.current = true;
-    if (!accessToken && !returningFromAzure) restore();
+    if (boot === 'checking' && !returningFromAzure) restore();
     return () => {
       alive.current = false;
     };
@@ -75,9 +77,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
             ? { pathname: '/login', hash: loc.hash, search: loc.search }
             : { pathname: '/login' }
         }
+        state={signedOut ? { signedOut } : undefined}
         replace
       />
     );
   }
-  return <>{children}</>;
+  return <Fragment key={userId}>{children}</Fragment>;
 }

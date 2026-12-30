@@ -32,6 +32,7 @@ export const devices = {
   'devices.column.tools': 'ดูสด',
   'devices.checkedAt': 'สถานะเมื่อ {age}',
   'devices.statusFallback': 'DSS ไม่ตอบ แสดงสถานะล่าสุดในระบบ',
+  'devices.stale': 'อัปเดตสถานะกล้องไม่สำเร็จ แสดงข้อมูลล่าสุดที่มี',
   'devices.noGps': 'ยังไม่มีพิกัด',
   'devices.dss.found': 'พบ',
   'devices.dss.missing': 'ไม่พบ',

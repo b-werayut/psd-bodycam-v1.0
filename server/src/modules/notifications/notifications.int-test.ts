@@ -6,8 +6,16 @@ import { NOTIFICATION_PUSH, type NotificationPushJob } from '../../common/queue/
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { bookingProcessor, cleanupBooking, ingestJob } from '../../test/booking-fixtures';
-import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, recordingGateway, type HttpContext } from '../../test/int-helpers';
-import { mobileSignIn, testDevice } from '../../test/mobile-session';
+import {
+  bearerFor,
+  bootHttpContext,
+  createTestUsers,
+  dropTestUsers,
+  recordingGateway,
+  withGrants,
+  type HttpContext,
+} from '../../test/int-helpers';
+import { mobileSignIn, phoneBearerFor, testDevice } from '../../test/mobile-session';
 import type { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { WorkOrderChange } from '../work-orders/work-order-writer.service';
 import { TeamJobNotifier } from './team-job-notifier';
@@ -60,16 +68,16 @@ beforeAll(async () => {
   userB = ids.get(leadB)!;
   await ctx.sql`update "Users" set "BookingEmployeeRef" = 'T5N-EMP-A' where "Id" = ${userA}`;
   await ctx.sql`update "Users" set "BookingEmployeeRef" = 'T5N-EMP-B' where "Id" = ${userB}`;
-  tokenA = await bearerFor(ctx.http, leadA, PASSWORD);
-  tokenB = await bearerFor(ctx.http, leadB, PASSWORD);
   viewerToken = await bearerFor(ctx.http, viewer, PASSWORD);
 });
 
 beforeEach(async () => {
   await cleanupBooking(ctx.sql, PREFIX);
+  await ctx.sql`update "UserDevices" set "IsRevoked" = true where "UserId" in (${userA}, ${userB})`;
+  tokenA = await phoneBearerFor(ctx.http, leadA, PASSWORD);
+  tokenB = await phoneBearerFor(ctx.http, leadB, PASSWORD);
   await ctx.sql`delete from "Notifications" where "UserId" in (${userA}, ${userB})`;
   await ctx.sql`delete from "PushTokens" where "UserId" in (${userA}, ${userB})`;
-  await ctx.sql`update "UserDevices" set "IsRevoked" = true where "UserId" in (${userA}, ${userB})`;
 });
 
 afterAll(async () => {
@@ -108,6 +116,13 @@ describe('team job notifications', () => {
       change: 'created',
     };
     expect(await db.transaction((tx) => new TeamJobNotifier().record(tx, change))).toEqual([]);
+  });
+
+  it('a new job is not announced while team leaders may not read notifications', async () => {
+    const id = await withGrants(ctx.sql, 'TEAM_LEADER', ['work-orders:read'], () =>
+      ingest({ jobId: 'T5N-J9-SILENT', leaderRef: 'T5N-EMP-A' }),
+    );
+    expect(await notificationsOf(id)).toEqual([]);
   });
 
   it('job first seen closed is not announced', async () => {

@@ -10,6 +10,7 @@ import {
   DataToolbar,
   PageHeader,
   StatusBadge,
+  StatusStrip,
 } from '@/components/command-center';
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
 import { actionToast } from '@/components/ui/action-toast';
@@ -33,6 +34,7 @@ import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatDateTime } from '@/lib/time';
+import { useNow } from '@/lib/useNow';
 import { usePermission } from '@/lib/usePermission';
 import { cn } from '@/lib/utils';
 import { useRealtime } from '@/providers/RealtimeProvider';
@@ -52,6 +54,7 @@ import './devices.css';
 
 const PAGE_SIZE = 50;
 const REFRESH_MS = 60_000;
+const AGE_TICK_MS = 30_000;
 const STATUS_HINT_DEBOUNCE_MS = 800;
 const SEARCH_URL_DEBOUNCE_MS = 300;
 export const DEVICES_KEY = ['devices', 'all'] as const;
@@ -149,6 +152,7 @@ export function DevicesPage() {
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = (next: number) => setPageState({ key: filterKey, page: next });
   const { watching, watch, close } = useWatchDialog();
+  const tick = useNow(AGE_TICK_MS);
   useCameraStatusHints();
 
   useEffect(() => {
@@ -195,6 +199,7 @@ export function DevicesPage() {
     runSync({ auto: true });
   }, [canSync, runSync]);
 
+  const now = Math.max(tick, query.dataUpdatedAt);
   const all = useMemo(() => query.data ?? [], [query.data]);
   const counts = useMemo(() => tabCounts(all), [all]);
   const rows = useMemo(() => filterDevices(all, tab, search), [all, tab, search]);
@@ -307,6 +312,8 @@ export function DevicesPage() {
         }
       />
 
+      {query.isRefetchError ? <StatusStrip tone="warning">{t('devices.stale')}</StatusStrip> : null}
+
       <DataTableFrame
         className="device-directory"
         toolbar={toolbar}
@@ -361,7 +368,7 @@ export function DevicesPage() {
                   row={row}
                   canViewLive={canViewLive}
                   showDss={canSync}
-                  checkedAt={query.dataUpdatedAt}
+                  now={now}
                   onWatch={(trigger) => watch(row, trigger)}
                 />
               ))}
@@ -385,20 +392,20 @@ function DeviceTableRow({
   row,
   canViewLive,
   showDss,
-  checkedAt,
+  now,
   onWatch,
 }: {
   row: DeviceRow;
   canViewLive: boolean;
   showDss: boolean;
-  checkedAt: number;
+  now: number;
   onWatch: (trigger: HTMLElement) => void;
 }) {
   const { t, language } = useLanguage();
   const lifecycle = LIFECYCLE[row.status];
-  const note = statusNote(row, checkedAt);
-  const noteAge = note?.kind === 'stale' ? positionAge(note.at) : null;
-  const fix = row.lastFixAt ? positionAge(row.lastFixAt) : null;
+  const note = statusNote(row, now);
+  const noteAge = note?.kind === 'stale' ? positionAge(note.at, now) : null;
+  const fix = row.lastFixAt ? positionAge(row.lastFixAt, now) : null;
   const blocked = watchBlock(row);
   const watchLabel = blocked
     ? t(WATCH_BLOCKED[blocked], { code: row.deviceCode })

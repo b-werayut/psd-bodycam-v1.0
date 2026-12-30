@@ -127,6 +127,26 @@ describe('POST /api/evidence-exports', () => {
     expect((await post(w)).body.id).not.toBe(third.body.id);
   });
 
+  it('tells when a ready file is shorter than the range, and makes a new file on the next request', async () => {
+    const w = win(10);
+    const first = await post(w);
+    expect(first.body).toMatchObject({ mediaSeconds: null, incomplete: false });
+    const readyWith = (seconds: number) => ctx.sql`update "EvidenceExports" set "Status" = 3, "MediaSeconds" = ${seconds},
+      "ExpiresAt" = now() + interval '1 hour', "CompletedAt" = now() where "Id" = ${first.body.id}`;
+    const shown = () => ctx.http.get(`/api/evidence-exports/${first.body.id}`).set('Authorization', operator);
+
+    await readyWith(600);
+    expect((await shown()).body).toMatchObject({ status: 3, mediaSeconds: 600, incomplete: false });
+    expect((await post(w)).body.id).toBe(first.body.id);
+
+    await readyWith(2);
+    expect((await shown()).body).toMatchObject({ status: 3, mediaSeconds: 2, incomplete: true });
+    const second = await post(w);
+    expect(second.status).toBe(201);
+    expect(second.body).toMatchObject({ status: 1, mediaSeconds: null, incomplete: false });
+    expect(second.body.id).not.toBe(first.body.id);
+  });
+
   it.each([
     [new Error('redis down'), 'redis down'],
     ['redis down', 'unknown error'],

@@ -91,7 +91,8 @@ export function describeMigrationStatus(status: MigrationStatus): MigrationRepor
       if (status.ahead > 0) {
         lines.push(
           `the database has ${status.ahead} migrations that this image does not contain, ` +
-            'usually because of a code rollback after migrating, and it is safe to continue',
+            'usually because of a code rollback after migrating. Starting anyway, but whatever reads a table or column ' +
+            'those migrations removed will fail, so check the rollback section of the deploy runbook',
         );
         return { level: 'warn', lines };
       }

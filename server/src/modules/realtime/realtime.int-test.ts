@@ -5,11 +5,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import postgres from 'postgres';
 import { io, type Socket } from 'socket.io-client';
 import supertest from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AppModule } from '../../app.module';
 import { configureApp } from '../../bootstrap/configure-app';
 import { hashPassword } from '../../common/auth/password';
-import type { PermissionCode } from '../../common/auth/permission-catalog';
+import { ROLE_PERMISSIONS, type PermissionCode } from '../../common/auth/permission-catalog';
 import { signAccessToken, verifyAccessToken } from '../../common/auth/access-token';
 import { RealtimeEmitterService } from '../../common/realtime-bus/realtime-emitter.service';
 import { RedisIoAdapter } from '../../common/realtime-bus/redis-io.adapter';
@@ -17,9 +17,9 @@ import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
 import { bearerFor, createTestUsers, dropTestUsers, type TestSql, withGrants } from '../../test/int-helpers';
-import { mobileSignIn, TEST_PIN, testDevice } from '../../test/mobile-session';
+import { mobileSignIn, phoneBearerFor, TEST_PIN, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from './realtime.gateway';
-import { deviceRoom, ssoSessionRoom } from './realtime-rooms';
+import { deviceRoom, ssoSessionRoom, teamRoom, userRoom } from './realtime-rooms';
 
 const PASSWORD = 'Test@12345';
 const PREFIX = 't10_';
@@ -33,6 +33,7 @@ let sql: TestSql;
 let http: ReturnType<typeof supertest>;
 let baseUrl: string;
 let ids: Map<string, bigint>;
+let admissions: MockInstance<RealtimeGateway['handleConnection']>;
 const sockets: Socket[] = [];
 
 @Module({ providers: [RealtimeEmitterService] })
@@ -66,6 +67,13 @@ const next = <T = unknown>(socket: Socket, event: string, timeoutMs = 3000) =>
 
 const accessTokenOf = async (username: string) => (await bearerFor(http, username, PASSWORD)).slice('Bearer '.length);
 
+const admitted = async (token: string) => {
+  const socket = connect(token);
+  expect(await outcome(socket)).toBe('connected');
+  await Promise.all(admissions.mock.results.map((call) => call.value));
+  return socket;
+};
+
 beforeAll(async () => {
   sql = postgres(process.env.DATABASE_URL as string, {
     max: 2,
@@ -83,6 +91,7 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
   http = supertest(app.getHttpServer());
 
+  admissions = vi.spyOn(app.get(RealtimeGateway), 'handleConnection');
   worker = await NestFactory.createApplicationContext(WorkerEmitterModule, { logger: false });
 
   ids = await createTestUsers(
@@ -96,6 +105,7 @@ beforeAll(async () => {
       { username: `${PREFIX}outsider`, role: 'OPERATOR' },
       { username: `${PREFIX}lead_a`, role: 'TEAM_LEADER' },
       { username: `${PREFIX}lead_b`, role: 'TEAM_LEADER' },
+      { username: `${PREFIX}promoted`, role: 'TEAM_LEADER' },
     ],
     await hashPassword(PASSWORD),
   );
@@ -148,15 +158,31 @@ describe('handshake auth', () => {
     await sql`update "UserDevices" set "IsRevoked" = true where "Id" = ${signedIn.body.device.id}`;
     expect(await outcome(connect(token))).toBe('unauthorized');
   });
+
+  it('counts a device token without a session version as the first session of the phone', async () => {
+    const signedIn = await mobileSignIn(http, `${PREFIX}lead_b`, PASSWORD, testDevice());
+    const payload = (await verifyAccessToken(signedIn.body.accessToken as string))!;
+    const token = await signAccessToken({ ...payload, deviceSessionVersion: undefined });
+    await sql`update "UserDevices" set "SessionVersion" = 0 where "Id" = ${signedIn.body.device.id}`;
+    expect(await outcome(connect(token))).toBe('connected');
+
+    await sql`update "UserDevices" set "SessionVersion" = 1 where "Id" = ${signedIn.body.device.id}`;
+    expect(await outcome(connect(token))).toBe('unauthorized');
+  });
+
+  it('refuses a team leader who signed in without a bound phone', async () => {
+    expect(await outcome(connect(await accessTokenOf(`${PREFIX}lead_b`)))).toBe('unauthorized');
+  });
 });
+
+const roomsOf = async (name: string) => {
+  const open = await app.get(RealtimeGateway).server.in(userRoom(ids.get(`${PREFIX}${name}`)!)).fetchSockets();
+  return open.flatMap((socket) => [...socket.rooms]);
+};
 
 const connectedWithGrants = async (permissions: readonly PermissionCode[], token?: string) => {
   const signedIn = token ?? (await accessTokenOf(`${PREFIX}outsider`));
-  return withGrants(sql, 'OPERATOR', permissions, async () => {
-    const socket = connect(signedIn);
-    expect(await outcome(socket)).toBe('connected');
-    return socket;
-  });
+  return withGrants(sql, 'OPERATOR', permissions, () => admitted(signedIn));
 };
 
 describe('rooms and the worker bus', () => {
@@ -228,6 +254,96 @@ describe('P1 rooms: tracking', () => {
     worker.get(RealtimeEmitterService).bus?.to('tracking').emit('gps:batch', { points: [] });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(leaked).toEqual([]);
+  });
+});
+
+describe('open sockets follow role and permission changes', () => {
+  const roleIdOf = async (code: string) => String((await sql`select "Id" from "Roles" where "Code" = ${code}`)[0].Id);
+  const collect = (socket: Socket, event: string) => {
+    const seen: unknown[] = [];
+    socket.on(event, (payload) => seen.push(payload));
+    return seen;
+  };
+
+  it('taking a permission away from a role cuts its sockets, so the live map feed stops at once', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const operatorRole = await roleIdOf('OPERATOR');
+    const before = (await http.get(`/api/roles/${operatorRole}/permissions`).set('Authorization', admin)).body.data as string[];
+    const token = await accessTokenOf(`${PREFIX}outsider`);
+    const operator = await admitted(token);
+    const viewer = await admitted(await accessTokenOf(`${PREFIX}viewer`));
+    const cut = next<string>(operator, 'disconnect');
+    const save = (permissions: string[]) =>
+      http.put(`/api/roles/${operatorRole}/permissions`).set('Authorization', admin).send({ permissions });
+
+    try {
+      expect((await save(before.filter((code) => code !== 'tracking:view'))).status).toBe(200);
+
+      expect(await cut).toBe('io server disconnect');
+      const back = await admitted(token);
+      const leaked = collect(back, 'gps:batch');
+      const received = next(viewer, 'gps:batch');
+      worker.get(RealtimeEmitterService).bus?.to('tracking').emit('gps:batch', { points: [] });
+      expect(await received).toEqual({ points: [] });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(leaked).toEqual([]);
+      expect(viewer.connected).toBe(true);
+    } finally {
+      expect((await save(before)).status).toBe(200);
+    }
+  });
+
+  it('changing the role of one account cuts only the sockets of that account, which then joins the rooms of the new role', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const change = (roleCode: string) =>
+      http.patch(`/api/users/${ids.get(`${PREFIX}victim`)}`).set('Authorization', admin).send({ roleCode });
+    const token = await accessTokenOf(`${PREFIX}victim`);
+    const victim = await admitted(token);
+    const colleague = await admitted(await accessTokenOf(`${PREFIX}outsider`));
+    const revoked = collect(victim, 'session:revoked');
+    const cut = next<string>(victim, 'disconnect');
+
+    try {
+      expect((await change('VIEWER')).status).toBe(200);
+
+      expect(await cut).toBe('io server disconnect');
+      expect(revoked).toEqual([]);
+      expect(colleague.connected).toBe(true);
+      await admitted(token);
+      expect(await roomsOf('victim')).toContain('role:VIEWER');
+    } finally {
+      expect((await change('OPERATOR')).status).toBe(200);
+    }
+  });
+
+  it('saving an account without changing its role leaves its socket alone', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const victim = await admitted(await accessTokenOf(`${PREFIX}victim`));
+
+    const saved = await http
+      .patch(`/api/users/${ids.get(`${PREFIX}victim`)}`)
+      .set('Authorization', admin)
+      .send({ roleCode: 'OPERATOR', phone: '0899999999' });
+
+    expect(saved.status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(victim.connected).toBe(true);
+  });
+
+  it('moving a team leader to a web role signs their phone out and unbinds it', async () => {
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const id = ids.get(`${PREFIX}promoted`)!;
+    const signedIn = await mobileSignIn(http, `${PREFIX}promoted`, PASSWORD, testDevice());
+    const phone = await admitted(signedIn.body.accessToken as string);
+    const revoked = next<{ scope: string; reason: string }>(phone, 'session:revoked');
+
+    expect((await http.patch(`/api/users/${id}`).set('Authorization', admin).send({ roleCode: 'OPERATOR' })).status).toBe(200);
+
+    expect(await revoked).toMatchObject({ scope: 'account', reason: expect.stringMatching(/[ก-๙]/) });
+    const [device] = await sql`select "BoundAt" from "UserDevices" where "Id" = ${signedIn.body.device.id}`;
+    expect(device.BoundAt).toBeNull();
+    const refreshed = await http.post('/api/auth/refresh').set('x-refresh-token', signedIn.body.refreshToken as string);
+    expect(refreshed.status).toBe(401);
   });
 });
 
@@ -322,16 +438,19 @@ describe('P5 rooms: team leaders', () => {
     ingestJob(sql, app.get<DrizzleDB>(DRIZZLE), BOOKING, job, NOW, app.get(RealtimeGateway));
   const checkIn = (jobId: string, leaderRef: string) =>
     ingest({ jobId, status: 'IN_PROGRESS', teamRef: 'T10-TEAM-A', leaderRef, checkInAt: CHECK_IN });
-  const leaderSocket = async (name: 'lead_a' | 'lead_b') => {
-    const socket = connect(await accessTokenOf(`${PREFIX}${name}`));
-    expect(await outcome(socket)).toBe('connected');
-    return socket;
-  };
+  const phoneTokens = new Map<string, string>();
+  const leaderSocket = (name: 'lead_a' | 'lead_b') => admitted(phoneTokens.get(name)!);
   const quiet = (socket: Socket, event: string) => {
     const seen: unknown[] = [];
     socket.on(event, (payload) => seen.push(payload));
     return seen;
   };
+
+  beforeAll(async () => {
+    for (const name of ['lead_a', 'lead_b']) {
+      phoneTokens.set(name, (await phoneBearerFor(http, `${PREFIX}${name}`, PASSWORD)).slice('Bearer '.length));
+    }
+  });
 
   afterEach(async () => {
     await cleanupBooking(sql, BOOKING);
@@ -373,6 +492,49 @@ describe('P5 rooms: team leaders', () => {
     expect(await received).toEqual({ ok: 1 });
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(leaked).toEqual([]);
+  });
+
+  it.each([
+    ['still named by a job', 'T10-EMP-A'],
+    ['no longer named by any job', 'T10-EMP-GONE'],
+  ])('a leader %s whose Booking ref is cleared leaves the old team room at once and keeps the connection', async (_case, leaderRef) => {
+    await checkIn('T10-J6', 'T10-EMP-A');
+    await ingest({ jobId: 'T10-J6', version: 2, status: 'IN_PROGRESS', teamRef: 'T10-TEAM-A', leaderRef, checkInAt: CHECK_IN });
+    const [team] = await sql`select "Id" from "Teams" where "Code" = 'T10-TEAM-A'`;
+    const leader = ids.get(`${PREFIX}lead_a`)!;
+    const admin = await bearerFor(http, `${PREFIX}admin`, PASSWORD);
+    const saveRef = (bookingEmployeeRef: string | null) =>
+      http.patch(`/api/users/${leader}`).set('Authorization', admin).send({ bookingEmployeeRef });
+    const phone = await leaderSocket('lead_a');
+    expect(await roomsOf('lead_a')).toContain(teamRoom(team.Id));
+    const leaked = quiet(phone, 'workorder:changed');
+
+    try {
+      expect((await saveRef(null)).status).toBe(200);
+
+      await expect.poll(() => roomsOf('lead_a')).not.toContain(teamRoom(team.Id));
+      await ingest({ jobId: 'T10-J7', teamRef: 'T10-TEAM-A' });
+      const last = next(phone, 'test:last');
+      app.get(RealtimeGateway).server.to(userRoom(leader)).emit('test:last', { ok: 1 });
+      expect(await last).toEqual({ ok: 1 });
+      expect(leaked).toEqual([]);
+    } finally {
+      expect((await saveRef('T10-EMP-A')).status).toBe(200);
+    }
+  });
+
+  it('phones get workorder:changed only while team leaders may read work orders, without reconnecting', async () => {
+    await checkIn('T10-J8', 'T10-EMP-A');
+    const ofTheTeam = quiet(await leaderSocket('lead_a'), 'workorder:changed');
+    const namedByTheJob = quiet(await leaderSocket('lead_b'), 'workorder:changed');
+    const job = { teamRef: 'T10-TEAM-A', leaderRef: 'T10-EMP-B' };
+    const withoutWorkOrders = ROLE_PERMISSIONS.TEAM_LEADER.filter((code) => code !== 'work-orders:read');
+
+    await withGrants(sql, 'TEAM_LEADER', withoutWorkOrders, () => ingest({ jobId: 'T10-J9', ...job }));
+    const readable = expect.objectContaining({ workOrderId: await ingest({ jobId: 'T10-J10', ...job }) });
+
+    await expect.poll(() => ofTheTeam).toEqual([readable]);
+    await expect.poll(() => namedByTheJob).toEqual([readable]);
   });
 });
 

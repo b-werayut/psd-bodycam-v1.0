@@ -1,12 +1,30 @@
 import { Controller, Get } from '@nestjs/common';
+import { and, eq, isNull, sql as drizzleSql } from 'drizzle-orm';
 import supertest from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditWriterService } from '../../common/audit/audit-writer.service';
-import { hashPassword } from '../../common/auth/password';
+import { signAccessToken, verifyAccessToken } from '../../common/auth/access-token';
+import { hashPassword, verifyPassword } from '../../common/auth/password';
 import { LoginOnly } from '../../common/auth/login-only.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
-import { bootHttpContext, type HttpContext, type TestSql } from '../../test/int-helpers';
+import { RefreshTokens, Users } from '../../db/schema';
+import {
+  accountLock,
+  bootHttpContext,
+  queuedBehind,
+  withOneFreeConnection,
+  type HttpContext,
+  type TestSql,
+} from '../../test/int-helpers';
+import { deviceBody, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { UsersService } from '../users/users.service';
+import { AuthService } from './auth.service';
+
+vi.mock('../../common/auth/password', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../common/auth/password')>();
+  return { ...original, verifyPassword: vi.fn(original.verifyPassword) };
+});
 
 @Controller('guard-test')
 class GuardTestController {
@@ -36,6 +54,7 @@ const USERS = [
   ['t4a_viewer', 'VIEWER', 1],
   ['t4a_disabled', 'VIEWER', 2],
   ['t4a_locker', 'VIEWER', 1],
+  ['t4a_invited', 'VIEWER', 1],
 ] as const;
 const USERNAMES = USERS.map(([u]) => u);
 
@@ -49,6 +68,8 @@ const login = (username: string, password = PASSWORD) =>
 const changePassword = (accessToken: string, oldPassword: string, newPassword = 'New-Password-1') =>
   http.post('/api/auth/change-password').set('Authorization', `Bearer ${accessToken}`).send({ oldPassword, newPassword });
 
+const hashingCost = (hash: string) => hash.split('$').slice(0, 4).join('$');
+
 const refreshCookieOf = (res: supertest.Response): string => {
   const header = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
   const cookie = header.find((c) => c.startsWith('refresh_token='));
@@ -57,6 +78,16 @@ const refreshCookieOf = (res: supertest.Response): string => {
 };
 
 const refreshWith = (cookie: string) => http.post('/api/auth/refresh').set('Cookie', cookie);
+
+async function auditedDuring<T>(run: () => Promise<T>) {
+  const write = vi.spyOn(ctx.app.get(AuditWriterService), 'write');
+  try {
+    const result = await run();
+    return { result, events: write.mock.calls.map(([event]) => event) };
+  } finally {
+    write.mockRestore();
+  }
+}
 
 async function resetUsers() {
   await sql`delete from "RefreshTokens" where "UserId" in (select "Id" from "Users" where "Username" in ${sql(USERNAMES)})`;
@@ -77,6 +108,7 @@ beforeAll(async () => {
       select ${username}, 'T4A', ${username}, r."Id", ${hash}, ${status}, ${username + '@example.test'}
       from "Roles" r where r."Code" = ${role}`;
   }
+  await sql`update "Users" set "PasswordHash" = null where "Username" = 't4a_invited'`;
 });
 
 beforeEach(resetUsers);
@@ -123,6 +155,19 @@ describe('POST /api/auth/login', () => {
     expect(wrong.body.message).toBe(unknown.body.message);
   });
 
+  it.each([
+    ['an unknown username', 't4a_nobody'],
+    ['a wrong password', 't4a_viewer'],
+    ['an account without a password', 't4a_invited'],
+  ])('refuses %s only after one full password check, so the answer time does not tell them apart', async (_reason, username) => {
+    vi.mocked(verifyPassword).mockClear();
+
+    expect((await login(username, 'nope')).body.code).toBe('INVALID_CREDENTIALS');
+
+    const costs = vi.mocked(verifyPassword).mock.calls.map(([hash]) => hashingCost(hash));
+    expect(costs).toEqual([hashingCost(await hashPassword('any'))]);
+  });
+
   it('3 wrong passwords lock the account for 15 minutes; the right password is refused while locked', async () => {
     expect((await login('t4a_locker', 'bad-1')).body.code).toBe('INVALID_CREDENTIALS');
     expect((await login('t4a_locker', 'bad-2')).body.code).toBe('INVALID_CREDENTIALS');
@@ -157,6 +202,26 @@ describe('POST /api/auth/login', () => {
     await login('t4a_locker', 'bad');
     expect((await login('t4a_locker')).status).toBe(200);
     expect((await login('t4a_locker', 'bad')).body.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('20 wrong passwords at the same time are checked 3 times at most', async () => {
+    const guesses = Array.from({ length: 20 }, (_, i) => `bad-${i}`);
+    const { result, events } = await auditedDuring(() => Promise.all(guesses.map((guess) => login('t4a_locker', guess))));
+    const reasons = events.filter(({ action }) => action === 'LOGIN_FAILED').map(({ changes }) => (changes as { reason: string }).reason);
+    expect(reasons.filter((reason) => reason !== 'locked').sort()).toEqual(['wrong-password', 'wrong-password', 'wrong-password-locked']);
+    expect(reasons).toHaveLength(20);
+    expect(result.filter(({ body }) => body.code === 'ACCOUNT_LOCKED_TEMPORARY')).toHaveLength(18);
+  });
+
+  it('the right password never counts as a failure, not even when the account cannot sign in here', async () => {
+    const device = deviceBody(testDevice());
+    for (let i = 0; i < 4; i += 1) {
+      expect((await login('t4a_disabled')).body.code).toBe('ACCOUNT_DISABLED');
+      const app = await http.post('/api/auth/login').send({ username: 't4a_viewer', password: PASSWORD, device });
+      expect(app.body.code).toBe('MOBILE_ROLE_NOT_ALLOWED');
+    }
+    const rows = await sql`select "FailedLoginCount", "LockedUntil" from "Users" where "Username" in ('t4a_disabled', 't4a_viewer')`;
+    expect([...rows]).toEqual([{ FailedLoginCount: 0, LockedUntil: null }, { FailedLoginCount: 0, LockedUntil: null }]);
   });
 
   it('Status=2 cannot log in, even with the right password', async () => {
@@ -311,16 +376,82 @@ describe('logout and change-password', () => {
     expect((await http.post('/api/auth/logout')).status).toBe(204);
   });
 
-  it('logout with an already revoked cookie is still 204 and writes no second LOGOUT', async () => {
+  it('writes LOGOUT once, with the name and role of the account', async () => {
     const a = refreshCookieOf(await login('t4a_viewer'));
-    expect((await http.post('/api/auth/logout').set('Cookie', a)).status).toBe(204);
-    const write = vi.spyOn(ctx.app.get(AuditWriterService), 'write');
+    const logout = () => http.post('/api/auth/logout').set('Cookie', a);
+    const first = await auditedDuring(logout);
+    expect(first.result.status).toBe(204);
+    expect(first.events).toEqual([expect.objectContaining({ action: 'LOGOUT', actorUsername: 't4a_viewer', actorRole: 'VIEWER' })]);
+    const second = await auditedDuring(logout);
+    expect(second.result.status).toBe(204);
+    expect(second.events).toEqual([]);
+  });
+
+  it('logout with a cookie that another tab has just exchanged ends the new cookie too', async () => {
+    const old = refreshCookieOf(await login('t4a_viewer'));
+    const current = refreshCookieOf(await refreshWith(refreshCookieOf(await refreshWith(old))));
+    expect((await http.post('/api/auth/logout').set('Cookie', old)).status).toBe(204);
+    expect((await refreshWith(current)).body.code).toBe('REFRESH_INVALID');
+  });
+
+  describe('when someone else has signed in on the same browser since', () => {
+    const lateLogout = async (tokenOfA: (accessToken: string) => Promise<string> | string) => {
+      const a = await login('t4a_viewer');
+      const cookieOfB = refreshCookieOf(await login('t4a_operator'));
+      const { result, events } = await auditedDuring(async () =>
+        http.post('/api/auth/logout').set('Authorization', `Bearer ${await tokenOfA(a.body.accessToken)}`).set('Cookie', cookieOfB));
+      return { out: result, events, refreshOfB: await refreshWith(cookieOfB) };
+    };
+    const expired = async (accessToken: string) =>
+      signAccessToken((await verifyAccessToken(accessToken))!, process.env, new Date(Date.now() - 86_400_000));
+
+    it.each([
+      ['a valid access token', (accessToken: string) => accessToken],
+      ['an expired access token', expired],
+    ])('a late logout with %s of the first person leaves the second one signed in', async (_name, tokenOfA) => {
+      const { out, events, refreshOfB } = await lateLogout(tokenOfA);
+      expect(out.status).toBe(204);
+      expect(out.headers['set-cookie']).toBeUndefined();
+      expect(events).toEqual([]);
+      expect([refreshOfB.status, refreshOfB.body.user?.username]).toEqual([200, 't4a_operator']);
+    });
+
+    it('an access token this server did not sign does not protect the cookie', async () => {
+      const { out, refreshOfB } = await lateLogout(async (accessToken) =>
+        signAccessToken((await verifyAccessToken(accessToken))!, { JWT_ACCESS_SECRET: 'z'.repeat(40) }));
+      expect(out.headers['set-cookie']).toBeDefined();
+      expect(refreshOfB.body.code).toBe('REFRESH_INVALID');
+    });
+  });
+
+  it('logout with a cookie of no known session still clears it', async () => {
+    const a = await login('t4a_viewer');
+    const { result, events } = await auditedDuring(() =>
+      http.post('/api/auth/logout').set('Authorization', `Bearer ${a.body.accessToken}`).set('Cookie', refreshCookieOf(a).replace(/=[^;]+/, '=unknown')));
+    expect([result.status, result.headers['set-cookie']]).toEqual([204, expect.anything()]);
+    expect(events).toEqual([]);
+    expect((await refreshWith(refreshCookieOf(a))).status).toBe(200);
+  });
+
+  it('an account deleted after the guard let the request in gets 401, not a password change', async () => {
+    const auth = ctx.app.get(AuthService);
+    const { body } = await login('t4a_viewer');
+    const id = BigInt(body.user.id);
+    await sql`update "Users" set "IsDeleted" = true where "Id" = ${id}`;
     try {
-      expect((await http.post('/api/auth/logout').set('Cookie', a)).status).toBe(204);
-      expect(write).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'LOGOUT' }));
+      await expect(auth.me(id)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+      await expect(auth.changePassword({ id, userDeviceId: null }, PASSWORD, 'Changed@12345')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     } finally {
-      write.mockRestore();
+      await sql`update "Users" set "IsDeleted" = false where "Id" = ${id}`;
     }
+    expect((await login('t4a_viewer')).status).toBe(200);
+  });
+
+  it('logout with the access token of the same account ends the session and clears the cookie', async () => {
+    const a = await login('t4a_viewer');
+    const out = await http.post('/api/auth/logout').set('Authorization', `Bearer ${a.body.accessToken}`).set('Cookie', refreshCookieOf(a));
+    expect(out.headers['set-cookie']).toBeDefined();
+    expect((await refreshWith(refreshCookieOf(a))).body.code).toBe('REFRESH_INVALID');
   });
 
   it('change-password of an account deleted after sign-in ⇒ 401', async () => {
@@ -383,7 +514,7 @@ describe('logout and change-password', () => {
 describe('change-password lockout', () => {
   afterEach(async () => {
     await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)}, "SetupCodeHash" = null,
-              "SetupCodeExpiresAt" = null, "SetupCodeAttempts" = 0 where "Username" = 't4a_operator'`;
+              "SetupCodeExpiresAt" = null, "SetupCodeAttempts" = 0, "SetupCodeRequestedAt" = null where "Username" = 't4a_operator'`;
   });
 
   it('wrong current password counts toward the login lockout', async () => {
@@ -471,8 +602,9 @@ describe('change-password lockout', () => {
     expect((await login('t4a_operator')).status).toBe(200);
   });
 
-  it('success clears a pending setup code', async () => {
-    await sql`update "Users" set "SetupCodeHash" = ${await hashPassword('ABCDEFGH')}, "SetupCodeExpiresAt" = now() + interval '1 hour' where "Username" = 't4a_operator'`;
+  it('success clears a pending setup code and the request for one', async () => {
+    await sql`update "Users" set "SetupCodeHash" = ${await hashPassword('ABCDEFGH')}, "SetupCodeExpiresAt" = now() + interval '1 hour',
+              "SetupCodeRequestedAt" = now() where "Username" = 't4a_operator'`;
     const token = (await login('t4a_operator')).body.accessToken;
     expect((await changePassword(token, PASSWORD)).status).toBe(204);
     const reuse = await http
@@ -480,9 +612,87 @@ describe('change-password lockout', () => {
       .send({ username: 't4a_operator', setupCode: 'ABCD-EFGH', newPassword: 'Other-Password-2' });
     expect(reuse.status).toBe(400);
     expect(reuse.body.code).toBe('SETUP_CODE_INVALID');
-    const [row] = await sql`select "SetupCodeHash", "SetupCodeExpiresAt" from "Users" where "Username" = 't4a_operator'`;
-    expect(row.SetupCodeHash).toBeNull();
-    expect(row.SetupCodeExpiresAt).toBeNull();
+    const [row] = await sql`select "SetupCodeHash", "SetupCodeExpiresAt", "SetupCodeRequestedAt" from "Users" where "Username" = 't4a_operator'`;
+    expect(row).toEqual({ SetupCodeHash: null, SetupCodeExpiresAt: null, SetupCodeRequestedAt: null });
+  });
+});
+
+it('sign-in needs only one free database connection, so many at once cannot block the whole API', async () => {
+  const r = await withOneFreeConnection(ctx, () => login('t4a_viewer').timeout(5_000));
+
+  expect(r.status).toBe(200);
+});
+
+describe('ending sessions while another request of the same account runs', () => {
+  const NEW_PASSWORD = 'New-Password-1';
+  const username = 't4a_operator';
+  let id: bigint;
+
+  const liveSessions = async () => {
+    const [{ live }] = await sql`select count(*)::int as live from "RefreshTokens" where "UserId" = ${id} and "RevokedAt" is null`;
+    return live;
+  };
+
+  beforeEach(async () => {
+    [{ Id: id }] = await sql`select "Id" from "Users" where "Username" = ${username}`;
+    await sql`delete from "RefreshTokens" where "UserId" = ${id}`;
+  });
+
+  afterEach(async () => {
+    await sql`update "Users" set "PasswordHash" = ${await hashPassword(PASSWORD)}, "SetupCodeHash" = null, "SetupCodeExpiresAt" = null
+              where "Id" = ${id}`;
+  });
+
+  it.each([
+    ['change-password', (accessToken: string) => changePassword(accessToken, PASSWORD, NEW_PASSWORD)],
+    ['setup-password', () => http.post('/api/auth/setup-password').send({ username, setupCode: 'ABCD-EFGH', newPassword: NEW_PASSWORD })],
+  ])('a refresh queued behind %s finds its session ended', async (_, setNewPassword) => {
+    await sql`update "Users" set "SetupCodeHash" = ${await hashPassword('ABCDEFGH')}, "SetupCodeExpiresAt" = now() + interval '1 hour'
+              where "Id" = ${id}`;
+    const session = await login(username);
+
+    const [changed, refreshed] = await queuedBehind(ctx, accountLock(id), [
+      () => setNewPassword(session.body.accessToken),
+      () => refreshWith(refreshCookieOf(session)),
+    ]);
+
+    expect([changed.status, refreshed.status, refreshed.body.code]).toEqual([204, 401, 'REFRESH_INVALID']);
+  });
+
+  it('a reused token also ends the session another refresh is creating', async () => {
+    const spent = refreshCookieOf(await login(username));
+    await refreshWith(spent);
+    await sql`update "RefreshTokens" set "ReplacedAt" = now() - interval '11 seconds', "RevokedAt" = now() - interval '11 seconds'
+              where "ReplacedAt" is not null and "UserId" = ${id}`;
+    const other = refreshCookieOf(await login(username));
+
+    await queuedBehind(
+      ctx,
+      (tx) => tx.select().from(RefreshTokens).where(and(eq(RefreshTokens.UserId, id), isNull(RefreshTokens.RevokedAt))).for('update'),
+      [() => refreshWith(other), () => refreshWith(spent)],
+    );
+
+    expect(await liveSessions()).toBe(0);
+  });
+
+  it('refuses a sign-in when the password changes while it is being checked', async () => {
+    const newHash = await hashPassword(NEW_PASSWORD);
+
+    const [late] = await queuedBehind(ctx, accountLock(id), [() => login(username)], (tx) =>
+      tx.update(Users).set({ PasswordHash: newHash }).where(eq(Users.Id, id)),
+    );
+
+    expect([late.status, late.body.code]).toEqual([401, 'INVALID_CREDENTIALS']);
+    expect(await liveSessions()).toBe(0);
+  });
+
+  it('cutting every session includes the one a sign-in is creating', async () => {
+    await queuedBehind<unknown>(ctx, (tx) => tx.execute(drizzleSql`lock table "RolePermissions" in access exclusive mode`), [
+      () => login(username),
+      () => ctx.app.get(UsersService).cutAllSessions(id, 'test'),
+    ]);
+
+    expect(await liveSessions()).toBe(0);
   });
 });
 

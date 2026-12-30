@@ -55,7 +55,7 @@ class TestController {
   }
   @Get('db-failure')
   dbFailure(): never {
-    throw Object.assign(new Error('Failed query: select 1\nparams: '), {
+    throw Object.assign(new Error('Failed query: select $1\nparams: someone@example.test'), {
       cause: Object.assign(new Error('password authentication failed for user "bwc"'), { code: '28P01' }),
     });
   }
@@ -192,6 +192,20 @@ describe('GlobalExceptionFilter', () => {
         expect.stringContaining('caused by: [28P01] password authentication failed for user "bwc"'),
         expect.any(String),
       );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('logs a failed query without its values and without the query string of the request', async () => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      await http.get('/api/t/db-failure?ticket=ticket-secret');
+
+      const written = JSON.stringify(log.mock.calls);
+      expect(written).toContain('GET /api/t/db-failure: Failed query: select $1');
+      expect(written).not.toContain('someone@example.test');
+      expect(written).not.toContain('ticket-secret');
     } finally {
       log.mockRestore();
     }

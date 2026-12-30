@@ -100,7 +100,7 @@ export function EntraUsersPage() {
 
   const link = useMutation({
     mutationFn: ({ userId, oid }: { userId: string; username: string; oid: string }) =>
-      usersApi.update(userId, { azureObjectId: oid }),
+      usersApi.update(userId, { azureObjectId: oid, ssoEnabled: true }),
     onSuccess: (_row, { username }) => {
       setError(null);
       void qc.invalidateQueries({ queryKey: ['users'] });

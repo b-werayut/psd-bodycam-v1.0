@@ -38,24 +38,55 @@ describe('DashboardService overview memo', () => {
     expect(compute).toHaveBeenCalledTimes(1);
   });
 
-  it('a call inside the 5 s window reuses the last result', async () => {
+  it('calls within 2 s of each other share one result', async () => {
     compute.mockResolvedValue(result('one'));
 
     await service.overview();
-    vi.advanceTimersByTime(4999);
+    vi.advanceTimersByTime(1999);
     await service.overview();
 
     expect(compute).toHaveBeenCalledTimes(1);
   });
 
-  it('a call after the 5 s window recomputes', async () => {
+  it('a page that reloads 2 s after an event never gets numbers read before that event', async () => {
+    let release!: (v: DashboardOverview) => void;
+    compute
+      .mockReturnValueOnce(new Promise<DashboardOverview>((resolve) => (release = resolve)))
+      .mockResolvedValueOnce(result('after the event'));
+
+    const before = service.overview();
+    vi.advanceTimersByTime(1500);
+    release(result('before the event'));
+    await before;
+    vi.advanceTimersByTime(500);
+
+    expect((await service.overview()).generatedAt).toBe('after the event');
+  });
+
+  it('a call after the 2 s window recomputes', async () => {
     compute.mockResolvedValueOnce(result('one')).mockResolvedValueOnce(result('two'));
 
     await service.overview();
-    vi.advanceTimersByTime(5001);
+    vi.advanceTimersByTime(2000);
     const second = await service.overview();
 
     expect(second.generatedAt).toBe('two');
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
+  it('a slow failure does not throw away the result of a newer computation', async () => {
+    let fail!: (cause: Error) => void;
+    compute
+      .mockReturnValueOnce(new Promise<DashboardOverview>((_resolve, reject) => (fail = reject)))
+      .mockResolvedValueOnce(result('new'));
+
+    const slow = service.overview();
+    vi.advanceTimersByTime(2000);
+    await service.overview();
+    fail(new Error('boom'));
+    await expect(slow).rejects.toThrow('boom');
+
+    expect((await service.overview()).generatedAt).toBe('new');
     expect(compute).toHaveBeenCalledTimes(2);
   });
 

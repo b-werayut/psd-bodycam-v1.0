@@ -403,6 +403,19 @@ describe('LiveMapPage', () => {
     expect(live.refetch).toHaveBeenCalledOnce();
   });
 
+  it('does not claim there are no cameras when the first load failed', async () => {
+    live.devices = [];
+    live.isError = true;
+    const user = userEvent.setup();
+    renderPage();
+    const list = within(screen.getByRole('complementary', { name: 'รายการกล้อง' }));
+    expect(list.queryByText('ยังไม่มีกล้องในระบบ')).not.toBeInTheDocument();
+    expect(list.getByText('โหลดรายการกล้องไม่สำเร็จ')).toBeInTheDocument();
+    expect(list.getAllByText('—')).toHaveLength(3);
+    await user.click(list.getByRole('button', { name: 'ลองใหม่' }));
+    expect(live.refetch).toHaveBeenCalledOnce();
+  });
+
   it('watches an online camera that has no position from its details in the list', async () => {
     live.devices = [device('4', { lat: null, lng: null, lastFixAt: null })];
     const user = userEvent.setup();

@@ -359,7 +359,7 @@ describe('EvidencePage daily segments', () => {
     vi.spyOn(evidenceExportsApi, 'policy').mockResolvedValue({ maxMinutes: 120 });
     const request = vi.spyOn(evidenceExportsApi, 'request').mockResolvedValue({
       id: 'export-1', status: 3, progress: 100, fileName: 'evidence_CAM-1.mp4', fileSizeBytes: '15728640',
-      startAt: at('00:36'), endAt: at('00:37'), expiresAt: null, errorMessage: null,
+      startAt: at('00:36'), endAt: at('00:37'), expiresAt: null, errorMessage: null, mediaSeconds: 60, incomplete: false,
     });
     vi.mocked(workOrdersApi.list).mockResolvedValue({ data: [workOrder('TARGET', at('00:35'), at('00:40'))], page: 1, pageSize: 100, total: 1 });
     renderAt(`?deviceId=1&date=${NOW_DAY}`);
@@ -586,6 +586,24 @@ describe('EvidencePage daily segments', () => {
       expect(streamingApi.recordings).toHaveBeenCalledExactlyOnceWith({
         deviceId: '1', from: at('00:00', '2026-11-26'), to: at('12:00', '2026-11-26'),
       });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps playing the video of an earlier day when Bangkok midnight passes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-26T23:30:00+07:00'));
+      vi.mocked(streamingApi.recordings).mockResolvedValue({
+        data: [file(at('09:00', '2026-11-25'), at('09:10', '2026-11-25'))], from: '', to: '',
+      });
+      renderAt('?deviceId=1&date=2026-11-25');
+      await readyList();
+      fireEvent.click(fileButtons()[0]!);
+      fireEvent.click(screen.getByRole('button', { name: 'ดูย้อนหลัง' }));
+      const player = await screen.findByTestId('player');
+      act(() => { vi.advanceTimersByTime(31 * 60_000); });
+      expect(screen.getByTestId('player')).toBe(player);
+      expect(streamingApi.recordings).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); }
   });
 

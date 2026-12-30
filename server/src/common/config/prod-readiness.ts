@@ -2,6 +2,7 @@ import { readBookingInboundConfig } from '../../modules/booking-integration/inbo
 import { INITIAL_ADMIN_ENV, readInitialAdminEnv } from '../../db/initial-admin-env';
 import { resolveFcmCredentials } from '../push/fcm-credentials';
 import { pushDriver } from '../push/push.module';
+import { isPlaceholder, PLACEHOLDER_REASON } from './placeholder';
 import { resolveTrustProxy } from './trust-proxy';
 import {
   REFRESH_TTL_ENV_DEVICE,
@@ -205,14 +206,6 @@ function checkBookingInbound(env: NodeJS.ProcessEnv): ReadinessCheck {
   if (secrets.length === 0) {
     return { id: 'BOOKING_INBOUND_SECRETS', level: 'warn', message: 'the work-order inbound endpoint is disabled and answers 401 to every request' };
   }
-  const placeholder = secrets.findIndex((s) => s.toUpperCase().includes('CHANGE_ME'));
-  if (placeholder >= 0) {
-    return {
-      id: 'BOOKING_INBOUND_SECRETS',
-      level: 'fail',
-      message: `BOOKING_INBOUND_SECRETS value #${placeholder + 1} is a placeholder (CHANGE_ME), so anyone can send fake work orders into the system`,
-    };
-  }
   const short = secrets.findIndex((s) => s.length < MIN_SECRET_LENGTH);
   if (short >= 0) {
     return {
@@ -239,7 +232,19 @@ function checkInitialAdmin(env: NodeJS.ProcessEnv): ReadinessCheck | null {
   }
 }
 
+function checkPlaceholders(env: NodeJS.ProcessEnv): ReadinessCheck[] {
+  return Object.entries(env)
+    .filter(([, value]) => isPlaceholder(value))
+    .map(([id]) => ({ id, level: 'fail', message: PLACEHOLDER_REASON }));
+}
+
 export function checkProdEnv(env: NodeJS.ProcessEnv): ReadinessCheck[] {
+  const placeholders = checkPlaceholders(env);
+  const placeholderIds = new Set(placeholders.map((check) => check.id));
+  return [...checkValues(env).filter((check) => !placeholderIds.has(check.id)), ...placeholders];
+}
+
+function checkValues(env: NodeJS.ProcessEnv): ReadinessCheck[] {
   const checks: ReadinessCheck[] = [];
 
   checks.push(

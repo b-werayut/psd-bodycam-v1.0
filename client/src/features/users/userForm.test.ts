@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   emptyUserForm,
+  hasUsablePhone,
   passwordApplies,
   toCreatePayload,
   toUpdatePayload,
@@ -65,10 +66,7 @@ describe('validateUserForm', () => {
       validateUserForm({ ...valid, password: 'a'.repeat(9) }, { requirePassword: true }).password,
     ).toBe('users.form.errorPasswordShort');
     expect(
-      validateUserForm({ ...valid, password: 'a'.repeat(10) }, { requirePassword: true }).password,
-    ).toBe('users.form.errorPasswordShort');
-    expect(
-      validateUserForm({ ...valid, password: 'a'.repeat(11) }, { requirePassword: true }),
+      validateUserForm({ ...valid, password: 'a'.repeat(10) }, { requirePassword: true }),
     ).toEqual({});
   });
 });
@@ -192,7 +190,7 @@ describe('employee ref', () => {
     const user = {
       id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
       roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
-      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: 'EMP-7', employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
+      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: 'EMP-7', employeeCode: null, mobileAccess: null, passwordSetup: null, hasPassword: false, availableActions: [],
     } satisfies UserRow;
     expect(userFormFrom(user).employeeRef).toBe('EMP-7');
     expect(userFormFrom({ ...user, bookingEmployeeRef: null }).employeeRef).toBe('');
@@ -210,9 +208,41 @@ describe('employee ref', () => {
     expect(toUpdatePayload({ ...original, employeeRef: 'EMP-1 ' }, original)).toEqual({});
   });
 
+  it('never sends a ref typed for a team leader once another role is chosen', () => {
+    expect(toCreatePayload({ ...valid, roleCode: 'OPERATOR', employeeRef: 'EMP-1' })).not.toHaveProperty('bookingEmployeeRef');
+    const original = { ...valid, roleCode: 'OPERATOR', employeeRef: '' };
+    expect(toUpdatePayload({ ...original, employeeRef: 'EMP-1' }, original)).toEqual({});
+  });
+
+  it.each([
+    { from: 'TEAM_LEADER', to: 'OPERATOR' },
+    { from: 'OPERATOR', to: 'VIEWER' },
+  ])('sends only the role when it changes from $from to $to, whatever the ref field holds', ({ from, to }) => {
+    const original = { ...valid, roleCode: from, employeeRef: 'EMP-1' };
+    for (const employeeRef of ['EMP-1', 'EMP-2', '']) {
+      expect(toUpdatePayload({ ...original, roleCode: to, employeeRef }, original)).toEqual({ roleCode: to });
+    }
+  });
+
+  it('sends the ref together with a move to team leader', () => {
+    const original = { ...valid, roleCode: 'OPERATOR', employeeRef: '' };
+    expect(toUpdatePayload({ ...original, roleCode: 'TEAM_LEADER', employeeRef: 'EMP-1' }, original)).toEqual({
+      roleCode: 'TEAM_LEADER', bookingEmployeeRef: 'EMP-1',
+    });
+  });
+
+  it('lets a ref left on another role be cleared but not replaced', () => {
+    const original = { ...valid, roleCode: 'OPERATOR', employeeRef: 'EMP-1' };
+    expect(toUpdatePayload({ ...original, employeeRef: ' ' }, original)).toEqual({ bookingEmployeeRef: null });
+    expect(validateUserForm({ ...original, employeeRef: 'EMP-2' }, { originalEmployeeRef: 'EMP-1' }).employeeRef).toBe('users.form.errorEmployeeRefRole');
+    expect(validateUserForm(original, { originalEmployeeRef: 'EMP-1' }).employeeRef).toBeUndefined();
+    expect(validateUserForm({ ...original, employeeRef: '' }, { originalEmployeeRef: 'EMP-1' }).employeeRef).toBeUndefined();
+  });
+
   it('rejects a ref longer than 64 characters', () => {
-    expect(validateUserForm({ ...valid, employeeRef: 'x'.repeat(65) }).employeeRef).toBe('users.form.errorEmployeeRefLong');
-    expect(validateUserForm({ ...valid, employeeRef: 'x'.repeat(64) }).employeeRef).toBeUndefined();
+    const leader = { ...valid, roleCode: 'TEAM_LEADER' };
+    expect(validateUserForm({ ...leader, employeeRef: 'x'.repeat(65) }).employeeRef).toBe('users.form.errorEmployeeRefLong');
+    expect(validateUserForm({ ...leader, employeeRef: 'x'.repeat(64) }).employeeRef).toBeUndefined();
   });
 });
 
@@ -255,7 +285,7 @@ describe('employee code and team leader passwords', () => {
     const user = {
       id: '9', username: 'lead', firstName: 'หัวหน้า', lastName: '', email: null, phone: null,
       roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', status: 1, lastLoginAt: null,
-      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: 'EMP-0002', mobileAccess: null, passwordSetup: null, availableActions: [],
+      azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null, employeeCode: 'EMP-0002', mobileAccess: null, passwordSetup: null, hasPassword: false, availableActions: [],
     } satisfies UserRow;
     expect(emptyUserForm().employeeCode).toBe('');
     expect(userFormFrom(user).employeeCode).toBe('EMP-0002');
@@ -284,6 +314,29 @@ describe('employee code and team leader passwords', () => {
     expect(validateUserForm(leader)).toEqual({});
     expect(toCreatePayload(leader)).not.toHaveProperty('password');
     expect(toUpdatePayload(leader, { ...valid, password: '' })).toEqual({ roleCode: 'TEAM_LEADER' });
+  });
+});
+
+describe('phone of a team leader', () => {
+  const leader = { ...valid, roleCode: 'TEAM_LEADER' };
+
+  it.each(['', '   ', '-', 'ไม่มี'])('is required to verify the owner in the app: "%s"', (phone) => {
+    expect(validateUserForm({ ...leader, phone }, { requirePhone: true }).phone).toBe('users.form.errorPhoneRequired');
+    expect(hasUsablePhone(phone)).toBe(false);
+  });
+
+  it('accepts any written form of a number and still limits its length', () => {
+    expect(validateUserForm({ ...leader, phone: '081-234-5678' }, { requirePhone: true })).toEqual({});
+    expect(validateUserForm({ ...leader, phone: '0'.repeat(31) }, { requirePhone: true }).phone).toBe('users.form.errorPhoneLong');
+    expect(hasUsablePhone('081-234-5678')).toBe(true);
+    expect(hasUsablePhone(null)).toBe(false);
+  });
+
+  it('stays optional for web roles and for a leader account that is not being changed', () => {
+    for (const roleCode of ['SUPER_ADMIN', 'ADMIN', 'OPERATOR', 'VIEWER']) {
+      expect(validateUserForm({ ...valid, roleCode, phone: '' }, { requirePhone: true }).phone).toBeUndefined();
+    }
+    expect(validateUserForm({ ...leader, phone: '' }).phone).toBeUndefined();
   });
 });
 

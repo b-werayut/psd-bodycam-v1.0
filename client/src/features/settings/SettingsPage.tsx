@@ -22,6 +22,11 @@ function SettingRow({ item }: { item: SettingItem }) {
   const qc = useQueryClient();
   const isBool = item.valueType === VALUE_TYPE.BOOL;
   const [draft, setDraft] = useState(item.value);
+  const [seenValue, setSeenValue] = useState(item.value);
+  if (item.value !== seenValue) {
+    setSeenValue(item.value);
+    if (draft === seenValue) setDraft(item.value);
+  }
   const [serverError, setServerError] = useState<string | null>(null);
   const baseId = useId();
   const messageId = `${baseId}-msg`;

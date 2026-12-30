@@ -11,6 +11,7 @@ type AuthState = {
   user: AuthUser | null;
   epoch: number;
   notice: AuthNotice | null;
+  signedOut: boolean;
   setAuth: (accessToken: string, user: AuthUser) => void;
   clear: (notice?: AuthNotice) => void;
   setNotice: (notice: AuthNotice) => void;
@@ -22,13 +23,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   epoch: 0,
   notice: null,
+  signedOut: false,
   setAuth: (accessToken, user) =>
-    set((state) => ({ accessToken, user, epoch: state.epoch + 1 })),
+    set((state) => ({ accessToken, user, signedOut: false, epoch: state.epoch + 1 })),
   clear: (notice) =>
     set((state) => ({
       accessToken: null,
       user: null,
       notice: notice ?? null,
+      signedOut: !notice,
       epoch: state.epoch + 1,
     })),
   setNotice: (notice) => set({ notice }),

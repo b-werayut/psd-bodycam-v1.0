@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/stores/authStore';
 import { streamingApi } from './streaming.api';
-import { settlePendingStops, stopStream, stopStreamOnPageHide } from './streamStops';
+import { forgetStream, settlePendingStops, stopOpenStreams, stopStream, stopStreamOnPageHide, trackStream } from './streamStops';
 
 vi.mock('./streaming.api', () => ({ streamingApi: { stopLive: vi.fn() } }));
 
@@ -14,6 +14,15 @@ afterEach(() => {
 });
 
 describe('stopStream / settlePendingStops', () => {
+  const tokens = ['tok-1', 'tok-2', 'tok-hang'];
+
+  beforeEach(() => {
+    useAuthStore.setState({ accessToken: 'access-1' });
+    tokens.forEach(trackStream);
+  });
+
+  afterEach(() => tokens.forEach(forgetStream));
+
   it('**รอ stop ที่ยังค้างก่อน** — ไม่งั้นจอใหม่ไปถึงก่อนแล้วชนโควตา', async () => {
     let finish: () => void = () => undefined;
     vi.mocked(streamingApi.stopLive).mockReturnValue(
@@ -56,6 +65,38 @@ describe('stopStream / settlePendingStops', () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
+  });
+});
+
+describe('signing out while streams are open', () => {
+  const stopsSentBy = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls.map(([url, init]) => [url, (init as RequestInit).headers]);
+
+  it('stops every open stream with the token that is about to be cleared, then stays quiet', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null));
+    vi.stubGlobal('fetch', fetchMock);
+    useAuthStore.setState({ accessToken: 'access-1' });
+    for (const token of ['tok-a', 'tok-b', 'tok-ended']) trackStream(token);
+    forgetStream('tok-ended');
+
+    stopOpenStreams();
+    useAuthStore.setState({ accessToken: null });
+    await stopStream('tok-a');
+
+    const headers = { Authorization: 'Bearer access-1' };
+    expect(stopsSentBy(fetchMock)).toEqual([
+      ['/api/streams/tok-a/stop', headers],
+      ['/api/streams/tok-b/stop', headers],
+    ]);
+    expect(streamingApi.stopLive).not.toHaveBeenCalled();
+  });
+
+  it('sends no stop once signed out, because the server would only answer 401', async () => {
+    trackStream('tok-late');
+
+    await stopStream('tok-late');
+
+    expect(streamingApi.stopLive).not.toHaveBeenCalled();
   });
 });
 

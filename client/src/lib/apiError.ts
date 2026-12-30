@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import type { Translate } from '@/i18n/LanguageProvider';
 
+export const ACCOUNT_CHANGED = 'ERR_ACCOUNT_CHANGED';
+
 export type ApiErrorInfo = {
   status: number | null;
   code: string | null;
@@ -34,6 +36,10 @@ function messageOf(value: unknown): string | null {
   return Array.isArray(value) ? str(value.filter((item) => typeof item === 'string').join(' · ')) : str(value);
 }
 
+function fallbackMessageKey(isNetwork: boolean) {
+  return isNetwork ? 'common.error.network' : 'common.error.generic';
+}
+
 export function apiErrorOf(error: unknown, t: Translate): ApiErrorInfo {
   if (!isAxiosError<unknown>(error)) {
     return {
@@ -47,10 +53,14 @@ export function apiErrorOf(error: unknown, t: Translate): ApiErrorInfo {
   }
   const isNetwork = !error.response;
   const body = errorBody(error.response?.data);
+  const message =
+    error.code === ACCOUNT_CHANGED
+      ? t('common.error.accountChanged')
+      : (messageOf(body?.message) ?? t(fallbackMessageKey(isNetwork)));
   return {
     status: error.response?.status ?? null,
     code: str(body?.code),
-    message: messageOf(body?.message) ?? (isNetwork ? t('common.error.network') : t('common.error.generic')),
+    message,
     correlationId: str(body?.correlationId),
     details: body?.details ?? null,
     isNetwork,

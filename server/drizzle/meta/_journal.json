@@ -218,6 +218,13 @@
       "when": 1798046348650,
       "tag": "0030_drop_depots",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798408420619,
+      "tag": "0031_refresh_token_retention",
+      "breakpoints": true
     }
   ]
 }

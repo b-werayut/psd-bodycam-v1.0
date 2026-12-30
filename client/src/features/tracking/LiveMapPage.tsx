@@ -13,6 +13,7 @@ import type { LiveTarget } from '@/features/streaming/livePlayer';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { deviceCodeSchema } from '@/lib/deviceIdentity';
+import { useNow } from '@/lib/useNow';
 import type { DeviceStateFilterValue } from '@/components/status/DeviceStateFilter';
 import { CameraDirectoryPanel } from './components/CameraDirectoryPanel';
 import { CameraPopup, CameraPopupContent } from './components/CameraPopup';
@@ -20,15 +21,6 @@ import { LiveMapViewport } from './components/LiveMapViewport';
 import type { LiveDevice } from './liveMerge';
 import { isStaleFix } from './positionAge';
 import { useLivePositions } from './useLivePositions';
-
-function useNow(ms: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [ms]);
-  return now;
-}
 
 export function LiveMapPage() {
   const { t } = useLanguage();
@@ -99,7 +91,7 @@ export function LiveMapPage() {
       onSearch={(value) => { setSearch(value); setSelectedId(null); }}
       state={state} onState={(value) => { setState(value); setSelectedId(null); }}
       selectedId={selectedId} onSelect={focusCamera} onCloseDetails={closeSelected} inDialog={directoryOpen}
-      isPending={isPending} unlocatedDetails={(device) => (
+      isPending={isPending} failed={isError && devices.length === 0} onRetry={() => void refetch()} unlocatedDetails={(device) => (
         <CameraPopupContent device={device} now={now} fixActiveSeconds={fixActiveSeconds}
           onWatch={() => watchCamera(device)} onClose={closeSelected} />
       )} />

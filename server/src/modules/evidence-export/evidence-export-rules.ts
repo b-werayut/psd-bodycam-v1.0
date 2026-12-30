@@ -36,8 +36,24 @@ export function assertExportRange(
   }
 }
 
+const TOLERATED_SHORT_SECONDS = 10;
+const TOLERATED_SHORT_SHARE = 0.1;
+
+type RequestedRange = { StartAt: Date; EndAt: Date };
+type RequestedMedia = RequestedRange & { MediaSeconds: number | null };
+
+export function requestedSecondsOf(range: RequestedRange): number {
+  return (range.EndAt.getTime() - range.StartAt.getTime()) / 1000;
+}
+
+export function isIncompleteMedia(row: RequestedMedia): boolean {
+  if (row.MediaSeconds === null) return false;
+  const requested = requestedSecondsOf(row);
+  return requested - row.MediaSeconds > Math.min(TOLERATED_SHORT_SECONDS, requested * TOLERATED_SHORT_SHARE);
+}
+
 export function isReusableExport(
-  row: { Status: number; ExpiresAt: Date | null },
+  row: RequestedMedia & { Status: number; ExpiresAt: Date | null },
   now: Date = new Date(),
 ): boolean {
   if (row.Status === EVIDENCE_EXPORT_STATUS.QUEUED) return true;
@@ -45,12 +61,13 @@ export function isReusableExport(
   return (
     row.Status === EVIDENCE_EXPORT_STATUS.READY &&
     row.ExpiresAt !== null &&
-    row.ExpiresAt.getTime() > now.getTime()
+    row.ExpiresAt.getTime() > now.getTime() &&
+    !isIncompleteMedia(row)
   );
 }
 
 export function exportFileName(input: { deviceCode: string; startAt: Date }): string {
-  const code = input.deviceCode.replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  const code = input.deviceCode.replace(/[^A-Za-z0-9-]+/g, '-').replace(/(?:^-+)|(?:-+$)/g, '');
   const iso = new Date(input.startAt.getTime() + BANGKOK_OFFSET_MS).toISOString();
   const stamp = `${iso.slice(0, 10).replace(/-/g, '')}-${iso.slice(11, 19).replace(/:/g, '')}`;
   return `${['evidence', code, stamp].filter(Boolean).join('_')}.mp4`;

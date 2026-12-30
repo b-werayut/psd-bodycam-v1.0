@@ -32,6 +32,7 @@ export const devices = {
   'devices.column.tools': 'Live',
   'devices.checkedAt': 'status from {age}',
   'devices.statusFallback': 'DSS did not answer, showing the last stored status',
+  'devices.stale': 'Could not refresh the camera statuses. Showing the latest data available',
   'devices.noGps': 'no position yet',
   'devices.dss.found': 'Found',
   'devices.dss.missing': 'Not found',

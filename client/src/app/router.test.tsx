@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { authApi } from '@/features/auth/auth.api';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { translate } from '@/i18n/translate';
@@ -22,6 +24,7 @@ vi.mock('@/features/auth/auth.api', () => ({
     config: vi.fn(() => new Promise(() => {})),
     login: vi.fn(),
     loginWithAzure: vi.fn(),
+    logout: vi.fn(),
   },
 }));
 
@@ -67,9 +70,9 @@ function signIn(permissions: string[], roleCode: AuthUser['roleCode'] = 'OPERATO
   });
 }
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
-  return render(
+function renderAt(...history: string[]) {
+  const router = createMemoryRouter(appRoutes, { initialEntries: history });
+  render(
     <LanguageProvider>
       <ThemeProvider>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -78,16 +81,17 @@ function renderAt(path: string) {
       </ThemeProvider>
     </LanguageProvider>,
   );
+  return router;
 }
 
 const t = (key: TranslationKey) => translate('th', key);
 
 describe('router', () => {
   beforeEach(() => {
-    vi.mocked(refreshSession).mockResolvedValue({ kind: 'unauthenticated' });
+    vi.mocked(refreshSession).mockReset().mockResolvedValue({ kind: 'unauthenticated' });
   });
   afterEach(() => {
-    useAuthStore.setState({ accessToken: null, user: null });
+    useAuthStore.setState(useAuthStore.getInitialState());
   });
 
   it('renders the 404 page for an unknown authenticated path', async () => {
@@ -121,6 +125,46 @@ describe('router', () => {
     renderAt('/users');
     expect(await screen.findByRole('status', { name: t('auth.preparing') })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveClass('auth-login-page');
+  });
+
+  describe('signing out while the server is still ending the session', () => {
+    beforeEach(() => {
+      vi.mocked(authApi.logout).mockReturnValue(new Promise(() => {}));
+      vi.mocked(refreshSession).mockImplementation(async () => {
+        signIn(['dashboard:view', 'tracking:view']);
+        return { kind: 'ok', token: 'token' };
+      });
+      signIn(['dashboard:view', 'tracking:view']);
+    });
+
+    const signOut = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: /^เมนูผู้ใช้/ }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: t('header.logout') }));
+      expect(await screen.findByRole('status', { name: t('auth.preparing') })).toBeInTheDocument();
+    };
+
+    it('stays on the login page', async () => {
+      const router = renderAt('/');
+      await signOut();
+
+      expect(router.state.location.pathname).toBe('/login');
+      expect(refreshSession).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().accessToken).toBeNull();
+    });
+
+    it('the Back button leads to the login page again, not into the app', async () => {
+      const router = renderAt('/', '/tracking');
+      await signOut();
+      const visited: string[] = [];
+      router.subscribe(({ location }) => visited.push(location.pathname));
+
+      await act(() => router.navigate(-1));
+
+      await waitFor(() => expect(visited).toContain('/'));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      expect(refreshSession).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().accessToken).toBeNull();
+    });
   });
 
   it('uses the login background while the login route module is still loading', () => {

@@ -7,6 +7,7 @@ import {
   DataPagination,
   DataTableFrame,
   DataToolbar,
+  OptionsLoadError,
   PageHeader,
   StatusBadge,
   ToolButton,
@@ -18,6 +19,7 @@ import {
   dateRangeToStrings,
 } from '@/components/ui/calendar-range-select';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
@@ -154,6 +156,9 @@ export function AuditLogsPage() {
           clearLabel={t('common.pickerClear')}
           wrapOptions
         />
+        {actions.isLoadingError ? (
+          <FieldError><OptionsLoadError onRetry={() => void actions.refetch()} /></FieldError>
+        ) : null}
       </div>
       <div className="min-w-0">
         <Label htmlFor="audit-result">{t('audit.filter.result')}</Label>

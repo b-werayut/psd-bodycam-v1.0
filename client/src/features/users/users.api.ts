@@ -46,6 +46,7 @@ const userSchema = z.object({
   employeeCode: z.string().nullable().default(null),
   mobileAccess: mobileAccessSchema.nullable().default(null),
   passwordSetup: passwordSetupSchema.nullable().default(null),
+  hasPassword: z.boolean().default(false),
   availableActions: z.array(actionSchema).default([]),
 });
 const createdUserSchema = userSchema.extend({

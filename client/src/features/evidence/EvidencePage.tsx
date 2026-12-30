@@ -94,7 +94,6 @@ export function EvidencePage() {
   const deviceId = params.get('deviceId')?.trim() ?? '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const searchRange = useMemo(() => dates ? recordingDateRange(dates, now) : null, [deviceId, dates?.fromDay, dates?.toDay, today]);
-  const cameraDateContext = `${deviceId}|${dates?.fromDay ?? ''}|${dates?.toDay ?? ''}|${today}`;
 
   const devices = useQuery({ queryKey: ['evidence', 'devices'], queryFn: streamingApi.devices });
   const device = devices.data?.find((d) => d.id === deviceId) ?? null;
@@ -113,7 +112,7 @@ export function EvidencePage() {
     ? cameraWorkOrders.data.filter((order) =>
       order.cameras.some((camera) => camera.deviceId === deviceId) && workOrderRangeWithin(order, searchRange) !== null)
     : null;
-  const context = `${cameraDateContext}|${searchRange?.from ?? ''}|${searchRange?.to ?? ''}`;
+  const context = `${deviceId}|${searchRange?.from ?? ''}|${searchRange?.to ?? ''}`;
   const [seen, setSeen] = useState(context);
   const [segmentChoice, setSegmentChoice] = useState<SegmentChoice | null>(null);
   const [playingSegment, setPlayingSegment] = useState<RecordingFile | null>(null);

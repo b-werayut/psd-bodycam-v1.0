@@ -3,6 +3,8 @@ import IORedis from 'ioredis';
 import { databaseName } from '../redis/cache-key';
 import type { AuthCodeRequestId, NotificationId } from '../../db/ids';
 
+export const ENQUEUE_LIMIT_MS = 1_000;
+
 export const BOOKING_INBOX = 'booking-inbox';
 
 export type BookingInboxJob = { inboxId: string };

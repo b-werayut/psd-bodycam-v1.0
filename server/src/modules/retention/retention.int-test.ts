@@ -25,6 +25,7 @@ const TABLE_ORDER = [
   'Alerts',
   'Notifications',
   'AuthCodeRequests',
+  'RefreshTokens',
   'DeviceStatusHistory',
   'TalkSessions',
   'StreamingSessions',
@@ -48,12 +49,14 @@ const RETENTION_FK_TARGETS = [
   'IntegrationInbox',
   'IntegrationCallLogs',
   'DeviceStatusHistory',
+  'RefreshTokens',
 ];
 
 const HANDLED_FOREIGN_KEYS = [
   'Alerts.BookingJobId -> BookingJobs',
   'Alerts.WorkOrderId -> WorkOrders',
   'EvidenceExports.WorkOrderId -> WorkOrders',
+  'RefreshTokens.ReplacedByTokenId -> RefreshTokens',
   'TalkSessions.StreamingSessionId -> StreamingSessions',
   'TrackingSessions.PrevSessionId -> TrackingSessions',
   'TrackingSessions.WorkOrderId -> WorkOrders',
@@ -175,6 +178,13 @@ const addAuthCode = async (created: string): Promise<bigint> => {
   return row.Id as bigint;
 };
 
+const addRefreshToken = async (expired: string, replacedBy: bigint | null = null): Promise<bigint> => {
+  const [row] = await sql`
+    insert into "RefreshTokens" ("UserId", "TokenHash", "ExpiresAt", "ReplacedByTokenId") values (${userId}, ${key()}, ${ago(expired)}, ${replacedBy})
+    returning "Id"`;
+  return row.Id as bigint;
+};
+
 const addStream = async (deviceId: bigint, requested: string, ended: boolean): Promise<bigint> => {
   const [row] = await sql`
     insert into "StreamingSessions" ("DeviceId", "UserId", "SessionToken", "Status", "RequestedAt", "EndedAt")
@@ -283,6 +293,7 @@ const cleanup = async () => {
   await sql`delete from "Alerts" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "Notifications" where "Title" like ${PREFIX + '%'}`;
   await sql`delete from "AuthCodeRequests" where "UserId" = ${userId}`;
+  await sql`delete from "RefreshTokens" where "UserId" = ${userId}`;
   await sql`delete from "EvidenceExports" where "DeviceId" in (${devices}) or "RequestedBy" = ${userId}`;
   await sql`delete from "GpsExports" where "RequestedBy" = ${userId}`;
   await sql`delete from "WorkOrderEvents" where "WorkOrderId" in (${workOrders}) or "BookingJobId" in (${jobs})`;
@@ -321,6 +332,7 @@ const seedOldAndNew = async (): Promise<{ ids: Seeded; gps: { old: number; kept:
     Alerts: { old: await addAlert(OLD_90D), kept: await addAlert(NEW_90D) },
     Notifications: { old: await addNotification(OLD_90D), kept: await addNotification(NEW_90D) },
     AuthCodeRequests: { old: await addAuthCode(OLD_30D), kept: await addAuthCode(NEW_30D) },
+    RefreshTokens: { old: await addRefreshToken(OLD_30D), kept: await addRefreshToken(NEW_30D) },
     DeviceStatusHistory: { old: await addHistory(device, OLD_3M), kept: await addHistory(device, NEW_3M) },
     TalkSessions: {
       old: await addTalk(device, streamOld, OLD_12M, true),
@@ -454,6 +466,25 @@ describe('RetentionService', () => {
     expect(await exists('GpsExports', oldReady)).toBe(true);
     expect(await exists('GpsExports', oldQueued)).toBe(true);
     expect(await exists('GpsExports', recentFailed)).toBe(true);
+  });
+
+  it('deletes refresh tokens 30 days after they expired, also when a kept one still points at them', async () => {
+    const newest = await addRefreshToken(OLD_30D);
+    const middle = await addRefreshToken(OLD_30D, newest);
+    const oldest = await addRefreshToken(OLD_30D, middle);
+    const keptButPointing = await addRefreshToken(NEW_30D, newest);
+    const live = await addRefreshToken('-1 hour');
+    const liveBefore = await addRefreshToken(NEW_30D, live);
+
+    const plan = await service.plan();
+    const applied = await service.apply();
+
+    expect(tableOf(applied, 'RefreshTokens').error).toBeUndefined();
+    expect(tableOf(applied, 'RefreshTokens').rows).toBe(tableOf(plan, 'RefreshTokens').rows);
+    for (const id of [newest, middle, oldest]) expect(await exists('RefreshTokens', id)).toBe(false);
+    expect(await rowOf('RefreshTokens', keptButPointing)).toMatchObject({ ReplacedByTokenId: null });
+    expect(await rowOf('RefreshTokens', liveBefore)).toMatchObject({ ReplacedByTokenId: live });
+    expect(await exists('RefreshTokens', live)).toBe(true);
   });
 
   it('deletes notifications older than 90 days and keeps newer', async () => {

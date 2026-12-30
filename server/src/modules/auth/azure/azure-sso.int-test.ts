@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SignJWT, exportJWK, generateKeyPair, type KeyLike } from 'jose';
 import supertest from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../../common/auth/password';
 import { signAccessToken, verifyAccessToken } from '../../../common/auth/access-token';
 import { bindDevice, deviceBody, mobileSignIn, TEST_PIN, testDevice, type TestDevice } from '../../../test/mobile-session';
@@ -14,6 +14,7 @@ import {
   type HttpContext,
   type TestSql,
 } from '../../../test/int-helpers';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { AZURE_AD_CONFIG, type AzureAdConfig } from './azure-ad.config';
 
 const TENANT = process.env.AZURE_AD_TENANT_ID as string;
@@ -133,6 +134,16 @@ describe('POST /api/auth/azure', () => {
       return found;
     });
     expect(audit.Result).toBe(1);
+  });
+
+  it('an account linked with Microsoft sign-in turned on in the same request can sign in at once', async () => {
+    await sql`update "Users" set "AzureObjectId" = null, "SsoEnabled" = false where "Username" = ${`${PREFIX}sso`}`;
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const id = (await passwordLogin()).body.user.id;
+    const linked = await http.patch(`/api/users/${id}`).set('Authorization', `Bearer ${admin.body.accessToken}`)
+      .send({ azureObjectId: OID, ssoEnabled: true });
+    expect([linked.status, linked.body.azureLinked, linked.body.ssoEnabled]).toEqual([200, true, true]);
+    expect((await azureLogin(await signIdToken())).status).toBe(200);
   });
 
   it('later logins match by oid, even after the email changed in Entra', async () => {
@@ -299,6 +310,34 @@ describe('POST /api/auth/azure', () => {
     expect((await verifyAccessToken(freshSso.body.accessToken))?.ssoVersion).toBe(2);
     expect((await me(freshSso)).status).toBe(200);
     expect((await refresh(freshSso)).status).toBe(200);
+  });
+
+  it('moving the account to another Microsoft account ends the sessions of the previous one', async () => {
+    const newOid = '99999999-6666-5555-4444-333333333333';
+    const admin = await passwordLogin(`${PREFIX}admin`);
+    const local = await passwordLogin();
+    const previous = await azureLogin(await signIdToken());
+    const link = (azureObjectId: string) => http.patch(`/api/users/${local.body.user.id}`)
+      .set('Authorization', `Bearer ${admin.body.accessToken}`).send({ azureObjectId });
+    const revoked = vi.spyOn(ctx.app.get(RealtimeGateway), 'revokeUserSessions');
+    try {
+      expect((await link(newOid)).status).toBe(200);
+      expect(revoked.mock.calls).toEqual([[BigInt(local.body.user.id), {
+        scope: 'account', reason: 'ผู้ดูแลเปลี่ยนบัญชี Microsoft ของบัญชีนี้', code: 'sso-disabled', ssoVersion: 1,
+      }]]);
+      expect((await me(previous)).body.code).toBe('SSO_SESSION_REVOKED');
+      expect((await refresh(previous)).body.code).toBe('REFRESH_INVALID');
+      expect((await me(local)).status).toBe(200);
+
+      const current = await azureLogin(await signIdToken({ oid: newOid }));
+      expect(current.status).toBe(200);
+      expect((await link(newOid)).status).toBe(200);
+      expect(revoked).toHaveBeenCalledOnce();
+      expect((await me(current)).status).toBe(200);
+      expect((await refresh(current)).status).toBe(200);
+    } finally {
+      revoked.mockRestore();
+    }
   });
 
   it('blocks SSO by email before linking and invalidates outstanding mobile SSO binding tickets', async () => {

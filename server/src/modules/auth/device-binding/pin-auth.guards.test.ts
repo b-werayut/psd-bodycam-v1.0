@@ -61,6 +61,11 @@ it('refuses to disable biometrics without a bound session', async () => {
   await expect(service.disableBiometric(31n, null)).rejects.toMatchObject({ code: 'FORBIDDEN' });
 });
 
+it('refuses to change the PIN without a bound session', async () => {
+  const { service } = setup();
+  await expect(service.change(31n, null, { currentPin: '739251', newPin: '840362' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+});
+
 it('refuses to disable biometrics for another account', async () => {
   const { service } = setup({ userId: 32n });
   await expect(service.disableBiometric(31n, 7n)).rejects.toMatchObject({ code: 'FORBIDDEN' });

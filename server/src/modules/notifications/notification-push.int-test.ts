@@ -126,7 +126,7 @@ describe('NotificationPushService.deliver', () => {
     const deviceId = await mobileLogin();
     await addPushToken(deviceId);
     await ctx.sql`update "UserDevices" set "BoundAt" = null, "PublicKey" = null, "RecoveryPublicKey" = null where "Id" = ${deviceId}`;
-    await ctx.app.get(TokensService).revokeAllForUser(userId);
+    await db.transaction((tx) => ctx.app.get(TokensService).revokeAllForUser(userId, tx));
     const { id } = await addNotification();
 
     expect(await service.deliver(id)).toBe('skipped');

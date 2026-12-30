@@ -99,6 +99,7 @@ const createdRow = (payload: { username: string; firstName: string; lastName: st
     bookingEmployeeRef: null,
     employeeCode: null,
     mobileAccess: null,
+    hasPassword: false,
     availableActions: ['edit'],
   },
 });
@@ -380,7 +381,7 @@ describe('EntraUsersPage', () => {
     );
 
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith('/users/25', { azureObjectId: 'oid-somsri' }),
+      expect(api.patch).toHaveBeenCalledWith('/users/25', { azureObjectId: 'oid-somsri', ssoEnabled: true }),
     );
     expect((await screen.findAllByText(t('users.entraSync.linkSucceeded'))).length).toBeGreaterThan(
       0,
@@ -442,6 +443,7 @@ describe('EntraUsersPage', () => {
     expect(api.post).not.toHaveBeenCalled();
 
     const confirm = screen.getByRole('dialog', { name: t('users.entraSync.applyConfirmTitle') });
+    expect(confirm).toHaveTextContent('สิทธิ์เข้าด้วย Microsoft คงค่าเดิม');
     await user.click(
       within(confirm).getByRole('button', {
         name: t('users.entraSync.applyConfirmLabel', { count: 1 }),

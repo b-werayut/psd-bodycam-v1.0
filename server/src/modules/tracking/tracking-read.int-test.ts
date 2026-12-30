@@ -16,7 +16,7 @@ const MAP_LIMIT_MS = 35 * 24 * 3_600_000;
 let ctx: HttpContext;
 let viewer: string;
 let admin: string;
-let noPerm: string;
+let viewerWithoutGrants: string;
 let sim1: string;
 let t0: number;
 
@@ -36,7 +36,7 @@ beforeAll(async () => {
   );
   viewer = await bearerFor(ctx.http, `${PREFIX}viewer`, PASSWORD);
   admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
-  noPerm = await withGrants(ctx.sql, 'VIEWER', [], () => bearerFor(ctx.http, `${PREFIX}noperm`, PASSWORD));
+  viewerWithoutGrants = await bearerFor(ctx.http, `${PREFIX}noperm`, PASSWORD);
 
   await ctx.app.get(DeviceSyncService).syncOnce();
   const [row] = await ctx.sql`select "Id" from "Devices" where "DeviceCode" = 'SIM-0001'`;
@@ -83,7 +83,9 @@ describe('GET /api/tracking/positions', () => {
   });
 
   it('needs tracking:view', async () => {
-    expect((await ctx.http.get('/api/tracking/positions').set('Authorization', noPerm)).status).toBe(403);
+    const refused = await withGrants(ctx.sql, 'VIEWER', [], async () =>
+      ctx.http.get('/api/tracking/positions').set('Authorization', viewerWithoutGrants));
+    expect(refused.status).toBe(403);
     expect((await ctx.http.get('/api/tracking/positions')).status).toBe(401);
   });
 });
@@ -142,7 +144,8 @@ describe('GET /api/tracking/devices/:id/history', () => {
     expect(bad.body.code).toBe('INVALID_RANGE');
     expect((await history(sim1, 'not-a-date', iso(t0))).body.code).toBe('INVALID_RANGE');
     expect((await history('999999999', iso(t0), iso(t0 + 3_600_000))).status).toBe(404);
-    expect((await history(sim1, iso(t0), iso(t0 + 3_600_000), noPerm)).status).toBe(403);
+    const refused = await withGrants(ctx.sql, 'VIEWER', [], async () => history(sim1, iso(t0), iso(t0 + 3_600_000), viewerWithoutGrants));
+    expect(refused.status).toBe(403);
   });
 
   it('caps the points read and says so (truncated)', async () => {
@@ -174,7 +177,8 @@ describe('GET /api/tracking/devices/:id/last-fix', () => {
   it('INVALID_RANGE for a bad range; 404 for an unknown camera; 403 without tracking:history', async () => {
     expect((await lastFix(sim1, iso(t0 + 3_600_000), iso(t0))).body.code).toBe('INVALID_RANGE');
     expect((await lastFix('999999999', iso(t0), iso(t0 + 3_600_000))).status).toBe(404);
-    expect((await lastFix(sim1, iso(t0), iso(t0 + 3_600_000), noPerm)).status).toBe(403);
+    const refused = await withGrants(ctx.sql, 'VIEWER', [], async () => lastFix(sim1, iso(t0), iso(t0 + 3_600_000), viewerWithoutGrants));
+    expect(refused.status).toBe(403);
   });
 });
 

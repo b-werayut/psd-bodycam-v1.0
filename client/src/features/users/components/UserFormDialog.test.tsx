@@ -18,7 +18,7 @@ vi.mock('@/lib/apiClient', () => ({
 const account = (over: Partial<UserRow> = {}): UserRow => ({
   id: '7', username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี',
   email: 'somchai@example.test', phone: null, azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null,
-  employeeCode: null, mobileAccess: null, passwordSetup: null,
+  employeeCode: null, mobileAccess: null, passwordSetup: null, hasPassword: false,
   roleId: '2', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่',
   status: 1, lastLoginAt: null, availableActions: ['edit'], ...over,
 });
@@ -115,7 +115,7 @@ describe('password requirement', () => {
 
     await events.type(document.getElementById('user-password')!, 'short');
     await events.click(within(dialog).getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
-    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('รหัสผ่านต้องยาวมากกว่า 10 ตัวอักษร');
+    expect(dialog.querySelector('#user-password-error')).toHaveTextContent('รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร');
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -229,6 +229,67 @@ describe('Microsoft-managed profile fields', () => {
   it('keeps a linked Microsoft username disabled', () => {
     renderWithProviders(<UserFormDialog user={account({ azureLinked: true })} onClose={vi.fn()} />);
     expect(document.getElementById('user-username')).toBeDisabled();
+  });
+
+  it('lets the username be typed when the Microsoft one cannot be used', async () => {
+    const events = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({ data: account({ id: '8', azureLinked: true }) });
+    renderWithProviders(<UserFormDialog prefill={{
+      ...emptyUserForm(), firstName: 'สมชาย', email: 'ab@example.test', azureObjectId: 'oid-1', roleCode: 'VIEWER', employeeCode: 'EMP-1',
+    }} onClose={vi.fn()} />);
+    const username = document.getElementById('user-username')!;
+    expect(username).toBeEnabled();
+    expect(username).toHaveAccessibleDescription('ชื่อผู้ใช้จาก Microsoft ใช้ไม่ได้ ตั้งชื่อเองได้ที่นี่');
+    await events.type(username, 'ab.staff');
+    expect(username).toHaveValue('ab.staff');
+    await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', expect.objectContaining({ username: 'ab.staff', azureObjectId: 'oid-1' })));
+  });
+
+  it('opens a Microsoft username for editing when another account already uses it', async () => {
+    const events = userEvent.setup();
+    vi.mocked(api.post)
+      .mockRejectedValueOnce(new AxiosError('conflict', 'ERR', undefined, undefined, {
+        status: 409, data: { code: 'USERNAME_TAKEN', message: 'ชื่อผู้ใช้นี้ถูกใช้แล้ว' },
+      } as AxiosResponse))
+      .mockResolvedValueOnce({ data: account({ id: '8', azureLinked: true }) });
+    renderWithProviders(<UserFormDialog prefill={{
+      ...emptyUserForm(), username: 'somchai', firstName: 'สมชาย', azureObjectId: 'oid-1', roleCode: 'VIEWER', employeeCode: 'EMP-1',
+    }} onClose={vi.fn()} />);
+    const username = document.getElementById('user-username')!;
+    expect(username).toBeDisabled();
+    await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    await waitFor(() => expect(username).toHaveFocus());
+    expect(username).toHaveAccessibleDescription('ชื่อผู้ใช้นี้ถูกใช้แล้ว');
+    await events.type(username, '2');
+    expect(username).toBeEnabled();
+    await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/users', expect.objectContaining({ username: 'somchai2' })));
+  });
+
+  it('locks the role of the signed-in account and says why', async () => {
+    signIn(['users:manage'], { id: '7', username: 'somchai', roleCode: 'OPERATOR' });
+    renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(role).toHaveValue('OPERATOR'));
+    expect(role).toBeDisabled();
+    expect(role).toHaveAccessibleDescription('เปลี่ยนบทบาทของตัวเองไม่ได้');
+  });
+
+  it('says the roles failed to load and loads them again on retry', async () => {
+    const events = userEvent.setup();
+    signIn(['users:manage']);
+    vi.mocked(api.get).mockReset()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue({ data: { data: [{ id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true }], total: 1 } });
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    expect(await screen.findByText('โหลดตัวเลือกไม่สำเร็จ')).toBeInTheDocument();
+    const role = document.getElementById('user-role')!;
+    expect(role).toBeDisabled();
+    await events.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    expect(await within(role).findByRole('option', { name: 'เจ้าหน้าที่' })).toBeInTheDocument();
+    expect(role).toBeEnabled();
+    expect(screen.queryByText('โหลดตัวเลือกไม่สำเร็จ')).not.toBeInTheDocument();
   });
 
   it('updates the signed-in username after renaming the current account', async () => {
@@ -349,6 +410,68 @@ describe('booking employee ref field', () => {
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { bookingEmployeeRef: null }));
   });
+
+  const clearedHint = 'เมื่อบันทึก ระบบจะล้างรหัสอ้างอิง Booking และนำชื่อผู้ใช้นี้ออกจากใบงาน';
+  const leader = (over: Partial<UserRow> = {}) =>
+    account({ roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม', phone: '0812345678', bookingEmployeeRef: 'EMP-1', ...over });
+  const openRoleChange = async (user: UserRow) => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    renderWithProviders(<UserFormDialog user={user} onClose={vi.fn()} />);
+    const role = document.getElementById('user-role')!;
+    await within(role).findByRole('option', { name: 'หัวหน้าทีม' });
+    return { events: userEvent.setup(), role };
+  };
+
+  it('says the ref will be cleared when a team leader gets another role, and sends only the role', async () => {
+    const { events, role } = await openRoleChange(leader());
+    const field = screen.getByLabelText(/^รหัสอ้างอิง Booking/);
+    expect(role).not.toHaveAccessibleDescription();
+    await events.clear(field);
+    await events.type(field, 'EMP-2');
+
+    await events.selectOptions(role, 'OPERATOR');
+    expect(role).toHaveAccessibleDescription(clearedHint);
+    expect(screen.queryByLabelText(/^รหัสอ้างอิง Booking/)).not.toBeInTheDocument();
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { roleCode: 'OPERATOR' }));
+  });
+
+  it('brings the ref field back without the notice when the role is set back', async () => {
+    const { events, role } = await openRoleChange(leader());
+    await events.selectOptions(role, 'OPERATOR');
+    await events.selectOptions(role, 'TEAM_LEADER');
+    expect(screen.getByLabelText(/^รหัสอ้างอิง Booking/)).toHaveValue('EMP-1');
+    expect(role).not.toHaveAccessibleDescription();
+  });
+
+  it.each([
+    { name: 'the account has no ref', user: leader({ bookingEmployeeRef: null }), pick: 'OPERATOR' },
+    { name: 'no role is chosen', user: leader(), pick: '' },
+  ])('says nothing about clearing when $name', async ({ user, pick }) => {
+    const { events, role } = await openRoleChange(user);
+    await events.selectOptions(role, pick);
+    expect(screen.queryByText(clearedHint)).not.toBeInTheDocument();
+  });
+});
+
+it('does not send a ref typed for a team leader after switching to another role', async () => {
+  signIn(['users:manage']);
+  vi.mocked(api.get).mockResolvedValue({ data: { data: [
+    { id: '2', code: 'OPERATOR', name: 'เจ้าหน้าที่', isSystem: true },
+    { id: '5', code: 'TEAM_LEADER', name: 'หัวหน้าทีม', isSystem: true },
+  ], total: 2 } });
+  const events = userEvent.setup();
+  renderWithProviders(<UserFormDialog prefill={{ ...emptyUserForm(), username: 'somchai', firstName: 'สมชาย', employeeCode: 'EMP-1' }} onClose={vi.fn()} />);
+  const role = document.getElementById('user-role')!;
+  await within(role).findByRole('option', { name: 'หัวหน้าทีม' });
+  await events.selectOptions(role, 'TEAM_LEADER');
+  await events.type(screen.getByLabelText(/^รหัสอ้างอิง Booking/), 'BK-1');
+  await events.selectOptions(role, 'OPERATOR');
+  await events.click(screen.getByRole('button', { name: /^เพิ่มผู้ใช้$/ }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledOnce());
+  expect(vi.mocked(api.post).mock.calls[0]![1]).not.toHaveProperty('bookingEmployeeRef');
 });
 
 describe('save failures and focus', () => {
@@ -450,6 +573,7 @@ describe('team leader access fields', () => {
 
     await events.type(screen.getByLabelText('ชื่อผู้ใช้'), 'lead9');
     await events.type(screen.getByLabelText('ชื่อ'), 'หัวหน้า');
+    await events.type(screen.getByLabelText('เบอร์โทร'), '0812345678');
     const employeeCode = screen.getByLabelText('รหัสพนักงาน');
     expect(employeeCode).toBeRequired();
     await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
@@ -460,7 +584,66 @@ describe('team leader access fields', () => {
     await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/users', {
-      username: 'lead9', firstName: 'หัวหน้า', lastName: '', roleCode: 'TEAM_LEADER', employeeCode: 'EMP-0009',
+      username: 'lead9', firstName: 'หัวหน้า', lastName: '', roleCode: 'TEAM_LEADER', phone: '0812345678', employeeCode: 'EMP-0009',
     }));
+  });
+
+  it('asks a new team leader for a phone and explains what it is for', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog onClose={vi.fn()} />);
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
+    const hint = translate('th', 'users.form.phoneTeamLeaderHint');
+    expect(screen.getByLabelText(/^เบอร์โทร\s*\(ไม่บังคับ\)$/)).not.toBeRequired();
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    await events.selectOptions(role, 'TEAM_LEADER');
+    const phone = screen.getByLabelText('เบอร์โทร');
+    expect(phone).toBeRequired();
+    expect(phone).toHaveAccessibleDescription(hint);
+
+    await events.type(screen.getByLabelText('ชื่อผู้ใช้'), 'lead9');
+    await events.type(screen.getByLabelText('ชื่อ'), 'หัวหน้า');
+    await events.type(screen.getByLabelText('รหัสพนักงาน'), 'EMP-0009');
+    await events.click(screen.getByRole('button', { name: 'เพิ่มผู้ใช้' }));
+    expect(phone).toHaveFocus();
+    expect(phone).toHaveAccessibleDescription(translate('th', 'users.form.errorPhoneRequired'));
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('lets a team leader without a phone be edited but refuses to remove one that exists', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    const leader = account({ email: null, roleId: '5', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม' });
+    const { unmount } = renderWithProviders(<UserFormDialog user={leader} onClose={vi.fn()} />);
+    await events.type(document.getElementById('user-firstname')!, 'ใหม่');
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { firstName: 'สมชายใหม่' }));
+    unmount();
+
+    vi.mocked(api.patch).mockClear();
+    renderWithProviders(<UserFormDialog user={{ ...leader, phone: '0812345678' }} onClose={vi.fn()} />);
+    await events.clear(screen.getByLabelText('เบอร์โทร'));
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+    expect(screen.getByText(translate('th', 'users.form.errorPhoneRequired'))).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('asks for a phone when an account becomes a team leader', async () => {
+    signIn(['users:manage']);
+    rolesWithLeader();
+    const events = userEvent.setup();
+    renderWithProviders(<UserFormDialog user={account()} onClose={vi.fn()} />);
+    const role = document.getElementById('user-role')!;
+    await waitFor(() => expect(within(role).getByRole('option', { name: 'หัวหน้าทีม' })).toBeInTheDocument());
+    await events.selectOptions(role, 'TEAM_LEADER');
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+    expect(screen.getByText(translate('th', 'users.form.errorPhoneRequired'))).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    await events.type(screen.getByLabelText('เบอร์โทร'), '0812345678');
+    await events.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/users/7', { roleCode: 'TEAM_LEADER', phone: '0812345678' }));
   });
 });

@@ -1,9 +1,20 @@
 import { isRecord } from '../validation/record';
 
 const MAX_CAUSES = 5;
+const QUERY_VALUES = '\nparams: ';
+
+function withoutQueryValues(message: string): string {
+  const values = message.indexOf(QUERY_VALUES);
+  return values === -1 ? message : message.slice(0, values);
+}
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return error instanceof Error ? withoutQueryValues(error.message) : String(error);
+}
+
+export function errorStack(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  return error.stack?.replace(error.message, () => errorMessage(error));
 }
 
 export function errorName(error: unknown): string {
@@ -21,7 +32,7 @@ function describeOne(error: unknown): string {
   const inner = error instanceof AggregateError && error.errors.length > 0
     ? `(${error.errors.map(describeOne).join('; ')})`
     : '';
-  return `${prefix}${[error.message, inner].filter(Boolean).join(' ')}`;
+  return `${prefix}${[errorMessage(error), inner].filter(Boolean).join(' ')}`;
 }
 
 function causeOf(error: unknown): unknown {

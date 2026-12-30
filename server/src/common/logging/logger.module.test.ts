@@ -103,6 +103,24 @@ it('never writes request headers, so secrets in them stay out of the log', async
   }
 });
 
+it('never writes the token, ticket or search text of a URL', async () => {
+  const id = 'logtest-urlsecret';
+  for (const url of [
+    '/api/streams/token-secret/playlist.m3u8?s=sealed-secret',
+    '/api/evidence-exports/download?ticket=ticket-secret',
+    '/api/t/inside?search=someone%40example.test',
+  ]) {
+    await request(app.getHttpServer()).get(url).set('X-Correlation-Id', id);
+  }
+  await settle();
+
+  expect(entries(id).filter((o) => o.msg?.startsWith('GET /api/'))).toHaveLength(3);
+  const written = JSON.stringify(entries(id));
+  for (const secret of ['token-secret', 'sealed-secret', 'ticket-secret', 'someone']) {
+    expect(written).not.toContain(secret);
+  }
+});
+
 it('tags a log written inside the request with the correlation ID only', async () => {
   const id = 'logtest-inside01';
   await request(app.getHttpServer()).get('/api/t/inside').set('X-Correlation-Id', id);
@@ -151,7 +169,7 @@ it('marks an unfinished response as aborted and falls back to the raw URL and so
   request.url = '/api/raw?page=2';
   const response = new ServerResponse(request);
 
-  expect(customSuccessMessage(request, response, 12)).toBe('GET /api/raw?page=2 200 12ms aborted');
+  expect(customSuccessMessage(request, response, 12)).toBe('GET /api/raw 200 12ms aborted');
   expect(customSuccessObject(request, response, {})).toEqual({ ip: '10.0.0.7' });
 });
 

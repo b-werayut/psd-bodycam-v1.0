@@ -7,16 +7,18 @@ import { AppException } from '../../common/errors/app-exception';
 import { likePattern } from '../../common/http/page-query.dto';
 import { paged, type Paged } from '../../common/http/paged';
 import { DRIZZLE } from '../../db/db.constants';
-import type { DrizzleDB } from '../../db/db.types';
+import type { DrizzleDB, DrizzleTx } from '../../db/db.types';
 import { AuthCodeRequests, PushTokens, Roles, UserDevices, Users } from '../../db/schema';
 import { AUTH_CODE_PURPOSE, AUTH_CODE_STATUS } from '../auth/device-binding/auth-code';
+import { normalizePhone } from '../auth/device-binding/phone';
 import { UNBOUND, UserDevicesService, type RevokedDevice, type UserDeviceView } from '../auth/user-devices.service';
 import { USER_STATUS } from '../auth/lockout';
 import { reassignLeaderRef } from '../booking-integration/projection/leader-ref-reassign';
+import { emitStreamStatus, type StreamSessionRow } from '../streaming/stream-session';
 import { TokensService } from '../auth/tokens.service';
 import { assertAssignableRole, canSeeUser, requireRoleCode } from './admin-protection';
-import { setupCodeApplies } from './setup-code/setup-code';
-import { NO_SETUP_CODE, SetupCodeService, type IssuedSetupCode } from './setup-code/setup-code.service';
+import { NO_SETUP_CODE, setupCodeApplies } from './setup-code/setup-code';
+import { SetupCodeService, type IssuedSetupCode } from './setup-code/setup-code.service';
 import type { CreateUserDto } from './dto/create-user.dto';
 import type { QueryUsersDto } from './dto/query-users.dto';
 import type { UpdateUserDto } from './dto/update-user.dto';
@@ -53,6 +55,14 @@ const passwordSelfService = (roleCode: RoleCode) =>
 const setupCodeNotApplicable = () =>
   new AppException(400, 'SETUP_CODE_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีผู้ใช้เว็บ');
 const userSetsPassword = (roleCode: RoleCode) => !isSuperAdmin(roleCode);
+const assertPhoneForRole = (roleCode: RoleCode, phone: string | null | undefined): void => {
+  if (!isTeamScoped(roleCode) || normalizePhone(phone ?? null) !== null) return;
+  throw new AppException(400, 'PHONE_REQUIRED', 'หัวหน้าทีมต้องมีเบอร์โทร เพราะใช้ยืนยันตัวตนตอนเปิดใช้งานแอป');
+};
+const assertEmployeeRefForRole = (roleCode: RoleCode, employeeRef: string | null | undefined): void => {
+  if (!employeeRef || isTeamScoped(roleCode)) return;
+  throw new AppException(400, 'EMPLOYEE_REF_NOT_APPLICABLE', 'รหัสอ้างอิง Booking ใช้ได้เฉพาะบัญชีหัวหน้าทีม');
+};
 const mobileAccessNotApplicable = () =>
   new AppException(400, 'MOBILE_ACCESS_NOT_APPLICABLE', 'ใช้ได้เฉพาะบัญชีหัวหน้าทีม');
 
@@ -128,6 +138,8 @@ export class UsersService {
     const roleCode = requireRoleCode(dto.roleCode);
     assertAssignableRole(actor.roleCode, roleCode);
     if (dto.password && userSetsPassword(roleCode)) throw passwordSelfService(roleCode);
+    assertPhoneForRole(roleCode, dto.phone);
+    assertEmployeeRefForRole(roleCode, dto.bookingEmployeeRef);
     const roleId = await this.roleIdOf(roleCode);
     const username = normalizeUsername(dto.username);
     const employeeRef = dto.bookingEmployeeRef ?? null;
@@ -179,6 +191,10 @@ export class UsersService {
     const target = await this.visible(actor, id);
     const nextRole = dto.roleCode === undefined ? target.RoleCode : requireRoleCode(dto.roleCode);
     if (dto.password && userSetsPassword(nextRole)) throw passwordSelfService(nextRole);
+    const roleChanged = nextRole !== target.RoleCode;
+    if (roleChanged || dto.phone !== undefined) {
+      assertPhoneForRole(nextRole, dto.phone === undefined ? target.Phone : dto.phone);
+    }
     const username = dto.username === undefined ? undefined : normalizeUsername(dto.username);
     const microsoftLinked = Boolean(target.AzureObjectId || dto.azureObjectId);
     if (microsoftLinked && username !== undefined && username !== normalizeUsername(target.Username)) {
@@ -201,6 +217,9 @@ export class UsersService {
 
     if (dto.roleCode !== undefined) {
       assertAssignableRole(actor.roleCode, nextRole);
+      if (roleChanged && id === actor.id) {
+        throw new AppException(400, 'CANNOT_CHANGE_OWN_ROLE', 'เปลี่ยนบทบาทของตัวเองไม่ได้');
+      }
       changes.RoleId = await this.roleIdOf(nextRole);
       if (!setupCodeApplies(nextRole)) Object.assign(changes, NO_SETUP_CODE);
     }
@@ -210,23 +229,34 @@ export class UsersService {
     if (dto.email !== undefined) changes.Email = dto.email;
     if (dto.phone !== undefined) changes.Phone = dto.phone;
     if (dto.azureObjectId !== undefined) changes.AzureObjectId = dto.azureObjectId;
-    const refChanged = dto.bookingEmployeeRef !== undefined && dto.bookingEmployeeRef !== target.BookingEmployeeRef;
-    if (refChanged) changes.BookingEmployeeRef = dto.bookingEmployeeRef;
+    const roleClearsRef = roleChanged && !isTeamScoped(nextRole);
+    const employeeRef = roleClearsRef ? null : dto.bookingEmployeeRef;
+    const refChanged = roleClearsRef || (employeeRef !== undefined && employeeRef !== target.BookingEmployeeRef);
+    if (refChanged) {
+      assertEmployeeRefForRole(nextRole, dto.bookingEmployeeRef);
+      changes.BookingEmployeeRef = employeeRef;
+    }
     if (dto.employeeCode !== undefined) changes.EmployeeCode = dto.employeeCode;
     await this.assertAvailable(
       {
         username,
         email: dto.email,
         azureObjectId: dto.azureObjectId,
-        bookingEmployeeRef: refChanged ? dto.bookingEmployeeRef : undefined,
+        bookingEmployeeRef: changes.BookingEmployeeRef,
         employeeCode: dto.employeeCode,
       },
       id,
     );
-    if (dto.password) changes.PasswordHash = await hashPassword(dto.password);
+    if (dto.password) {
+      changes.PasswordHash = await hashPassword(dto.password);
+      changes.FailedLoginCount = 0;
+      changes.LockedUntil = null;
+    }
 
-    const revokedSsoVersion = await this.db.transaction(async (tx) => {
-      let revokedVersion: number | null = null;
+    const { revokedSso, endedStreams, leftTeamIds } = await this.db.transaction(async (tx) => {
+      let revoked: { version: number; reason: string } | null = null;
+      let ended: StreamSessionRow[] = [];
+      if (roleChanged) await this.keepOneSuperAdmin(tx, target);
       if (dto.ssoEnabled !== undefined || dto.azureObjectId !== undefined) {
         const [current] = await tx.select({ enabled: Users.SsoEnabled, version: Users.SsoVersion, azureObjectId: Users.AzureObjectId, roleCode: Roles.Code })
           .from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId))
@@ -238,19 +268,26 @@ export class UsersService {
         }
         const enabled = azureObjectId !== null && (dto.ssoEnabled ?? current.enabled);
         changes.SsoEnabled = enabled;
-        if (current.enabled && !enabled) {
+        if (current.enabled && (!enabled || azureObjectId !== current.azureObjectId)) {
           changes.SsoVersion = current.version + 1;
-          revokedVersion = current.version;
+          revoked = { version: current.version, reason: enabled ? REVOKE_REASON.SSO_ACCOUNT_CHANGED : REVOKE_REASON.SSO_DISABLED };
         }
       }
       await tx.update(Users).set(changes).where(eq(Users.Id, id)).catch(rethrowUnique);
-      if (revokedVersion !== null) await this.tokens.revokeSsoForUser(id, tx);
-      if (refChanged) await reassignLeaderRef(tx, id, dto.bookingEmployeeRef ?? null);
-      return revokedVersion;
+      if (changes.BookingEmployeeRef) assertEmployeeRefForRole(await this.currentRole(tx, id), changes.BookingEmployeeRef);
+      if (revoked !== null) ended = await this.tokens.revokeSsoForUser(id, tx);
+      const left = refChanged ? (await reassignLeaderRef(tx, id, employeeRef ?? null)).leftTeamIds : [];
+      return { revokedSso: revoked, endedStreams: ended, leftTeamIds: left };
     });
+    if (leftTeamIds.length > 0) this.realtime.leaveTeamRooms(id, leftTeamIds);
     if (dto.password) await this.cutAllSessions(id, REVOKE_REASON.PASSWORD_RESET);
-    else if (revokedSsoVersion !== null) {
-      this.notifier.notify(id, { scope: 'account', reason: REVOKE_REASON.SSO_DISABLED, code: 'sso-disabled', ssoVersion: revokedSsoVersion });
+    else if (roleChanged && isTeamScoped(target.RoleCode)) await this.cutAllSessions(id, REVOKE_REASON.ROLE_CHANGED);
+    else {
+      if (revokedSso !== null) {
+        this.notifier.notify(id, { scope: 'account', reason: revokedSso.reason, code: 'sso-disabled', ssoVersion: revokedSso.version });
+        for (const stream of endedStreams) emitStreamStatus(this.realtime, stream);
+      }
+      if (roleChanged) this.realtime.dropUserSockets(id);
     }
     emitUsersChanged(this.realtime);
     return this.findOne(actor, id);
@@ -271,15 +308,18 @@ export class UsersService {
     }
 
     const plan = planUserAccessChange(target.Status, enabled);
-    await this.db
-      .update(Users)
-      .set({
-        Status: plan.status,
-        UpdatedAt: new Date(),
-        UpdatedBy: actor.id,
-        ...(enabled ? { FailedLoginCount: 0, LockedUntil: null } : {}),
-      })
-      .where(eq(Users.Id, id));
+    await this.db.transaction(async (tx) => {
+      if (!enabled) await this.keepOneSuperAdmin(tx, target);
+      await tx
+        .update(Users)
+        .set({
+          Status: plan.status,
+          UpdatedAt: new Date(),
+          UpdatedBy: actor.id,
+          ...(enabled ? { FailedLoginCount: 0, LockedUntil: null } : {}),
+        })
+        .where(eq(Users.Id, id));
+    });
     const cut = plan.cutSessions
       ? await this.cutAllSessions(id, REVOKE_REASON.SUSPENDED)
       : { revokedSessions: 0, revokedPushTokens: 0 };
@@ -340,10 +380,11 @@ export class UsersService {
   }
 
   async remove(actor: AuthUser, id: UserId): Promise<void> {
-    await this.visible(actor, id);
+    const target = await this.visible(actor, id);
     if (id === actor.id) throw new AppException(400, 'CANNOT_DELETE_SELF', 'ลบบัญชีของตัวเองไม่ได้');
 
     await this.db.transaction(async (tx) => {
+      await this.keepOneSuperAdmin(tx, target);
       const now = new Date();
       await tx
         .update(Users)
@@ -355,6 +396,7 @@ export class UsersService {
 
   async cutAllSessions(userId: UserId, reason: string): Promise<{ revokedSessions: number; revokedPushTokens: number }> {
     const result = await this.db.transaction(async (tx) => {
+      await tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, userId)).for('no key update');
       await tx.update(UserDevices).set(UNBOUND).where(eq(UserDevices.UserId, userId));
       const revokedSessions = await this.tokens.revokeAllForUser(userId, tx);
       const pushed = await tx
@@ -404,6 +446,25 @@ export class UsersService {
     const target = await this.visible(actor, id);
     if (!isTeamScoped(target.RoleCode)) throw mobileAccessNotApplicable();
     return target;
+  }
+
+  private async keepOneSuperAdmin(tx: DrizzleTx, leaving: Pick<UserJoinedRow, 'Id' | 'RoleCode'>): Promise<void> {
+    if (!isSuperAdmin(leaving.RoleCode)) return;
+    const active = await tx
+      .select({ Id: Users.Id })
+      .from(Users)
+      .innerJoin(Roles, eq(Roles.Id, Users.RoleId))
+      .where(and(eq(Roles.Code, 'SUPER_ADMIN'), eq(Users.Status, USER_STATUS.ACTIVE), eq(Users.IsDeleted, false)))
+      .orderBy(asc(Users.Id))
+      .for('update', { of: Users });
+    if (active.some(({ Id }) => Id !== leaving.Id)) return;
+    throw new AppException(409, 'LAST_SUPER_ADMIN', 'ต้องเหลือผู้ดูแลระบบสูงสุดที่ใช้งานได้อย่างน้อย 1 บัญชี');
+  }
+
+  private async currentRole(tx: DrizzleTx, id: UserId): Promise<RoleCode> {
+    return firstRow(
+      await tx.select({ Code: Roles.Code }).from(Users).innerJoin(Roles, eq(Roles.Id, Users.RoleId)).where(eq(Users.Id, id)),
+    ).Code;
   }
 
   private async roleIdOf(code: RoleCode): Promise<RoleId> {

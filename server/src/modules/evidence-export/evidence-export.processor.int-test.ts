@@ -91,11 +91,11 @@ const makeProcessor = (): EvidenceExportProcessor => {
 };
 
 const startAt = new Date('2026-11-20T03:00:00.000Z');
-const insertExport = async (overrides: { start?: Date; status?: number } = {}): Promise<bigint> => {
+const insertExport = async (overrides: { start?: Date; status?: number; seconds?: number } = {}): Promise<bigint> => {
   const start = overrides.start ?? startAt;
   const [row] = await ctx.sql`
     insert into "EvidenceExports" ("DeviceId", "StartAt", "EndAt", "Status", "RequestedBy")
-    values (${deviceId}, ${start}, ${new Date(start.getTime() + 2000)}, ${overrides.status ?? 1}, ${userId})
+    values (${deviceId}, ${start}, ${new Date(start.getTime() + (overrides.seconds ?? 2) * 1000)}, ${overrides.status ?? 1}, ${userId})
     returning "Id"`;
   return row.Id as bigint;
 };
@@ -148,6 +148,20 @@ afterAll(async () => {
 });
 
 describe('EvidenceExportProcessor.process', () => {
+  it('keeps a video shorter than the range, with its real length, and says so in the log', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const short = await insertExport({ seconds: 600 });
+      const full = await insertExport({ start: new Date(startAt.getTime() + 3_600_000) });
+      await makeProcessor().process(short);
+      await makeProcessor().process(full);
+      expect(await rowOf(short)).toMatchObject({ Status: 3, MediaSeconds: 2 });
+      expect(warn.mock.calls).toEqual([[`Evidence export ${short} is shorter than requested: 2 of 600 seconds`]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('Queued -> Ready: file under evidence/, checksum of the file, Progress 100, no .part', async () => {
     const id = await insertExport();
 

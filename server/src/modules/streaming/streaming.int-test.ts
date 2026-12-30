@@ -1,13 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { hashPassword } from '../../common/auth/password';
 import { SettingsService } from '../../common/settings/settings.service';
 import { DRIZZLE } from '../../db/db.constants';
 import type { DrizzleDB } from '../../db/db.types';
 import { cleanupBooking, ingestJob } from '../../test/booking-fixtures';
-import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, type HttpContext } from '../../test/int-helpers';
-import { mobileSignIn, testDevice } from '../../test/mobile-session';
+import { bearerFor, bootHttpContext, createTestUsers, dropTestUsers, recordingGateway, withGrants, type HttpContext } from '../../test/int-helpers';
+import { mobileSignIn, phoneBearerFor, testDevice } from '../../test/mobile-session';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { LiveStreamProvider } from './live-stream.provider';
+import { StreamingService } from './streaming.service';
 
 const PREFIX = 't_stream_';
 const CODE = 'TEST-LIVE-WALL';
@@ -49,7 +51,7 @@ beforeAll(async () => {
   ], await hashPassword(PASSWORD));
   owner = await bearerFor(ctx.http, `${PREFIX}owner`, PASSWORD);
   other = await bearerFor(ctx.http, `${PREFIX}other`, PASSWORD);
-  leader = await bearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
+  leader = await phoneBearerFor(ctx.http, `${PREFIX}leader`, PASSWORD);
   admin = await bearerFor(ctx.http, `${PREFIX}admin`, PASSWORD);
   provider = ctx.app.get(LiveStreamProvider);
   await ctx.sql`update "Users" set "BookingEmployeeRef" = ${LEADER_REF} where "Username" = ${`${PREFIX}leader`}`;
@@ -301,6 +303,95 @@ describe('live wall HTTP sessions', () => {
   });
 });
 
+describe('live views of a web account whose sessions are cut', () => {
+  const name = `${PREFIX}cut`;
+  const NEW_PASSWORD = 'Changed@12345';
+  let userId: bigint;
+
+  const watch = async (auth: string) => {
+    const r = await start(auth);
+    expect(r.status).toBe(200);
+    expect((await ctx.http.get(r.body.playbackUrl)).status).toBe(200);
+    return r.body as { sessionToken: string; playbackUrl: string };
+  };
+  const rowOf = async (sessionToken: string) =>
+    (await ctx.sql`select "Status", "EndReason", "EndedAt" is not null as ended from "StreamingSessions" where "SessionToken" = ${sessionToken}`)[0];
+  const expectEnded = async (view: { sessionToken: string; playbackUrl: string }) => {
+    expect(await rowOf(view.sessionToken)).toEqual({ Status: 3, EndReason: 5, ended: true });
+    expect((await ctx.http.get(view.playbackUrl)).status).toBe(404);
+  };
+
+  beforeEach(async () => {
+    const users = await createTestUsers(
+      ctx.sql,
+      [{ username: name, role: 'OPERATOR', azureObjectId: 'f0200000-0000-4000-8000-000000000001' }],
+      await hashPassword(PASSWORD),
+    );
+    userId = users.get(name)!;
+  });
+
+  it('end when the password is changed, so the next sign-in has the whole quota again', async () => {
+    const bearer = await bearerFor(ctx.http, name, PASSWORD);
+    const views = [await watch(bearer), await watch(bearer), await watch(bearer)];
+    const neighbour = await watch(owner);
+
+    const changed = await ctx.http
+      .post('/api/auth/change-password')
+      .set('Authorization', bearer)
+      .send({ oldPassword: PASSWORD, newPassword: NEW_PASSWORD });
+
+    expect(changed.status).toBe(204);
+    for (const view of views) await expectEnded(view);
+    expect((await ctx.http.get(neighbour.playbackUrl)).status).toBe(200);
+    expect((await start(await bearerFor(ctx.http, name, NEW_PASSWORD))).status).toBe(200);
+  });
+
+  it('end when the password is set with a setup code', async () => {
+    const view = await watch(await bearerFor(ctx.http, name, PASSWORD));
+    const issued = await ctx.http.post(`/api/users/${userId}/setup-code`).set('Authorization', admin);
+
+    const set = await ctx.http
+      .post('/api/auth/setup-password')
+      .send({ username: name, setupCode: issued.body.setupCode, newPassword: NEW_PASSWORD });
+
+    expect(set.status).toBe(204);
+    await expectEnded(view);
+  });
+
+  it('end when the account is suspended, without waiting for the next media request', async () => {
+    const view = await watch(await bearerFor(ctx.http, name, PASSWORD));
+
+    expect((await ctx.http.patch(`/api/users/${userId}/access`).set('Authorization', admin).send({ enabled: false })).status).toBe(200);
+
+    await expectEnded(view);
+  });
+
+  it('end when Microsoft sign-in is turned off, and the open player is told', async () => {
+    const view = await watch(await bearerFor(ctx.http, name, PASSWORD));
+    const recorder = recordingGateway();
+    vi.spyOn(ctx.app.get(RealtimeGateway), 'bus', 'get').mockReturnValue(recorder.gateway.bus as RealtimeGateway['bus']);
+
+    expect((await ctx.http.patch(`/api/users/${userId}`).set('Authorization', admin).send({ ssoEnabled: false })).status).toBe(200);
+
+    await expectEnded(view);
+    expect(recorder.emits).toContainEqual([
+      `user:${userId}`,
+      'stream:status',
+      { sessionToken: view.sessionToken, deviceId: expect.any(String), status: 3, endReason: 5 },
+    ]);
+  });
+
+  it('keep playing in one browser when the person signs out in another', async () => {
+    const here = await watch(await bearerFor(ctx.http, name, PASSWORD));
+    const elsewhere = await ctx.http.post('/api/auth/login').send({ username: name, password: PASSWORD });
+    const cookie = ([] as string[]).concat(elsewhere.headers['set-cookie'] ?? []).map((c) => c.split(';')[0]).join('; ');
+
+    expect((await ctx.http.post('/api/auth/logout').set('Cookie', cookie)).status).toBe(204);
+
+    expect((await ctx.http.get(here.playbackUrl)).status).toBe(200);
+  });
+});
+
 describe('team leader live', () => {
   const ingest = (job: Parameters<typeof ingestJob>[3]) =>
     ingestJob(ctx.sql, ctx.app.get<DrizzleDB>(DRIZZLE), BOOKING, job, new Date('2097-05-10T03:00:00Z'));
@@ -392,7 +483,7 @@ describe('team leader live', () => {
     it('records the phone a live view was opened from, and nothing for a web live view', async () => {
       const a = await phone('Phone A');
       const fromPhone = await startWith(a.bearer);
-      const fromWeb = await startWith(leader);
+      const fromWeb = await startWith(owner);
       expect(String((await rowOf(fromPhone.sessionToken)).UserDeviceId)).toBe(a.deviceId);
       expect((await rowOf(fromWeb.sessionToken)).UserDeviceId).toBeNull();
     });
@@ -411,14 +502,13 @@ describe('team leader live', () => {
       expect((await ctx.http.get(viewB.playbackUrl)).status).toBe(200);
     });
 
-    it('reset-access ends the live views of every phone of the account but not its web live view', async () => {
+    it('reset-access ends the live views of every phone of the account', async () => {
       const a = await phone('Phone A');
-      const viewA = await startWith(a.bearer);
-      const web = await startWith(leader);
+      const b = await phone('Phone B');
+      const views = [await startWith(a.bearer), await startWith(b.bearer)];
 
       expect((await ctx.http.post(`/api/users/${leaderId}/reset-access`).set('Authorization', admin)).status).toBe(200);
-      expect((await ctx.http.get(viewA.playbackUrl)).status).toBe(404);
-      expect((await ctx.http.get(web.playbackUrl)).status).toBe(200);
+      for (const view of views) expect((await ctx.http.get(view.playbackUrl)).status).toBe(404);
     });
 
     it('does not restore an old live view when its phone is unlocked by rebinding', async () => {
@@ -437,5 +527,20 @@ describe('team leader live', () => {
       expect(await rowOf(viewA.sessionToken)).toMatchObject({ Status: 3, EndReason: 4 });
       expect((await ctx.http.get(viewB.playbackUrl)).status).toBe(200);
     });
+  });
+});
+
+describe('an account that lost its access after the guard let the request in', () => {
+  const startAt = new Date(Date.now() - 7_200_000).toISOString();
+  const endAt = new Date(Date.now() - 3_600_000).toISOString();
+
+  it.each<[string, (service: StreamingService, user: AuthUser) => Promise<unknown>]>([
+    ['live', (service, user) => service.startLive(user, CODE)],
+    ['recording search', (service, user) => service.searchRecordings(user, { deviceId: '1', from: startAt, to: endAt })],
+    ['playback', (service, user) => service.startPlayback(user, { deviceCode: CODE, startAt, endAt })],
+  ])('%s is refused by the service itself', async (_name, run) => {
+    const [user] = await ctx.sql`select "Id" as id from "Users" where "Username" = ${`${PREFIX}other`}`;
+    await withGrants(ctx.sql, 'OPERATOR', ['devices:read'], () =>
+      expect(run(ctx.app.get(StreamingService), { id: user.id } as AuthUser)).rejects.toMatchObject({ code: 'FORBIDDEN' }));
   });
 });

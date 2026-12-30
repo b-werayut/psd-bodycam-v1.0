@@ -235,7 +235,6 @@
   }
 }
 .live-wall-grid {
-  reading-flow: grid-rows;
   user-select: none;
 }
 

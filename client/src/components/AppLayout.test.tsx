@@ -248,6 +248,16 @@ describe('AppLayout', () => {
     expect(useAuthStore.getState().notice).toBeNull();
   });
 
+  it('names the account that took over the tab', async () => {
+    useAuthStore.setState({
+      notice: { key: 'auth.accountSwitched', params: { username: 'other.admin' } },
+    });
+    render(<AppLayoutHarness />);
+
+    const toasts = await screen.findAllByText(/other\.admin/);
+    expect(toasts.length).toBeGreaterThan(0);
+  });
+
   it('shows only full name and role in the user menu and has no notification bell', async () => {
     render(<AppLayoutHarness />);
     await openUserMenu();

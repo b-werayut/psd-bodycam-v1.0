@@ -52,7 +52,7 @@ afterAll(async () => {
 });
 
 const create = (body: { username: string } & Record<string, unknown>, token = root) =>
-  http.post('/api/users').set('Authorization', token).send({ employeeCode: body.username, ...body });
+  http.post('/api/users').set('Authorization', token).send({ employeeCode: body.username, phone: '0810000000', ...body });
 const patch = (id: string | bigint, body: object, token = root) =>
   http.patch(`/api/users/${id}`).set('Authorization', token).send(body);
 const issue = (id: string | bigint, token = root) => http.post(`/api/users/${id}/setup-code`).set('Authorization', token);
@@ -67,6 +67,7 @@ describe('setup code issued by admins', () => {
     const expires = new Date(created.body.setupCodeExpiresAt).getTime();
     expect(Math.abs(expires - (Date.now() + 72 * HOUR_MS))).toBeLessThan(60_000);
     expect(created.body.passwordSetup).toEqual({ state: 'pending', expiresAt: created.body.setupCodeExpiresAt, requestedAt: null });
+    expect(created.body.hasPassword).toBe(false);
 
     const one = await http.get(`/api/users/${created.body.id}`).set('Authorization', company);
     expect(one.body).not.toHaveProperty('setupCode');
@@ -145,7 +146,9 @@ describe('setup code issued by admins', () => {
     expect(Object.keys(r.body).sort()).toEqual(['setupCode', 'setupCodeExpiresAt']);
     expect(r.body.setupCode).toMatch(CODE);
     expect((await login(`${PREFIX}op`, PASSWORD)).status).toBe(200);
-    expect((await http.get(`/api/users/${id}`).set('Authorization', company)).body.passwordSetup.state).toBe('pending');
+    const withCode = await http.get(`/api/users/${id}`).set('Authorization', company);
+    expect(withCode.body.passwordSetup.state).toBe('pending');
+    expect(withCode.body.hasPassword).toBe(true);
   });
 
   it('issuing works on a suspended account', async () => {
@@ -177,7 +180,7 @@ describe('setup code issued by admins', () => {
   it('changing role out of scope drops a pending code; into scope issues none', async () => {
     const id = ids.get(`${PREFIX}op`)!;
     await issue(id);
-    expect((await patch(id, { roleCode: 'TEAM_LEADER' })).status).toBe(200);
+    expect((await patch(id, { roleCode: 'TEAM_LEADER', phone: '0810000000' })).status).toBe(200);
     const [row] = await sql`select "SetupCodeHash", "SetupCodeExpiresAt", "SetupCodeAttempts" from "Users" where "Id" = ${id}`;
     expect(row).toEqual({ SetupCodeHash: null, SetupCodeExpiresAt: null, SetupCodeAttempts: 0 });
 

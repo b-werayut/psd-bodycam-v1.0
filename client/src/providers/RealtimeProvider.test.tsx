@@ -1,22 +1,23 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { refreshToken, resetRefreshState } from '@/lib/apiClient';
+import { refreshSession, refreshToken, resetRefreshState, type RefreshOutcome } from '@/lib/apiClient';
 import { resetQueryCache } from '@/lib/queryClient';
 import type { RealtimeEvent } from '@/lib/realtimeEvents';
-import { connectRealtime } from '@/lib/socket';
+import { connectRealtime, RECONNECT_SPREAD_MS } from '@/lib/socket';
 import { useAuthStore } from '@/stores/authStore';
 import { RealtimeProvider, useRealtime } from './RealtimeProvider';
 
-vi.mock('@/lib/socket', () => ({
+vi.mock('@/lib/socket', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/socket')>()),
   connectRealtime: vi.fn(),
-  REALTIME_UNAUTHORIZED: 'unauthorized',
 }));
 
 vi.mock('@/lib/queryClient', () => ({ resetQueryCache: vi.fn() }));
 
 vi.mock('@/lib/apiClient', () => ({
+  refreshSession: vi.fn(),
   refreshToken: vi.fn(() => Promise.resolve('fresh-token')),
   resetRefreshState: vi.fn(),
 }));
@@ -455,6 +456,92 @@ describe('RealtimeProvider', () => {
     expect(screen.getByLabelText('socket status')).toHaveTextContent('connected');
     act(() => fake.emit('disconnect'));
     expect(screen.getByLabelText('socket status')).toHaveTextContent('offline');
+  });
+
+  describe('dropped by the server because the role or its permissions changed', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const openThenDrop = (reason: string) => {
+      vi.useFakeTimers();
+      const fake = makeFakeSocket();
+      vi.mocked(connectRealtime).mockReturnValue(fake.socket as never);
+      const view = render(
+        <RealtimeProvider>
+          <Subscriber onEvent={vi.fn()} />
+        </RealtimeProvider>,
+      );
+      act(() => fake.emit('connect'));
+      fake.socket.active = false;
+      act(() => fake.emit('disconnect', reason));
+      return { fake, view };
+    };
+
+    it('asks for the current rights within a few seconds and connects again', async () => {
+      vi.mocked(refreshSession).mockImplementation(async () => {
+        useAuthStore.setState({ accessToken: 'token-b' });
+        return { kind: 'ok', token: 'token-b' };
+      });
+      const { fake } = openThenDrop('io server disconnect');
+      expect(refreshSession).not.toHaveBeenCalled();
+
+      await act(() => vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS));
+
+      expect(refreshSession).toHaveBeenCalledTimes(1);
+      expect(fake.socket.connect).toHaveBeenCalled();
+      expect(connectRealtime).toHaveBeenCalledTimes(1);
+    });
+
+    it('connects with the token it has when the refresh cannot be reached', async () => {
+      vi.mocked(refreshSession).mockResolvedValue({ kind: 'unreachable' });
+      const { fake } = openThenDrop('io server disconnect');
+
+      await act(() => vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS));
+
+      expect(fake.socket.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<RefreshOutcome>([{ kind: 'unauthenticated' }, { kind: 'stale' }, { kind: 'switched' }])(
+      'does not connect again when the session is no longer this one ($kind)',
+      async (outcome) => {
+        vi.mocked(refreshSession).mockResolvedValue(outcome);
+        const { fake } = openThenDrop('io server disconnect');
+
+        await act(() => vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS));
+
+        expect(fake.socket.connect).not.toHaveBeenCalled();
+      },
+    );
+
+    it('leaves a lost network to socket.io, which reconnects by itself', async () => {
+      openThenDrop('transport close');
+
+      await act(() => vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS));
+
+      expect(refreshSession).not.toHaveBeenCalled();
+    });
+
+    it('stays disconnected when the page was left while the rights were being asked for', async () => {
+      let answer!: (outcome: RefreshOutcome) => void;
+      vi.mocked(refreshSession).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const { fake, view } = openThenDrop('io server disconnect');
+      await act(() => vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS));
+      expect(refreshSession).toHaveBeenCalledTimes(1);
+
+      view.unmount();
+      answer({ kind: 'ok', token: 'token-b' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(fake.socket.connect).not.toHaveBeenCalled();
+    });
+
+    it('does nothing after the page was left or the person signed out', async () => {
+      const { view } = openThenDrop('io server disconnect');
+      view.unmount();
+
+      await vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS);
+
+      expect(refreshSession).not.toHaveBeenCalled();
+    });
   });
 
   it('outside a provider: offline and subscribing is a harmless no-op', () => {

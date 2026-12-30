@@ -104,6 +104,33 @@ describe('SettingsPage', () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
 
+  it('shows a value another admin changed, and keeps the one being typed', async () => {
+    const user = userEvent.setup();
+    const changed = {
+      ...SETTINGS,
+      groups: SETTINGS.groups.map((group) => ({
+        ...group,
+        items: group.items.map((item) =>
+          item.key === 'auth.lockout-minutes' ? { ...item, value: '30' }
+            : item.key === 'auth.max-failed-logins' ? { ...item, value: '6' }
+              : item.key === 'matching.x' ? { ...item, value: 'def' } : item),
+      })),
+    };
+    renderWithProviders(<SettingsPage />);
+    await authPanel();
+    await user.clear(input('auth.max-failed-logins'));
+    await user.type(input('auth.max-failed-logins'), '8');
+    vi.mocked(api.get).mockResolvedValue({ data: changed });
+    vi.mocked(api.patch).mockResolvedValue({ data: { key: 'matching.x', value: 'def', valueType: 1, description: 'ตัวอย่าง' } });
+    await user.clear(input('matching.x'));
+    await user.type(input('matching.x'), 'def');
+    await user.click(saveBtn('matching.x'));
+
+    await waitFor(() => expect(input('auth.lockout-minutes')).toHaveValue('30'));
+    expect(input('auth.max-failed-logins')).toHaveValue('8');
+    expect(input('matching.x')).toHaveValue('def');
+  });
+
   it('shows an inline error and disables save with the reason when out of range', async () => {
     renderWithProviders(<SettingsPage />);
     await authPanel();

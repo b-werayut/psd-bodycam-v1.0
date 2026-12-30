@@ -4,6 +4,8 @@ import type { WireEvents } from './realtimeEvents';
 import { realtimeTarget } from './realtimeUrl';
 
 export const REALTIME_UNAUTHORIZED = 'unauthorized';
+export const DROPPED_BY_SERVER = 'io server disconnect';
+export const RECONNECT_SPREAD_MS = 5_000;
 
 export type RealtimeSocket = Socket<WireEvents, Record<never, never>>;
 

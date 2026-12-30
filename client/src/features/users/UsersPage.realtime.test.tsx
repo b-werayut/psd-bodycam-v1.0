@@ -30,7 +30,7 @@ const user: UserRow = {
   id: '21', username: 'lead21', firstName: 'Somchai', lastName: 'Test',
   email: null, phone: null, roleId: '3', roleCode: 'TEAM_LEADER', roleName: 'หัวหน้าทีม',
   status: 1, lastLoginAt: null, azureLinked: false, ssoEnabled: true, bookingEmployeeRef: null,
-  employeeCode: null, mobileAccess: null, passwordSetup: null, availableActions: [],
+  employeeCode: null, mobileAccess: null, passwordSetup: null, hasPassword: false, availableActions: [],
 };
 let linked: boolean;
 let ssoEnabled: boolean;

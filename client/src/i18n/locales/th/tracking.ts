@@ -40,6 +40,7 @@ export const tracking = {
   'tracking.list.status': 'สถานะ',
   'tracking.list.all': 'ทั้งหมด',
   'tracking.list.empty': 'ยังไม่มีกล้องในระบบ',
+  'tracking.list.loadFailed': 'โหลดรายการกล้องไม่สำเร็จ',
   'tracking.list.noMatch': 'ไม่พบกล้องที่ตรงกับตัวกรอง',
   'tracking.list.count': '{shown} จาก {total} กล้อง',
   'tracking.list.noPosition': 'ไม่มีพิกัด',

@@ -1,16 +1,25 @@
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Translate } from '@/i18n/LanguageProvider';
+import { th } from '@/i18n/locales/th';
+import { translate } from '@/i18n/translate';
 import { deferred } from '@/test/deferred';
 import { useAuthStore, type AuthUser } from '@/stores/authStore';
 import {
+  REFRESH_ATTEMPTS,
   REFRESH_RACE_RETRY_MS,
+  REQUEST_TIMEOUT_MS,
   api,
   refreshSession,
   refreshToken,
   resetRefreshState,
   waitForPendingRefresh,
 } from './apiClient';
+import { apiErrorOf } from './apiError';
+import { queryClient } from './queryClient';
+
+const t: Translate = (key, params) => translate('th', key, params);
 
 const USER: AuthUser = {
   id: '1',
@@ -127,8 +136,11 @@ describe('api client', () => {
     const race = (c: InternalAxiosRequestConfig) =>
       respond(c, 401, { statusCode: 401, code: 'REFRESH_RACE', message: 'race' });
 
+    afterEach(() => vi.restoreAllMocks());
+
     it('waits, retries once and stays signed in', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
       let call = 0;
       refreshHandler = (c) =>
         (call += 1) === 1 ? race(c) : respond(c, 200, { accessToken: 'new', user: USER });
@@ -144,23 +156,115 @@ describe('api client', () => {
       expect(useAuthStore.getState().notice).toBeNull();
     });
 
-    it('a second REFRESH_RACE ends the session', async () => {
+    it('keeps trying while more than one other tab rotates the cookie', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let call = 0;
+      refreshHandler = (c) =>
+        (call += 1) < 4 ? race(c) : respond(c, 200, { accessToken: 'new', user: USER });
+
+      const outcome = refreshSession();
+      await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS * 1.5 * 3);
+
+      await expect(outcome).resolves.toEqual({ kind: 'ok', token: 'new' });
+      expect(useAuthStore.getState().accessToken).toBe('new');
+    });
+
+    it('gives up after a few tries without signing the tab out, because another tab still holds the session', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       refreshHandler = race;
 
       const outcome = refreshSession();
-      await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS);
+      await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS * 1.5 * REFRESH_ATTEMPTS);
 
-      await expect(outcome).resolves.toEqual({ kind: 'unauthenticated' });
-      expect(refreshCalls).toBe(2);
-      expect(useAuthStore.getState().accessToken).toBeNull();
-      expect(useAuthStore.getState().notice).toEqual({ key: 'auth.sessionExpired' });
+      await expect(outcome).resolves.toEqual({ kind: 'unreachable' });
+      expect(refreshCalls).toBe(REFRESH_ATTEMPTS);
+      expect(useAuthStore.getState()).toMatchObject({ accessToken: 'old', notice: null });
+    });
+
+    it('spreads the retries so tabs that collided once do not collide again', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      let call = 0;
+      refreshHandler = (c) =>
+        (call += 1) === 1 ? race(c) : respond(c, 200, { accessToken: 'new', user: USER });
+
+      const outcome = refreshSession();
+      await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS / 2);
+
+      await expect(outcome).resolves.toEqual({ kind: 'ok', token: 'new' });
     });
 
     it('waits in the 500–1000 ms band', () => {
       expect(REFRESH_RACE_RETRY_MS).toBeGreaterThanOrEqual(500);
       expect(REFRESH_RACE_RETRY_MS).toBeLessThanOrEqual(1000);
     });
+  });
+
+  describe('refresh answers with another account (signed in from another tab)', () => {
+    const OTHER: AuthUser = { ...USER, id: '2', username: 'other' };
+
+    beforeEach(() => {
+      queryClient.clear();
+      refreshHandler = (c) => respond(c, 200, { accessToken: 'new', user: OTHER });
+    });
+
+    it('rejects the request of the previous user instead of sending it as the other account', async () => {
+      const sentAs: unknown[] = [];
+      api.defaults.adapter = (config) => {
+        sentAs.push(config.headers.Authorization);
+        return adapter(config) as ReturnType<AxiosAdapter>;
+      };
+
+      await expect(api.patch('/users/7', { firstName: 'X' })).rejects.toMatchObject({
+        response: { status: 401 },
+      });
+      expect(sentAs).toEqual(['Bearer old']);
+    });
+
+    it('explains that the account changed instead of asking to sign in again', async () => {
+      const error: unknown = await api.patch('/users/7', { firstName: 'X' }).catch((e: unknown) => e);
+
+      expect(apiErrorOf(error, t)).toMatchObject({
+        status: 401,
+        message: th['common.error.accountChanged'],
+      });
+    });
+
+    it('continues as the other account with an empty query cache and a notice naming it', async () => {
+      queryClient.setQueryData(['users', 'list'], { loadedBy: USER.username });
+
+      await expect(refreshSession()).resolves.toEqual({ kind: 'switched' });
+
+      expect(queryClient.getQueryData(['users', 'list'])).toBeUndefined();
+      expect(useAuthStore.getState()).toMatchObject({
+        accessToken: 'new',
+        user: OTHER,
+        notice: { key: 'auth.accountSwitched', params: { username: 'other' } },
+      });
+    });
+
+    it('hands no token to code that was waiting for the previous user', async () => {
+      await expect(refreshToken()).resolves.toBeNull();
+    });
+  });
+
+  it('an expired session keeps the message of the server', async () => {
+    refreshHandler = (c) => respond(c, 401, { code: 'UNAUTHORIZED' });
+    api.defaults.adapter = (config) =>
+      respond(config, 401, { code: 'UNAUTHORIZED', message: 'from the server' }) as ReturnType<AxiosAdapter>;
+
+    const error: unknown = await api.get('/users').catch((e: unknown) => e);
+
+    expect(apiErrorOf(error, t).message).toBe('from the server');
+  });
+
+  it('a refresh for the same user keeps the query cache and shows no notice', async () => {
+    queryClient.setQueryData(['users', 'list'], { loadedBy: USER.username });
+
+    await expect(refreshSession()).resolves.toEqual({ kind: 'ok', token: 'new' });
+
+    expect(queryClient.getQueryData(['users', 'list'])).toEqual({ loadedBy: USER.username });
+    expect(useAuthStore.getState().notice).toBeNull();
   });
 
   it('a network error during refresh keeps the session (unreachable)', async () => {
@@ -176,6 +280,28 @@ describe('api client', () => {
     await expect(api.get('/a')).rejects.toMatchObject({ response: { status: 401 } });
     expect(useAuthStore.getState().accessToken).toBe('old');
     expect(useAuthStore.getState().notice).toBeNull();
+  });
+
+  it('a refresh the server never answers ends on its own and keeps the session', async () => {
+    let limit: number | undefined;
+    refreshHandler = (c) => {
+      limit = c.timeout;
+      return Promise.reject(new AxiosError('timeout', 'ECONNABORTED', c));
+    };
+
+    await expect(refreshSession()).resolves.toEqual({ kind: 'unreachable' });
+
+    expect(limit).toBe(REQUEST_TIMEOUT_MS);
+    expect(useAuthStore.getState().accessToken).toBe('old');
+  });
+
+  it('a 401 after signing out never refreshes, even for a request sent after the sign-out', async () => {
+    useAuthStore.getState().clear();
+
+    await expect(api.post('/streams/tok/stop')).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(refreshCalls).toBe(0);
+    expect(useAuthStore.getState().accessToken).toBeNull();
   });
 
   it('refreshToken keeps its string | null contract', async () => {
@@ -282,7 +408,7 @@ describe('api client', () => {
     const outcome = refreshSession();
     await vi.advanceTimersByTimeAsync(0);
     useAuthStore.getState().setAuth('other', { ...USER, id: '2' });
-    await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(REFRESH_RACE_RETRY_MS * 1.5);
 
     await expect(outcome).resolves.toEqual({ kind: 'stale' });
     expect(refreshCalls).toBe(1);

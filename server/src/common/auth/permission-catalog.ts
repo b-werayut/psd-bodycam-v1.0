@@ -122,6 +122,11 @@ export function isTeamScoped(roleCode: RoleCode): boolean {
   return ROLE_SCOPE[roleCode] !== 'all';
 }
 
+export function effectivePermissions(roleCode: RoleCode, granted: readonly string[]): PermissionCode[] {
+  if (isSuperAdmin(roleCode)) return [...PERMISSION_CODES];
+  return PERMISSION_CODES.filter((code) => granted.includes(code) && !RESERVED_SUPER_ADMIN_PERMISSIONS.includes(code));
+}
+
 export type PermissionHolder = { roleCode: RoleCode; permissions: readonly PermissionCode[] };
 
 export function holdsPermission(holder: PermissionHolder, code: PermissionCode): boolean {

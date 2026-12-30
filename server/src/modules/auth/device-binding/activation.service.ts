@@ -48,8 +48,8 @@ export class ActivationService {
   ) {}
 
   async request(dto: ActivationRequestDto): Promise<{ requestId: string }> {
-    const user = await this.identity.verify({ employeeCode: dto.employeeCode, phone: dto.phone }, (candidate) =>
-      isPendingAccount(this.db, candidate),
+    const user = await this.identity.verify({ employeeCode: dto.employeeCode, phone: dto.phone }, (candidate, tx) =>
+      isPendingAccount(tx, candidate),
     );
     const { id } = await this.db.transaction((tx) =>
       this.codes.open(tx, {
@@ -109,6 +109,7 @@ export class ActivationService {
 
   async resend(requestId: AuthCodeRequestId, installationId: string): Promise<{ requestId: string }> {
     const { id } = await this.db.transaction(async (tx) => {
+      await this.codes.lockOwner(tx, requestId);
       const [row] = await tx
         .select({
           userId: AuthCodeRequests.UserId,

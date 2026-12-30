@@ -27,5 +27,7 @@ export function useAssignableRoles() {
         return language === 'en' && labelKey ? { ...role, name: t(labelKey) } : role;
       }),
     isPending: query.isPending,
+    loadFailed: query.isLoadingError,
+    retry: () => void query.refetch(),
   };
 }

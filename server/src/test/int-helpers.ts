@@ -2,12 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { Module, type INestApplication, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { eq } from 'drizzle-orm';
 import postgres, { type Sql } from 'postgres';
 import supertest from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../bootstrap/configure-app';
 import type { AuthUserLike } from '../common/auth/auth-user';
 import type { PermissionCode, RoleCode } from '../common/auth/permission-catalog';
+import { DRIZZLE } from '../db/db.constants';
+import type { DrizzleDB, DrizzleTx } from '../db/db.types';
+import type { UserId } from '../db/ids';
+import { Users } from '../db/schema';
 import type { TeamGpsPublisher } from '../modules/mobile/team-gps.publisher';
 import { requestContext } from '../common/context/request-context';
 
@@ -62,6 +67,43 @@ export async function eventually<T>(
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
+}
+
+export async function untilWaitingOnLocks(sql: TestSql, count: number): Promise<void> {
+  await eventually(async () => {
+    const [{ waiting }] = await sql`
+      select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`;
+    return waiting >= count;
+  });
+}
+
+export const accountLock = (userId: UserId) => (tx: DrizzleTx) =>
+  tx.select({ id: Users.Id }).from(Users).where(eq(Users.Id, userId)).for('update');
+
+export async function queuedBehind<T>(
+  { app, sql }: HttpContext,
+  hold: (tx: DrizzleTx) => PromiseLike<unknown>,
+  calls: (() => PromiseLike<T>)[],
+  beforeRelease: (tx: DrizzleTx) => PromiseLike<unknown> = () => Promise.resolve(),
+): Promise<T[]> {
+  const started: Promise<T>[] = [];
+  await app.get<DrizzleDB>(DRIZZLE).transaction(async (tx) => {
+    await hold(tx);
+    for (const call of calls) {
+      const running = Promise.resolve(call());
+      started.push(running);
+      await Promise.race([running, untilWaitingOnLocks(sql, started.length)]);
+    }
+    await beforeRelease(tx);
+  });
+  return Promise.all(started);
+}
+
+export function withOneFreeConnection<T>({ app }: HttpContext, run: () => PromiseLike<T>): Promise<T> {
+  const db = app.get<DrizzleDB & { $client: Sql }>(DRIZZLE);
+  const whileBusy = (connections: number): Promise<T> =>
+    connections === 0 ? Promise.resolve(run()) : db.transaction(() => whileBusy(connections - 1));
+  return whileBusy(db.$client.options.max - 1);
 }
 
 export type TestUserSpec = { username: string; role: string; status?: number; email?: string | null; azureObjectId?: string | null; ssoEnabled?: boolean };

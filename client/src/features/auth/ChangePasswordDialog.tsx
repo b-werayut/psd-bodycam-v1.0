@@ -12,7 +12,8 @@ import { useAppNavigate } from '@/lib/useAppNavigate';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from './auth.api';
-import { CHANGE_PASSWORD_MIN, validateChangePassword, type ChangePasswordValues } from './changePasswordForm';
+import { validateChangePassword, type ChangePasswordValues } from './changePasswordForm';
+import { PASSWORD_MIN } from './passwordRules';
 import { signOutLocally } from './signOutLocally';
 
 const PASSWORD_MAX = 200;
@@ -41,7 +42,7 @@ export function ChangePasswordDialog({
   }, [focusCurrentRequest]);
 
   const errors = validateChangePassword(values);
-  const lengthPassed = values.newPassword.length >= CHANGE_PASSWORD_MIN;
+  const lengthPassed = values.newPassword.length >= PASSWORD_MIN;
   const matchPassed = Boolean(values.confirmPassword) && values.confirmPassword === values.newPassword;
   const LengthIcon = lengthPassed ? CheckCircle2 : AlertCircle;
   const MatchIcon = matchPassed ? CheckCircle2 : AlertCircle;
@@ -196,7 +197,7 @@ export function ChangePasswordDialog({
               <LengthIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
                 {t(lengthPassed ? 'auth.change.lengthPassed' : 'auth.change.lengthRequired')}{' '}
-                ({values.newPassword.length}/{CHANGE_PASSWORD_MIN})
+                ({values.newPassword.length}/{PASSWORD_MIN})
               </span>
             </li>
             <li

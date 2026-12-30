@@ -14,7 +14,7 @@ const devicePageSchema = pagedSchema(wallDeviceSchema);
 export type WallDevice = z.infer<typeof wallDeviceSchema>;
 
 export const STREAM_STATUS = { REQUESTED: 1, ACTIVE: 2, ENDED: 3, FAILED: 4 } as const;
-export const STREAM_END_REASON = { USER_STOPPED: 1, EXPIRED: 2, VENDOR_ERROR: 3, POLICY_DISABLED: 4 } as const;
+export const STREAM_END_REASON = { USER_STOPPED: 1, EXPIRED: 2, VENDOR_ERROR: 3, POLICY_DISABLED: 4, SESSION_CUT: 5 } as const;
 
 export const RECORDINGS_SEARCH_TIMEOUT_MS = 35_000;
 

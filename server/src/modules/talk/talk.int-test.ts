@@ -59,6 +59,10 @@ async function startFor(who: 'owner' | 'other') {
 }
 
 describe('talk occupancy', () => {
+  it('tells nothing to an account that may not talk', async () => {
+    expect(await talk.occupancy({ id: kit.ids.viewer } as AuthUser)).toEqual([]);
+  });
+
   const occupancy = (auth: string) => kit.ctx.http.get('/api/talk/occupancy').set('Authorization', auth);
 
   it('notifies live viewers without names and returns the current speaker only on their open cameras', async () => {
@@ -96,7 +100,7 @@ describe('talk occupancy', () => {
     await kit.openLive(kit.auth.other, device.code);
     expect((await occupancy(kit.auth.other)).body).toHaveLength(1);
     await kit.revokeTalk('OPERATOR');
-    expect((await occupancy(kit.auth.other)).body).toEqual([]);
+    expect((await occupancy(kit.auth.other)).body).toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
     await kit.grantTalk('OPERATOR');
     await setting('streaming.enabled', 'false');
     expect((await occupancy(kit.auth.other)).body).toEqual([]);

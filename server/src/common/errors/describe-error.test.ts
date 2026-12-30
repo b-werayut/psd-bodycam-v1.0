@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeError, errorCodeOf, errorMessage, errorName } from './describe-error';
+import { describeError, errorCodeOf, errorMessage, errorName, errorStack } from './describe-error';
 
 function withCause(message: string, cause: unknown): Error {
   return Object.assign(new Error(message), { cause });
@@ -32,7 +32,20 @@ describe('describeError', () => {
     );
 
     expect(describeError(failed)).toBe(
-      'Failed query: select 1\nparams: \ncaused by: [28P01] password authentication failed for user "bwc"',
+      'Failed query: select 1\ncaused by: [28P01] password authentication failed for user "bwc"',
+    );
+  });
+
+  it('leaves out the values sent with a failed query, wherever they stand in the chain', () => {
+    const failed = withCause(
+      'Failed query: insert into "Users" values ($1, $2)\nparams: someone@example.test,line one\nline two',
+      withCode('duplicate key value violates unique constraint "UQ_Users_Email"', '23505'),
+    );
+    const described = describeError(withCause('Could not save', failed));
+
+    expect(described).toBe(
+      'Could not save\ncaused by: Failed query: insert into "Users" values ($1, $2)\n' +
+        'caused by: [23505] duplicate key value violates unique constraint "UQ_Users_Email"',
     );
   });
 
@@ -73,10 +86,29 @@ describe('describeError', () => {
   });
 });
 
+describe('errorStack', () => {
+  it('keeps the frames of a failed query without the values sent with it', () => {
+    const failed = new Error('Failed query: select $1\nparams: someone@example.test,line one\nline two');
+    const stack = errorStack(failed);
+
+    expect(stack).toMatch(/^Error: Failed query: select \$1\n\s+at /);
+    expect(stack).not.toContain('someone@example.test');
+    expect(stack).not.toContain('line two');
+  });
+
+  it('returns the stack of any other error unchanged and nothing for a value without one', () => {
+    const error = new Error('boom');
+    expect(errorStack(error)).toBe(error.stack);
+    expect(errorStack('boom')).toBeUndefined();
+    expect(errorStack(Object.assign(new Error('boom'), { stack: undefined }))).toBeUndefined();
+  });
+});
+
 it('reads the message of an error and stringifies anything else', () => {
   expect(errorMessage(new Error('boom'))).toBe('boom');
   expect(errorMessage('connection lost')).toBe('connection lost');
   expect(errorMessage(undefined)).toBe('undefined');
+  expect(errorMessage(new Error('Failed query: select $1\nparams: someone@example.test'))).toBe('Failed query: select $1');
 });
 
 it.each([[withCode('x', 'ENOENT'), 'ENOENT'], [withCode('x', ''), null], [{ code: 42 }, null], [new Error('x'), null], ['ENOENT', null]])(

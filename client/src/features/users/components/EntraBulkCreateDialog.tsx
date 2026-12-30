@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, TriangleAlert } from 'lucide-react';
 
-import { StatusBadge } from '@/components/command-center';
+import { OptionsLoadError, StatusBadge } from '@/components/command-center';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +18,11 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
+import { cn } from '@/lib/utils';
 import {
   BULK_MAX,
   bulkCreatable,
+  bulkFieldErrors,
   bulkPayload,
   bulkSkipKey,
   bulkSummary,
@@ -33,7 +35,7 @@ import {
 import type { EntraDirectoryRow } from '../entraSync';
 import { usersApi } from '../users.api';
 import { useAssignableRoles } from '../useAssignableRoles';
-import { EMPLOYEE_CODE_MAX, validateUserForm } from '../userForm';
+import { EMPLOYEE_CODE_MAX, PHONE_MAX, TEAM_LEADER_ROLE, type UserFormValues } from '../userForm';
 
 const listClassName =
   'divide-y divide-border rounded-lg border border-border px-3 text-sm [overflow-wrap:anywhere] [&>li]:py-2.5';
@@ -61,6 +63,11 @@ export function EntraBulkCreateDialog({
   );
   const summary = done ? bulkSummary(done) : null;
   const tooMany = creatable.length > BULK_MAX;
+  const needsPhone = roleCode === TEAM_LEADER_ROLE;
+  const editCandidate = (oid: string, change: Partial<UserFormValues>) =>
+    setPlan((previous) => previous.map((row) => row.oid === oid
+      ? { ...row, values: { ...row.values, ...change } }
+      : row));
 
   async function run() {
     setRunning(true);
@@ -133,12 +140,17 @@ export function EntraBulkCreateDialog({
                   <AlertDescription>{t('users.entraSync.bulk.warnBody')}</AlertDescription>
                 </div>
               </Alert>
-              <FormField id="entra-bulk-role" label={t('users.form.role')} className="sm:max-w-sm">
+              <FormField
+                id="entra-bulk-role"
+                label={t('users.form.role')}
+                error={roles.loadFailed ? <OptionsLoadError onRetry={roles.retry} /> : undefined}
+                className="sm:max-w-sm"
+              >
                 <Select
                   id="entra-bulk-role"
                   value={roleCode}
                   onChange={(event) => setRoleCode(event.target.value)}
-                  disabled={roles.isPending || running}
+                  disabled={roles.isPending || roles.loadFailed || running}
                 >
                   <option value="">{t('users.form.select')}</option>
                   {roles.roles.map((role) => (
@@ -172,9 +184,17 @@ export function EntraBulkCreateDialog({
                     </li>
                   ))
                 : creatable.map((candidate) => {
-                  const error = validateUserForm(candidate.values, { requireEmployeeCode: true }).employeeCode;
+                  const errors = bulkFieldErrors(candidate, { roleCode });
                   return (
-                    <li key={candidate.oid} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
+                    <li
+                      key={candidate.oid}
+                      className={cn(
+                        'grid gap-2 sm:items-start',
+                        needsPhone
+                          ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)]'
+                          : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]',
+                      )}
+                    >
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 sm:self-center">
                         <span className="font-semibold text-ink">{candidate.values.username}</span>
                         <span className="text-muted-foreground">
@@ -185,7 +205,7 @@ export function EntraBulkCreateDialog({
                       <FormField
                         id={`entra-employee-code-${candidate.oid}`}
                         label={t('users.form.employeeCode')}
-                        error={error ? t(error) : undefined}
+                        error={errors.employeeCode ? t(errors.employeeCode) : undefined}
                       >
                         <Input
                           id={`entra-employee-code-${candidate.oid}`}
@@ -194,14 +214,27 @@ export function EntraBulkCreateDialog({
                           value={candidate.values.employeeCode}
                           placeholder={t('users.form.employeeCodePlaceholder')}
                           maxLength={EMPLOYEE_CODE_MAX + 10}
-                          onChange={(event) => {
-                            const employeeCode = event.target.value;
-                            setPlan((previous) => previous.map((row) => row.oid === candidate.oid
-                              ? { ...row, values: { ...row.values, employeeCode } }
-                              : row));
-                          }}
+                          onChange={(event) => editCandidate(candidate.oid, { employeeCode: event.target.value })}
                         />
                       </FormField>
+                      {needsPhone ? (
+                        <FormField
+                          id={`entra-phone-${candidate.oid}`}
+                          label={t('users.form.phone')}
+                          error={errors.phone ? t(errors.phone) : undefined}
+                        >
+                          <Input
+                            id={`entra-phone-${candidate.oid}`}
+                            type="tel"
+                            required
+                            disabled={running}
+                            value={candidate.values.phone}
+                            placeholder={t('users.form.phonePlaceholder')}
+                            maxLength={PHONE_MAX}
+                            onChange={(event) => editCandidate(candidate.oid, { phone: event.target.value })}
+                          />
+                        </FormField>
+                      ) : null}
                     </li>
                   );
                 })}

@@ -11,15 +11,15 @@ describe('validateChangePassword', () => {
     });
   });
 
-  it.each(['123456789', '1234567890'])('rejects a new password of 10 or fewer characters: %s', (password) => {
+  it('rejects a new password shorter than 10 characters', () => {
     expect(
-      validateChangePassword({ currentPassword: 'old-password-1', newPassword: password, confirmPassword: password }),
+      validateChangePassword({ currentPassword: 'old-password-1', newPassword: '123456789', confirmPassword: '123456789' }),
     ).toEqual({ newPassword: 'auth.change.lengthRequired' });
   });
 
-  it('accepts a matching password of exactly 11 characters', () => {
+  it('accepts a matching password of exactly 10 characters, the same minimum as the server', () => {
     expect(validateChangePassword({
-      currentPassword: 'old-password-1', newPassword: '12345678901', confirmPassword: '12345678901',
+      currentPassword: 'old-password-1', newPassword: '1234567890', confirmPassword: '1234567890',
     })).toEqual({});
   });
 
