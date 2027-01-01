@@ -65,8 +65,8 @@ afterEach(signOut);
 
 const input = (key: string) => screen.getByLabelText(t('settings.valueOf', { key }));
 const saveBtn = (key: string) => screen.getByRole('button', { name: t('settings.save', { key }) });
-const authPanel = () => screen.findByRole('region', { name: t('settings.category.auth') });
-const matchingPanel = () => screen.findByRole('region', { name: 'matching' });
+const authPanel = () => screen.findByRole('rowgroup', { name: t('settings.category.auth') });
+const matchingPanel = () => screen.findByRole('rowgroup', { name: 'matching' });
 const toggle = (key: string) =>
   screen.getByRole('checkbox', { name: t('settings.toggle', { key }) });
 
@@ -81,7 +81,7 @@ describe('SettingsPage', () => {
   it('groups settings by category, with raw code for unknown categories', async () => {
     renderWithProviders(<SettingsPage />);
     expect(await authPanel()).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'matching' })).toBeInTheDocument();
+    expect(screen.getByRole('rowgroup', { name: 'matching' })).toBeInTheDocument();
     expect(input('auth.max-failed-logins')).toHaveValue('5');
     expect(api.get).toHaveBeenCalledWith('/settings');
   });
@@ -94,7 +94,7 @@ describe('SettingsPage', () => {
     await user.clear(field);
     await user.type(field, '8');
     await user.click(screen.getByRole('tab', { name: /matching/ }));
-    expect(screen.queryByRole('region', { name: t('settings.category.auth') })).toBeNull();
+    expect(screen.queryByRole('rowgroup', { name: t('settings.category.auth') })).toBeNull();
     expect(await matchingPanel()).toBeVisible();
     expect(screen.getByText(t('settings.autoSave'))).toBeVisible();
     await user.selectOptions(screen.getByRole('combobox', { name: t('settings.categories') }), '');

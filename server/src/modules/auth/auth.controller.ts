@@ -11,6 +11,7 @@ import { TeamScoped } from '../../common/auth/team-scoped.decorator';
 import { AppException } from '../../common/errors/app-exception';
 import { ApiErrorResponses } from '../../common/http/error-response.dto';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorator';
+import { GUIDE_COOKIE, guideCookieOptions } from '../camera-guide/guide-cookie';
 import { AuthService, type SignedIn } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
@@ -106,7 +107,7 @@ export class AuthController {
     if (source?.mode === 'cookie' && (await this.auth.isSessionOfAnotherAccount(source.raw, bearerToken(req.headers)))) return;
     await this.auth.logout(source?.raw);
     if (source?.mode === 'body') return;
-    this.clearRefreshCookie(res);
+    this.clearWebCookies(res);
   }
 
   @LoginOnly()
@@ -139,12 +140,12 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     await this.auth.changePassword(user, dto.oldPassword, dto.newPassword, readRefreshToken(req)?.raw);
-    if (!user.userDeviceId) this.clearRefreshCookie(res);
+    if (!user.userDeviceId) this.clearWebCookies(res);
   }
 
-  private clearRefreshCookie(res: Response): void {
-    const { path, sameSite, secure, httpOnly } = refreshCookieOptions(process.env);
-    res.clearCookie(REFRESH_COOKIE, { path, sameSite, secure, httpOnly });
+  private clearWebCookies(res: Response): void {
+    res.clearCookie(REFRESH_COOKIE, refreshCookieOptions(process.env));
+    res.clearCookie(GUIDE_COOKIE, guideCookieOptions(process.env));
   }
 
   private issue(res: Response, signedIn: SignedIn | BindingRequired, mode: RefreshTokenSource['mode']) {

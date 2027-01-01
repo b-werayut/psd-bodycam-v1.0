@@ -132,6 +132,30 @@ API ทุก replica ต้องใช้ `STREAM_URL_SECRET` เดียว�
 - ถ้ามีงานค้างอยู่ สั่งใหม่ไม่ได้ (409 `GPS_EXPORT_IN_PROGRESS`) · พื้นที่ว่างของดิสก์ต่ำกว่า `GPS_EXPORT_MIN_FREE_MB` (2048) งานไม่เริ่ม ⇒ ลดค่านี้ใน `server/.env` ถ้าเครื่อง dev ดิสก์ใกล้เต็ม
 - env ที่เกี่ยวข้อง (ดู `.env.example`): `GPS_EXPORT_CONCURRENCY`, `GPS_EXPORT_TIMEOUT_MINUTES`, `GPS_EXPORT_MIN_FREE_MB`, `GPS_EXPORT_RATE_LIMIT_PER_HOUR` (ต่อผู้ใช้), `GPS_DOWNLOAD_RATE_LIMIT_PER_MIN` (ต่อ IP)
 
+### ทดสอบ คู่มือกล้อง (`/camera-guide` · DL135)
+
+- ต้องรัน api รุ่นที่มี `POST /api/camera-guide/session` · เข้าสู่ระบบแล้วเปิดเมนู คู่มือกล้อง · ไฟล์คู่มืออยู่ที่ `client/public/nwl-mpt230/` (วิธีอัปเดต: [deploy-azure.md](deploy-azure.md) §5.1)
+- **`npm run dev` และ `npm run preview` ไม่มี nginx จึงไม่กันไฟล์คู่มือ**: เปิด `http://localhost:5173/nwl-mpt230/` ได้โดยไม่ต้อง login · ตัวกันจริงอยู่ที่ `client/nginx.conf`
+- ทดสอบตัวกันจริงด้วย image ของเว็บ คู่กับ api บนเครื่อง (port 3000):
+
+```powershell
+docker build -t bwc-web client
+```
+
+```powershell
+docker run --rm -p 8080:80 -e BACKEND_URL=http://host.docker.internal:3000 bwc-web
+```
+
+- เปิด terminal ใหม่แล้วตรวจกฎทั้งหมดด้วยสคริปต์ ใช้เวลาไม่กี่วินาที ต้องจบด้วย `All checks passed` · รันทุกครั้งที่แก้ `client/nginx.conf` หรืออัปเดตไฟล์คู่มือ เพราะ unit test ไม่ได้ตรวจ nginx:
+
+```powershell
+node client/scripts/verify-camera-guide-access.mjs
+```
+
+- สคริปต์เข้าสู่ระบบด้วย `viewer1` ของ seed เปลี่ยนได้ด้วย env `QA_USERNAME` / `QA_PASSWORD` และเปลี่ยนที่อยู่ด้วย `APP_URL` · ตอบ 500 = api ที่ port 3000 เป็นรุ่นก่อนมี endpoint นี้ ให้ build และรันใหม่
+- ดูด้วยตาที่ `http://127.0.0.1:8080` **ห้ามใช้ `localhost:8080`**: cookie ไม่แยกตาม port การเข้าสู่ระบบที่ `localhost:8080` จึงทับ session ของ `localhost:5173` · เปิด `/nwl-mpt230/` โดยไม่ login ต้องไปหน้าเข้าสู่ระบบ · เข้าสู่ระบบแล้วเปิดเมนู คู่มือกล้อง ต้องขึ้นครบ · ออกจากระบบแล้วเปิดซ้ำไม่ได้
+- จำลองแอปมือถือ: [docs/mobile/local-testing.md](../mobile/local-testing.md) §9
+
 ### โปรเซสสำหรับพัฒนา
 
 เปิด 3 terminal:

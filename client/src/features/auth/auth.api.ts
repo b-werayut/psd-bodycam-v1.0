@@ -1,3 +1,5 @@
+import type { AxiosRequestConfig } from 'axios';
+
 import { api } from '@/lib/apiClient';
 import { authConfigSchema, authUserSchema, loginResponseSchema } from './auth.contract';
 
@@ -6,6 +8,8 @@ export type { AuthConfig, LoginResp } from './auth.contract';
 export type SetupPasswordBody = { username: string; setupCode: string; newPassword: string };
 
 export type ChangePasswordBody = { oldPassword: string; newPassword: string };
+
+const FINISHES_AFTER_LEAVING_THE_PAGE: AxiosRequestConfig = { adapter: 'fetch', fetchOptions: { keepalive: true } };
 
 export const authApi = {
   config: () => api.get<unknown>('/auth/config').then(({ data }) => authConfigSchema.parse(data)),
@@ -24,8 +28,9 @@ export const authApi = {
   },
   me: () => api.get<unknown>('/auth/me').then(({ data }) => authUserSchema.parse(data)),
   logout: async (accessToken?: string | null): Promise<void> => {
-    await api.post<unknown>('/auth/logout', null, accessToken ? {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    } : {});
+    await api.post<unknown>('/auth/logout', null, {
+      ...FINISHES_AFTER_LEAVING_THE_PAGE,
+      ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+    });
   },
 };

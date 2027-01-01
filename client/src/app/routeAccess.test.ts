@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { accessForPath, canEnter, ROUTE_ACCESS } from './routeAccess';
 
 describe('ROUTE_ACCESS', () => {
-  it('lists only the routes of the 12-item menu plus the work-order detail', () => {
+  it('lists only the routes of the 13-item menu plus the work-order detail', () => {
     expect(Object.keys(ROUTE_ACCESS).sort()).toEqual(
       [
         '',
@@ -16,6 +16,7 @@ describe('ROUTE_ACCESS', () => {
         'users',
         'entra-users',
         'devices',
+        'camera-guide',
         'notifications',
         'audit-logs',
         'settings',
@@ -34,8 +35,9 @@ describe('ROUTE_ACCESS', () => {
     });
   });
 
-  it('cameras in the system need devices:read', () => {
+  it('cameras in the system and the camera guide need devices:read', () => {
     expect(ROUTE_ACCESS['devices']).toEqual({ anyOf: ['devices:read'] });
+    expect(ROUTE_ACCESS['camera-guide']).toEqual({ anyOf: ['devices:read'] });
   });
 
   it('notifications need alerts:view', () => {

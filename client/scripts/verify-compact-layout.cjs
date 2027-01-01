@@ -53,7 +53,8 @@ const routes = [
   ['dashboard', '/'], ['live-wall', '/live-wall'], ['work-orders', '/work-orders'],
   ['work-order-detail', '/work-orders/1'], ['tracking', '/tracking'],
   ['history', '/tracking/history?deviceId=1'], ['evidence', `/evidence?deviceId=1&date=${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}`],
-  ['users', '/users'], ['entra-users', '/entra-users'], ['devices', '/devices'], ['notifications', '/notifications'],
+  ['users', '/users'], ['entra-users', '/entra-users'], ['devices', '/devices'],
+  ['camera-guide', '/camera-guide'], ['notifications', '/notifications'],
   ['audit-logs', '/audit-logs'], ['settings', '/settings'], ['login', '/login'],
 ];
 const scrollsInsideFrom = { 'work-orders': 1280, users: 1440, 'audit-logs': 1366 };
@@ -70,6 +71,7 @@ function response(url) {
     vendorTotal: devices.length - 1, complete: true, created: 0, updated: 0, missing: 0,
     reappeared: 0, skipped: 0, createdCodes: [], missingCodes: [], reappearedCodes: [], skippedItems: [],
   };
+  if (endpoint === '/camera-guide/session') return null;
   if (endpoint === '/streams/sessions') return { data: [], limit: 9 };
   if (endpoint === '/streams/recordings') {
     const from = url.searchParams.get('from');
@@ -375,7 +377,7 @@ async function verifyInteractions(page, name, touch) {
           if (!touch && name !== 'login') {
             const sidebar = page.locator('aside[data-variant="desktop"]');
             const nav = sidebar.locator('nav');
-            assert.equal(await nav.getByRole('link').count(), 12, `${name}: incomplete admin menu`);
+            assert.equal(await nav.getByRole('link').count(), 13, `${name}: incomplete admin menu`);
             assert.ok(await nav.evaluate(el => el.scrollHeight <= el.clientHeight), `${name}: sidebar requires scrolling`);
             assert.ok(await sidebar.locator('footer').isVisible(), `${name}: missing sidebar footer`);
           }

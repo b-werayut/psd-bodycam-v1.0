@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-export type LoadingSkeletonVariant = 'table' | 'page' | 'dashboard' | 'form' | 'detail' | 'map' | 'media';
+export type LoadingSkeletonVariant = 'table' | 'page' | 'dashboard' | 'detail' | 'map' | 'media';
 
 interface LoadingSkeletonProps {
   loadingLabel: string;
@@ -19,12 +19,6 @@ function Rows({ count = 6 }: { count?: number }) {
   ))}</div>;
 }
 
-function Form() {
-  return <div className="space-y-4">{Array.from({ length: 4 }, (_, i) => (
-    <div key={i} className="space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-11 w-full [@media(pointer:fine)]:h-9" /></div>
-  ))}</div>;
-}
-
 function Panel({ className }: { className?: string }) {
   return <div className={cn('space-y-4 rounded-xl border border-border bg-card p-4', className)}>
     <Skeleton className="h-5 w-2/5" /><Rows />
@@ -34,7 +28,6 @@ function Panel({ className }: { className?: string }) {
 function Content({ variant }: { variant: LoadingSkeletonVariant }) {
   switch (variant) {
     case 'table': return <Rows />;
-    case 'form': return <div className="max-w-3xl"><Form /></div>;
     case 'map': return <Skeleton className="min-h-48 w-full flex-1 rounded-xl" />;
     case 'media': return <Skeleton className="aspect-video min-h-48 w-full flex-1 rounded-none bg-media-raised [--skeleton-highlight:var(--media-line)]" />;
     case 'dashboard': return <div className="flex flex-1 flex-col gap-4">

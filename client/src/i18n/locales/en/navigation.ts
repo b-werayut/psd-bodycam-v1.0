@@ -34,6 +34,7 @@ export const navigation = {
   'navigation.users': 'System users',
   'navigation.entraUsers': 'Entra users',
   'navigation.devices': 'Cameras',
+  'navigation.cameraGuide': 'Camera guide',
   'navigation.notifications': 'Notifications',
   'navigation.audit': 'Audit log',
   'navigation.settings': 'System settings',

@@ -347,12 +347,12 @@ One family, **Noto Sans Thai Variable**, serves Thai, English and numerals. Ther
 | Part | Size | Notes |
 | --- | --- | --- |
 | Frame | 4px, corners 10px, from 768px up | Dark in both themes. On phones only the corners remain, so the content keeps the full width. Both values are set once: `--app-frame-edge` and `--radius-frame` |
-| Sidebar | 232px, from 1024px up | Surface colour with a hairline edge, always expanded. Spacing tightens on short windows, so all 12 items are visible down to a height of 640px; below that the menu scrolls by itself |
+| Sidebar | 232px, from 1024px up | Surface colour with a hairline edge, always expanded. Spacing and then rows tighten on short windows, so all 13 items are visible down to a height of 640px; below that the menu scrolls by itself |
 | Drawer | 288px, at most 88% of the width, below 1024px | Same navigation, 44px rows |
 | Header | At least 56px | Breadcrumb, clock (from 768px), alerts, theme, language, account |
 | Connection notice | A strip under the header, only when needed | See [States](#states) |
-| Standard page | Sides 16px, 20px from 640px, 24px from 1280px. Top and bottom 16px, 20px from 1024px | Content is at most 1600px wide; settings 1200px. The area is a column at least as tall as the window, so a page can fill it with `flex-1` |
-| Full-bleed page | No insets | Map, route history, live wall and playback fill the area under the header |
+| Standard page | Sides 16px, 20px from 640px, 24px from 1280px. Top and bottom 16px, 20px from 1024px | Content is at most 1600px wide. The area is a column at least as tall as the window, so a page can fill it with `flex-1` |
+| Full-bleed page | No insets | Map, route history, live wall, playback and the camera guide fill the area under the header |
 
 The placeholder that shows before the app starts draws the same frame from the same two values, so nothing jumps when the app appears.
 
@@ -406,8 +406,8 @@ Use the shared component before writing markup. Sizes below are drawn sizes; eve
 | `Button` `icon`, header controls | 36×36px | 44×44px | 8px |
 | `ToolButton` in table rows, dialog close | 32×32px | 44×44px | 8px |
 | Segmented tab | 32px in a 36px well | 44px | 6px in 8px |
-| Underline tab, settings rail tab, menu item | 36px | 44px | 6px |
-| Navigation row | 40px, 36px in a window up to 684px high | 44px | 6px |
+| Underline tab, menu item | 36px | 44px | 6px |
+| Navigation row | 40px, down to 32px in a window under 722px high | 44px | 6px |
 | Table header row | 36px | 44px | none |
 | Calendar day | 36px | 44px | 8px |
 | `Checkbox` | 16px drawn, 28px target | 16px drawn, 44px target | 4px |
@@ -437,7 +437,7 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 
 ### Tabs and filters
 
-- `segmented` filters the list under it: a well in the raised surface colour with the chosen segment in white and its label in navy. `underline` switches between areas of one page. `rail` is the vertical category list of settings.
+- `segmented` filters the list under it: a well in the raised surface colour with the chosen segment in white and its label in navy. `underline` switches between areas of one page.
 - `TabCount` shows a number: neutral for size, `warning` for cameras missing from the source, `attention` for requests somebody is waiting on. Leave the count out instead of showing a zero that asks for attention.
 - `TabsList wrap` lays the segments out in equal cells on phones so that none is hidden. Other strips scroll, and always bring the active tab into view.
 - `DataToolbar` keeps filters in one row above the table, aligned to its edges. Search first, then selects, then the clear action.
@@ -450,7 +450,7 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 - Row hover and row focus use `surface-hover`, an opaque colour, so nothing shows through sticky cells.
 - When the rows scroll inside the frame, the heading row stays at the top with a hairline under it, and a control that takes focus never ends up behind it. After a change of page, tab or filter the list starts at its first row again (`scrollKey`).
 - Row tools stay in a sticky last column. When columns do not fit, the table scrolls inside its frame with an edge fade, takes keyboard focus and has a label.
-- When a list table gets narrow, each row becomes a stacked summary with the same data and tools. The table's own width decides: users at 70rem, audit log at 65rem, cameras at 60rem, Entra users at 54rem. Work orders switch below a 1280px viewport and bound phones below 640px.
+- When a list table gets narrow, each row becomes a stacked summary with the same data and tools. The table's own width decides: users at 70rem, audit log at 65rem, cameras at 60rem, Entra users at 54rem, settings at 72rem. Work orders switch below a 1280px viewport and bound phones below 640px.
 - `DataPagination` sits in the footer beside the range text.
 
 ### Forms
@@ -461,7 +461,7 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 - Entered values survive an error, a failed request and going back.
 - `SearchSelect` is for long lists. It supports typing, arrows, Enter and Escape, closes when focus leaves, keeps its options out of the Tab order, and shows a retry when options fail to load.
 - `DateTimePicker`, `CalendarRangeSelect` and the recording date picker share one calendar. Their triggers use the field border and size.
-- Settings edit in place. Save and Undo appear in a row only while that row has a change. An on/off setting saves at once and says so.
+- Settings edit in place. Save and Undo appear in a row only while that row has a change, and an error takes the place of the allowed range in the same row, so the row keeps its height. An on/off setting saves at once and says so.
 - Set `type`, `inputMode` and `autocomplete` to match the data. Paste, deletion and autofill always work; formatting never fights typing.
 - Keep a form on one screen. Split it into steps only when the parts are separate decisions, and then keep every entered value and say in words where the user is.
 
@@ -491,7 +491,7 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 
 ### Shell parts
 
-- **Navigation row:** 16px icon with a 1.5 stroke, 14px label, 12px gap. The current page has a light blue background, a semibold navy label and a 4px orange edge on its left, inside the row. Hover is lighter than the current page, so the two are never confused. There are at most 12 items in 4 groups; groups have a 14px semibold navy heading and do not fold. Items that the account cannot use are left out.
+- **Navigation row:** 16px icon with a 1.5 stroke, 14px label, 12px gap. The current page has a light blue background, a semibold navy label and a 4px orange edge on its left, inside the row. Hover is lighter than the current page, so the two are never confused. There are at most 13 items in 4 groups; groups have a 14px semibold navy heading and do not fold. Items that the account cannot use are left out.
 - **Header:** controls belong to one 36px family with 8px corners. The breadcrumb gives the place, the page gives the title.
 - **Brand block:** the PSD wordmark centred at the top of the sidebar, 144px wide, above a hairline, from a purpose-sized WebP. Keep the original logo files untouched. The copyright line sits centred at the bottom under the same hairline.
 - **Skip link:** first in the Tab order, 44px on touch.
@@ -503,8 +503,9 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 | Overview | Dashboard | Read-only. Camera state first as one strip, then what is in use now, work orders today, 7-day usage and top cameras. Only figures the API really returns. Everything fits one window from 1440 × 900, and from 768px up the panels stretch to the bottom of the page, so no strip is left empty. A long list of cameras in use scrolls inside its panel, with the code beside the name |
 | List | Work orders, users, Entra users, cameras, notifications, audit log | Title and description, primary action on the right, filters, table, pagination |
 | Record | Work order | Facts, cameras and history in a 40% column, map of the site in 60%. The dialog over the list and the direct page share the same content |
-| Category form | Settings | Category rail on the left from 1024px, one panel of rows on the right |
+| Setting list | Settings | The same frame as a list: category segments above the table (a select below 768px), then setting, key, value and rule, with a band for each category. Edited values stay when the category changes |
 | Workspace | Map, route history, live wall, playback | Side panel plus media, no page insets |
+| Embedded guide | Camera guide | A slim bar with the title and an outline button that opens the guide in a new tab, then the guide in a frame that fills the rest, so only the guide scrolls. The guide is a separate static site: it stays Thai and white in both themes and languages, and none of these tokens apply inside it |
 | Account | Login, password setup, mobile-only page | The approved login baseline |
 
 - **Page header:** `PageHeader` has the title at 22 / 28 and a description at 14 / 20 two pixels below it, at most 88 characters wide. From 640px the primary action stays at the top right and the title wraps beside it. On phones the action goes under the text at full width.
@@ -521,7 +522,7 @@ Every data region covers these states. `AsyncState` provides the first four.
 
 | State | What the user sees |
 | --- | --- |
-| Loading | A skeleton in the shape of the content (`table`, `page`, `dashboard`, `form`, `detail`, `map`, `media`), with a spoken label. The page title and filters are already there. Media skeletons are dark |
+| Loading | A skeleton in the shape of the content (`table`, `page`, `dashboard`, `detail`, `map`, `media`), with a spoken label. The page title and filters are already there. Media skeletons are dark |
 | Empty | An icon, what is missing and, if there is one, the next action. No second frame inside a panel (`framed` is for the bare canvas) |
 | No match | A different message from Empty, with an action that clears the filters |
 | Error | A centred block that says what failed and what to do, with a retry. Filters and entered values stay |
@@ -716,6 +717,12 @@ This baseline is intended for operational applications, dashboards and administr
 - Add a fresh verification record with the actual routes, states, widths, commands, results and limits. Historical screenshots, test counts and scores are not transferable evidence.
 
 ## Records
+
+### Camera guide page and 13th menu item — 1 January 2027
+
+- `CameraGuidePage` uses the shared button, skeleton and error block. Nothing inside the guide itself was restyled.
+- With the old sizes the 13th item made the menu scroll in windows 834px high and below. The row height now follows the window, from 40px at 722px down to 32px at 618px, and the spacing keeps its old limits. Measured in Chrome at 1280px wide, in Thai: all 13 items are visible from 618px with a mouse and from 762px with a 44px touch row. From 941px up nothing changed.
+- `--sidebar-items` in `global.css` holds the number of items, and `nav.test.ts` fails when it differs from the menu.
 
 ### Workspace refresh — 30 December 2026
 

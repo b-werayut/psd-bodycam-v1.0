@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from './ui/dialog';
 
-const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall', '/evidence']);
+const FULL_BLEED_ROUTES = new Set(['/tracking', '/tracking/history', '/live-wall', '/evidence', '/camera-guide']);
 
 function AppLayoutContent() {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);

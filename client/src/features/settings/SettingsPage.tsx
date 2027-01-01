@@ -1,21 +1,32 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
+import { Check, Loader2, RotateCcw } from 'lucide-react';
 
-import { AsyncState, DataPanel, PageHeader } from '@/components/command-center';
+import { AsyncState, DataTableFrame, PageHeader } from '@/components/command-center';
 import { actionToast } from '@/components/ui/action-toast';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { TabCount, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLanguage } from '@/i18n/useLanguage';
 import { cn } from '@/lib/utils';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { CATEGORY_LABEL_KEY, boundHint, isTruthySetting, validateSettingInput } from './settingForm';
-import { SETTINGS_KEY, VALUE_TYPE, settingsApi, type SettingGroup, type SettingItem } from './settings.api';
+import { SETTINGS_KEY, VALUE_TYPE, settingsApi, type SettingItem } from './settings.api';
+import './settings.css';
+
+const COLUMN_COUNT = 4;
 
 function SettingRow({ item }: { item: SettingItem }) {
   const { t } = useLanguage();
@@ -30,7 +41,6 @@ function SettingRow({ item }: { item: SettingItem }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const baseId = useId();
   const messageId = `${baseId}-msg`;
-  const serverErrorId = `${baseId}-server`;
 
   const errorKey = isBool ? null : validateSettingInput(item, draft);
   const hintKey = boundHint(item);
@@ -53,61 +63,38 @@ function SettingRow({ item }: { item: SettingItem }) {
     },
   });
 
-  const changed = !isBool && dirty;
-  const describedBy =
-    [
-      isBool ? `${baseId}-auto` : null,
-      errorKey || hintKey ? messageId : null,
-      serverError ? serverErrorId : null,
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined;
+  const message = serverError ?? (errorKey ? t(errorKey, params) : null);
+  const describedBy = isBool || message || hintKey ? messageId : undefined;
 
   return (
-    <div
-      className={cn(
-        'grid min-w-0 gap-2 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 focus-within:bg-surface-hover motion-reduce:transition-none sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-center sm:gap-4 [overflow-wrap:anywhere]',
-        changed && 'bg-accent/50 focus-within:bg-accent/50',
-      )}
-    >
-      <div className="min-w-0">
-        <label htmlFor={`${baseId}-value`} className="block text-control font-medium">
+    <TableRow data-state={!isBool && dirty ? 'selected' : undefined}>
+      <TableCell className="setting-name">
+        <label htmlFor={`${baseId}-value`} className="block font-semibold text-ink">
           {item.description || item.key}
         </label>
-        {item.description ? (
-          <p className="nwl-mono text-caption text-muted-foreground">{item.key}</p>
-        ) : null}
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-1">
+      </TableCell>
+      <TableCell className="setting-key nwl-mono text-caption text-muted-foreground">
+        {item.description ? item.key : null}
+      </TableCell>
+      <TableCell className="setting-value">
         {isBool ? (
-          <div className="flex flex-wrap items-center gap-x-3">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 [@media(pointer:fine)]:min-h-9">
-              <Checkbox
-                id={`${baseId}-value`}
-                checked={isTruthySetting(draft)}
-                disabled={save.isPending}
-                onCheckedChange={(checked) => {
-                  const next = checked === true ? 'true' : 'false';
-                  setDraft(next);
-                  setServerError(null);
-                  save.mutate(next);
-                }}
-                aria-describedby={describedBy}
-                aria-invalid={Boolean(serverError)}
-                aria-label={t('settings.toggle', { key: item.key })}
-              />
-              <span className="text-control">
-                {t(isTruthySetting(draft) ? 'settings.enabled' : 'settings.disabled')}
-              </span>
-            </label>
-            <span id={`${baseId}-auto`} className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
-              {save.isPending ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-              ) : null}
-              {t(save.isPending ? 'settings.saving' : 'settings.autoSave')}
-            </span>
-          </div>
+          <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 [@media(pointer:fine)]:min-h-9">
+            <Checkbox
+              id={`${baseId}-value`}
+              checked={isTruthySetting(draft)}
+              disabled={save.isPending}
+              onCheckedChange={(checked) => {
+                const next = checked === true ? 'true' : 'false';
+                setDraft(next);
+                setServerError(null);
+                save.mutate(next);
+              }}
+              aria-describedby={describedBy}
+              aria-invalid={Boolean(serverError)}
+              aria-label={t('settings.toggle', { key: item.key })}
+            />
+            <span>{t(isTruthySetting(draft) ? 'settings.enabled' : 'settings.disabled')}</span>
+          </label>
         ) : (
           <div className="flex min-w-0 items-center gap-2">
             <Input
@@ -120,10 +107,10 @@ function SettingRow({ item }: { item: SettingItem }) {
               }}
               inputMode={item.valueType === VALUE_TYPE.INT ? 'numeric' : 'text'}
               aria-label={t('settings.valueOf', { key: item.key })}
-              aria-invalid={Boolean(errorKey || serverError)}
+              aria-invalid={Boolean(message)}
               aria-describedby={describedBy}
               disabled={save.isPending}
-              className={cn('min-w-0 flex-1 tabular-nums', hintKey && 'max-w-28 sm:max-w-36')}
+              className={cn('min-w-0 flex-1 tabular-nums', item.valueType === VALUE_TYPE.INT && 'max-w-36')}
             />
             {dirty ? (
               <>
@@ -158,93 +145,73 @@ function SettingRow({ item }: { item: SettingItem }) {
                   <RotateCcw aria-hidden="true" />
                 </Button>
               </>
-            ) : hintKey && !errorKey ? (
-              <span id={messageId} className="flex-1 whitespace-nowrap pl-1 text-caption tabular-nums text-muted-foreground">
-                {t(hintKey, params)}
-              </span>
             ) : null}
           </div>
         )}
-
-        {errorKey ? (
-          <p id={messageId} aria-live="polite" className="text-caption text-destructive">
-            {t(errorKey, params)}
+      </TableCell>
+      <TableCell className="setting-rule text-caption text-muted-foreground">
+        {message ? (
+          <p
+            id={messageId}
+            role={serverError ? 'alert' : undefined}
+            aria-live={serverError ? undefined : 'polite'}
+            className="text-destructive"
+          >
+            {message}
           </p>
-        ) : dirty && hintKey ? (
-          <p id={messageId} className="text-caption text-muted-foreground">
-            {t(hintKey, params)}
+        ) : isBool ? (
+          <p id={messageId} role="status" className="flex items-center gap-2">
+            {save.isPending ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+            ) : null}
+            {t(save.isPending ? 'settings.saving' : 'settings.autoSave')}
           </p>
+        ) : hintKey ? (
+          <p id={messageId}>{t(hintKey, params)}</p>
         ) : null}
-        {serverError ? (
-          <p id={serverErrorId} role="alert" className="text-caption text-destructive">
-            {serverError}
-          </p>
-        ) : null}
-      </div>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
-function SettingsGroups({ groups }: { groups: SettingGroup[] }) {
-  const { t } = useLanguage();
-  const [category, setCategory] = useState('');
-  const active = groups.some((group) => group.category === category) ? category : '';
-  const categories = groups.map(({ category, items }) => {
-    const labelKey = CATEGORY_LABEL_KEY[category];
-    return { value: category, title: labelKey ? t(labelKey) : category, count: items.length, items };
-  });
-  const filters = [
-    { value: '', title: t('settings.all'), count: categories.reduce((sum, item) => sum + item.count, 0) },
-    ...categories,
-  ];
-
+function SettingGroupRows({ title, items, hidden }: { title: string; items: SettingItem[]; hidden: boolean }) {
+  const titleId = useId();
   return (
-    <div className={cn('flex min-w-0 flex-col gap-4', groups.length > 1 && 'lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6')}>
-      {groups.length > 1 ? (
-        <>
-          <Tabs value={active} onValueChange={setCategory} orientation="vertical" className="sticky top-5 hidden lg:block">
-            <TabsList variant="rail" aria-label={t('settings.categories')}>
-              {filters.map(({ value, title, count }) => (
-                <TabsTrigger key={value} variant="rail" value={value} className="whitespace-normal [overflow-wrap:anywhere]">
-                  {title}
-                  <span className="text-caption font-normal tabular-nums">{count}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <label className="flex min-w-0 items-center gap-3 text-control font-medium lg:hidden [&>div]:min-w-0 [&>div]:flex-1">
-            <span className="shrink-0">{t('settings.categories')}</span>
-            <Select value={active} onChange={(event) => setCategory(event.target.value)}>
-              {filters.map(({ value, title, count }) => (
-                <option key={value} value={value}>{title} ({count})</option>
-              ))}
-            </Select>
-          </label>
-        </>
-      ) : null}
-      <div className="flex min-w-0 flex-col gap-4">
-        {categories.map(({ value, title, items }) => (
-          <div key={value} hidden={Boolean(active && active !== value)}>
-            <DataPanel
-              title={title}
-              className="[overflow-wrap:anywhere]"
-              contentClassName="p-0"
-            >
-              {items.map((item) => (
-                <SettingRow key={item.key} item={item} />
-              ))}
-            </DataPanel>
-          </div>
-        ))}
-      </div>
-    </div>
+    <TableBody
+      aria-labelledby={titleId}
+      hidden={hidden}
+      className="border-b border-border last:border-b-0"
+    >
+      <TableRow className="setting-group bg-surface-hover">
+        <th
+          id={titleId}
+          scope="rowgroup"
+          colSpan={COLUMN_COUNT}
+          className="px-4 py-1.5 text-left text-caption font-semibold text-ink [@media(pointer:fine)]:h-8"
+        >
+          {title}
+        </th>
+      </TableRow>
+      {items.map((item) => (
+        <SettingRow key={item.key} item={item} />
+      ))}
+    </TableBody>
   );
 }
 
 export function SettingsPage() {
   const { t } = useLanguage();
   const query = useQuery({ queryKey: SETTINGS_KEY, queryFn: settingsApi.list });
-  const groups = query.data?.groups ?? [];
+  const [category, setCategory] = useState('');
+  const categories = (query.data?.groups ?? []).map(({ category: value, items }) => {
+    const labelKey = CATEGORY_LABEL_KEY[value];
+    return { value, title: labelKey ? t(labelKey) : value, count: items.length, items };
+  });
+  const active = categories.some(({ value }) => value === category) ? category : '';
+  const filters = [
+    { value: '', title: t('settings.all'), count: categories.reduce((sum, item) => sum + item.count, 0) },
+    ...categories,
+  ];
 
   const asyncCopy = {
     loadingLabel: t('common.loading'),
@@ -255,25 +222,63 @@ export function SettingsPage() {
     retryLabel: t('common.retry'),
   };
 
+  const toolbar = (
+    <>
+      <Tabs value={active} onValueChange={setCategory} className="hidden min-w-0 md:block">
+        <TabsList aria-label={t('settings.categories')}>
+          {filters.map(({ value, title, count }) => (
+            <TabsTrigger key={value} value={value}>
+              <span>{title}</span> {query.data ? <TabCount>{count}</TabCount> : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <label className="flex min-w-0 items-center gap-3 text-control font-medium md:hidden [&>div]:min-w-0 [&>div]:flex-1">
+        <span className="shrink-0">{t('settings.categories')}</span>
+        <Select value={active} onChange={(event) => setCategory(event.target.value)}>
+          {filters.map(({ value, title, count }) => (
+            <option key={value} value={value}>{title} ({count})</option>
+          ))}
+        </Select>
+      </label>
+    </>
+  );
+
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-4">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('settings.title')} description={t('settings.description')} />
 
-      <Alert role="note" feedbackScope="operational">
-        <TriangleAlert aria-hidden="true" className="!text-warning-foreground" />
-        <AlertTitle>{t('settings.warnTitle')}</AlertTitle>
-        <AlertDescription className="text-muted-foreground">{t('settings.warnBody')}</AlertDescription>
-      </Alert>
-
-      {query.isPending ? (
-        <AsyncState state="loading" loadingVariant="form" framed {...asyncCopy} className="min-h-72" />
-      ) : query.isError ? (
-        <AsyncState state="error" framed {...asyncCopy} onRetry={() => void query.refetch()} />
-      ) : groups.length === 0 ? (
-        <AsyncState state="empty" framed {...asyncCopy} />
-      ) : (
-        <SettingsGroups groups={groups} />
-      )}
+      <DataTableFrame
+        className="setting-directory"
+        label={t('settings.tableCaption')}
+        toolbar={toolbar}
+        scrollKey={active}
+        viewportClassName="[@media(pointer:fine)_and_(min-width:90rem)]:max-h-[max(22rem,calc(100dvh-17.75rem))]"
+        footer={<p>{t('settings.auditNote')}</p>}
+      >
+        {query.isPending ? (
+          <AsyncState state="loading" {...asyncCopy} />
+        ) : query.isError ? (
+          <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
+        ) : categories.length === 0 ? (
+          <AsyncState state="empty" {...asyncCopy} />
+        ) : (
+          <Table className="setting-table table-fixed">
+            <TableCaption className="sr-only">{t('settings.tableCaption')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="setting-name">{t('settings.column.name')}</TableHead>
+                <TableHead className="setting-key">{t('settings.column.key')}</TableHead>
+                <TableHead className="setting-value">{t('settings.column.value')}</TableHead>
+                <TableHead className="setting-rule">{t('settings.column.rule')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            {categories.map(({ value, title, items }) => (
+              <SettingGroupRows key={value} title={title} items={items} hidden={active !== '' && active !== value} />
+            ))}
+          </Table>
+        )}
+      </DataTableFrame>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { createLogger, defineConfig } from 'vite';
+import { createLogger, defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -15,9 +15,31 @@ logger.error = (msg, options) => {
   logError(msg, options);
 };
 
+const CAMERA_GUIDE_PATH = '/nwl-mpt230';
+
+const openCameraGuideIndex: Connect.NextHandleFunction = (req, res, next) => {
+  const [path, ...query] = (req.url ?? '').split('?');
+  if (path === CAMERA_GUIDE_PATH) {
+    res.writeHead(302, { Location: `${CAMERA_GUIDE_PATH}/` }).end();
+    return;
+  }
+  if (path === `${CAMERA_GUIDE_PATH}/`) req.url = [`${path}index.html`, ...query].join('?');
+  next();
+};
+
+const cameraGuide: Plugin = {
+  name: 'camera-guide',
+  configureServer: ({ middlewares }) => {
+    middlewares.use(openCameraGuideIndex);
+  },
+  configurePreviewServer: ({ middlewares }) => {
+    middlewares.use(openCameraGuideIndex);
+  },
+};
+
 export default defineConfig({
   customLogger: logger,
-  plugins: [react()],
+  plugins: [react(), cameraGuide],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

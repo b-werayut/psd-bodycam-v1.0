@@ -1,5 +1,5 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../../common/audit/audit.decorator';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
@@ -7,6 +7,8 @@ import { LoginOnly } from '../../common/auth/login-only.decorator';
 import { RequirePermission } from '../../common/auth/require-permission.decorator';
 import { TeamScoped } from '../../common/auth/team-scoped.decorator';
 import { ApiErrorResponses } from '../../common/http/error-response.dto';
+import { CameraGuideService } from '../camera-guide/camera-guide.service';
+import { CameraGuideTicketDto } from '../camera-guide/dto/camera-guide-ticket.dto';
 import { MobileJobDetailDto, MobileJobPageDto } from './dto/mobile-job.dto';
 import { MobileMeDto } from './dto/mobile-me.dto';
 import { QueryMobileJobsDto } from './dto/query-mobile-jobs.dto';
@@ -18,7 +20,10 @@ import { MobileService } from './mobile.service';
 @Controller('mobile')
 @TeamScoped()
 export class MobileController {
-  constructor(private readonly mobile: MobileService) {}
+  constructor(
+    private readonly mobile: MobileService,
+    private readonly guide: CameraGuideService,
+  ) {}
 
   @Get('me')
   @LoginOnly()
@@ -41,5 +46,13 @@ export class MobileController {
   @ApiErrorResponses({ 404: 'NOT_FOUND (ไม่มีใบงานนี้ หรือไม่ใช่ใบงานของทีม)' })
   job(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<MobileJobDetailDto> {
     return this.mobile.job(user, id);
+  }
+
+  @Post('camera-guide/ticket')
+  @RequirePermission('devices:read')
+  @Audit('OPEN_CAMERA_GUIDE', 'CameraGuide')
+  @ApiCreatedResponse({ type: CameraGuideTicketDto })
+  cameraGuideTicket(@CurrentUser() user: AuthUser): CameraGuideTicketDto {
+    return this.guide.phoneTicket(user);
   }
 }

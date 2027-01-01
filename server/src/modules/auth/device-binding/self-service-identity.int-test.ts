@@ -118,8 +118,10 @@ describe('SelfServiceIdentityService', () => {
 
     expect(await codeOf({ employeeCode: 'T4S-LEAD', phone: PHONE })).toBe('423 SELF_SERVICE_LOCKED');
     expect(await codeOf({ employeeCode: 'T4S-LEAD', phone: '0899999999' })).toBe('400 SELF_SERVICE_INVALID');
-    const [audit] = await ctx.sql`select count(*)::int as n from "AuditLogs" where "Action" = 'SELF_SERVICE_LOCKED' and "UserId" = ${leaderId}`;
-    expect(audit.n).toBeGreaterThanOrEqual(1);
+    await vi.waitFor(async () => {
+      const [audit] = await ctx.sql`select count(*)::int as n from "AuditLogs" where "Action" = 'SELF_SERVICE_LOCKED' and "UserId" = ${leaderId}`;
+      expect(audit.n).toBeGreaterThanOrEqual(1);
+    });
   });
 
   it('a fifth failure with the right phone locks and answers 423 at once', async () => {

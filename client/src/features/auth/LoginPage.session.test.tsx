@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { th } from '@/i18n/locales/th';
@@ -35,16 +35,15 @@ function respond(config: InternalAxiosRequestConfig, status: number, data: unkno
 
 let requests: InternalAxiosRequestConfig[];
 let refreshAnswer: AxiosAdapter;
-let logoutAnswer: AxiosAdapter;
 const adapter: AxiosAdapter = (config) => {
   requests.push(config);
   if (config.url?.endsWith('/auth/refresh')) return refreshAnswer(config);
   if (config.url?.endsWith('/auth/config')) return respond(config, 200, CONFIG);
-  if (config.url?.endsWith('/auth/logout')) return logoutAnswer(config);
   throw new Error(`Unexpected request: ${config.url}`);
 };
 const originalApi = api.defaults.adapter;
 const originalAxios = axios.defaults.adapter;
+const originalBase = api.defaults.baseURL;
 const refreshRequests = () => requests.filter((request) => request.url?.endsWith('/auth/refresh'));
 
 function Home() {
@@ -78,12 +77,13 @@ describe('LoginPage session restoration', () => {
     window.localStorage.setItem('bodycam.language', 'th');
     requests = [];
     refreshAnswer = (config) => respond(config, 200, { accessToken: 'restored-token', user: USER });
-    logoutAnswer = (config) => respond(config, 204, null);
   });
 
   afterEach(() => {
     api.defaults.adapter = originalApi;
     axios.defaults.adapter = originalAxios;
+    api.defaults.baseURL = originalBase;
+    vi.unstubAllGlobals();
     resetRefreshState();
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
   });
@@ -145,10 +145,11 @@ describe('LoginPage session restoration', () => {
   });
 
   it('does not silently sign back in while logout is pending', async () => {
-    let finishLogout!: () => void;
-    logoutAnswer = (config) => new Promise((resolve) => {
-      finishLogout = () => resolve(respond(config, 204, null));
-    });
+    let finishLogout: (() => void) | undefined;
+    api.defaults.baseURL = 'http://localhost/api';
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => {
+      finishLogout = () => resolve(new Response(null, { status: 204 }));
+    }));
     useAuthStore.getState().setAuth('old-token', USER);
     renderApp('/');
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
@@ -156,7 +157,8 @@ describe('LoginPage session restoration', () => {
     expect(await screen.findByLabelText(th['auth.username'])).toBeInTheDocument();
     expect(refreshRequests()).toHaveLength(0);
     expect(useAuthStore.getState().accessToken).toBeNull();
-    await act(async () => finishLogout());
+    await waitFor(() => expect(finishLogout).toBeDefined());
+    await act(async () => finishLogout?.());
     expect(screen.queryByText('Home destination')).not.toBeInTheDocument();
   });
 

@@ -1,35 +1,13 @@
 import type { CookieOptions } from 'express';
-import { webRefreshTtlHours } from '../../common/config/refresh-ttl';
+import { readCookie, webCookieOptions } from '../../common/http/web-cookie';
 
 export const REFRESH_COOKIE = 'refresh_token';
 export const REFRESH_COOKIE_PATH = '/api/auth';
 
-const SAME_SITE = ['lax', 'none', 'strict'] as const;
-
 export function refreshCookieOptions(env: NodeJS.ProcessEnv): CookieOptions {
-  const raw = (env.COOKIE_SAMESITE ?? '').trim().toLowerCase();
-  const sameSite = SAME_SITE.find((value) => value === raw) ?? 'lax';
-  return {
-    httpOnly: true,
-    secure: sameSite === 'none' ? true : env.COOKIE_SECURE === 'true',
-    sameSite,
-    path: REFRESH_COOKIE_PATH,
-    maxAge: webRefreshTtlHours(env) * 3600 * 1000,
-  };
+  return webCookieOptions(env, REFRESH_COOKIE_PATH);
 }
 
 export function readRefreshCookie(header: string | undefined): string | undefined {
-  if (!header) return undefined;
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq < 0 || part.slice(0, eq).trim() !== REFRESH_COOKIE) continue;
-    const value = part.slice(eq + 1).trim();
-    if (!value) return undefined;
-    try {
-      return decodeURIComponent(value);
-    } catch {
-      return value;
-    }
-  }
-  return undefined;
+  return readCookie(header, REFRESH_COOKIE);
 }

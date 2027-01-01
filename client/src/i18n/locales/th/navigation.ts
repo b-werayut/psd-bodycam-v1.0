@@ -34,6 +34,7 @@ export const navigation = {
   'navigation.users': 'ผู้ใช้ระบบ',
   'navigation.entraUsers': 'ผู้ใช้จาก Entra',
   'navigation.devices': 'กล้องในระบบ',
+  'navigation.cameraGuide': 'คู่มือกล้อง',
   'navigation.notifications': 'แจ้งเตือน',
   'navigation.audit': 'ประวัติการใช้งาน',
   'navigation.settings': 'ตั้งค่าระบบ',

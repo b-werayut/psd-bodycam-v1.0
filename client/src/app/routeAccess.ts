@@ -16,6 +16,7 @@ export const ROUTE_ACCESS = {
   users: { anyOf: ['users:read'] },
   'entra-users': { anyOf: ['users:manage'] },
   devices: { anyOf: ['devices:read'] },
+  'camera-guide': { anyOf: ['devices:read'] },
   notifications: { anyOf: ['alerts:view'] },
   'audit-logs': { anyOf: ['audit:view'] },
   settings: { anyOf: ['settings:manage'] },

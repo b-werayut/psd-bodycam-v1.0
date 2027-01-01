@@ -1,0 +1,84 @@
+.setting-directory {
+  container-type: inline-size;
+}
+
+.setting-table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+@container (width > 72rem) {
+  .setting-table .setting-key { width: 24%; }
+  .setting-table .setting-value { width: 20.5rem; }
+  .setting-table .setting-rule { width: 17rem; }
+
+  .setting-table td {
+    height: 3.25rem;
+    padding-block: 0.5rem;
+  }
+}
+
+@container (max-width: 72rem) {
+  .setting-table,
+  .setting-table tbody:not([hidden]),
+  .setting-table .setting-group,
+  .setting-table .setting-group th {
+    display: block;
+  }
+
+  .setting-table .setting-group th {
+    height: auto;
+  }
+
+  .setting-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .setting-table tbody tr:not(.setting-group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18.5rem 9rem;
+    grid-template-areas:
+      "name value rule"
+      "key value rule";
+    align-items: center;
+    column-gap: 1rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .setting-table tbody td {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .setting-table .setting-name { grid-area: name; align-self: end; }
+  .setting-table .setting-key { grid-area: key; align-self: start; }
+  .setting-table .setting-value { grid-area: value; }
+  .setting-table .setting-rule { grid-area: rule; }
+}
+
+@container (42rem < width <= 56rem) {
+  .setting-table tbody tr:not(.setting-group) {
+    grid-template-columns: minmax(0, 1fr) 18.5rem;
+    grid-template-areas:
+      "name value"
+      "key rule";
+    row-gap: 0.125rem;
+  }
+
+  .setting-table .setting-rule { align-self: start; }
+}
+
+@container (max-width: 42rem) {
+  .setting-table tbody tr:not(.setting-group) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "name" "key" "value" "rule";
+    padding-block: 0.75rem;
+  }
+
+  .setting-table .setting-value { margin-top: 0.5rem; }
+  .setting-table .setting-rule { margin-top: 0.25rem; }
+}

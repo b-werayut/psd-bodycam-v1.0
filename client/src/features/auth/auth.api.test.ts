@@ -55,16 +55,16 @@ describe('authApi', () => {
     vi.mocked(api.post).mockResolvedValue({ status: 204, data: '' });
 
     await expect(authApi.logout('abc')).resolves.toBeUndefined();
-    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, {
+    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, expect.objectContaining({
       headers: { Authorization: 'Bearer abc' },
-    });
+    }));
   });
 
   it('logs out without an explicit header when no token is given', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null });
 
     await authApi.logout(null);
-    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, {});
+    expect(api.post).toHaveBeenCalledWith('/auth/logout', null, expect.not.objectContaining({ headers: expect.anything() }));
   });
 
   it('posts the change password request', async () => {

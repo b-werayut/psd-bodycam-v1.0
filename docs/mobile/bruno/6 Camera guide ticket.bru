@@ -1,0 +1,28 @@
+meta {
+  name: 6 Camera guide ticket
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/mobile/camera-guide/ticket
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:post-response {
+  const host = bru.getEnvVar('baseUrl').replace(/\/api$/, '');
+  if (res.getStatus() === 201) bru.setVar('guideUrl', host + res.getBody().url);
+}
+
+tests {
+  test('201 ได้ url และอายุเป็นวินาที', () => {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().url).to.match(/^\/api\/camera-guide\/open\?ticket=/);
+    expect(res.getBody().expiresIn).to.equal(60);
+  });
+}

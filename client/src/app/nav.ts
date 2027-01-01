@@ -1,5 +1,6 @@
 import {
   Bell,
+  BookOpen,
   Cctv,
   ClipboardList,
   History,
@@ -46,6 +47,7 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: 'navigation.users', icon: UsersRound, group: 'people', to: '/users', permissions: ['users:read'] },
   { labelKey: 'navigation.entraUsers', icon: UserSearch, group: 'people', to: '/entra-users', permissions: ['users:manage'] },
   { labelKey: 'navigation.devices', icon: Cctv, group: 'system', to: '/devices', permissions: ['devices:read'] },
+  { labelKey: 'navigation.cameraGuide', icon: BookOpen, group: 'system', to: '/camera-guide', permissions: ['devices:read'] },
   { labelKey: 'navigation.notifications', icon: Bell, group: 'system', to: '/notifications', permissions: ['alerts:view'] },
   { labelKey: 'navigation.audit', icon: History, group: 'system', to: '/audit-logs', permissions: ['audit:view'] },
   { labelKey: 'navigation.settings', icon: Settings, group: 'system', to: '/settings', permissions: ['settings:manage'] },

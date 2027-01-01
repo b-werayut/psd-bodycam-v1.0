@@ -14,6 +14,7 @@ import { users } from './users';
 import { dashboard } from './dashboard';
 import { alerts } from './alerts';
 import { devices } from './devices';
+import { cameraGuide } from './cameraGuide';
 
 export const th = {
   ...common,
@@ -32,6 +33,7 @@ export const th = {
   ...dashboard,
   ...alerts,
   ...devices,
+  ...cameraGuide,
 } as const;
 
 export type TranslationKey = keyof typeof th;

@@ -17,7 +17,7 @@ npm run start:worker:dev
 - worker ต้องมี role `integration` ซึ่งเป็นตัวประมวลผลใบงานจำลองและส่ง push ถ้าไม่ตั้ง `WORKER_ROLES` worker จะรันทุก role อยู่แล้ว
 - ตรวจว่า api ขึ้นแล้วโดยเปิด `http://localhost:3000/api/health` ต้องได้ `{ "status": "ok" }`
 - เปิด api ให้ขึ้นก่อนแล้วค่อยเปิด worker ถ้าเปิดพร้อมกัน ทั้งสองตัวลบโฟลเดอร์ `dist` พร้อมกันแล้วล้มด้วย `EPERM: operation not permitted, rmdir`
-- ไม่ต้องเปิดหน้าเว็บ (`client`) ตอนทดสอบแอป
+- ไม่ต้องเปิดหน้าเว็บ (`client`) ตอนทดสอบแอป ยกเว้นเมนูคู่มือกล้อง (ข้อ 9)
 
 ## 2. ให้แอปต่อถึงเครื่อง dev
 
@@ -109,6 +109,7 @@ import { generateKeyPairSync, randomUUID, sign, createPrivateKey } from 'node:cr
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const BASE = 'http://localhost:3000/api';
+const WEB = 'http://127.0.0.1:8080';
 const PASSWORD = process.env.SEED_DEMO_PASSWORD ?? 'Demo@12345';
 const STATE = new URL('./bwc-flow-state.json', import.meta.url);
 const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {};
@@ -185,6 +186,12 @@ const steps = {
     if (!session?.accessToken) return;
     await call('POST', '/auth/biometric/disable', undefined, session.accessToken);
   },
+  async guide() {
+    const session = await steps.pin();
+    if (!session?.accessToken) return;
+    const ticket = await call('POST', '/mobile/camera-guide/ticket', undefined, session.accessToken);
+    console.log(`เปิดภายใน ${ticket.expiresIn} วินาที: ${WEB}${ticket.url}`);
+  },
   async 'reset-request'() {
     const res = await call('POST', '/auth/password-reset/request', {
       employeeCode: 'EMP-0002', phone: '0812345678', pin: '258147', installationId: state.installationId,
@@ -231,13 +238,45 @@ await steps[step](arg);
 3. กู้ PIN: `pin-reset` แล้ว `pin 369258`
 4. เปิดใช้งานครั้งแรก: รีเซ็ตการเข้าใช้ตามข้อ 3 → `activate` → `status` (ได้ `pending-approval`) → `companyadmin1` กดอนุมัติที่หน้า ผู้ใช้ระบบ → `status` (ได้ `code-sent`) → `activate-verify <รหัสจาก log>`
 5. Biometric: `bind` → `biometric-enable` (204) → `biometric` (200 ได้ token) → `pin` (200) → `biometric-disable` (204) → `biometric` (401 `BIOMETRIC_NOT_ENABLED`)
+6. คู่มือกล้อง: เปิด nginx ตามข้อ 9 → `bind` → `guide` แล้วเปิดลิงก์ที่ได้
 
 ทดสอบบนมือถือจริงด้วยทั้ง iOS และ Android: เปิดใช้จากค่าเริ่มต้นปิด, สแกนสำเร็จ, ผู้ใช้ยกเลิก, สแกนไม่ผ่าน, ใช้ PIN แทน, เพิ่มหรือเปลี่ยนใบหน้า/ลายนิ้วมือจน key เดิมใช้ไม่ได้, สแกนในเครื่อง Android ที่รองรับเฉพาะ weak biometric, ปิดใช้แล้วเปิดแอปใหม่, เครื่องถูกล็อก PIN และถูกเพิกถอนจากระบบ
 
 - กลุ่มผูกเครื่องจำกัด 60 ครั้งต่อนาที, PIN/biometric 30 ครั้งต่อนาที และกู้บัญชีเอง 10 ครั้งต่อชั่วโมงต่อ IP ถ้าได้ 429 ระหว่างทดสอบ ตรวจ `retryAfterSeconds` และปรับเฉพาะ dev ด้วย `AUTH_BINDING_RATE_LIMIT_PER_MIN`, `AUTH_PIN_RATE_LIMIT_PER_MIN` หรือ `AUTH_SELF_SERVICE_RATE_LIMIT_PER_HOUR` ใน `server/.env` แล้ว restart api
 - บัญชีผูกได้ 2 เครื่อง รัน `bind` ครั้งที่ 3 จะได้ 409 `DEVICE_LIMIT_REACHED` ยกเลิกเครื่องที่ `DELETE /auth/devices/{id}` หรือรีเซ็ตการเข้าใช้
 
-## 9. ปัญหาที่เจอบ่อย
+## 9. คู่มือกล้อง
+
+API ที่ port 3000 ไม่มีไฟล์คู่มือ ขอ ticket ได้ แต่ WebView จะได้ 404 หลังถูกพาไป `/nwl-mpt230/` จึงต้องทดสอบผ่าน nginx ของเว็บ ซึ่งใช้ image เดียวกับ production
+
+1. เปิด api ตามข้อ 1
+2. build image ของเว็บที่ root ของ repo ทำครั้งเดียว แล้วทำใหม่เมื่อไฟล์ใน `client/` เปลี่ยน
+
+```powershell
+docker build -t bwc-web client
+```
+
+3. เปิด nginx ที่ port 8080 แล้วปล่อยหน้าต่างนี้ไว้
+
+```powershell
+docker run --rm -p 8080:80 -e BACKEND_URL=http://host.docker.internal:3000 bwc-web
+```
+
+4. เปลี่ยน port ใน Base URL ของแอป (ข้อ 2) จาก 3000 เป็น 8080 เช่น `http://10.0.2.2:8080/api` ทุก endpoint และ Socket.IO ใช้ port นี้ได้ มือถือจริงต้องเปิด inbound port 8080 ใน Windows Defender Firewall
+
+ลองได้โดยไม่ต้องมีแอป ด้วยสคริปต์ในข้อ 8: รัน `bind` หนึ่งครั้ง แล้วรัน `guide` สคริปต์พิมพ์ลิงก์เต็มออกมา ให้เปิดในหน้าต่างไม่ระบุตัวตนของเบราว์เซอร์ที่ย่อเป็นขนาดมือถือ ใน bruno คือ request ที่ 6 และ 7
+
+| ทำ | ผลที่ต้องได้ |
+|---|---|
+| เปิดลิงก์ภายใน 60 วินาที | คู่มือขึ้นครบโดยไม่เจอหน้า login และ URL เปลี่ยนเป็น `/nwl-mpt230/` |
+| เปิดลิงก์เดิมหลังครบ 60 วินาที | 401 `CAMERA_GUIDE_TICKET_INVALID` |
+| เปิด `http://127.0.0.1:8080/nwl-mpt230/` ในหน้าต่างใหม่ที่ไม่มี cookie | ถูกพาไป `/camera-guide` แล้วไปหน้า login ของเว็บ แอปต้องหยุดก่อนถึงสองหน้านี้ |
+| เพิกถอนเครื่องที่ `DELETE /auth/devices/{id}` แล้วโหลดหน้าคู่มือใหม่ | เปิดไม่ได้ |
+| หยุด api (nginx ยังรันอยู่) แล้วโหลดหน้าคู่มือใหม่ | server ตอบ 500 เป็นหน้า HTML ภาษาอังกฤษ แอปต้องแสดงข้อผิดพลาดของตัวเองพร้อมปุ่มลองใหม่แทน |
+
+`npm run dev` ของเว็บ (port 5173) เปิดไฟล์คู่มือได้โดยไม่ตรวจ cookie เพราะไม่มี nginx จึงใช้ทดสอบสิทธิ์ไม่ได้
+
+## 10. ปัญหาที่เจอบ่อย
 
 | อาการ | สาเหตุและวิธีแก้ |
 |---|---|
@@ -251,3 +290,6 @@ await steps[step](arg);
 | ไม่เห็นรหัส 4 หลักใน log | worker ไม่ได้เปิด, ไม่มี role `integration`, `PUSH_PROVIDER_DRIVER` ไม่ใช่ `mock` หรือ `NODE_ENV=production` |
 | ใบงานใหม่ไม่มาที่แอป | worker ไม่ได้เปิด หรือไม่มี role `integration` |
 | 403 `FORBIDDEN` | แอปเรียก endpoint ของเว็บ ดูรายการที่เรียกได้ใน mobile-api.md ข้อ 10 |
+| เปิดคู่มือกล้องแล้วได้ 404 | แอปต่อ api ที่ port 3000 ตรง ซึ่งไม่มีไฟล์คู่มือ ให้ต่อผ่าน nginx ตามข้อ 9 |
+| เปิดคู่มือกล้องแล้วถูกพาไป `/camera-guide` หรือ `/login` | WebView ไม่รับ cookie หรือ `COOKIE_SECURE=true` ใน `server/.env` ขณะใช้ `http` |
+| เปิดคู่มือกล้องแล้วได้ 500 | api ยังเป็น build เก่าที่ไม่มี `/camera-guide/access` ให้หยุดแล้วเปิด api ใหม่ |

@@ -1,2 +1,4 @@
 # Shell scripts run inside the Linux image: keep LF even on Windows checkouts (core.autocrlf)
 *.sh text eol=lf
+# Built camera guide, copied as is: git must not touch its line endings
+public/nwl-mpt230/** -text

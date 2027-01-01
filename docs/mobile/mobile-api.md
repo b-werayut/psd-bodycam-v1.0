@@ -10,7 +10,7 @@
 |---|---|
 | Base URL | `https://<host ของเว็บ>/api` บนเครื่อง dev ใช้ `http://<IP เครื่อง dev>:3000/api` |
 | Header | ส่ง `Authorization: Bearer <accessToken>` ทุก endpoint ยกเว้น login, refresh และ logout และส่ง `Content-Type: application/json` |
-| refresh token | ส่งทาง header `x-refresh-token` หรือ body `{ "refreshToken": "…" }` เฉพาะ `/auth/refresh`, `/auth/logout` และ `/auth/change-password` แอปไม่ใช้ cookie |
+| refresh token | ส่งทาง header `x-refresh-token` หรือ body `{ "refreshToken": "…" }` เฉพาะ `/auth/refresh`, `/auth/logout` และ `/auth/change-password` แอปไม่ใช้ cookie ยกเว้นใน WebView ของคู่มือกล้อง (หัวข้อ 5.4) |
 | JSON | camelCase และ UTF-8 |
 | id | id ทุกตัวเป็น string เช่น `"7"`, `"101"` แม้ค่าจะเป็นตัวเลข ให้เก็บเป็น string อย่าแปลงเป็น int |
 | เวลา | ISO-8601 แบบ UTC ลงท้ายด้วย `Z` แอปแปลงเป็นเวลาไทย (Asia/Bangkok) เองตอนแสดง |
@@ -216,6 +216,7 @@
 - เครื่องที่ผูกแล้วยังผูกอยู่และเก็บ push token ไว้ (ยังได้รับรหัสยืนยันและแจ้งเตือนความปลอดภัย) เปิดแอปครั้งต่อไปใช้ PIN หรือ biometric ที่เปิดไว้ได้ ถ้าต้องการถอดเครื่องออกจากบัญชีจริงให้ใช้ `DELETE /auth/devices/{id}`
 - แอปล้าง token ในเครื่องทุกครั้ง แม้เรียก logout ไม่สำเร็จ เช่น ตอนไม่มีเน็ต
 - access token ที่ออกไปแล้วยังเรียก REST ได้จนหมดอายุ ซึ่งไม่เกิน 15 นาที แอปต้องทิ้ง access token เองเมื่อ logout
+- ล้าง cookie ของ WebView ที่ใช้เปิดคู่มือกล้องด้วย ([camera-guide.md](camera-guide.md) ข้อ 7) server ล้างแทนไม่ได้
 
 หลัง logout ถ้าส่ง refresh token เดิมจะได้:
 
@@ -505,6 +506,46 @@ UI ห้ามบอกแหล่งข้อมูล ไม่เขีย�
 }
 ```
 
+### 5.4 คู่มือกล้อง (`POST /mobile/camera-guide/ticket`)
+
+คู่มือกล้อง MPT230 เป็นหน้าเว็บที่แอปเปิดเต็มจอใน WebView ผู้ใช้ไม่ต้อง login ซ้ำ แอปขอ ticket อายุสั้นด้วย access token แล้วเปิด `url` ที่ได้ server ตั้ง cookie ให้ WebView และพาไปหน้าคู่มือเอง
+
+`POST /mobile/camera-guide/ticket` ไม่ต้องส่ง body server ตอบ 201:
+
+```json
+{
+  "url": "/api/camera-guide/open?ticket=1FAX7CEj…",
+  "expiresIn": 60
+}
+```
+
+- `url` เป็น path ที่ขึ้นต้นด้วย `/api` ให้ต่อกับ host แบบเดียวกับ `playbackUrl` (หัวข้อ 6.1) เช่น เรียก API ที่ `https://<host>/api` ให้เปิด `https://<host>` + `url`
+- `expiresIn` คืออายุของ `url` เป็นวินาที
+- `url` ใช้เป็นสิทธิ์เปิดคู่มือในตัว ไม่ต้องใส่ `Authorization` ห้ามเก็บไว้ใช้ซ้ำ ห้ามแชร์ และห้ามเขียนลง log รวมถึง log ของ HTTP client และ crash report
+- การขอแต่ละครั้งบันทึก audit `OPEN_CAMERA_GUIDE` ให้ขอเมื่อผู้ใช้เปิดเมนู ไม่ต้องขอล่วงหน้า
+
+ขั้นตอนในแอป การตั้งค่า WebView การนำทาง การล้าง cookie และโค้ดตัวอย่าง อยู่ใน [camera-guide.md](camera-guide.md)
+
+#### Error
+
+| HTTP | code | เมื่อไรและแอปทำอะไร |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | access token หมดอายุตอนขอ ticket ให้ refresh แล้วขอใหม่ |
+| 401 | `DEVICE_REVOKED`, `DEVICE_SESSION_REVOKED`, `SSO_SESSION_REVOKED` | เครื่องหรือ session ใช้ไม่ได้แล้ว ทำตามหัวข้อ 3.3 |
+| 423 | `DEVICE_PIN_LOCKED` | เครื่องถูกล็อกเพราะใส่ PIN ผิดครบ 5 ครั้ง ทำตามหัวข้อ 3.3 |
+| 403 | `FORBIDDEN` | token ไม่ได้มาจากเครื่องที่ผูกไว้ หรือบัญชีไม่มีสิทธิ์ดูข้อมูลกล้อง ให้แสดง `message` |
+| 401 (ใน WebView) | `CAMERA_GUIDE_TICKET_INVALID` | ticket หมดอายุหรือไม่ถูกต้อง หรือบัญชีกับเครื่องใช้ไม่ได้แล้ว ให้ขอ ticket ใหม่ |
+| 404 หรือ 5xx (ใน WebView) | ไม่มี | server เปิดคู่มือไม่ได้ในขณะนั้น คำตอบอาจเป็นหน้า HTML ให้แสดงข้อผิดพลาดของแอปพร้อมปุ่มลองใหม่ |
+
+```json
+{
+  "statusCode": 401,
+  "code": "CAMERA_GUIDE_TICKET_INVALID",
+  "message": "ลิงก์เปิดคู่มือใช้ไม่ได้หรือหมดอายุแล้ว เปิดคู่มือกล้องใหม่อีกครั้ง",
+  "correlationId": "c4ecc95f-e079-499f-9e91-22cf4bffc68f"
+}
+```
+
 ## 6. ภาพสด
 
 ขั้นตอนคือขอภาพ เล่น HLS แล้วปิดภาพเมื่อผู้ใช้ออกจากหน้า
@@ -724,6 +765,7 @@ payload ของรหัสยืนยันและแจ้งเตือ
 | กู้บัญชีเอง | `POST /auth/password-reset/request`, `POST /auth/password-reset/verify`, `POST /auth/activation/request`, `GET /auth/activation/{requestId}`, `POST /auth/activation/verify`, `POST /auth/activation/{requestId}/resend` |
 | เครื่อง | `GET /auth/devices`, `PATCH /auth/devices/{id}`, `DELETE /auth/devices/{id}` |
 | งาน | `GET /mobile/me`, `GET /mobile/jobs`, `GET /mobile/jobs/{id}` |
+| คู่มือกล้อง | `POST /mobile/camera-guide/ticket` แล้วเปิด `url` ที่ได้ (`GET /camera-guide/open`) ใน WebView |
 | ภาพสด | `POST /streams/live`, `POST /streams/{sessionToken}/stop`, `GET /streams/sessions` และ media ของ `playbackUrl` |
 | แจ้งเตือน | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all`, `POST /notifications/push-tokens`, `GET /notifications/push-tokens`, `DELETE /notifications/push-tokens/{id}` |
 
@@ -755,6 +797,7 @@ error ของผูกเครื่อง, PIN และกู้บัญ�
 | 401 | `SSO_SESSION_REVOKED` | ทุก endpoint ที่ใช้ access token จาก Session SSO ที่ถูกผู้ดูแลยกเลิก |
 | 401 | `REFRESH_INVALID`, `REFRESH_RACE`, `DEVICE_REVOKED` | `/auth/refresh` |
 | 401 | `DEVICE_REVOKED` | ทุก endpoint ที่ใช้ token ของเครื่อง เมื่อเครื่องถูกเพิกถอน ไม่ได้ผูกแล้ว หรือบัญชีถูกระงับ / ลบ |
+| 401 | `CAMERA_GUIDE_TICKET_INVALID` | `GET /camera-guide/open` ใน WebView ของคู่มือกล้อง |
 | 403 | `MOBILE_ROLE_NOT_ALLOWED` | `/auth/login`, `/auth/azure` |
 | 403 | `PASSWORD_LOGIN_DISABLED` | `/auth/login` |
 | 403 | `SSO_DISABLED`, `SSO_DISABLED_FOR_USER` | `/auth/azure` |

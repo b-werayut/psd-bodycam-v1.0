@@ -20,6 +20,7 @@ vi.mock('@/features/users/UsersPage', () => ({ UsersPage: () => null }));
 vi.mock('@/features/users/EntraUsersPage', () => ({ EntraUsersPage: () => null }));
 vi.mock('@/features/work-orders/WorkOrdersPage', () => ({ WorkOrdersPage: () => null }));
 vi.mock('@/features/work-orders/WorkOrderDetailPage', () => ({ WorkOrderDetailPage: () => null }));
+vi.mock('@/features/camera-guide/CameraGuidePage', () => ({ CameraGuidePage: () => null }));
 vi.mock('@/features/alerts/AlertsPage', () => ({ AlertsPage: () => null }));
 vi.mock('@/features/audit/AuditLogsPage', () => ({ AuditLogsPage: () => null }));
 vi.mock('@/features/settings/SettingsPage', () => ({ SettingsPage: () => null }));
@@ -97,6 +98,7 @@ describe('appRoutes lazy loaders', () => {
       'work-orders',
       'work-orders/:id',
       'devices',
+      'camera-guide',
       'notifications',
       'audit-logs',
       'settings',

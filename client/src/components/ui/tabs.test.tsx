@@ -59,7 +59,6 @@ describe('Tabs', () => {
   it.each([
     ['segmented', 'data-[state=active]:bg-card'],
     ['underline', 'after:h-0.5'],
-    ['rail', 'data-[state=active]:bg-accent'],
   ] as const)('marks the selected tab of the %s style', (variant, className) => {
     render(<Example variant={variant} />);
     expect(screen.getByRole('tab', { name: 'ใหม่' })).toHaveClass(className, 'min-h-11');

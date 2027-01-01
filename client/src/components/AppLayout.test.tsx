@@ -112,6 +112,7 @@ function AppLayoutHarness({ initialEntry = '/' }: { initialEntry?: string }) {
                   }
                 />
                 <Route path="tracking" element={<p>Tracking content</p>} />
+                <Route path="camera-guide" element={<p>Guide content</p>} />
               </Route>
               <Route path="/login" element={<p>Login destination</p>} />
             </Routes>
@@ -229,7 +230,7 @@ describe('AppLayout', () => {
     ]);
   });
 
-  it('shows SUPER_ADMIN all 12 menu items in four groups', () => {
+  it('shows SUPER_ADMIN all 13 menu items in four groups', () => {
     useAuthStore.setState({ user: { ...operator, roleCode: 'SUPER_ADMIN', permissions: [] } });
     render(<AppLayoutHarness />);
     const nav = screen.getByRole('navigation', { name: t('navigation.label') });
@@ -239,7 +240,7 @@ describe('AppLayout', () => {
       t('navigation.group.people'),
       t('navigation.group.system'),
     ]);
-    expect(within(nav).getAllByRole('link')).toHaveLength(12);
+    expect(within(nav).getAllByRole('link')).toHaveLength(13);
   });
 
   it('hides nav items the user has no permission for', () => {
@@ -417,10 +418,13 @@ describe('AppLayout', () => {
     expect(screen.getByRole('main').firstElementChild).toHaveClass('flex', 'min-h-full', 'flex-col');
   });
 
-  it('renders full-bleed routes edge to edge', () => {
-    render(<AppLayoutHarness initialEntry="/tracking" />);
-    expect(screen.getByRole('main')).toHaveClass('p-0');
-    expect(screen.getByRole('main')).toHaveTextContent('Tracking content');
+  it.each([
+    ['/tracking', 'Tracking content'],
+    ['/camera-guide', 'Guide content'],
+  ])('renders %s edge to edge, with no scrolling of its own', (path, content) => {
+    render(<AppLayoutHarness initialEntry={path} />);
+    expect(screen.getByRole('main')).toHaveClass('p-0', 'overflow-hidden');
+    expect(screen.getByRole('main')).toHaveTextContent(content);
   });
 
   it('shows no toast when the notice was already taken elsewhere', async () => {

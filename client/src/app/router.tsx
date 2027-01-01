@@ -131,6 +131,10 @@ export const appRoutes: RouteObject[] = [
             const { DevicesPage } = await import('@/features/devices/DevicesPage');
             return DevicesPage;
           }),
+          guardedLazy('camera-guide', async () => {
+            const { CameraGuidePage } = await import('@/features/camera-guide/CameraGuidePage');
+            return CameraGuidePage;
+          }),
           guardedLazy('notifications', async () => {
             const { AlertsPage } = await import('@/features/alerts/AlertsPage');
             return AlertsPage;

@@ -1,0 +1,23 @@
+meta {
+  name: 7 Camera guide open
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{guideUrl}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  req.setMaxRedirects(0);
+}
+
+tests {
+  test('302 ไปหน้าคู่มือพร้อม cookie', () => {
+    expect(res.getStatus()).to.equal(302);
+    expect(res.getHeader('location')).to.equal('/nwl-mpt230/');
+    expect(String(res.getHeader('set-cookie'))).to.contain('Path=/nwl-mpt230/');
+  });
+}

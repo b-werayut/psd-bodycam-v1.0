@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import stylesheet from '@/styles/global.css?raw';
 import { canSee, isNavItemActive, NAV_GROUPS, NAV_ITEMS, visibleNavItems } from './nav';
 
 const ROLE_OPERATOR_PERMS = ['dashboard:view', 'org:read', 'work-orders:read', 'tracking:view'];
 
 describe('NAV_ITEMS', () => {
-  it('has exactly 12 items in menu order', () => {
+  it('has exactly 13 items in menu order', () => {
     expect(NAV_ITEMS.map((i) => i.labelKey)).toEqual([
       'navigation.dashboard',
       'navigation.liveWall',
@@ -16,10 +17,15 @@ describe('NAV_ITEMS', () => {
       'navigation.users',
       'navigation.entraUsers',
       'navigation.devices',
+      'navigation.cameraGuide',
       'navigation.notifications',
       'navigation.audit',
       'navigation.settings',
     ]);
+  });
+
+  it('is counted in full by the sidebar height rule, so a short window cuts no item off', () => {
+    expect(stylesheet).toContain(`--sidebar-items: ${NAV_ITEMS.length};`);
   });
 
   it('puts each item in its group', () => {
@@ -36,7 +42,13 @@ describe('NAV_ITEMS', () => {
         'navigation.playback',
       ],
       people: ['navigation.users', 'navigation.entraUsers'],
-      system: ['navigation.devices', 'navigation.notifications', 'navigation.audit', 'navigation.settings'],
+      system: [
+        'navigation.devices',
+        'navigation.cameraGuide',
+        'navigation.notifications',
+        'navigation.audit',
+        'navigation.settings',
+      ],
     });
   });
 
@@ -51,6 +63,7 @@ describe('NAV_ITEMS', () => {
       '/users',
       '/entra-users',
       '/devices',
+      '/camera-guide',
       '/notifications',
       '/audit-logs',
       '/settings',
@@ -76,6 +89,7 @@ describe('NAV_ITEMS', () => {
       'navigation.users': { any: ['users:read'], all: [] },
       'navigation.entraUsers': { any: ['users:manage'], all: [] },
       'navigation.devices': { any: ['devices:read'], all: [] },
+      'navigation.cameraGuide': { any: ['devices:read'], all: [] },
       'navigation.notifications': { any: ['alerts:view'], all: [] },
       'navigation.audit': { any: ['audit:view'], all: [] },
       'navigation.settings': { any: ['settings:manage'], all: [] },

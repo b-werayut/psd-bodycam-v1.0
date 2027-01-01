@@ -1,0 +1,44 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "client/public/nwl-mpt230/**"
+        ],
+        "createdAt": "2027-01-01T12:24:05.755Z",
+        "reason": "Agent: finished build copied from the separate guide project; the user's spec keeps its look and bans edits here. The stripe is the hold progress of a button, already accepted in the guide project"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "client/public/nwl-mpt230/**"
+        ],
+        "createdAt": "2027-01-01T12:24:05.839Z",
+        "reason": "Agent: finished build copied from the separate guide project; the user's spec keeps its look and bans edits here. night__picture is a 16:9 picture that fills its frame, it holds no text block"
+      },
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "client/public/nwl-mpt230/**"
+        ],
+        "createdAt": "2027-01-01T12:24:05.949Z",
+        "reason": "Agent: finished build copied from the separate guide project; the user's spec keeps its look and bans edits here. The infrared picture starts hidden and fades in over the daylight one"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "client/public/nwl-mpt230/**"
+        ],
+        "createdAt": "2027-01-01T12:24:06.067Z",
+        "reason": "Agent: finished build copied from the separate guide project; the user's spec keeps its look and bans edits here. The guide has its own fonts; DESIGN.md describes the system's interface"
+      }
+    ]
+  }
+}

@@ -10,6 +10,7 @@
 - ดูภาพสดจากกล้องในใบงานของทีม
 - รับแจ้งเตือน "ใบงานใหม่ของทีม" และแจ้งเตือนความปลอดภัยของบัญชี ทั้งทาง push และกล่องข้อความ
 - จัดการเครื่องที่ login อยู่ ได้แก่ ตั้งชื่อ เปิดหรือปิดแจ้งเตือน และเพิกถอนเครื่อง
+- เปิดคู่มือกล้อง MPT230 ในแอปโดยไม่ต้อง login ซ้ำ (ทีม mobile เพิ่มเมนู "คู่มือกล้อง" ตาม [camera-guide.md](camera-guide.md))
 
 check-in และ check-out ยังทำในแอป Booking หัวหน้าทีมดูภาพย้อนหลัง ดูแผนที่ หรือจัดการผู้ใช้จากแอปไม่ได้
 
@@ -17,14 +18,17 @@ check-in และ check-out ยังทำในแอป Booking หัวห
 
 Backend สำหรับ PIN และ biometric รุ่นนี้ต้องผ่าน migration `0026`, `0027` และ `0028` และต้อง restart API หลัง migrate ทีม Mobile ต้องปรับข้อความที่เซ็นสำหรับ `/auth/pin/reset` และ `/auth/device-binding/revoke` ตามข้อ 7–8 ใน device-binding-pin.md พร้อมรองรับ error ของ session ที่ถูกตัดก่อนนำไปใช้จริง ให้ทดสอบจาก `/api/docs` ของ Backend รุ่นเดียวกับที่จะส่งมอบ
 
+คู่มือกล้องไม่มี migration ใหม่ แต่ต้องใช้ API และเว็บรุ่นที่มีฟีเจอร์นี้ทั้งคู่ เพราะไฟล์คู่มืออยู่กับเว็บ
+
 ## อ่านอะไรก่อน
 
-1. [mobile-api.md](mobile-api.md) อธิบาย API ที่แอปใช้ มีหัวข้อพื้นฐาน, login, token, ทะเบียนเครื่อง, `/mobile/*`, ภาพสด, realtime, push, กล่องข้อความ และตาราง error
+1. [mobile-api.md](mobile-api.md) อธิบาย API ที่แอปใช้ มีหัวข้อพื้นฐาน, login, token, ทะเบียนเครื่อง, `/mobile/*`, คู่มือกล้อง, ภาพสด, realtime, push, กล่องข้อความ และตาราง error
 2. [device-binding-flows.md](device-binding-flows.md) อธิบาย flow ของการผูกเครื่อง, PIN และกู้บัญชีเอง ว่าแต่ละกรณีแอปพาไปหน้าไหนและเรียก API ลำดับไหน และมีรายการหน้าจอและปุ่มที่แอปต้องทำเพิ่ม
 3. [device-binding-pin.md](device-binding-pin.md) อธิบาย API ของการผูกเครื่อง, PIN, เปิดใช้งานบัญชี, กู้รหัสผ่าน, กู้ PIN และยกเลิกเครื่อง
-4. [local-testing.md](local-testing.md) อธิบายวิธีต่อแอปกับ backend บนเครื่อง dev วิธีสร้างใบงานจำลอง และวิธีทดสอบ push กับภาพสด
-5. [acceptance-test.md](acceptance-test.md) รายการทดสอบก่อนส่งมอบแอป ครอบคลุม PIN, biometric, ผูกเครื่อง, กู้บัญชี และกรณีขัดข้องบนมือถือจริง
-6. Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications` มี schema ครบทุกฟิลด์ และใช้ `/api/docs-json` generate client ได้ production ปิด Swagger ไว้ ให้ใช้ของเครื่อง dev หรือ staging
+4. [camera-guide.md](camera-guide.md) อธิบายการเพิ่มเมนู "คู่มือกล้อง" ตั้งแต่ขอ ticket, ตั้งค่า WebView, จัดการ error จนถึงการล้าง cookie พร้อมโค้ดตัวอย่าง Flutter
+5. [local-testing.md](local-testing.md) อธิบายวิธีต่อแอปกับ backend บนเครื่อง dev วิธีสร้างใบงานจำลอง และวิธีทดสอบ push, ภาพสด และคู่มือกล้อง
+6. [acceptance-test.md](acceptance-test.md) รายการทดสอบก่อนส่งมอบแอป ครอบคลุม PIN, biometric, ผูกเครื่อง, กู้บัญชี, คู่มือกล้อง และกรณีขัดข้องบนมือถือจริง
+7. Swagger `/api/docs` แท็ก `auth`, `mobile`, `streams` และ `notifications` มี schema ครบทุกฟิลด์ และใช้ `/api/docs-json` generate client ได้ production ปิด Swagger ไว้ ให้ใช้ของเครื่อง dev หรือ staging
 
 ## เพิ่มฟีเจอร์
 

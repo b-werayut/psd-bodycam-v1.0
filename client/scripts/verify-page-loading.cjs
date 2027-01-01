@@ -21,6 +21,7 @@ function fixture(url, authenticated = true) {
   if (p === '/devices') return paged([camera]);
   if (p === '/devices/sync') return { vendorTotal: 1, complete: true, created: 0, updated: 0, missing: 0, reappeared: 0, skipped: 0, createdCodes: [], missingCodes: [], reappearedCodes: [], skippedItems: [] };
   if (p === '/tracking/positions') return { data: [{ ...camera, deviceId: '1', lat: null, lng: null, speedKph: null, heading: null, lastFixAt: null, fixValid: null, platformStatusFetchedAt: null }], total: 1, fixActiveSeconds: 150 };
+  if (p === '/camera-guide/session') return {};
   if (p === '/streams/sessions') return { data: [], limit: 4 };
   if (p === '/evidence-exports/policy') return { maxMinutes: 120 };
   if (p === '/work-orders') return paged([order]);
@@ -52,7 +53,7 @@ function playwright() {
 async function verify() {
   fs.mkdirSync(output, { recursive: true });
   const browser = await playwright().chromium.launch({ channel: 'chrome', headless: true });
-  const routes = ['/', '/live-wall', '/evidence', '/tracking', '/tracking?view=history', '/tracking/history', '/users', '/entra-users', '/work-orders', '/work-orders/1', '/notifications', '/audit-logs', '/settings', '/login', '/missing-page'];
+  const routes = ['/', '/live-wall', '/evidence', '/tracking', '/tracking?view=history', '/tracking/history', '/users', '/entra-users', '/work-orders', '/work-orders/1', '/camera-guide', '/notifications', '/audit-logs', '/settings', '/login', '/missing-page'];
   const results = [];
   try {
     for (const route of routes) {
