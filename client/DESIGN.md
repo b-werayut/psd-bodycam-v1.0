@@ -484,7 +484,7 @@ Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: onli
 ### Panels, metrics and notices
 
 - `DataPanel` is a titled region with an `h2`. Its header has no divider; the row lines of the content do that work.
-- A list in a side panel (cameras beside the live wall and the map, events of a route) has a hairline under its heading and under every row, the last one included, so a short list still looks finished. The heading is 14px semibold, never smaller than the names under it, and has no icon. The fill of a hovered or chosen row stays between its lines.
+- A list in a side panel (cameras beside the live wall and the map, events of a route) has a hairline under its heading and under every row, the last one included, so a short list still looks finished. Over the camera lists that heading is a 12px semibold label, as small as its count, without an icon. The fill of a hovered or chosen row stays between its lines.
 - `MetricStrip` joins related counts on one plate with hairlines. Do not give each count its own card.
 - `Alert` and `StatusStrip` are for something that changed or failed. Guidance that is always there is a neutral note.
 - `RequestRow` shows a request from another person: name, facts, then the actions.
@@ -773,7 +773,6 @@ The user asked for a modern, calm enterprise look for the whole client, built on
 
 - A tooltip fades in at its control. Before, it slid across the page from the control that had one last, or from the top left corner the first time.
 - The header, the page arrows and the row menu button have no tooltip any more. Their names for screen readers are unchanged.
-- The heading over the camera lists of the live wall and the map is 14px again. The refresh had made it 12px, smaller than the camera names.
 
 **Kept**
 
