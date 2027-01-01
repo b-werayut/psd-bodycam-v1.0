@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -38,7 +39,7 @@ import { useAssignableRoles } from '../useAssignableRoles';
 import { EMPLOYEE_CODE_MAX, PHONE_MAX, TEAM_LEADER_ROLE, type UserFormValues } from '../userForm';
 
 const listClassName =
-  'divide-y divide-border rounded-lg border border-border px-3 text-sm [overflow-wrap:anywhere] [&>li]:py-2.5';
+  'divide-y divide-border rounded-lg border border-border px-3 text-control [overflow-wrap:anywhere] [&>li]:py-2.5';
 
 export function EntraBulkCreateDialog({
   rows,
@@ -101,20 +102,20 @@ export function EntraBulkCreateDialog({
     >
       <DialogContent
         closeLabel={t('users.entraSync.bulk.close')}
-        className="gap-0 overflow-hidden bg-card p-0 sm:max-w-3xl"
+        className="sm:max-w-3xl"
       >
-        <DialogHeader className="shrink-0 border-b border-border py-4 pl-5 pr-14">
-          <DialogTitle className="text-ink">{t('users.entraSync.bulk.title')}</DialogTitle>
-          <DialogDescription className="text-caption leading-5">
+        <DialogHeader>
+          <DialogTitle>{t('users.entraSync.bulk.title')}</DialogTitle>
+          <DialogDescription>
             {t('users.entraSync.bulk.description', { count: creatable.length })}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-py-6 px-5 py-4">
+        <DialogBody>
           {done && summary ? (
             <Alert
               feedbackScope="form"
-              variant={summary.failed > 0 ? 'destructive' : 'default'}
+              variant={summary.failed > 0 ? 'destructive' : 'success'}
             >
               {summary.failed > 0 ? (
                 <TriangleAlert aria-hidden="true" />
@@ -133,7 +134,7 @@ export function EntraBulkCreateDialog({
             </Alert>
           ) : (
             <>
-              <Alert feedbackScope="form">
+              <Alert variant="warning" feedbackScope="form">
                 <TriangleAlert aria-hidden="true" />
                 <div>
                   <AlertTitle>{t('users.entraSync.bulk.warnTitle')}</AlertTitle>
@@ -176,10 +177,10 @@ export function EntraBulkCreateDialog({
                       <StatusBadge tone={outcome.ok ? 'success' : 'destructive'}>
                         {t(outcome.ok ? 'users.entraSync.bulk.created' : 'users.entraSync.bulk.failed')}
                       </StatusBadge>
-                      <span className="nwl-mono text-xs">{outcome.username}</span>
+                      <span className="font-medium">{outcome.username}</span>
                       <span className="text-muted-foreground">· {outcome.upn}</span>
                       {outcome.ok ? null : (
-                        <span className="w-full text-xs text-destructive">{outcome.error}</span>
+                        <span className="w-full text-caption text-destructive">{outcome.error}</span>
                       )}
                     </li>
                   ))
@@ -196,7 +197,7 @@ export function EntraBulkCreateDialog({
                       )}
                     >
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 sm:self-center">
-                        <span className="font-semibold text-ink">{candidate.values.username}</span>
+                        <span className="font-medium text-ink">{candidate.values.username}</span>
                         <span className="text-muted-foreground">
                           · {candidate.upn}
                           {candidate.displayName ? ` · ${candidate.displayName}` : ''}
@@ -264,15 +265,14 @@ export function EntraBulkCreateDialog({
               </AlertDescription>
             </Alert>
           ) : null}
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="shrink-0 flex-row flex-wrap justify-end border-t border-border bg-muted/30 px-4 py-3">
+        <DialogFooter>
           <Button
             type="button"
-            variant={done ? 'default' : 'ghost'}
+            variant={done ? 'default' : 'outline'}
             onClick={onClose}
             disabled={running}
-            className="min-h-11"
           >
             {t(done ? 'common.close' : 'common.cancel')}
           </Button>
@@ -281,11 +281,8 @@ export function EntraBulkCreateDialog({
               type="button"
               onClick={() => void run()}
               disabled={running || !canSubmitBulk(plan, { roleCode })}
-              className="min-h-11 gap-2"
             >
-              {running ? (
-                <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-              ) : null}
+              {running ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
               {running
                 ? t('users.entraSync.bulk.running', { done: progress, total: creatable.length })
                 : t('users.entraSync.bulk.confirm', { count: creatable.length })}

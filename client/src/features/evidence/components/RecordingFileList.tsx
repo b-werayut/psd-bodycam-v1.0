@@ -30,9 +30,9 @@ export function RecordingFileList({ state, needsDate = false, activeKey, workOrd
   return (
     <section aria-labelledby="evidence-files-title" className="evidence-file-panel flex min-h-0 min-w-0 flex-col gap-2">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 id="evidence-files-title" className="text-sm font-semibold text-ink">{t('evidence.segments.title')}</h2>
+        <h2 id="evidence-files-title" className="text-control font-semibold text-ink">{t('evidence.segments.title')}</h2>
         {state.kind === 'ready' ? (
-          <span className="text-caption text-muted-foreground">{t('evidence.segments.count', { count: files.length })}</span>
+          <span className="text-caption tabular-nums text-muted-foreground">{t('evidence.segments.count', { count: files.length })}</span>
         ) : null}
       </header>
       {state.kind === 'idle' ? (
@@ -45,7 +45,7 @@ export function RecordingFileList({ state, needsDate = false, activeKey, workOrd
           <div>
             <p className="font-medium">{t('evidence.error.search')}</p>
             <AlertDescription>{state.message}</AlertDescription>
-            <Button type="button" variant="outline" size="sm" className="mt-3 min-h-11" onClick={onRetry}>{t('evidence.error.retry')}</Button>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>{t('evidence.error.retry')}</Button>
           </div>
         </Alert>
       ) : files.length === 0 ? (
@@ -56,32 +56,32 @@ export function RecordingFileList({ state, needsDate = false, activeKey, workOrd
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul aria-label={t('evidence.segments.title')} tabIndex={0} className="evidence-file-list min-h-0 border-t border-border lg:overflow-y-auto focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring">
+        <ul aria-label={t('evidence.segments.title')} tabIndex={0} className="evidence-file-list -mx-4 min-h-0 border-t border-border lg:overflow-y-auto focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring">
           {files.map((file, index) => {
             const key = `${file.startAt}|${file.endAt}`;
             const orders = workOrders ? segmentWorkOrders(file, workOrders) : null;
             return (
-              <li key={key} className={cn('flex min-w-0 flex-col border-b border-l-[3px] border-b-border', activeKey === key ? 'border-l-primary bg-accent' : 'border-l-transparent')}>
+              <li key={key} className={cn('flex min-w-0 flex-col border-b border-border transition-colors last:border-b-0 motion-reduce:transition-none', activeKey === key ? 'bg-accent' : 'hover:bg-surface-hover')}>
                 <button type="button" aria-pressed={activeKey === key} onClick={() => onSelect(file)}
                   aria-label={t('evidence.segment.select', { range: recordingClock(file, language, { includeDate: true }) })}
                   aria-describedby={orders ? `evidence-segment-jobs-${index}` : undefined}
-                  className="flex w-full min-w-0 items-start justify-between gap-2 px-2.5 pb-1 pt-2.5 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none">
+                  className={cn('flex w-full min-w-0 items-start justify-between gap-2 px-4 pt-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', orders ? 'pb-0.5' : 'pb-2.5')}>
                   <RecordingInterval range={file} durationSeconds={file.durationSeconds} />
                   {activeKey === key
                     ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-link" />
                     : null}
                 </button>
                 {orders ? (
-                  <div id={`evidence-segment-jobs-${index}`} className="mx-2.5 flex min-w-0 flex-col gap-1 pb-2">
+                  <div id={`evidence-segment-jobs-${index}`} className="flex min-w-0 flex-col gap-1 px-4 pb-2.5">
                     {orders.length ? orders.map((order) => (
                         <Button key={order.id} type="button" variant={selectedWorkOrderId === order.id ? 'secondary' : 'ghost'}
                           aria-label={t('evidence.workOrder.selectPeriod', { no: order.workOrderNo, range: recordingClock(order, language, { includeDate: true }) })}
                           aria-pressed={selectedWorkOrderId === order.id} onClick={() => onSelectWorkOrder(order.id)}
                           title={`${order.title.trim() || t('evidence.workOrder.untitled')} · ${formatDateTime(order.startAt, language, { seconds: true })} – ${formatDateTime(order.endAt, language, { seconds: true })}`}
-                          className="h-auto min-h-11 w-full items-start justify-start whitespace-normal px-1.5 py-1.5 text-left font-normal">
-                          <ClipboardList aria-hidden="true" className="mt-0.5 size-3.5 text-primary" />
-                          <span className="flex min-w-0 flex-col gap-0.5 text-caption">
-                            <span className="font-semibold text-link [overflow-wrap:anywhere]">{order.workOrderNo}</span>
+                          className="-mx-2 h-auto w-[calc(100%+1rem)] items-start justify-start whitespace-normal px-2 py-1.5 text-left font-normal">
+                          <ClipboardList aria-hidden="true" className="mt-px size-4 text-muted-foreground" />
+                          <span className="flex min-w-0 flex-1 flex-wrap gap-x-2 text-caption">
+                            <span className="font-medium text-link [overflow-wrap:anywhere]">{order.workOrderNo}</span>
                             <span className="tabular-nums text-muted-foreground">{recordingClock(order, language)}</span>
                           </span>
                         </Button>

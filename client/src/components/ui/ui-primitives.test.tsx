@@ -37,7 +37,7 @@ describe('ui primitives', () => {
         <a href="/work-orders">ใบงาน</a>
       </Button>,
     );
-    expect(screen.getByRole('link', { name: 'ใบงาน' })).toHaveClass('text-primary');
+    expect(screen.getByRole('link', { name: 'ใบงาน' })).toHaveClass('text-link');
   });
 
   it('renders a card footer and a table footer', () => {

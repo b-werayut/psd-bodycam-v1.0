@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Clock3, Eye, Route, Search, Video } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Eye, Route, Video } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import {
@@ -12,7 +12,7 @@ import {
   StatusBadge,
   ToolButton,
 } from '@/components/command-center';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select } from '@/components/ui/select';
 import {
   Table,
@@ -30,7 +30,6 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { deviceIdSchema } from '@/lib/deviceIdentity';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
-import { formatTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { useAppNavigate } from '@/lib/useAppNavigate';
 import { WorkOrderCameraList } from './WorkOrderCameraList';
@@ -38,7 +37,7 @@ import { WorkOrderDetailDialog } from './WorkOrderDetailDialog';
 import { workOrdersApi, workOrderCameraStatusSchema, workOrderStatusSchema, type WorkOrderRow, type WorkOrderStatus } from './workOrders.api';
 import { CAMERA_STATUS_FALLBACK_MS, useWorkOrderLiveRefresh } from './useWorkOrderLiveRefresh';
 import { useWorkOrderLiveWatch } from './useWorkOrderLiveWatch';
-import { routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
+import { keepDateWithTime, routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
 
 const PAGE_SIZE = 20;
 
@@ -53,6 +52,14 @@ const TABS: { value: string; labelKey: TranslationKey }[] = [
 function parseStatus(value: string | null): WorkOrderStatus | undefined {
   const parsed = workOrderStatusSchema.safeParse(Number(value));
   return parsed.success && String(parsed.data) === value ? parsed.data : undefined;
+}
+
+function Reference({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="block">
+      {label} <span className="inline-block max-w-full tabular-nums text-foreground">{children}</span>
+    </span>
+  );
 }
 
 export function WorkOrdersPage() {
@@ -148,12 +155,6 @@ export function WorkOrdersPage() {
     if (beyondLastPage) setPageState({ key: filterKey, page: pageCount });
   }, [beyondLastPage, filterKey, pageCount]);
 
-  const fetchedAt = rows
-    .flatMap((r) => r.cameras.map((c) => c.platformStatusFetchedAt))
-    .filter((v): v is string => Boolean(v))
-    .sort()
-    .pop();
-
   const asyncCopy = {
     loadingLabel: t('common.loading'),
     emptyTitle: t('workOrders.empty'),
@@ -169,20 +170,13 @@ export function WorkOrdersPage() {
       label={t('workOrders.toolbar')}
       className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_13rem] xl:grid-cols-[minmax(0,1fr)_13rem_auto]"
     >
-      <div className="relative min-w-0 xl:max-w-sm">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('workOrders.search')}
-          placeholder={t('workOrders.searchPlaceholder')}
-          className="min-h-11 pl-9"
-        />
-      </div>
+      <SearchInput
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={t('workOrders.search')}
+        placeholder={t('workOrders.searchPlaceholder')}
+        wrapperClassName="xl:max-w-sm"
+      />
       <div className="min-w-0">
         <Select
           aria-label={t('workOrders.cameraStatus')}
@@ -208,9 +202,9 @@ export function WorkOrdersPage() {
         onValueChange={setStatus}
         className="min-w-0 sm:col-span-2 xl:col-span-1"
       >
-        <TabsList aria-label={t('workOrders.tabs')} className="flex flex-wrap">
+        <TabsList wrap aria-label={t('workOrders.tabs')}>
           {TABS.map((tab) => (
-            <TabsTrigger key={tab.value || 'all'} value={tab.value} className="flex-auto">
+            <TabsTrigger key={tab.value || 'all'} value={tab.value}>
               {t(tab.labelKey)}
             </TabsTrigger>
           ))}
@@ -220,21 +214,14 @@ export function WorkOrdersPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
-      <PageHeader
-        title={t('workOrders.title')}
-        description={t('workOrders.description')}
-        actions={fetchedAt ? (
-          <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted-foreground">
-            <Clock3 aria-hidden="true" className="size-4" />
-            {t('workOrders.camera.fetchedAt', { time: formatTime(fetchedAt, language) })}
-          </span>
-        ) : null}
-      />
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
+      <PageHeader title={t('workOrders.title')} description={t('workOrders.description')} />
 
       <DataTableFrame
         stickyEnd
+        scrollKey={`${filterKey}|${page}`}
         toolbar={toolbar}
+        viewportClassName="[@media(pointer:fine)_and_(min-width:80rem)]:max-h-[clamp(22rem,calc(100dvh-17.75rem),58rem)]"
         label={t('workOrders.tableCaption')}
         footer={
           <>
@@ -260,17 +247,17 @@ export function WorkOrdersPage() {
         ) : rows.length === 0 ? (
           <AsyncState state={filtered ? 'filtered-empty' : 'empty'} {...asyncCopy} />
         ) : (
-          <Table className="max-xl:block xl:table-fixed [&_td]:align-top [&_td]:[overflow-wrap:anywhere] max-xl:[&_td]:h-auto max-xl:[&_td]:p-0 max-sm:[&_td.border-t]:pt-2 xl:[&_td]:px-3 xl:[&_td]:py-2 xl:[&_th]:px-3">
+          <Table className="max-xl:block xl:table-fixed [&_td]:align-top [&_td]:[overflow-wrap:anywhere] max-xl:[&_td]:h-auto max-xl:[&_td]:p-0 xl:[&_td]:px-3 xl:[&_td]:py-2 xl:[&_th]:px-3">
             <TableCaption className="sr-only">{t('workOrders.tableCaption')}</TableCaption>
-            <TableHeader className="max-xl:sr-only [&_th]:bg-muted">
+            <TableHeader className="max-xl:sr-only">
               <TableRow>
-                <TableHead className="w-[18%]">{t('workOrders.column.workOrder')}</TableHead>
-                <TableHead className="w-[14%]">{t('workOrders.column.refs')}</TableHead>
-                <TableHead className="w-[13%]">{t('workOrders.column.status')}</TableHead>
-                <TableHead className="w-[16%]">{t('workOrders.column.window')}</TableHead>
+                <TableHead className="w-[17%] min-[1400px]:w-[18%]">{t('workOrders.column.workOrder')}</TableHead>
+                <TableHead className="w-[12%] min-[1400px]:w-[11.5rem]">{t('workOrders.column.refs')}</TableHead>
+                <TableHead className="w-[13%] min-[1400px]:w-[12%]">{t('workOrders.column.status')}</TableHead>
+                <TableHead className="w-[15.5%] min-[1400px]:w-[14%]">{t('workOrders.column.window')}</TableHead>
                 <TableHead>{t('workOrders.column.team')}</TableHead>
-                <TableHead className="w-[12%]">{t('workOrders.column.cameras')}</TableHead>
-                <TableHead className="sticky right-0 z-20 w-36 whitespace-nowrap bg-muted text-right [@media(pointer:coarse)]:w-44">
+                <TableHead className="w-[15%]">{t('workOrders.column.cameras')}</TableHead>
+                <TableHead className="sticky right-0 z-10 w-[8.25rem] whitespace-nowrap text-right [@media(pointer:coarse)]:w-44">
                   {t('workOrders.column.tools')}
                 </TableHead>
               </TableRow>
@@ -283,56 +270,50 @@ export function WorkOrdersPage() {
                 return (
                   <TableRow
                     key={row.id}
-                    className="group max-xl:grid max-xl:grid-cols-[minmax(0,1fr)_auto] max-xl:gap-x-2 max-xl:gap-y-1.5 max-xl:p-3 sm:max-xl:grid-cols-[minmax(0,1fr)_auto_23%_auto] sm:max-xl:gap-x-4 sm:max-xl:px-4"
+                    className="group max-xl:grid max-xl:grid-cols-[minmax(0,1fr)_auto_auto] max-xl:gap-x-2 max-xl:gap-y-1.5 max-xl:p-3 sm:max-xl:grid-cols-[minmax(0,1fr)_auto_23%_6.5rem] sm:max-xl:gap-x-4 sm:max-xl:px-4 sm:max-xl:[@media(pointer:coarse)]:grid-cols-[minmax(0,1fr)_auto_23%_8.75rem]"
                   >
-                    <TableCell className="text-sm">
+                    <TableCell className="text-control max-sm:col-span-2">
                       <button
                         type="button"
                         aria-haspopup="dialog"
                         onClick={(event) => openDetail(row, event.currentTarget)}
                         aria-label={t('workOrders.openRow', { no: row.workOrderNo })}
-                        className="work-order-id rounded-sm text-left text-control font-semibold text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="work-order-id relative rounded-sm text-left after:absolute after:inset-x-0 after:-inset-y-0.5 [@media(pointer:coarse)]:after:-inset-y-3 text-control font-semibold text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {row.workOrderNo}
                       </button>
-                      <span className="mt-1 block text-sm font-medium">{row.title}</span>
+                      <span className="mt-0.5 block">{row.title}</span>
                     </TableCell>
-                    <TableCell className="text-xs leading-5 text-muted-foreground max-xl:col-span-2 max-xl:flex max-xl:flex-wrap max-xl:gap-x-3">
+                    <TableCell className="text-xs leading-5 text-muted-foreground max-xl:col-span-2 max-xl:flex max-xl:flex-wrap max-xl:gap-x-3 max-sm:col-span-3">
                       {row.booking.externalJobNo ? (
-                        <span className="block">
-                          {t('workOrders.bookingNo', { no: row.booking.externalJobNo })}
-                        </span>
+                        <Reference label={t('workOrders.bookingNo')}>{row.booking.externalJobNo}</Reference>
                       ) : null}
-                      {row.booking.doNo ? (
-                        <span className="block">{t('workOrders.doNo', { no: row.booking.doNo })}</span>
-                      ) : null}
-                      {row.booking.shNo ? (
-                        <span className="block">{t('workOrders.shNo', { no: row.booking.shNo })}</span>
-                      ) : null}
+                      {row.booking.doNo ? <Reference label={t('workOrders.doNo')}>{row.booking.doNo}</Reference> : null}
+                      {row.booking.shNo ? <Reference label={t('workOrders.shNo')}>{row.booking.shNo}</Reference> : null}
                     </TableCell>
-                    <TableCell className="max-xl:col-start-2 max-xl:row-start-1">
+                    <TableCell className="max-xl:col-start-2 max-xl:row-start-1 max-sm:col-start-3">
                       <div className="flex flex-col items-start gap-1 max-xl:items-end">
-                        <StatusBadge tone={view.tone} className="rounded-md px-2 py-1 data-[tone=success]:bg-success/10 data-[tone=neutral]:bg-muted data-[tone=info]:bg-info/10 data-[tone=destructive]:bg-destructive/10">{t(view.labelKey)}</StatusBadge>
+                        <StatusBadge tone={view.tone}>{t(view.labelKey)}</StatusBadge>
                         {row.needsReview ? (
                           <StatusBadge tone="warning">{t('workOrders.needsReview')}</StatusBadge>
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="text-pretty text-control max-xl:col-span-2 max-xl:text-caption">{t(window.key, window.params)}</TableCell>
-                    <TableCell className="text-sm max-xl:col-span-2 max-xl:flex max-xl:flex-wrap max-xl:items-baseline max-xl:gap-x-2">
+                    <TableCell className="text-pretty text-control max-xl:col-span-2 max-xl:text-caption max-sm:col-span-3">{keepDateWithTime(t(window.key, window.params))}</TableCell>
+                    <TableCell className="text-control max-xl:col-span-2 max-xl:flex max-xl:flex-wrap max-xl:items-baseline max-xl:gap-x-2 max-sm:col-span-3">
                       {row.team?.name ?? (
                         <span className="text-muted-foreground">{t('workOrders.noTeam')}</span>
                       )}
                       {row.leader ? (
-                        <span className="block text-xs text-muted-foreground">
+                        <span className="block text-caption text-muted-foreground">
                           {t('workOrders.leader', { name: row.leader.name })}
                         </span>
                       ) : null}
                     </TableCell>
-                    <TableCell className="max-sm:border-t max-sm:border-border sm:max-xl:row-span-4 sm:max-xl:row-start-1 sm:max-xl:col-start-3">
+                    <TableCell className="max-sm:mt-1 sm:max-xl:row-span-4 sm:max-xl:row-start-1 sm:max-xl:col-start-3">
                       <WorkOrderCameraList cameras={row.cameras} />
                     </TableCell>
-                    <TableCell className="sticky right-0 z-10 whitespace-nowrap text-right transition-colors motion-reduce:transition-none max-xl:static max-sm:border-t max-sm:border-border sm:max-xl:row-span-4 sm:max-xl:row-start-1 sm:max-xl:col-start-4 xl:bg-card xl:group-hover:bg-muted">
+                    <TableCell className="sticky right-0 z-10 whitespace-nowrap text-right transition-colors motion-reduce:transition-none max-xl:static max-sm:col-span-2 max-sm:mt-1 sm:max-xl:row-span-4 sm:max-xl:row-start-1 sm:max-xl:col-start-4 xl:bg-card xl:group-focus-within:bg-surface-hover xl:group-hover:bg-surface-hover">
                       <div className="flex items-start justify-end gap-1">
                         {canWatchLive && row.cameras.length > 0 ? (
                           <div className="flex flex-col gap-1">
@@ -343,11 +324,11 @@ export function WorkOrdersPage() {
                                 key={camera.deviceRef}
                                 type="button"
                                 tone="view"
-                                className="disabled:text-muted-foreground [@media(pointer:fine)]:my-1"
+                                className="[@media(pointer:fine)]:my-1.5"
                                 aria-haspopup="dialog"
                                 aria-label={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
-                                title={t('workOrders.camera.watch', { camera: camera.deviceCode ?? camera.deviceRef })}
                                 disabled={!watchable}
+                                disabledReason={t('workOrders.camera.watchUnavailable')}
                                 onClick={watchable ? (event) => onWatch(watchable, event.currentTarget, row) : undefined}
                               >
                                 <Video aria-hidden="true" />
@@ -356,20 +337,17 @@ export function WorkOrdersPage() {
                           </div>
                         ) : null}
                         {routeHistory ? (
-                          <ToolButton type="button" tone="view" className="disabled:text-muted-foreground [@media(pointer:fine)]:mt-1"
+                          <ToolButton type="button" tone="view" className="[@media(pointer:fine)]:mt-1.5"
                             aria-label={t('workOrders.routeHistory', { no: row.workOrderNo })}
-                            title={'target' in routeHistory
-                              ? t('workOrders.routeHistory', { no: row.workOrderNo })
-                              : t(routeHistory.blockedKey)}
                             disabled={!('target' in routeHistory) || routingId === row.id}
+                            disabledReason={'target' in routeHistory ? undefined : t(routeHistory.blockedKey)}
                             aria-busy={routingId === row.id || undefined}
                             onClick={() => void openRouteHistory(row)}>
                             <Route aria-hidden="true" />
                           </ToolButton>
                         ) : null}
-                        <ToolButton type="button" tone="view" aria-haspopup="dialog" className="[@media(pointer:fine)]:mt-1"
+                        <ToolButton type="button" tone="view" aria-haspopup="dialog" className="[@media(pointer:fine)]:mt-1.5"
                           aria-label={t('workOrders.viewDetail', { no: row.workOrderNo })}
-                          title={t('workOrders.viewDetail', { no: row.workOrderNo })}
                           onClick={(event) => openDetail(row, event.currentTarget)}>
                           <Eye aria-hidden="true" />
                         </ToolButton>

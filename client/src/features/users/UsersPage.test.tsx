@@ -8,6 +8,7 @@ import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { formatDateTime } from '@/lib/time';
 import { deferred } from '@/test/deferred';
+import { watchTableScroll } from '@/test/tableScroll';
 import { UsersPage } from './UsersPage';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { UserQuery, UserRow } from './users.api';
@@ -189,6 +190,7 @@ describe('UsersPage', () => {
     ]);
     expect(within(screen.getByText('field1').closest('tr')!).getByText('0812345678')).toBeInTheDocument();
     expect(screen.getByText(t('users.summary', { shown: 2, total: 120 }))).toBeInTheDocument();
+    const toFirstRow = watchTableScroll(screen.getByRole('table'));
 
     await userEvent.click(
       screen.getByRole('button', {
@@ -200,6 +202,7 @@ describe('UsersPage', () => {
         params: { page: 2, pageSize: 50 },
       }),
     );
+    expect(toFirstRow).toHaveBeenCalledExactlyOnceWith({ top: 0 });
   });
 
   it('goes back to the last page with accounts when the open page has become empty', async () => {
@@ -846,6 +849,34 @@ describe('UsersPage mobile access', () => {
     expect(await within(dialog).findByText(t('users.devices.empty'))).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: t('common.close') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('lists the everyday tools first and the ones that cut access last, apart from each other', async () => {
+    signIn(['users:read', 'users:manage']);
+    mockUsers([{ ...leader, availableActions: [...leader.availableActions, 'manage-devices' as const] }, row({})]);
+    renderUsersPage();
+    const openMenuOf = async (name: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: t('users.moreActions', { name }) }));
+      const menu = await screen.findByRole('menu');
+      return Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]'), (item) =>
+        item.getAttribute('role') === 'separator' ? '—' : item.getAttribute('aria-label') ?? item.textContent);
+    };
+
+    expect(await openMenuOf('lead1')).toEqual([
+      t('users.devices.menu', { name: 'lead1' }),
+      t('users.unlockSelfService', { name: 'lead1' }),
+      '—',
+      t('users.suspendUser', { name: 'lead1' }),
+      t('users.resetAccess', { name: 'lead1' }),
+      t('users.deleteUser', { name: 'lead1' }),
+    ]);
+    await userEvent.keyboard('{Escape}');
+    expect(await openMenuOf('field1')).toEqual([
+      '—',
+      t('users.suspendUser', { name: 'field1' }),
+      t('users.deleteUser', { name: 'field1' }),
+    ]);
+    expect(screen.getByRole('separator')).toHaveClass('first:hidden', 'last:hidden');
   });
 
   it('unlocks self-service from the row menu', async () => {

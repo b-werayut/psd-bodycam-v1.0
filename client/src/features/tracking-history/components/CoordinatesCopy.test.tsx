@@ -15,7 +15,7 @@ describe('CoordinatesCopy', () => {
     renderWithProviders(<CoordinatesCopy lat={13.7563309} lng={100.5017651} label="จุดเริ่ม" />);
     expect(screen.getByText('13.756331, 100.501765')).toBeInTheDocument();
     const copy = screen.getByRole('button', { name: 'คัดลอกพิกัด จุดเริ่ม' });
-    expect(copy).toHaveAttribute('title', 'คัดลอกพิกัด');
+    expect(copy).toHaveAttribute('data-tooltip', 'คัดลอกพิกัด');
     await userEvent.click(copy);
     expect(writeText).toHaveBeenCalledExactlyOnceWith('13.756331, 100.501765');
     expect(await screen.findByText('คัดลอกพิกัดแล้ว')).toBeInTheDocument();

@@ -138,6 +138,18 @@ describe('AppLayout', () => {
     useAuthStore.setState({ accessToken: 'token', user: operator, notice: null });
   });
 
+  it('says above every page that the device has no network', async () => {
+    render(<AppLayoutHarness />);
+    await screen.findByText('Dashboard content');
+    const network = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => window.dispatchEvent(new Event('offline')));
+    const notice = screen.getByText(t('app.connection.offline.title'));
+    expect(notice.compareDocumentPosition(screen.getByRole('main'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    network.mockRestore();
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(screen.queryByText(t('app.connection.offline.title'))).toBeNull();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     useAuthStore.setState({ accessToken: null, user: null, notice: null });
@@ -265,7 +277,7 @@ describe('AppLayout', () => {
     const menu = screen.getByRole('menu');
     expect(within(menu).getByText('สมชาย ใจดี')).toBeInTheDocument();
     expect(within(menu).getByText('ผู้ปฏิบัติงาน')).toBeInTheDocument();
-    const identity = within(menu).getByText('สมชาย ใจดี').parentElement?.parentElement;
+    const identity = within(menu).getByText('สมชาย ใจดี').parentElement;
     expect(identity?.children).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /การแจ้งเตือน/ })).toBeNull();
   });
@@ -393,6 +405,16 @@ describe('AppLayout', () => {
     expect(screen.getByText('Tracking content')).toBeInTheDocument();
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
     expect(main).toHaveFocus();
+  });
+
+  it('contains hidden headings and live regions so the page never scrolls behind the frame', () => {
+    render(<AppLayoutHarness />);
+    expect(screen.getByRole('main')).toHaveClass('relative', 'overflow-y-auto');
+  });
+
+  it('gives a page the whole height of the content area, so it can fill the window', () => {
+    render(<AppLayoutHarness />);
+    expect(screen.getByRole('main').firstElementChild).toHaveClass('flex', 'min-h-full', 'flex-col');
   });
 
   it('renders full-bleed routes edge to edge', () => {

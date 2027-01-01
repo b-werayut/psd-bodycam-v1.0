@@ -1,7 +1,6 @@
-import { AlertCircle, Inbox, SearchX } from 'lucide-react';
+import { AlertCircle, Inbox, RotateCw, SearchX } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Empty,
@@ -28,6 +27,7 @@ interface AsyncStateProps {
   errorDescription?: string;
   retryLabel: string;
   onRetry?: () => void;
+  framed?: boolean;
   className?: string;
 }
 
@@ -45,38 +45,34 @@ export function AsyncState({
   errorDescription,
   retryLabel,
   onRetry,
+  framed = false,
   className,
 }: AsyncStateProps) {
+  const surface = cn(framed && 'rounded-xl border border-border bg-card', className);
+
   if (state === 'loading') {
-    return <LoadingSkeleton loadingLabel={loadingLabel} variant={loadingVariant} className={className} />;
+    return <LoadingSkeleton loadingLabel={loadingLabel} variant={loadingVariant} className={surface} />;
   }
 
   if (state === 'error') {
     return (
-      <Alert
-        variant="destructive"
-        feedbackScope="page"
-        className={cn('rounded-xl border-destructive/40 bg-destructive/5 [&_h5]:font-semibold [&_h5]:leading-5 [&>svg]:size-5', className)}
-      >
-        <AlertCircle aria-hidden="true" />
-        <div>
-          <AlertTitle>{errorTitle}</AlertTitle>
-          {errorDescription ? (
-            <AlertDescription>{errorDescription}</AlertDescription>
-          ) : null}
-          {onRetry ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-3 text-foreground"
-              onClick={onRetry}
-            >
+      <Empty role="alert" data-feedback-scope="page" className={cn('min-h-48 md:p-8', surface)}>
+        <EmptyHeader>
+          <EmptyMedia variant="danger">
+            <AlertCircle aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>{errorTitle}</EmptyTitle>
+          {errorDescription ? <EmptyDescription>{errorDescription}</EmptyDescription> : null}
+        </EmptyHeader>
+        {onRetry ? (
+          <EmptyContent>
+            <Button type="button" variant="outline" onClick={onRetry}>
+              <RotateCw aria-hidden="true" />
               {retryLabel}
             </Button>
-          ) : null}
-        </div>
-      </Alert>
+          </EmptyContent>
+        ) : null}
+      </Empty>
     );
   }
 
@@ -90,13 +86,13 @@ export function AsyncState({
     <Empty
       role="status"
       aria-label={title}
-      className={cn('min-h-48 gap-4 md:p-8', className)}
+      className={cn('min-h-48 md:p-8', surface)}
     >
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Icon aria-hidden="true" />
         </EmptyMedia>
-        <EmptyTitle className="font-semibold text-ink">{title}</EmptyTitle>
+        <EmptyTitle>{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}

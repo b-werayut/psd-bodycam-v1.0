@@ -34,13 +34,14 @@ function AlertBellButton() {
           variant="ghost"
           size="icon"
           aria-label={label}
-          className="relative size-10 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [@media(pointer:coarse)]:size-11"
+          data-tooltip={undefined}
+          className="relative data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
         >
-          <Bell aria-hidden="true" className="size-[18px]" strokeWidth={1.5} />
+          <Bell aria-hidden="true" className="size-[18px]" />
           {count > 0 ? (
             <span
               aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none tabular-nums text-destructive-foreground ring-2 ring-card"
+              className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-caption font-medium leading-none tabular-nums text-destructive-foreground ring-2 ring-card"
             >
               {count > BADGE_CAP ? `${BADGE_CAP}+` : count}
             </span>

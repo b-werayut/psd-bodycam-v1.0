@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Search, Video } from 'lucide-react';
+import { RefreshCw, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -15,7 +15,7 @@ import {
 import { DeviceStateBadge } from '@/components/status/DeviceStateBadge';
 import { actionToast } from '@/components/ui/action-toast';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import {
   Table,
   TableBody,
@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TabCount, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
 import { positionAge } from '@/features/tracking/positionAge';
 import { WorkOrderLiveCameraLocation } from '@/features/work-orders/WorkOrderLiveCameraLocation';
@@ -240,7 +240,7 @@ export function DevicesPage() {
       searching || tab === 'all' ? t('devices.searchEmpty', { q: search.trim() }) : t(TAB_EMPTY[tab]),
     filteredEmptyDescription: t(searching ? 'devices.searchEmptyHint' : 'devices.tabEmptyHint'),
     filteredEmptyAction: searching ? (
-      <Button type="button" variant="outline" className="min-h-11" onClick={clearSearch}>
+      <Button type="button" variant="outline" onClick={clearSearch}>
         {t('devices.clearSearch')}
       </Button>
     ) : undefined,
@@ -251,36 +251,19 @@ export function DevicesPage() {
 
   const toolbar = (
     <DataToolbar className="device-toolbar" label={t('devices.toolbar')}>
-      <div className="relative min-w-0">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('devices.search')}
-          placeholder={t('devices.searchPlaceholder')}
-          className="min-h-11 pl-9"
-        />
-      </div>
+      <SearchInput
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={t('devices.search')}
+        placeholder={t('devices.searchPlaceholder')}
+      />
       <Tabs value={tab} onValueChange={chooseTab} className="min-w-0">
-        <TabsList className="device-filters" aria-label={t('devices.tabs')}>
+        <TabsList wrap aria-label={t('devices.tabs')}>
           {tabs.map((item) => (
-            <TabsTrigger key={item} value={item} className="group gap-1.5">
+            <TabsTrigger key={item} value={item}>
               <span>{t(TAB_LABEL[item])}</span>{' '}
               {query.data ? (
-                <span
-                  className={cn(
-                    'min-w-5 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums',
-                    item === 'missing'
-                      ? 'bg-warning/15 text-warning-foreground'
-                      : 'bg-card/60 text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink',
-                  )}
-                >
-                  {counts[item]}
-                </span>
+                <TabCount tone={item === 'missing' ? 'warning' : 'neutral'}>{counts[item]}</TabCount>
               ) : null}
             </TabsTrigger>
           ))}
@@ -290,7 +273,7 @@ export function DevicesPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
       <PageHeader
         title={t('devices.title')}
         description={t('devices.description')}
@@ -303,9 +286,9 @@ export function DevicesPage() {
               onClick={() => {
                 if (!sync.isPending) sync.mutate({ auto: false });
               }}
-              className="min-h-11 gap-2 aria-disabled:cursor-progress"
+              className="aria-disabled:cursor-progress"
             >
-              <RefreshCw aria-hidden="true" className={cn('size-4', sync.isPending && 'motion-safe:animate-spin')} />
+              <RefreshCw aria-hidden="true" className={cn(sync.isPending && 'motion-safe:animate-spin')} />
               {t(sync.isPending ? 'devices.sync.running' : 'devices.sync.button')}
             </Button>
           ) : undefined
@@ -316,8 +299,9 @@ export function DevicesPage() {
 
       <DataTableFrame
         className="device-directory"
+        scrollKey={`${filterKey}|${currentPage}`}
         toolbar={toolbar}
-        viewportClassName="[@media(pointer:fine)_and_(min-width:80rem)]:max-h-[clamp(22rem,calc(100dvh-17rem),58rem)]"
+        viewportClassName="[@media(pointer:fine)_and_(min-width:80rem)]:max-h-[clamp(22rem,calc(100dvh-17.75rem),58rem)]"
         label={t('devices.tableCaption')}
         footer={
           query.data ? (
@@ -346,7 +330,7 @@ export function DevicesPage() {
         ) : (
           <Table className="device-table table-fixed">
             <TableCaption className="sr-only">{t('devices.tableCaption')}</TableCaption>
-            <TableHeader className="[&_th]:bg-muted">
+            <TableHeader>
               <TableRow>
                 <TableHead className="device-code">{t('devices.column.code')}</TableHead>
                 <TableHead className="device-name">{t('devices.column.name')}</TableHead>
@@ -416,11 +400,11 @@ function DeviceTableRow({
     <TableRow>
       <TableCell className="device-code">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="device-id nwl-mono text-control font-medium">{row.deviceCode}</span>
+          <span className="device-id nwl-mono">{row.deviceCode}</span>
           {lifecycle ? <StatusBadge tone={lifecycle.tone}>{t(lifecycle.key)}</StatusBadge> : null}
         </div>
         {row.vendorDeviceId !== row.deviceCode ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground">
+          <span className="block text-caption text-muted-foreground">
             {t('devices.vendorId', { id: row.vendorDeviceId })}
           </span>
         ) : null}
@@ -431,12 +415,12 @@ function DeviceTableRow({
       <TableCell className="device-status">
         <DeviceStateBadge state={row.platformState} />
         {noteAge ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground">
+          <span className="mt-0.5 block text-caption text-muted-foreground">
             {t('devices.checkedAt', { age: t(noteAge.key, { n: noteAge.n }) })}
           </span>
         ) : null}
         {note?.kind === 'fallback' ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground">{t('devices.statusFallback')}</span>
+          <span className="mt-0.5 block text-caption text-muted-foreground">{t('devices.statusFallback')}</span>
         ) : null}
       </TableCell>
       {showDss ? (
@@ -444,7 +428,7 @@ function DeviceTableRow({
           {row.vendorMissingSince ? (
             <>
               <span className="font-medium text-warning-foreground">{t('devices.dss.missing')}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
+              <span className="block text-caption text-muted-foreground">
                 {t('devices.dss.since', { time: formatDateTime(row.vendorMissingSince, language) })}
               </span>
             </>
@@ -457,7 +441,7 @@ function DeviceTableRow({
         {fix && row.lastFixAt ? (
           <>
             <span className="block">{t(fix.key, { n: fix.n })}</span>
-            <span className="block text-xs text-muted-foreground">{formatDateTime(row.lastFixAt, language)}</span>
+            <span className="block text-caption text-muted-foreground">{formatDateTime(row.lastFixAt, language)}</span>
           </>
         ) : (
           <span className="text-muted-foreground">{t('devices.noGps')}</span>
@@ -467,7 +451,7 @@ function DeviceTableRow({
         {row.model || row.serialNo ? (
           <>
             {row.model ? <span className="block">{row.model}</span> : null}
-            {row.serialNo ? <span className="nwl-mono block text-xs text-muted-foreground">{row.serialNo}</span> : null}
+            {row.serialNo ? <span className="nwl-mono block text-caption text-muted-foreground">{row.serialNo}</span> : null}
           </>
         ) : (
           <span className="text-muted-foreground">—</span>
@@ -479,10 +463,10 @@ function DeviceTableRow({
             type="button"
             variant={blocked ? 'ghost' : 'outline'}
             size="sm"
-            className="gap-1.5 border-border px-2.5 text-xs text-link aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent [@media(pointer:fine)]:min-h-8"
+            className="aria-disabled:cursor-not-allowed aria-disabled:font-normal aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent"
             aria-haspopup={blocked ? undefined : 'dialog'}
             aria-label={watchLabel}
-            title={watchLabel}
+            data-tooltip={blocked ? watchLabel : undefined}
             aria-disabled={blocked ? true : undefined}
             onClick={blocked ? undefined : (event) => onWatch(event.currentTarget)}
           >

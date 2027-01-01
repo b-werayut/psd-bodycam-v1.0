@@ -36,7 +36,7 @@ export function DateTimePicker({ label, value, min, max, onChange, precision = '
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" aria-label={label} {...triggerProps}
-          className="group h-9 min-h-9 min-w-0 w-full justify-start rounded-lg px-3 py-1 text-control font-normal tabular-nums aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-field">
+          className="group h-9 min-h-9 min-w-0 w-full justify-start rounded-lg border-input px-3 py-1 text-control font-normal tabular-nums aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 aria-invalid:focus-visible:ring-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-field">
           <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
           <span className={cn('min-w-0 truncate', !value && 'text-placeholder group-hover:text-muted-foreground')}>
             {value ? wallTimeLabel(value, language, precision) : t('common.dateTime.placeholder')}

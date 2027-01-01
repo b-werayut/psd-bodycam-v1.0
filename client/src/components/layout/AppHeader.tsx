@@ -1,11 +1,4 @@
-import {
-  ChevronDown,
-  KeyRound,
-  LogOut,
-  Menu,
-  Shield,
-  UserRound,
-} from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -52,10 +45,10 @@ function HeaderClock() {
     <time
       role="timer"
       dateTime={now.toISOString()}
-      className="hidden h-10 shrink-0 items-center gap-2 px-2 md:flex"
+      className="mr-1.5 hidden shrink-0 items-baseline gap-2 md:flex"
     >
-      <span className="text-sm font-semibold tabular-nums text-foreground">{time}</span>
-      <span className="text-xs text-muted-foreground">{date}</span>
+      <span className="text-control font-medium tabular-nums text-foreground">{time}</span>
+      <span className="text-caption text-muted-foreground">{date}</span>
     </time>
   );
 }
@@ -79,77 +72,68 @@ export function AppHeader() {
           variant="ghost"
           size="icon"
           aria-label={t('header.openMenu')}
-          className="size-10 shrink-0 lg:hidden [@media(pointer:coarse)]:size-11"
+          data-tooltip={undefined}
+          className="shrink-0 lg:hidden"
         >
-          <Menu data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
+          <Menu aria-hidden="true" className="size-[18px]" />
         </Button>
       </DialogTrigger>
       <Breadcrumb />
       <div className="flex-1" />
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <AlertBell />
+      <div className="flex shrink-0 items-center gap-1">
         <HeaderClock />
-        <LanguageSwitcher />
+        <AlertBell />
         <ThemeToggle />
-        <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border sm:block" />
+        <LanguageSwitcher />
       </div>
+      <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-border sm:block" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={t('header.userMenu', { username: user?.username ?? '' })}
-            className="group flex min-h-10 shrink-0 items-center justify-center gap-2.5 rounded-lg p-1 lg:pl-1.5 lg:pr-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-1 [@media(pointer:coarse)]:min-h-11"
+            className="group flex min-h-10 shrink-0 items-center justify-center gap-2.5 rounded-lg p-1 text-control transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none lg:pr-2 [@media(pointer:coarse)]:min-h-11"
           >
             <Avatar className="size-8 [@media(pointer:coarse)]:size-9">
-              <AvatarFallback className="bg-primary text-sm font-semibold text-primary-foreground">
+              <AvatarFallback className="bg-primary text-control font-medium text-primary-foreground">
                 {initial}
               </AvatarFallback>
             </Avatar>
-            <span className="hidden min-w-0 max-w-[12rem] text-left leading-tight lg:block">
-              <span className="block truncate font-semibold">{displayName}</span>
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+            <span className="hidden min-w-0 max-w-[12rem] text-left lg:block">
+              <span className="block truncate leading-[1.125rem] font-medium">{displayName}</span>
+              <span className="block truncate text-caption leading-4 text-muted-foreground">
                 {emailLine}
               </span>
             </span>
             <ChevronDown
               aria-hidden="true"
-              size={16}
-              strokeWidth={1.5}
-              className="hidden shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 lg:block"
+              className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none lg:block"
             />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="operations-theme w-64 max-w-[calc(100vw-1.5rem)] rounded-xl p-1.5"
+          className="operations-theme w-60 max-w-[calc(100vw-1.5rem)]"
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="flex flex-col gap-2 py-2 font-normal [&_svg]:size-4 [&_svg]:shrink-0">
-              <span className="flex min-w-0 items-center gap-2">
-                <UserRound aria-hidden="true" size={16} strokeWidth={1.5} />
-                <span className="truncate">
-                  {displayName}
-                </span>
-              </span>
-              <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                <Shield aria-hidden="true" size={16} strokeWidth={1.5} />
-                <span className="truncate">{roleName}</span>
-              </span>
+            <DropdownMenuLabel className="flex flex-col py-2 font-normal">
+              <span className="truncate text-control font-semibold text-ink">{displayName}</span>
+              <span className="truncate text-caption text-muted-foreground">{roleName}</span>
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {user?.hasPassword === true ? (
-              <DropdownMenuItem onClick={() => setChangePasswordOpen(true)} className="min-h-11">
-                <KeyRound aria-hidden="true" size={16} strokeWidth={1.5} />
+              <DropdownMenuItem onClick={() => setChangePasswordOpen(true)}>
+                <KeyRound aria-hidden="true" />
                 {t('header.changePassword')}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
               onClick={onLogout}
-              className="min-h-11 text-destructive focus:bg-destructive/10 focus:text-destructive"
+              className="text-destructive focus:bg-destructive-soft focus:text-destructive-ink"
             >
-              <LogOut aria-hidden="true" size={16} strokeWidth={1.5} />
+              <LogOut aria-hidden="true" />
               {t('header.logout')}
             </DropdownMenuItem>
           </DropdownMenuGroup>

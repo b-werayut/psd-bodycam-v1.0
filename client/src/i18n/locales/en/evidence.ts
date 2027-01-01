@@ -1,5 +1,5 @@
 export const evidence = {
-  'evidence.title': 'Playback',
+  'evidence.title': 'Video playback',
   'evidence.controls.title': 'Playback controls',
   'evidence.description': 'Choose a camera and dates within the last 30 days',
   'evidence.collapse': 'Hide filters and recordings',

@@ -1,49 +1,26 @@
 import { CircleHelp, Wifi, WifiOff } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusTint } from '@/components/command-center';
 import { useLanguage } from '@/i18n/useLanguage';
-import { cn } from '@/lib/utils';
 import { deviceStateTone, type DeviceDisplayState } from './deviceStateTone';
 
-const LABEL_KEY = {
-  online: 'tracking.state.online',
-  offline: 'tracking.state.offline',
-  unknown: 'tracking.state.unknown',
+const PRESENTATION = {
+  online: { label: 'tracking.state.online', icon: Wifi },
+  offline: { label: 'tracking.state.offline', icon: WifiOff },
+  unknown: { label: 'tracking.state.unknown', icon: CircleHelp },
 } as const;
 
-const CONNECTIVITY_PRESENTATION = {
-  online: {
-    className: 'border-success/30 bg-success/10 text-success',
-    icon: Wifi,
-  },
-  offline: {
-    className: 'border-destructive/30 bg-destructive/10 text-destructive',
-    icon: WifiOff,
-  },
-  unknown: {
-    className: 'border-border bg-muted text-muted-foreground',
-    icon: CircleHelp,
-  },
-} as const;
-
-export function DeviceStateBadge({ state, className }: { state: DeviceDisplayState; className?: string }) {
+export function DeviceStateBadge({ state, tint, className }: {
+  state: DeviceDisplayState;
+  tint?: StatusTint;
+  className?: string;
+}) {
   const { t } = useLanguage();
-  const presentation = CONNECTIVITY_PRESENTATION[state];
-  const Icon = presentation.icon;
+  const { label, icon } = PRESENTATION[state];
 
   return (
-    <Badge
-      variant="outline"
-      data-connectivity={state}
-      data-tone={deviceStateTone(state)}
-      className={cn(
-        'h-6 shrink-0 gap-1 whitespace-nowrap rounded-md px-2 py-0 text-caption font-medium leading-4 shadow-none',
-        presentation.className,
-        className,
-      )}
-    >
-      <Icon aria-hidden="true" className="size-3 shrink-0" />
-      {t(LABEL_KEY[state])}
-    </Badge>
+    <StatusBadge tone={deviceStateTone(state)} icon={icon} tint={tint} data-connectivity={state} className={className}>
+      {t(label)}
+    </StatusBadge>
   );
 }

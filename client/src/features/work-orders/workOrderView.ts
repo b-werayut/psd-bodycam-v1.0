@@ -44,6 +44,8 @@ export function workWindowText(
   return { key: ended ? 'workOrders.window.none' : 'workOrders.window.waiting', params: {} };
 }
 
+export const keepDateWithTime = (text: string) => text.replace(/(\d,?) (?=\d)/g, '$1\u00a0');
+
 export type RouteHistoryTarget = { deviceId: string; startAt: string; endAt: string | null };
 export type RouteHistoryLink = { target: RouteHistoryTarget } | { blockedKey: TranslationKey };
 

@@ -20,10 +20,11 @@
 .audit-dates > span {
   display: block;
   min-height: 0;
-  margin-bottom: 0.375rem;
-  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+  color: oklch(var(--muted-foreground));
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 1.25rem;
+  line-height: 1.125rem;
 }
 
 .audit-filters:has([data-slot="field-error"]) {
@@ -31,7 +32,7 @@
 }
 
 .audit-filters:has([data-slot="field-error"]) > .audit-reset {
-  margin-top: calc(1.25rem + 0.375rem);
+  margin-top: calc(1.125rem + 0.25rem);
 }
 
 .audit-table :is(th, td) {
@@ -39,22 +40,8 @@
   overflow-wrap: anywhere;
 }
 
-.audit-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-
 .audit-table td {
   padding-block: 0.5rem;
-}
-
-:root:not(.dark) .audit-result [data-tone="success"] {
-  color: oklch(0.44 0.12 148);
-}
-
-:root:not(.dark) .audit-result [data-tone="destructive"] {
-  color: oklch(0.48 0.18 27);
 }
 
 @container (width > 65rem) {
@@ -94,7 +81,7 @@
 
   .audit-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr) 5rem;
     grid-template-areas:
       "actor action request result"
       "time ip id id";
@@ -152,7 +139,6 @@
       "request request ip"
       "id id id";
     gap: 0.5rem;
-    padding-inline: 0.875rem;
   }
 
   .audit-occurredAt,

@@ -26,9 +26,9 @@ const REVIEW_REASON_KEYS: Record<number, TranslationKey> = {
 
 function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]', className)}>
-      <dt className="text-sm leading-5 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm leading-5 [overflow-wrap:anywhere]">{children}</dd>
+    <div className={cn('grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 text-control sm:grid-cols-[7.5rem_minmax(0,1fr)]', className)}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -44,10 +44,10 @@ function DetailSection({ title, children, className, actions, headingLevel }: {
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return <section role="region" aria-labelledby={id} className={cn('min-w-0', className)}>
     <div className="flex items-baseline justify-between gap-3">
-      <Heading id={id} className="text-subheading font-semibold text-ink">{title}</Heading>
+      <Heading id={id} className="text-body font-semibold text-ink">{title}</Heading>
       {actions}
     </div>
-    <div className="mt-3">{children}</div>
+    <div className="mt-2.5">{children}</div>
   </section>;
 }
 
@@ -58,7 +58,7 @@ export function WorkOrderDetailStatus({ workOrder }: { workOrder: WorkOrderDetai
     <StatusBadge tone={view.tone}>{t(view.labelKey)}</StatusBadge>
     {workOrder.needsReview ? <StatusBadge tone="warning">{t('workOrders.needsReview')}</StatusBadge> : null}
     {workOrder.reviewReasons.map((reason) => REVIEW_REASON_KEYS[reason] ? (
-      <span key={reason} className="text-xs text-muted-foreground">{t(REVIEW_REASON_KEYS[reason])}</span>
+      <span key={reason} className="text-caption text-muted-foreground">{t(REVIEW_REASON_KEYS[reason])}</span>
     ) : null)}
   </div>;
 }
@@ -111,14 +111,14 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
 
   return (
     <div className={cn('grid min-h-0 min-w-0 bg-card', full && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]', inDialog ? 'lg:h-full' : 'overflow-hidden rounded-xl border border-border')}>
-      <div className={cn('min-w-0 space-y-4 p-4 sm:p-5', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
+      <div className={cn('min-w-0 space-y-5 p-4 sm:p-5', inDialog && 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain')}>
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.job')}>
-          <dl className="space-y-1.5">
+          <dl className="space-y-2">
             <Field label={t('workOrders.detail.field.site')}>{(booking.detail ? booking.site.name : booking.siteName) ?? none}</Field>
             {full ? <Field label={t('workOrders.detail.field.address')}>{full.site.address ?? none}</Field> : null}
             <Field label={t('workOrders.detail.field.team')}>
               {wo.team?.name ?? t('workOrders.noTeam')}
-              {wo.leader ? <span className="mt-0.5 block text-xs text-muted-foreground">{t('workOrders.leader', { name: wo.leader.name })}</span> : null}
+              {wo.leader ? <span className="block text-caption text-muted-foreground">{t('workOrders.leader', { name: wo.leader.name })}</span> : null}
             </Field>
             <Field label={t('workOrders.detail.field.planned')}>{planned}</Field>
             {full ? <>
@@ -126,7 +126,7 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
               <Field label={t('workOrders.detail.field.checkOut')}>{dt(full.checkOutAt)}</Field>
             </> : null}
           </dl>
-          <dl className="mt-4 space-y-1.5 border-t border-border pt-4 tabular-nums">
+          <dl className="mt-4 space-y-2 border-t border-border pt-4 tabular-nums">
             <Field label={t('workOrders.detail.field.bookingNo')}>{booking.externalJobNo ?? none}</Field>
             <Field label={t('workOrders.detail.field.doNo')}>{booking.doNo ?? none}</Field>
             <Field label={t('workOrders.detail.field.shNo')}>{booking.shNo ?? none}</Field>
@@ -139,11 +139,11 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
         </DetailSection>
 
         {wo.note ? <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.note')} className="border-t border-border pt-5">
-          <p className="whitespace-pre-wrap break-words text-sm leading-6">{wo.note}</p>
+          <p className="max-w-[70ch] whitespace-pre-wrap break-words text-control">{wo.note}</p>
         </DetailSection> : null}
 
         <DetailSection headingLevel={inDialog ? 3 : 2} title={t('workOrders.detail.cameras')} className="border-t border-border pt-5"
-          actions={<span className="text-xs tabular-nums text-muted-foreground">{t('workOrders.detail.cameraCount', { count: wo.cameras.length })}</span>}>
+          actions={<span className="text-caption tabular-nums text-muted-foreground">{t('workOrders.detail.cameraCount', { count: wo.cameras.length })}</span>}>
           <WorkOrderCameraList cameras={wo.cameras} detailed
             onWatch={onWatch && ((camera, trigger) => onWatch(camera, trigger, wo))} />
         </DetailSection>
@@ -152,16 +152,13 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
           {eventsQuery.isPending ? <AsyncState state="loading" {...asyncCopy} /> : eventsQuery.isError ? (
             <AsyncState state="error" {...asyncCopy} errorDescription={queryErrorDescription(eventsQuery.error, t)}
               onRetry={() => void eventsQuery.refetch()} />
-          ) : events.length === 0 ? <p className="text-sm text-muted-foreground">{t('workOrders.detail.noEvents')}</p> : (
-            <ol className="space-y-3">
+          ) : events.length === 0 ? <p className="text-control text-muted-foreground">{t('workOrders.detail.noEvents')}</p> : (
+            <ol className="space-y-2.5">
               {events.map((event, index) => (
                 <li key={event.id} aria-label={t('workOrders.event.item', { n: index + 1 })}
-                  className="flex items-start gap-3 text-sm leading-5">
-                  <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
-                    <time dateTime={event.occurredAt} className="mr-2 text-xs tabular-nums text-muted-foreground">{formatDateTime(event.occurredAt, language)}</time>
-                    <span>{eventText(event)}</span>
-                  </div>
+                  className="grid gap-x-3 text-control sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                  <time dateTime={event.occurredAt} className="tabular-nums text-muted-foreground max-sm:text-caption">{formatDateTime(event.occurredAt, language)}</time>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{eventText(event)}</span>
                 </li>
               ))}
             </ol>
@@ -173,16 +170,16 @@ export function WorkOrderDetailContent({ workOrder: wo, inDialog = false, onWatc
         className="flex min-h-0 min-w-0 flex-col border-t border-border p-4 lg:border-l lg:border-t-0">
         <MapHeading id={mapHeadingId} className="sr-only">{t('workOrders.detail.siteMap')}</MapHeading>
         {point ? <>
-          <div className={cn('h-80 min-h-0 overflow-hidden rounded-md border border-border sm:h-96', inDialog ? 'lg:h-auto lg:flex-1' : 'lg:h-[36rem]')}>
+          <div className={cn('h-80 min-h-0 overflow-hidden rounded-lg border border-border sm:h-96', inDialog ? 'lg:h-auto lg:flex-1' : 'lg:h-[36rem]')}>
             <Suspense fallback={<LoadingSkeleton loadingLabel={t('common.loading')} variant="map" className="h-full" />}>
               <WorkOrderSiteMap point={point} name={full.site.name ?? t('workOrders.detail.field.site')} className="h-full" />
             </Suspense>
           </div>
-          <div className="shrink-0 px-1 pt-3">
-            {full.site.name ? <p className="break-words text-sm font-semibold">{full.site.name}</p> : null}
-            <p className="nwl-mono mt-1 text-xs text-muted-foreground">{point[0].toFixed(6)}, {point[1].toFixed(6)}</p>
+          <div className="shrink-0 pt-3">
+            {full.site.name ? <p className="break-words text-control font-medium">{full.site.name}</p> : null}
+            <p className="nwl-mono text-caption text-muted-foreground">{point[0].toFixed(6)}, {point[1].toFixed(6)}</p>
           </div>
-        </> : <div className="flex min-h-64 flex-1 items-center justify-center rounded-md bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+        </> : <div className="flex min-h-64 flex-1 items-center justify-center rounded-lg bg-muted/40 p-6 text-center text-control text-muted-foreground">
           {t('workOrders.detail.noCoordinates')}
         </div>}
       </section> : null}

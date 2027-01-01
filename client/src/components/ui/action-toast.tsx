@@ -5,25 +5,20 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/i18n/useLanguage';
 
-import './action-toast.css';
-
 const TONE = {
   success: {
     icon: CircleCheck,
-    iconClassName: 'bg-success/10 text-success',
-    accentClassName: 'bg-success',
+    iconClassName: 'text-success',
     duration: 4000,
   },
   error: {
     icon: CircleX,
-    iconClassName: 'bg-destructive/10 text-destructive',
-    accentClassName: 'bg-destructive',
+    iconClassName: 'text-destructive',
     duration: 8000,
   },
-  alert: {
+  warning: {
     icon: TriangleAlert,
-    iconClassName: 'bg-warning/15 text-warning-foreground',
-    accentClassName: 'bg-warning',
+    iconClassName: 'text-warning-foreground',
     duration: 10000,
   },
 } as const;
@@ -50,20 +45,11 @@ function ActionToastCard({
   const Icon = meta.icon;
 
   return (
-    <div className="pointer-events-auto relative flex min-h-[76px] w-full items-start gap-3 overflow-hidden rounded-xl border border-border/80 bg-surface p-4 text-foreground shadow-md">
-      <div
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-full',
-          meta.iconClassName,
-        )}
-      >
-        <Icon aria-hidden="true" className="size-5" />
-      </div>
-      <div className="min-w-0 flex-1 self-center [overflow-wrap:anywhere]">
-        <p className="text-sm font-semibold leading-6">{title}</p>
-        {description ? (
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
-        ) : null}
+    <div data-tone={tone} className="pointer-events-auto relative flex w-full items-start gap-3 rounded-xl border border-border bg-popover py-2.5 pl-4 pr-2.5 text-popover-foreground shadow-lg">
+      <Icon aria-hidden="true" className={cn('mt-2 size-5 shrink-0', meta.iconClassName)} />
+      <div className="min-w-0 flex-1 py-2 text-control [overflow-wrap:anywhere]">
+        <p className="font-semibold">{title}</p>
+        {description ? <p className="mt-0.5 text-muted-foreground">{description}</p> : null}
         {action ? (
           <Button type="button" variant="outline" size="sm" className="mt-3 max-w-full whitespace-normal" onClick={action.onClick}>
             {action.label}
@@ -74,18 +60,12 @@ function ActionToastCard({
         type="button"
         variant="ghost"
         size="icon"
-        className="-mr-1 shrink-0 text-muted-foreground hover:text-foreground"
+        className="shrink-0 text-muted-foreground hover:text-foreground"
         aria-label={`${t('common.close')}: ${title}`}
         onClick={onDismiss}
       >
         <X aria-hidden="true" className="size-4" />
       </Button>
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-border/40">
-        <div
-          className={cn('action-toast-progress h-full w-full origin-left rounded-full', meta.accentClassName)}
-          style={{ animationDuration: `${meta.duration}ms` }}
-        />
-      </div>
     </div>
   );
 }
@@ -95,7 +75,7 @@ function show(tone: ActionToastTone, title: string, description?: string, action
     (id) => <ActionToastCard tone={tone} title={title} description={description} action={action} onDismiss={() => toast.dismiss(id)} />,
     {
       duration: TONE[tone].duration,
-      className: 'w-full',
+      className: 'w-full !duration-slow',
       style: !description && !action
         ? { width: 'max-content', maxWidth: 'min(24rem, calc(100vw - 24px))', marginInline: 'auto' }
         : {},
@@ -106,7 +86,7 @@ function show(tone: ActionToastTone, title: string, description?: string, action
 export const actionToast = {
   success: (title: string, description?: string) => show('success', title, description),
   error: (title: string, description?: string) => show('error', title, description),
-  warning: (title: string, description?: string) => show('alert', title, description),
+  warning: (title: string, description?: string) => show('warning', title, description),
   alert: (title: string, description: string | undefined, action: ActionToastAction) =>
-    show('alert', title, description, action),
+    show('warning', title, description, action),
 };

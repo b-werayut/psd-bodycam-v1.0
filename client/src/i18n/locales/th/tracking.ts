@@ -17,7 +17,6 @@ export const tracking = {
   'tracking.history.fit': 'ดูทั้งเส้นทาง',
   'tracking.history.openPanel': 'ตัวเลือกและลำดับเส้นทาง',
   'tracking.history.closePanel': 'ปิดตัวเลือกเส้นทาง',
-  'tracking.summary.total': 'อุปกรณ์',
   'tracking.filter.unknown': 'ไม่ทราบ',
   'tracking.list.open': 'รายการกล้องและตัวกรอง',
   'tracking.list.close': 'ปิดรายการกล้อง',

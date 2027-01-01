@@ -1,11 +1,11 @@
 export const streaming = {
-  'liveWall.title': 'Live wall',
+  'liveWall.title': 'Multi-view live',
   'liveWall.gridLabel': 'Live screens',
   'liveWall.slot': 'Screen {n}',
   'liveWall.live': 'LIVE',
   'liveWall.talking': 'Talking',
   'liveWall.clearScreen': 'Clear screen {n}',
-  'liveWall.closeAll': 'Close all screens',
+  'liveWall.closeAll': 'Close all',
   'liveWall.empty': 'No camera selected',
   'liveWall.emptyHint': 'Click a camera in the list, or drag it onto this screen',
   'liveWall.dropHere': 'Drop camera here',
@@ -17,7 +17,7 @@ export const streaming = {
     'Your account can open {limit} screens at once. Screens beyond that will not start',
   'liveWall.devicesFailed': 'Could not load cameras',
   'liveWall.layout.label': 'Screen layout',
-  'liveWall.layout.option': '{n} screens',
+  'liveWall.layout.option': '{n}-screen layout',
   'liveWall.layout.quota':
     'Your account can open up to {limit} screens at once',
   'liveWall.fullscreen.enter': 'Full screen',

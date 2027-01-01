@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { AsyncState, PageHeader } from '@/components/command-center';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
@@ -21,25 +22,35 @@ export function WorkOrderDetailPage() {
     loadingLabel: t('common.loading'), emptyTitle: t('workOrders.detail.notFound'),
     filteredEmptyTitle: t('workOrders.detail.notFound'), errorTitle: t('common.loadFailed'), retryLabel: t('common.retry'),
   };
-  const backLink = <Button asChild variant="outline" className="min-h-11">
-    <Link viewTransition to="/work-orders"><ArrowLeft aria-hidden="true" className="size-4" />{t('workOrders.detail.back')}</Link>
+  const backLink = <Button asChild variant="outline">
+    <Link viewTransition to="/work-orders"><ArrowLeft aria-hidden="true" />{t('workOrders.detail.back')}</Link>
   </Button>;
   const body = (): ReactNode => {
-    if (query.isPending) return <AsyncState state="loading" loadingVariant="detail" {...asyncCopy} />;
-    if (query.isError) {
-      if (apiErrorOf(query.error, t).status === 404) return <AsyncState state="empty" {...asyncCopy}
-        emptyTitle={t('workOrders.detail.notFound')} emptyDescription={t('workOrders.detail.notFoundHint')} emptyAction={backLink} />;
-      return <AsyncState state="error" {...asyncCopy}
-        errorDescription={queryErrorDescription(query.error, t)} retryLabel={t('common.retry')}
-        onRetry={() => void query.refetch()} />;
+    if (query.isSuccess) {
+      const wo = query.data;
+      const window = workWindowText(wo, language);
+      return <>
+        <PageHeader title={`${wo.workOrderNo} · ${wo.title}`} description={t(window.key, window.params)}
+          meta={<WorkOrderDetailStatus workOrder={wo} />} actions={backLink} />
+        <WorkOrderDetailContent workOrder={wo} onWatch={onWatch} />
+      </>;
     }
-    const wo = query.data;
-    const window = workWindowText(wo, language);
-    return <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4">
-      <PageHeader title={`${wo.workOrderNo} · ${wo.title}`} description={t(window.key, window.params)}
-        meta={<WorkOrderDetailStatus workOrder={wo} />} actions={backLink} />
-      <WorkOrderDetailContent workOrder={wo} onWatch={onWatch} />
-    </div>;
+    const missing = query.isError && apiErrorOf(query.error, t).status === 404;
+    return <>
+      <PageHeader title={t('workOrders.title')} actions={backLink} meta={query.isPending ? (
+        <div aria-hidden="true" className="flex h-11 flex-col justify-around">
+          <Skeleton className="h-3 w-56" /><Skeleton className="h-3 w-24" />
+        </div>
+      ) : null} />
+      {query.isPending ? <AsyncState state="loading" loadingVariant="detail" {...asyncCopy} className="p-0" /> : (
+        <AsyncState state={missing ? 'empty' : 'error'} framed {...asyncCopy}
+          emptyDescription={t('workOrders.detail.notFoundHint')} errorDescription={queryErrorDescription(query.error, t)}
+          onRetry={() => void query.refetch()} />
+      )}
+    </>;
   };
-  return <>{body()}{liveDialog}</>;
+  return <>
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">{body()}</div>
+    {liveDialog}
+  </>;
 }

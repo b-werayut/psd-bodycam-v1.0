@@ -10,6 +10,7 @@ import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { SETUP_CODE_REQUESTS_KEY, useSetupCodeRequests } from '../setupCodeRequestQueries';
 import { usersApi, type SetupCodeRequest } from '../users.api';
+import { RequestRow } from './RequestRow';
 
 export type SetupCodeTarget = { id: string; username: string };
 
@@ -53,42 +54,45 @@ function SetupCodeRequestsList({ issuing, onIssue }: Props) {
       >
         <ul className="divide-y divide-border">
           {requests.map((request) => (
-            <li key={request.userId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-                <span className="font-semibold text-ink">{request.displayName || request.username}</span>
-                <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
+            <RequestRow
+              key={request.userId}
+              name={request.displayName || request.username}
+              details={
+                <>
                   <span className="nwl-mono">{request.username}</span>
                   <span>{request.roleName}</span>
                   <span>{formatDateTime(request.requestedAt, language)}</span>
-                </span>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2 max-sm:[&>button]:flex-1">
-                <Button
-                  variant="outline"
-                  className="whitespace-normal px-3"
-                  disabled={dismiss.isPending || issuing}
-                  aria-label={t('users.setupRequest.dismiss', { name: request.username })}
-                  onClick={() =>
-                    ask({
-                      title: t('users.setupRequest.dismissConfirmTitle'),
-                      description: t('users.setupRequest.dismissConfirmBody', { name: request.username }),
-                      confirmLabel: t('users.setupRequest.dismissShort'),
-                      onConfirm: () => dismiss.mutate(request),
-                    })
-                  }
-                >
-                  {t('users.setupRequest.dismissShort')}
-                </Button>
-                <Button
-                  className="whitespace-normal px-3"
-                  disabled={dismiss.isPending || issuing}
-                  aria-label={t('users.setup.issue', { name: request.username })}
-                  onClick={() => onIssue({ id: request.userId, username: request.username })}
-                >
-                  {t('users.setup.issueConfirmLabel')}
-                </Button>
-              </div>
-            </li>
+                </>
+              }
+              actions={
+                <>
+                  <Button
+                    variant="outline"
+                    className="whitespace-normal"
+                    disabled={dismiss.isPending || issuing}
+                    aria-label={t('users.setupRequest.dismiss', { name: request.username })}
+                    onClick={() =>
+                      ask({
+                        title: t('users.setupRequest.dismissConfirmTitle'),
+                        description: t('users.setupRequest.dismissConfirmBody', { name: request.username }),
+                        confirmLabel: t('users.setupRequest.dismissShort'),
+                        onConfirm: () => dismiss.mutate(request),
+                      })
+                    }
+                  >
+                    {t('users.setupRequest.dismissShort')}
+                  </Button>
+                  <Button
+                    className="whitespace-normal"
+                    disabled={dismiss.isPending || issuing}
+                    aria-label={t('users.setup.issue', { name: request.username })}
+                    onClick={() => onIssue({ id: request.userId, username: request.username })}
+                  >
+                    {t('users.setup.issueConfirmLabel')}
+                  </Button>
+                </>
+              }
+            />
           ))}
         </ul>
       </DataPanel>

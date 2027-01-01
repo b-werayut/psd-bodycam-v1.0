@@ -241,7 +241,7 @@ describe('DashboardPage', () => {
     const chart = await screen.findByRole('region', { name: 'การใช้งาน 7 วันที่ผ่านมา' });
     const first = within(chart).getAllByRole('img')[0]!;
     expect(first.getAttribute('aria-label')).toContain('2569');
-    expect(first.getAttribute('title')).toContain('2569');
+    expect(first.getAttribute('data-tooltip')).toContain('2569');
     expect(chart.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(14);
   });
 
@@ -254,12 +254,23 @@ describe('DashboardPage', () => {
     spy.mockRestore();
   });
 
-  it('M8: the active list has a capped, scrollable height', async () => {
+  it('M8: the active list scrolls inside its panel, so many cameras in use never push the charts off a desktop screen', async () => {
     mockOverview.mockResolvedValue(overview());
     renderPage();
 
     const active = await screen.findByRole('region', { name: 'กำลังใช้งานตอนนี้ (1)' });
-    expect(within(active).getByRole('list')).toHaveClass('max-h-[18rem]', 'overflow-y-auto');
+    const list = within(active).getByRole('list');
+    expect(list).toHaveClass('max-h-72', 'md:max-h-none', 'md:basis-0', 'overflow-y-auto');
+    expect(list).toHaveStyle({ '--sessions': '1' });
+  });
+
+  it('fills the height of the window from tablet width up, so no empty strip is left under the last panels', async () => {
+    mockOverview.mockResolvedValue(emptyOverview());
+    renderPage();
+
+    const panels = (await screen.findByRole('region', { name: 'ใบงานวันนี้' })).parentElement;
+    expect(panels).toHaveClass('grid', 'md:flex-1');
+    expect(panels?.parentElement).toHaveClass('flex', 'flex-1', 'flex-col');
   });
 
   it('M10: English labels use singular for 1 camera and 1 session', async () => {

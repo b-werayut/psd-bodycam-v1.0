@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
 import { USERS_REQUESTS_PATH } from '../usersTab';
 import { useSetupCodeRequests } from '../setupCodeRequestQueries';
+import { RequestRow } from './RequestRow';
 
 export function SetupCodeRequestNotices() {
   const canManage = usePermission('users:manage');
@@ -26,7 +27,7 @@ function SetupCodeRequestNoticeList() {
       description={t('users.setupRequest.noticeDescription')}
       contentClassName="p-0"
       actions={
-        <Button asChild variant="outline" className="min-h-11">
+        <Button asChild variant="outline">
           <Link viewTransition to={USERS_REQUESTS_PATH}>
             {t('users.setupRequest.goUsers')}
           </Link>
@@ -35,14 +36,17 @@ function SetupCodeRequestNoticeList() {
     >
       <ul className="divide-y divide-border">
         {requests.map((request) => (
-          <li key={request.userId} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
-            <span className="font-medium">{request.displayName || request.username}</span>
-            <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
-              <span className="nwl-mono">{request.username}</span>
-              <span>{request.roleName}</span>
-              <span>{formatDateTime(request.requestedAt, language)}</span>
-            </span>
-          </li>
+          <RequestRow
+            key={request.userId}
+            name={request.displayName || request.username}
+            details={
+              <>
+                <span className="nwl-mono">{request.username}</span>
+                <span>{request.roleName}</span>
+                <span>{formatDateTime(request.requestedAt, language)}</span>
+              </>
+            }
+          />
         ))}
       </ul>
     </DataPanel>

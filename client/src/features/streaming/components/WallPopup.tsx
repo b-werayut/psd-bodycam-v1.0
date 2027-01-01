@@ -81,7 +81,7 @@ export function useWallPopup(live: boolean, title: string) {
       copy.textContent = css;
       doc.head.append(copy);
     }
-    doc.body.style.cssText = 'margin:0;background:#0c1522;overflow:hidden';
+    doc.body.style.cssText = 'margin:0;background:oklch(var(--media-stage));overflow:hidden';
     setPopup(child);
   };
 

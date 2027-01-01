@@ -269,7 +269,7 @@ export function StreamPlayer({
   const status = (
     <span data-slot="stream-status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {hasPlayableSession && session ? (
-        <span className="flex items-center gap-1.5 font-semibold tracking-[0.06em] text-foreground">
+        <span className="flex items-center gap-1.5 font-medium text-foreground">
           <span
             aria-hidden="true"
             className={cn(
@@ -326,7 +326,7 @@ export function StreamPlayer({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="mt-3 min-h-11"
+                  className="mt-3"
                   onClick={() => {
                     setError(null);
                     start.mutate();
@@ -376,7 +376,7 @@ export function StreamPlayer({
           <div className="flex flex-col items-center px-6 text-center">
             {start.isPending && !error ? (
               <>
-                <Loader2 aria-hidden="true" className="size-9 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-8 animate-spin motion-reduce:animate-none" />
                 <p className="mt-3 text-caption">{connectingText}</p>
               </>
             ) : quietErrors && failed ? (
@@ -387,14 +387,14 @@ export function StreamPlayer({
                   strokeWidth={1.5}
                   className="stream-stage__icon"
                 />
-                <p role="status" className="stream-stage__title mt-3 text-sm font-medium">
+                <p role="status" className="stream-stage__title mt-3 text-control font-medium">
                   {t(quotaFull && error ? 'streaming.quotaFullShort' : 'streaming.noSignalShort')}
                 </p>
                 <button
                   type="button"
                   onClick={retryQuietly}
                   disabled={start.isPending}
-                  className="stream-stage__action mt-3 min-h-9 rounded-md px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="stream-stage__action mt-3 min-h-9 rounded-md px-3 text-caption font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-media-accent disabled:opacity-50 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
                 >
                   {t('streaming.retry')}
                 </button>
@@ -421,7 +421,7 @@ export function StreamPlayer({
                 )}
                 {errorFeedback === 'toast' && failed ? (
                   <button type="button" onClick={retryQuietly} disabled={start.isPending}
-                    className="stream-stage__action mt-3 min-h-11 rounded-md px-3 text-control font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                    className="stream-stage__action mt-3 min-h-11 rounded-md px-3 text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-media-accent disabled:opacity-50 motion-reduce:transition-none [@media(pointer:fine)]:min-h-9">
                     {t(playback && ended ? 'evidence.player.replayButton' : 'streaming.retry')}
                   </button>
                 ) : null}
@@ -434,7 +434,7 @@ export function StreamPlayer({
             role="status"
             className="stream-stage absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center"
           >
-            <Loader2 aria-hidden="true" className="size-9 animate-spin" />
+            <Loader2 aria-hidden="true" className="size-8 animate-spin motion-reduce:animate-none" />
             <p className="mt-3 text-caption">{connectingText}</p>
           </div>
         ) : null}

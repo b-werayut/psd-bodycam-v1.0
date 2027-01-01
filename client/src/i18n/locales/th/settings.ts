@@ -20,6 +20,7 @@ export const settings = {
   'settings.valuePlaceholder': '{value}',
   'settings.save': 'บันทึกค่า {key}',
   'settings.reset': 'คืนค่าเดิมของ {key}',
+  'settings.resetShort': 'คืนค่าเดิม',
   'settings.error.int': 'ต้องเป็นจำนวนเต็ม',
   'settings.error.min': 'ต้องไม่น้อยกว่า {min}',
   'settings.error.max': 'ต้องไม่เกิน {max}',

@@ -2,28 +2,30 @@ import { Moon, Sun } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/useLanguage';
+import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/useTheme';
 
-export function ThemeToggle() {
+export function ThemeToggle({ surface = 'default' }: { surface?: 'default' | 'glass' } = {}) {
   const { t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const dark = theme === 'dark';
   const label = t(dark ? 'theme.switchToLight' : 'theme.switchToDark');
+  const iconSize = surface === 'glass' ? 'size-4' : 'size-[18px]';
 
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant={surface === 'glass' ? 'secondary' : 'ghost'}
       size="icon"
       aria-label={label}
-      title={label}
+      data-tooltip={undefined}
       onClick={toggleTheme}
-      className="size-10 shrink-0 rounded-full [@media(pointer:coarse)]:size-11"
+      className={cn('shrink-0', surface === 'glass' && 'rounded-full')}
     >
       {dark ? (
-        <Moon data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
+        <Moon aria-hidden="true" className={iconSize} strokeWidth={1.5} />
       ) : (
-        <Sun data-icon="inline-start" aria-hidden="true" size={18} strokeWidth={1.5} />
+        <Sun aria-hidden="true" className={iconSize} strokeWidth={1.5} />
       )}
     </Button>
   );

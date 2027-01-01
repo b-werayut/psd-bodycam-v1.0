@@ -31,7 +31,7 @@ export function MobileOnlyPage() {
           </div>
           <Separator orientation="vertical" className="auth-utility-dock__separator mx-0.5 h-6" />
           <div className="auth-utility-dock__theme">
-            <ThemeToggle />
+            <ThemeToggle surface="glass" />
           </div>
         </div>
       </div>

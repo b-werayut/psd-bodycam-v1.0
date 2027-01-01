@@ -52,7 +52,7 @@ export function GpsExportList() {
 
   return (
     <section aria-labelledby="gps-export-mine-title" className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
-      <h3 id="gps-export-mine-title" className="text-control font-semibold">{t('tracking.export.mine')}</h3>
+      <h3 id="gps-export-mine-title" className="text-control font-semibold text-ink">{t('tracking.export.mine')}</h3>
       {download.isError ? (
         <p role="alert" className="break-words text-caption text-destructive">{apiErrorOf(download.error, t).message}</p>
       ) : null}
@@ -91,8 +91,8 @@ export function GpsExportList() {
                   </p>
                   {state === 'processing' ? (
                     <div role="progressbar" aria-labelledby={titleId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
-                      className="mt-1 h-2 overflow-hidden rounded-full bg-border">
-                      <div className="h-full bg-primary" style={{ width: `${progress}%` }} />
+                      className="mt-1 h-1.5 overflow-hidden rounded-sm bg-muted">
+                      <div className="h-full rounded-r-sm bg-chart-1" style={{ width: `${progress}%` }} />
                     </div>
                   ) : null}
                   {state === 'failed' && row.errorMessage ? <p className="break-words text-caption">{row.errorMessage}</p> : null}

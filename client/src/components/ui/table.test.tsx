@@ -26,4 +26,18 @@ describe('Table', () => {
     expect(screen.getByRole('columnheader')).toHaveAttribute('scope', 'col');
     expect(screen.getByRole('cell')).toHaveClass('h-12', 'px-4', 'py-3');
   });
+
+  it('keeps the headings and the line under them in view while the rows scroll', () => {
+    render(
+      <Table>
+        <TableHeader data-testid="headings">
+          <TableRow>
+            <TableHead>Device</TableHead>
+          </TableRow>
+        </TableHeader>
+      </Table>,
+    );
+
+    expect(screen.getByTestId('headings')).toHaveClass('sticky', 'top-0', 'shadow-[0_1px_0_oklch(var(--border))]');
+  });
 });

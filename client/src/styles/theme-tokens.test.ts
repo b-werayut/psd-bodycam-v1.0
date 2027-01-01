@@ -6,7 +6,7 @@ import packageManifest from '../../package.json?raw';
 import tailwindConfig from '../../tailwind.config.cjs?raw';
 
 function themeBlock(selector: string) {
-  const block = stylesheet.match(new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`));
+  const block = stylesheet.match(new RegExp(`\\s\\${selector}\\s*\\{([^}]*)\\}`));
   if (!block) throw new Error(`Missing ${selector} theme block`);
   return block[1];
 }
@@ -79,13 +79,92 @@ describe('operations semantic theme', () => {
       expect(oklchToken(dark, token)).toBeDefined();
     }
 
-    expect(oklchToken(root, 'canvas')).toEqual([0.985, 0.004, 255]);
-    expect(oklchToken(root, 'surface')).toEqual([0.995, 0.003, 255]);
-    expect(root).toContain('--skeleton-highlight: 0.995 0.003 255');
+    expect(oklchToken(root, 'canvas')).toEqual([0.979, 0.0055, 260]);
+    expect(oklchToken(root, 'surface')).toEqual([1, 0, 0]);
     expect(oklchToken(root, 'brand-primary')).toEqual([0.44, 0.115, 249]);
-    expect(oklchToken(dark, 'canvas')).toEqual([0.13, 0.025, 258]);
-    expect(oklchToken(dark, 'surface')).toEqual([0.17, 0.028, 258]);
+    expect(oklchToken(root, 'brand-navy')).toEqual([0.34, 0.089, 258.29]);
+    expect(oklchToken(dark, 'canvas')).toEqual([0.155, 0.025, 259]);
+    expect(oklchToken(dark, 'surface')).toEqual([0.193, 0.03, 259]);
     expect(oklchToken(dark, 'brand-primary')).toEqual([0.54, 0.12, 249]);
+  });
+
+  it.each([
+    [':root', { canvas: 0.007, 'surface-hover': 0.007, 'surface-raised': 0.012, 'surface-pressed': 0.024, hairline: 0.014, 'button-border': 0.028 }],
+    ['.dark', { canvas: 0.028, surface: 0.032, 'surface-hover': 0.036, 'surface-raised': 0.04, 'surface-pressed': 0.05, hairline: 0.04, 'button-border': 0.05 }],
+  ])('keeps neutral surfaces and lines between plain grey and blue in %s', (selector, limits) => {
+    const block = themeBlock(selector);
+    for (const [token, most] of Object.entries(limits)) {
+      const [, chroma, hue] = oklchToken(block, token);
+      expect(chroma, `${token} is not plain grey`).toBeGreaterThanOrEqual(0.004);
+      expect(chroma, `${token} is not blue`).toBeLessThanOrEqual(most);
+      expect(hue, `${token} hue`).toBeGreaterThanOrEqual(255);
+      expect(hue, `${token} hue`).toBeLessThanOrEqual(262);
+    }
+  });
+
+  it.each([':root', '.dark'])('keeps text and control borders in the brand navy family in %s', (selector) => {
+    const block = themeBlock(selector);
+    for (const token of ['text-primary', 'text-secondary', 'text-placeholder', 'control-border']) {
+      const [, chroma, hue] = oklchToken(block, token);
+      expect(chroma, `${token} chroma`).toBeGreaterThanOrEqual(0.01);
+      expect(hue, `${token} hue`).toBeGreaterThanOrEqual(250);
+      expect(hue, `${token} hue`).toBeLessThanOrEqual(262);
+    }
+  });
+
+  it('keeps navy headings and column names readable on every tinted surface', () => {
+    for (const surface of ['canvas', 'surface', 'surface-hover', 'surface-raised', 'surface-pressed', 'accent', 'sidebar-active']) {
+      expect(contrastRatio(oklchToken(root, 'brand-navy'), oklchToken(root, surface)), surface).toBeGreaterThanOrEqual(7);
+    }
+  });
+
+  it.each([':root', '.dark'])('orders the working surfaces from resting to pressed in %s', (selector) => {
+    const block = themeBlock(selector);
+    const steps = ['surface', 'surface-hover', 'surface-raised', 'surface-pressed'].map((token) => oklchToken(block, token)[0]);
+    const ordered = [...steps].sort((a, b) => (selector === '.dark' ? a - b : b - a));
+    expect(steps).toEqual(ordered);
+    expect(new Set(steps).size).toBe(steps.length);
+  });
+
+  it('uses the PSD logo navy for the application primary while the login keeps its own blue', () => {
+    expect(stylesheet).toMatch(/:root:not\(\.dark\) body:has\(\.app-shell\) \{\s*--primary: var\(--brand-navy\);/);
+    expect(contrastRatio(oklchToken(root, 'primary-foreground'), oklchToken(root, 'brand-navy'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([':root', '.dark'])('keeps every soft status label at AA contrast on its own tint and on working surfaces in %s', (selector) => {
+    const block = themeBlock(selector);
+    const pairs = [
+      ['info-ink', 'info-soft'],
+      ['success-ink', 'success-soft'],
+      ['warning-foreground', 'warning-soft'],
+      ['destructive-ink', 'destructive-soft'],
+    ] as const;
+    for (const [ink, soft] of pairs) {
+      for (const surface of [soft, 'surface', 'surface-hover', 'canvas']) {
+        expect(contrastRatio(oklchToken(block, ink), oklchToken(block, surface)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it.each([':root', '.dark'])('keeps the focus ring visible on every working surface in %s', (selector) => {
+    const block = themeBlock(selector);
+    for (const surface of ['canvas', 'surface', 'surface-raised', 'accent']) {
+      expect(contrastRatio(oklchToken(block, 'focus-ring'), oklchToken(block, surface)), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('keeps labels over video readable on every media surface', () => {
+    for (const surface of ['media-stage', 'media-surface', 'media-raised']) {
+      for (const ink of ['media-text', 'media-muted', 'media-accent', 'media-selected']) {
+        expect(contrastRatio(oklchToken(root, ink), oklchToken(root, surface)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrastRatio(oklchToken(root, 'media-stage'), oklchToken(root, 'media-selected'))).toBeGreaterThanOrEqual(7);
+  });
+
+  it.each([':root', '.dark'])('keeps the talk button over video readable in %s', (selector) => {
+    const action = oklchToken(themeBlock(selector), 'brand-primary');
+    expect(contrastRatio(oklchToken(root, 'media-text'), action)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('uses an AA-safe PSD blue for actions', () => {
@@ -140,8 +219,11 @@ describe('operations semantic theme', () => {
       expect(
         contrastRatio(oklchToken(block, 'text-primary'), oklchToken(block, 'surface')),
       ).toBeGreaterThanOrEqual(4.5);
+      for (const surface of ['canvas', 'surface', 'surface-hover', 'surface-raised']) {
+        expect(contrastRatio(oklchToken(block, 'text-secondary'), oklchToken(block, surface)), surface).toBeGreaterThanOrEqual(4.5);
+      }
       expect(
-        contrastRatio(oklchToken(block, 'text-secondary'), oklchToken(block, 'canvas')),
+        contrastRatio(oklchToken(block, 'text-placeholder'), oklchToken(block, 'surface')),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
         contrastRatio(oklchToken(block, 'warning-foreground'), oklchToken(block, 'surface')),

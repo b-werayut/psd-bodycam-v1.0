@@ -49,6 +49,10 @@ vi.mock('@/features/alerts/alerts.api', () => ({
   },
 }));
 
+vi.mock('@/features/devices/DevicesPage', () => {
+  throw new Error('page code is missing');
+});
+
 vi.mock('@/features/settings/SettingsPage', () => ({
   SettingsPage: () => {
     throw new Error('render failed');
@@ -214,6 +218,30 @@ describe('router', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('main')).toContainElement(title);
     consoleError.mockRestore();
+  });
+
+  it('a page whose code went away with an update opens in the newer version', async () => {
+    const realLocation = window.location;
+    const reload = vi.fn();
+    const running = document.createElement('script');
+    running.type = 'module';
+    running.setAttribute('src', '/assets/index-running.js');
+    document.head.append(running);
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, reload } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(performance, 'now').mockReturnValue(60_000);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<script type="module" src="/assets/index-newer.js"></script>'))));
+    try {
+      signIn([], 'SUPER_ADMIN');
+      renderAt('/devices');
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText(t('common.routeError.title'))).not.toBeInTheDocument();
+    } finally {
+      running.remove();
+      Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 
   it('allows a guarded route with permission', async () => {

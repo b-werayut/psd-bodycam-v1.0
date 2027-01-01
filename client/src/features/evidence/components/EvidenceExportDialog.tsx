@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DateTimePicker } from '@/components/ui/date-time-picker';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DIALOG_FORM, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { useLanguage } from '@/i18n/useLanguage';
 import type { RecordingFile } from '../../streaming/streaming.api';
@@ -41,44 +41,46 @@ export function EvidenceExportDialog({ segment, initialRange, policy, onClose, o
           <DialogTitle>{t('evidence.download.rangeTitle')}</DialogTitle>
           <DialogDescription>{t('evidence.download.rangeHint')}</DialogDescription>
         </DialogHeader>
-        <form noValidate className="flex min-w-0 flex-col gap-3" onSubmit={(event) => {
+        <form noValidate className={DIALOG_FORM} onSubmit={(event) => {
           event.preventDefault();
           if (policy.kind === 'ready' && result.kind === 'valid') onConfirm(result.range);
         }}>
-          <FieldGroup className="gap-3">
-            {(['from', 'to'] as const).map((field) => (
-              <Field key={field} className="min-w-0">
-                <FieldLabel htmlFor={`evidence-export-${field}`}>{t(field === 'from' ? 'evidence.range.from' : 'evidence.range.to')}</FieldLabel>
-                <DateTimePicker id={`evidence-export-${field}`} precision="second"
-                  label={t(field === 'from' ? 'evidence.range.from' : 'evidence.range.to')}
-                  min={field === 'from' ? segmentMin : endMin} max={field === 'from' ? startMax : segmentMax} value={inputs[field]}
-                  onChange={(value) => setInputs((current) => ({ ...current, [field]: value }))}
-                  aria-invalid={result.kind === 'invalid'} aria-describedby={result.kind === 'invalid' ? 'evidence-export-hint evidence-export-error' : 'evidence-export-hint'} />
-              </Field>
-            ))}
-          </FieldGroup>
-          <div className="space-y-1.5 rounded-md bg-muted/50 px-3 py-2.5">
-            <dl aria-live="polite" className="flex items-center justify-between gap-3">
-              <dt className="text-control text-muted-foreground">{t('evidence.download.selectedDuration')}</dt>
-              <dd className="text-base font-semibold tabular-nums">
-                {selectedInterval.kind === 'valid' ? formatDuration(Math.ceil(selectedInterval.durationSeconds)) : '—'}
-              </dd>
-            </dl>
-            <p id="evidence-export-hint" className="text-caption text-muted-foreground">
-              {maxMinutes !== null ? t('evidence.download.cap', { n: maxMinutes }) : t('evidence.download.checkRange')}
-            </p>
-          </div>
-          {result.kind === 'invalid' ? <p id="evidence-export-error" role="alert" className="text-caption text-destructive">
-            {t(result.error, { n: maxMinutes ?? 0 })}
-          </p> : null}
-          {policy.kind === 'loading' ? <p role="status" className="text-caption text-muted-foreground">{t('evidence.download.policyLoading')}</p> : null}
-          {policy.kind === 'error' ? (
-            <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
-              <p>{t('evidence.download.policyFailed')}</p>
-              <Button type="button" variant="outline" size="sm" onClick={onRetryPolicy}>{t('common.retry')}</Button>
+          <DialogBody>
+            <FieldGroup className="gap-4">
+              {(['from', 'to'] as const).map((field) => (
+                <Field key={field} className="min-w-0">
+                  <FieldLabel htmlFor={`evidence-export-${field}`}>{t(field === 'from' ? 'evidence.range.from' : 'evidence.range.to')}</FieldLabel>
+                  <DateTimePicker id={`evidence-export-${field}`} precision="second"
+                    label={t(field === 'from' ? 'evidence.range.from' : 'evidence.range.to')}
+                    min={field === 'from' ? segmentMin : endMin} max={field === 'from' ? startMax : segmentMax} value={inputs[field]}
+                    onChange={(value) => setInputs((current) => ({ ...current, [field]: value }))}
+                    aria-invalid={result.kind === 'invalid'} aria-describedby={result.kind === 'invalid' ? 'evidence-export-hint evidence-export-error' : 'evidence-export-hint'} />
+                </Field>
+              ))}
+            </FieldGroup>
+            <div className="space-y-1 rounded-lg bg-muted/60 px-3 py-2.5">
+              <dl aria-live="polite" className="flex items-center justify-between gap-3">
+                <dt className="text-control text-muted-foreground">{t('evidence.download.selectedDuration')}</dt>
+                <dd className="text-body font-semibold tabular-nums text-ink">
+                  {selectedInterval.kind === 'valid' ? formatDuration(Math.ceil(selectedInterval.durationSeconds)) : '—'}
+                </dd>
+              </dl>
+              <p id="evidence-export-hint" className="text-caption text-muted-foreground">
+                {maxMinutes !== null ? t('evidence.download.cap', { n: maxMinutes }) : t('evidence.download.checkRange')}
+              </p>
             </div>
-          ) : null}
-          <DialogFooter className="border-t border-border pt-3">
+            {result.kind === 'invalid' ? <p id="evidence-export-error" role="alert" className="text-caption text-destructive">
+              {t(result.error, { n: maxMinutes ?? 0 })}
+            </p> : null}
+            {policy.kind === 'loading' ? <p role="status" className="text-caption text-muted-foreground">{t('evidence.download.policyLoading')}</p> : null}
+            {policy.kind === 'error' ? (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
+                <p>{t('evidence.download.policyFailed')}</p>
+                <Button type="button" variant="outline" size="sm" onClick={onRetryPolicy}>{t('common.retry')}</Button>
+              </div>
+            ) : null}
+          </DialogBody>
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit" disabled={policy.kind !== 'ready' || result.kind !== 'valid'}>
               <Download aria-hidden="true" />{t('evidence.download.confirm')}

@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -52,35 +53,31 @@ export function SetupCodeDialog({
           <DialogDescription>{t('users.setup.dialogBody', { name: username })}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-5">
-          <output aria-live="polite" className="nwl-mono text-3xl font-semibold tracking-[0.2em] tabular-nums">
-            {code}
-          </output>
-          <span className="text-caption text-muted-foreground">
-            {t('users.setup.expires', { time: formatDateTime(expiresAt, language) })}
-          </span>
-          <Button type="button" variant="outline" onClick={() => void copy()} className="mt-1 min-h-11 gap-2">
-            {copied ? (
-              <Check data-icon="inline-start" aria-hidden="true" />
-            ) : (
-              <Copy data-icon="inline-start" aria-hidden="true" />
-            )}
-            {t(copied ? 'users.setup.copied' : 'users.setup.copy')}
-          </Button>
-          <p aria-live="polite" className="min-h-4 text-caption text-destructive">
-            {copyState === 'failed' ? t('users.setup.copyFailed') : null}
-          </p>
-        </div>
-
-        <Alert feedbackScope="form">
-          <div className="flex items-center justify-center gap-2 text-center">
-            <TriangleAlert aria-hidden="true" className="shrink-0" />
-            <AlertDescription>{t('users.setup.onceWarning')}</AlertDescription>
+        <DialogBody>
+          <div className="flex flex-col items-center gap-2 rounded-lg bg-muted/60 px-4 py-5">
+            <output aria-live="polite" className="pl-[0.12em] text-display font-semibold tracking-[0.12em] tabular-nums text-ink">
+              {code}
+            </output>
+            <span className="text-caption text-muted-foreground">
+              {t('users.setup.expires', { time: formatDateTime(expiresAt, language) })}
+            </span>
+            <Button type="button" variant="outline" onClick={() => void copy()} className="mt-1">
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {t(copied ? 'users.setup.copied' : 'users.setup.copy')}
+            </Button>
+            <p aria-live="polite" className="text-caption text-destructive-ink empty:sr-only">
+              {copyState === 'failed' ? t('users.setup.copyFailed') : null}
+            </p>
           </div>
-        </Alert>
+
+          <Alert variant="warning" feedbackScope="form">
+            <TriangleAlert aria-hidden="true" />
+            <AlertDescription>{t('users.setup.onceWarning')}</AlertDescription>
+          </Alert>
+        </DialogBody>
 
         <DialogFooter>
-          <Button type="button" onClick={onClose} className="min-h-11">
+          <Button type="button" onClick={onClose}>
             {t('users.setup.done')}
           </Button>
         </DialogFooter>

@@ -229,6 +229,7 @@ export const users = {
     'ตรวจสิทธิ์ User.Read.All และการ grant admin consent ของ App registration ที่ใช้ดึงรายชื่อ',
   'users.entraSync.filteredEmpty': 'ไม่พบบัญชีที่ตรงกับคำค้นหรือตัวกรอง',
   'users.entraSync.filteredEmptyHint': 'ลองเปลี่ยนคำค้น หรือปิดตัวกรอง "เฉพาะที่ยังไม่มีในระบบ"',
+  'users.entraSync.counts.label': 'สรุปบัญชีจาก Entra',
   'users.entraSync.counts.entraTotal': 'บัญชีใน Entra',
   'users.entraSync.counts.unchanged': 'ข้อมูลตรงกันอยู่แล้ว',
   'users.entraSync.counts.missingInSystem': 'ยังไม่มีในระบบ',

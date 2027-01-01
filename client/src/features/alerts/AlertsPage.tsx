@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/command-center/PageHeader';
 import { actionToast } from '@/components/ui/action-toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TabCount, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import { useOpenUserRequests } from '@/features/users/useOpenUserRequests';
@@ -157,7 +157,7 @@ export function AlertsPage() {
   const offset = (page - 1) * ALERT_PAGE_SIZE;
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('alerts.title')} description={t('alerts.description')} />
 
       <section
@@ -168,28 +168,20 @@ export function AlertsPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3 sm:px-4">
           <Tabs value={String(view)} onValueChange={setStatus} className="min-w-0 max-sm:w-full">
-            <TabsList aria-label={t('alerts.tabs')} className="flex flex-wrap">
+            <TabsList wrap aria-label={t('alerts.tabs')}>
               {Object.values(TABS).map((item) => {
                 const count = item.count && counts.data ? counts.data[item.count] : undefined;
                 return (
-                  <TabsTrigger key={item.status} value={String(item.status)} className="group flex-auto gap-1.5">
+                  <TabsTrigger key={item.status} value={String(item.status)}>
                     <span>{t(item.labelKey)}</span>{' '}
-                    {count !== undefined ? (
-                      <span className="min-w-5 rounded-full bg-card/60 px-1.5 text-center text-xs font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink">
-                        {count}
-                      </span>
-                    ) : null}
+                    {count !== undefined ? <TabCount>{count}</TabCount> : null}
                   </TabsTrigger>
                 );
               })}
               {canManageUsers ? (
-                <TabsTrigger value="requests" className="flex-auto gap-1.5">
+                <TabsTrigger value="requests">
                   <span>{t('alerts.tab.requests')}</span>{' '}
-                  {requests.count > 0 ? (
-                    <span className="min-w-5 rounded-full bg-destructive px-1.5 text-center text-xs font-semibold tabular-nums text-destructive-foreground">
-                      {requests.count}
-                    </span>
-                  ) : null}
+                  {requests.count > 0 ? <TabCount tone="attention">{requests.count}</TabCount> : null}
                 </TabsTrigger>
               ) : null}
             </TabsList>
@@ -232,7 +224,7 @@ export function AlertsPage() {
         )}
 
         {!query.isLoadingError && pageCount > 1 ? (
-          <footer className="flex justify-end border-t border-border bg-muted/20 px-4 py-2.5">
+          <footer className="flex justify-end border-t border-border px-4 py-2">
             <DataPagination
               page={page}
               pageCount={pageCount}

@@ -30,14 +30,14 @@ function Detail({ workOrder, headingRef, onClose, onWatch }: {
   };
 
   return <>
-    <DialogHeader className="shrink-0 gap-2 border-b border-border bg-muted/40 px-4 py-4 sm:px-5">
-      <DialogTitle ref={headingRef} tabIndex={-1} className="text-pretty pr-10 text-heading text-ink outline-none [overflow-wrap:anywhere]">
+    <DialogHeader className="gap-1.5 max-sm:pl-4">
+      <DialogTitle ref={headingRef} tabIndex={-1} className="text-pretty outline-none">
         {wo?.title ?? workOrder.title}
       </DialogTitle>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <DialogDescription className="work-order-id font-semibold text-ink [overflow-wrap:anywhere]">{wo?.workOrderNo ?? workOrder.workOrderNo}</DialogDescription>
-        {wo ? <div className="border-l border-border pl-3"><WorkOrderDetailStatus workOrder={wo} /></div> : null}
-        {window ? <span className="border-l border-border pl-3 text-xs text-muted-foreground">{t(window.key, window.params)}</span> : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <DialogDescription className="work-order-id font-medium text-foreground">{wo?.workOrderNo ?? workOrder.workOrderNo}</DialogDescription>
+        {wo ? <WorkOrderDetailStatus workOrder={wo} /> : null}
+        {window ? <span className="text-control text-muted-foreground">{t(window.key, window.params)}</span> : null}
       </div>
     </DialogHeader>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-hidden">
@@ -63,7 +63,7 @@ export function WorkOrderDetailDialog({ workOrder, onClose, returnFocusRef, onWa
   return (
     <Dialog open={workOrder !== null} onOpenChange={onClose}>
       <DialogContent closeLabel={t('common.close')}
-        className="h-[92dvh] gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-3rem)] sm:max-h-[56rem] sm:w-[calc(100vw-3rem)] sm:max-w-6xl"
+        className="h-[92dvh] sm:h-[calc(100dvh-3rem)] sm:max-h-[56rem] sm:w-[calc(100vw-3rem)] sm:max-w-6xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           headingRef.current?.focus();

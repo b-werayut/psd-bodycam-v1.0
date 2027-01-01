@@ -16,7 +16,7 @@ export const SEVERITY_ICON: Readonly<Record<SeverityTone, LucideIcon>> = {
 };
 
 export const SEVERITY_SURFACE: Readonly<Record<SeverityTone, string>> = {
-  destructive: 'bg-destructive/10 text-destructive',
-  warning: 'bg-warning/15 text-warning-foreground',
-  info: 'bg-info/10 text-info',
+  destructive: 'bg-destructive-soft text-destructive-ink',
+  warning: 'bg-warning-soft text-warning-foreground',
+  info: 'bg-info-soft text-info-ink',
 };

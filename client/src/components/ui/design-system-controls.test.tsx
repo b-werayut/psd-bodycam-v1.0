@@ -90,12 +90,12 @@ describe('design-system controls', () => {
     expect(tab).not.toHaveClass('transition-all');
   });
 
-  it('shows badge focus treatment only for keyboard focus', () => {
-    render(<Badge tabIndex={0}>Active</Badge>);
+  it('keeps a badge a quiet label with no hover or focus treatment', () => {
+    render(<><Badge>12</Badge><Badge variant="attention">3</Badge></>);
 
-    const badge = screen.getByText('Active');
-    expect(badge).toHaveClass('focus-visible:ring-2');
-    expect(badge).not.toHaveClass('focus:ring-2');
+    expect(screen.getByText('12')).toHaveClass('rounded-md', 'bg-muted', 'text-muted-foreground', 'tabular-nums');
+    expect(screen.getByText('3')).toHaveClass('bg-destructive', 'text-destructive-foreground');
+    expect(screen.getByText('12').className).not.toMatch(/hover:|focus/);
   });
 
   it('uses a compact border-led card without resting elevation', () => {

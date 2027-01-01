@@ -49,7 +49,7 @@ Requirements: `docs/requirements/2026-11-12-body-camera-requirements.md`, adopte
 | `06-frontend-architecture.md` | Folder structure, routes, screens, component reuse, status→tone mapping |
 | `07-integration-strategy.md` | Booking push contract v1 (inbound endpoint, auth, responses), inbound mapper, optional read API, inbox, retry, idempotency, Confirmed vs Assumption |
 | `08-implementation-roadmap.md` | Phases P0–P6 with dependencies and acceptance criteria |
-| `09-risks-open-questions.md` | Risks, the Booking checklist, and the **decision log §9.5** (user decisions DL1–DL133) |
+| `09-risks-open-questions.md` | Risks, the Booking checklist, and the **decision log §9.5** (user decisions DL1–DL134) |
 
 - Implement in roadmap order.
 - P3c (Smart Booking go-live: agreed contract/auth, `smart-booking` mapper if their body is not our v1, optional read API adapter) is blocked until the Booking team provides a spec. Until then, build on our v1 contract, the `booking-simulator` and the `mock` driver (DL25, DL46).
@@ -215,7 +215,8 @@ Emit realtime events **only after commit**.
 
 **Retention**: GPS 3 months · work orders 3 months · audit log 12 months · no archive. Enforced since DL92 by the daily `Retention` job (the full table is in Part 4 §4.5).
 
-**Frontend**: keep the reference design system (OKLCH tokens and the `client/DESIGN.md` rules). Use a real `/work-orders/:id` route, not the reference's `?open=` dialog.
+**Frontend**: keep the reference design system (OKLCH tokens and the `client/DESIGN.md` rules, refreshed by DL134). Use a real `/work-orders/:id` route, not the reference's `?open=` dialog.
+- `errorElement` sits only on `/login`, `/` and the pathless route around the shell's pages, never on a lazy page route: React Router drops a route whose `lazy` failed together with its `errorElement`, which left an empty area after a deploy. `RouteErrorPage` first asks `shouldReloadForUpdate()` (`client/src/lib/appUpdate.ts`): when the server's entry file differs from the running one it reloads into the new version (never in the first 30 s, so it cannot loop); otherwise it shows the error (DL134).
 - UI text (web and mobile) never names the data source (DL64): no "จาก / โดย / ใน Booking" or "Smart Booking" in statuses, titles, descriptions, reasons or alerts — e.g. WO `Cancelled` = "ยกเลิก", `AwaitingMatch` = "รอข้อมูลใบงาน", panel "ข้อมูลงาน". Only reference-number labels keep the word: "เลข Booking", "รหัสอ้างอิง Booking" and the search hint "เลขใบงาน / Booking / DO / SH". Code and blueprint names (`Booking*`) stay.
 - The web menu is exactly 12 items in 4 groups (DL53, replaces the DL36 main menus; DL111 added กล้องในระบบ):
   - ภาพรวม: แดชบอร์ด `/`

@@ -170,15 +170,15 @@ export function LiveWallPage() {
   return (
     <section ref={wallRef} aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
       <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-card px-3 py-2 short-landscape:flex-nowrap short-landscape:py-1 sm:px-4">
-        <Button ref={toggleRef} type="button" variant="ghost" size="icon" aria-label={listLabel} title={listLabel}
+        <Button ref={toggleRef} type="button" variant="ghost" size="icon" aria-label={listLabel}
           aria-controls={panelId} aria-expanded={showList} onClick={() => setShowList(!showList)}
-          className="shrink-0 text-ink hover:bg-muted">
-          {showList ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+          className="-ml-1.5 shrink-0 text-ink">
+          {showList ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
         </Button>
         <div className="mr-auto flex min-w-0 flex-col short-landscape:whitespace-nowrap sm:flex-row sm:items-center sm:gap-3 short-landscape:max-md:!flex-col short-landscape:max-md:!items-start short-landscape:max-md:!gap-0">
           <h1 id={titleId} className="text-subheading font-semibold text-ink lg:text-heading">{t('liveWall.title')}</h1>
           <span className="flex min-w-0 max-w-full items-center gap-1.5 text-caption tabular-nums text-muted-foreground" aria-live="polite">
-            <Eye aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 truncate">{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
+            <Eye aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 truncate">{t('streaming.quota', { open: openScreenCount, limit: slots.length })}</span>
           </span>
         </div>
         {talkBusy && callCode ? (
@@ -198,21 +198,21 @@ export function LiveWallPage() {
                   title={blocker ? t(blocker.key, blocker.params) : label} disabled={Boolean(blocker)}
                   onClick={() => { setExpanded(null); updateSlots((previous) => withLayout(previous, count)); setSelected((current) => Math.min(current, count - 1)); }}
                   className={cn(
-                    'flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-control font-semibold tabular-nums text-muted-foreground enabled:hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 max-md:flex-1 md:min-w-11 [@media(pointer:fine)]:min-h-8',
-                    slots.length === count && 'bg-primary text-primary-foreground enabled:hover:bg-primary',
+                    'flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-control font-medium tabular-nums text-muted-foreground transition-colors enabled:hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 max-md:flex-1 md:min-w-11 motion-reduce:transition-none [@media(pointer:fine)]:min-h-8',
+                    slots.length === count && 'bg-card text-ink shadow-sm dark:bg-surface-pressed',
                   )}>
                   <LayoutGlyph count={count} /><span aria-hidden="true" className="hidden short-landscape:!hidden sm:inline md:hidden xl:inline">{count}</span>
                 </button>
               );
             })}
           </div>
-          <Button type="button" variant="outline" size="sm" className="border-border bg-card px-2.5 text-control hover:text-destructive"
+          <Button type="button" variant="outline" className="shrink-0 px-3"
             disabled={!slots.some(Boolean)} onClick={() => { setExpanded(null); updateSlots((previous) => previous.map(() => null)); }}>
             {t('liveWall.closeAll')}
           </Button>
         </div>
         {document.fullscreenEnabled ? (
-          <Button type="button" variant="ghost" size="icon" aria-label={fullscreenLabel} title={fullscreenLabel} onClick={toggleFullscreen}>
+          <Button type="button" variant="ghost" size="icon" className="-mr-1.5" aria-label={fullscreenLabel} onClick={toggleFullscreen}>
             {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
           </Button>
         ) : null}

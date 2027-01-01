@@ -21,18 +21,6 @@
   overflow-wrap: anywhere;
 }
 
-:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="warning"] {
-  color: oklch(0.43 0.1 65);
-}
-
-:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="destructive"] {
-  color: oklch(0.48 0.18 27);
-}
-
-:root:not(.dark) :is(.alert-row, .alert-inbox-row) [data-severity="info"] {
-  color: oklch(var(--brand-link));
-}
-
 @container (40rem < width <= 56rem) {
   .alert-directory[data-has-actions="true"] .alert-columns {
     display: none;
@@ -50,10 +38,6 @@
   .alert-directory[data-has-actions="true"] .alert-event { grid-area: event; }
   .alert-directory[data-has-actions="true"] .alert-source { grid-area: source; }
   .alert-directory[data-has-actions="true"] .alert-actions { grid-area: actions; }
-
-  .alert-source > span {
-    font-size: 0.8125rem;
-  }
 }
 
 @container (max-width: 40rem) {
@@ -69,8 +53,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.375rem;
-    padding-inline: 0.875rem;
+    gap: 0.5rem;
   }
 
   .alert-actions {
@@ -79,13 +62,5 @@
 
   .alert-actions button {
     flex: 1 1 auto;
-  }
-}
-
-@container (max-width: 22rem) {
-  .alert-directory [role="tab"] {
-    gap: 0.25rem;
-    padding-inline: 0.375rem;
-    font-size: 0.8125rem;
   }
 }

@@ -229,6 +229,7 @@ export const users = {
     'Check the User.Read.All permission and the admin consent of the app registration used to read the directory',
   'users.entraSync.filteredEmpty': 'No accounts match the search or filter',
   'users.entraSync.filteredEmptyHint': 'Change the search, or turn off "Only those without an account"',
+  'users.entraSync.counts.label': 'Entra account summary',
   'users.entraSync.counts.entraTotal': 'Accounts in Entra',
   'users.entraSync.counts.unchanged': 'Already matching',
   'users.entraSync.counts.missingInSystem': 'No account yet',

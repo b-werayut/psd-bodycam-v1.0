@@ -36,9 +36,9 @@ export function RecordingDatePicker({ value, now, onChange, disabled = false }: 
     <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button id="evidence-day" type="button" variant="outline" disabled={disabled} aria-label={t('evidence.day')} title={label}
-          className="h-11 w-full min-w-0 justify-start px-3 py-1 font-normal">
+          className="w-full min-w-0 justify-start border-input px-3 py-1 font-normal">
           <CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className={cn('min-w-0 flex-1 truncate text-left text-control tabular-nums', !value && 'text-muted-foreground')}>{label}</span>
+          <span className={cn('min-w-0 flex-1 truncate text-left text-control tabular-nums [@media(pointer:coarse)]:text-field', !value && 'text-muted-foreground')}>{label}</span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -80,12 +80,12 @@ function RecordingDateRangeForm({ now, onApply }: { now: Date; onApply(range: Re
     <>
       <div className="grid min-h-32 overflow-y-auto overscroll-contain sm:grid-cols-[10rem_minmax(0,1fr)]">
         <aside aria-label={t('evidence.day.presets')}
-          className="grid shrink-0 grid-cols-2 gap-1 border-b border-border bg-muted/30 p-2 sm:flex sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
+          className="grid shrink-0 grid-cols-4 gap-1 border-b border-border bg-muted/30 p-2 sm:flex sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {presets.map(({ days, label }) => {
             const presetStart = shiftDay(today, -(days - 1));
             return (
               <Button key={days} type="button" variant="ghost" aria-pressed={fromDay === presetStart && toDay === today}
-                className="w-full justify-start px-3 font-medium aria-[pressed=true]:bg-accent aria-[pressed=true]:font-semibold aria-[pressed=true]:text-ink aria-[pressed=true]:ring-0"
+                className="w-full justify-start px-3 font-medium max-sm:justify-center max-sm:whitespace-normal max-sm:px-0.5 max-sm:text-caption aria-[pressed=true]:bg-accent aria-[pressed=true]:font-semibold aria-[pressed=true]:text-ink aria-[pressed=true]:ring-0"
                 onClick={() => setDates({ from: parseISO(presetStart), to: lastDay })}>{label}</Button>
             );
           })}

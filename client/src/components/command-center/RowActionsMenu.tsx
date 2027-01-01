@@ -21,7 +21,7 @@ export function RowActionsMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <ToolButton type="button" aria-label={label} title={label}>
+        <ToolButton type="button" aria-label={label} data-tooltip={undefined}>
           <MoreHorizontal aria-hidden="true" />
         </ToolButton>
       </DropdownMenuTrigger>
@@ -54,7 +54,7 @@ export function RowActionItem({
       className={cn(
         'items-start',
         tone === 'danger' && !disabled
-          ? 'text-destructive focus:bg-destructive/10 focus:text-destructive'
+          ? 'text-destructive focus:bg-destructive-soft focus:text-destructive-ink'
           : undefined,
       )}
       onSelect={() => onSelect()}
@@ -63,7 +63,7 @@ export function RowActionItem({
       <span className="flex min-w-0 flex-col gap-0.5">
         <span>{label}</span>
         {reason ? (
-          <span data-slot="row-action-reason" className="text-xs text-muted-foreground">
+          <span data-slot="row-action-reason" className="text-caption text-muted-foreground">
             {reason}
           </span>
         ) : null}

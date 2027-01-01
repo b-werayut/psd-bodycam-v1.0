@@ -10,11 +10,11 @@ import { UsersRealtimeBridge } from '@/features/users/UsersRealtimeBridge';
 import { usePermission } from '@/lib/usePermission';
 import { AppHeader } from './layout/AppHeader';
 import { AppSidebar } from './layout/AppSidebar';
+import { ConnectionNotice } from './layout/ConnectionNotice';
 import { PageTransition } from './motion/PageTransition';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from './ui/dialog';
 
@@ -49,7 +49,7 @@ function AppLayoutContent() {
     <div className="operations-theme app-shell flex flex-col bg-background text-foreground lg:flex-row">
       <a
         href="#main-content"
-        className="fixed left-3 top-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:translate-y-0"
+        className="fixed left-3 top-3 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:translate-y-0 [@media(pointer:coarse)]:py-3"
       >
         {t('app.skipToMain')}
       </a>
@@ -59,26 +59,25 @@ function AppLayoutContent() {
       <Dialog open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <AppHeader />
+          <ConnectionNotice />
           <main
             id="main-content"
             ref={mainRef}
             tabIndex={-1}
             className={cn(
-              'app-page-content min-h-0 min-w-0 flex-1 outline-none',
+              'app-page-content relative min-h-0 min-w-0 flex-1 outline-none',
               isFullBleedRoute
                 ? 'flex flex-col overflow-hidden p-0 [&>*]:flex-1'
-                : 'overflow-y-auto px-4 py-4 sm:px-5 xl:px-6 xl:py-5',
+                : 'overflow-y-auto px-4 py-4 sm:px-5 lg:py-5 xl:px-6',
             )}
           >
-            <PageTransition transitionKey={location.pathname} className={isFullBleedRoute ? 'flex min-h-0 flex-1 flex-col' : 'h-auto min-h-full'}>
+            <PageTransition transitionKey={location.pathname} className={isFullBleedRoute ? 'flex min-h-0 flex-1 flex-col' : 'flex h-auto min-h-full flex-col'}>
               <Outlet />
             </PageTransition>
           </main>
         </div>
         <DialogContent variant="drawer" closeLabel={t('header.closeNavigation')}>
-          <DialogHeader className="sr-only">
-            <DialogTitle>{t('navigation.primary')}</DialogTitle>
-          </DialogHeader>
+          <DialogTitle className="sr-only">{t('navigation.primary')}</DialogTitle>
           <AppSidebar
             variant="drawer"
             onNavigate={() => setMobileNavigationOpen(false)}

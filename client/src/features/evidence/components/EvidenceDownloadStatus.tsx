@@ -32,8 +32,8 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
             <p>{t('evidence.download.processing', { n: download.progress })}</p>
             <div role="progressbar" aria-label={t('evidence.download.title')}
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.progress}
-              className="h-2 overflow-hidden rounded-full bg-border">
-              <div className="h-full bg-primary" style={{ width: `${download.progress}%` }} />
+              className="h-1.5 overflow-hidden rounded-full bg-border">
+              <div className="h-full bg-primary transition-[width] duration-slow motion-reduce:transition-none dark:bg-link" style={{ width: `${download.progress}%` }} />
             </div>
           </div>
         ) : null}
@@ -53,7 +53,7 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
             ) : null}
             <Can permission="evidence:download"
               fallback={<p className="text-muted-foreground">{t('evidence.download.noPermission')}</p>}>
-              <Button type="button" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
+              <Button type="button" size="sm" className="h-auto max-w-full whitespace-normal py-2 text-left"
                 onClick={download.download} disabled={download.downloading}>
                 <Download aria-hidden="true" className="size-4 shrink-0" />
                 <span className="min-w-0 break-words">
@@ -63,7 +63,7 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
               </Button>
             </Can>
             {short ? (
-              <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onRequest} disabled={blocked}>
+              <Button type="button" size="sm" variant="outline" onClick={onRequest} disabled={blocked}>
                 {t('evidence.download.again')}
               </Button>
             ) : null}
@@ -73,7 +73,7 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
           <div className="flex flex-col items-start gap-2">
             <p className="font-medium text-destructive">{t('evidence.download.failed')}</p>
             {download.error ? <p className="break-words">{download.error}</p> : null}
-            <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onRequest} disabled={blocked}>
+            <Button type="button" size="sm" variant="outline" onClick={onRequest} disabled={blocked}>
               {t('evidence.download.retry')}
             </Button>
           </div>
@@ -81,7 +81,7 @@ export function EvidenceDownloadStatus({ download, name, blocked, onRequest }: {
         {download.state === 'expired' ? (
           <div className="flex flex-col items-start gap-2">
             <p className="font-medium">{t('evidence.download.expired')}</p>
-            <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onRequest} disabled={blocked}>
+            <Button type="button" size="sm" variant="outline" onClick={onRequest} disabled={blocked}>
               {t('evidence.download.again')}
             </Button>
           </div>

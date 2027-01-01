@@ -7,7 +7,7 @@ import { MapCanvas } from '@/components/map/MapCanvas';
 import { MarkerLayer, type MapMarker } from '@/components/map/MarkerLayer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger, focusDialogPanel } from '@/components/ui/dialog';
 import { LiveStreamDialog } from '@/features/streaming/components/LiveStreamDialog';
 import type { LiveTarget } from '@/features/streaming/livePlayer';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -103,7 +103,8 @@ export function LiveMapPage() {
       setDirectoryOpen(open);
       if (!open && !hasSelectedPosition) closeSelected();
     }}>
-      <section aria-label={t('navigation.tracking')} aria-busy={isPending} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
+      <section aria-labelledby="tracking-title" aria-busy={isPending} className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted">
+        <h1 id="tracking-title" className="sr-only">{t('navigation.tracking')}</h1>
         <aside aria-label={t('tracking.list.label')} className="hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:flex xl:w-[356px]">{directoryOpen ? null : directory}</aside>
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden">
         {isPending ? <Skeleton aria-hidden="true" className="absolute inset-0 z-[400] rounded-none" /> : null}
@@ -118,7 +119,7 @@ export function LiveMapPage() {
           </MapCanvas>
         </div>
         <div className="absolute left-3 top-3 z-[500] lg:hidden">
-          <DialogTrigger asChild><Button type="button" variant="outline" className="bg-card shadow-sm"><ListFilter aria-hidden="true" />{t('tracking.list.label')}</Button></DialogTrigger>
+          <DialogTrigger asChild><Button type="button" variant="outline" className="shadow-sm"><ListFilter aria-hidden="true" />{t('tracking.list.label')}</Button></DialogTrigger>
         </div>
         {isError ? (
           <Alert variant="destructive" className="absolute bottom-7 right-3 z-[500] w-[calc(100%-1.5rem)] bg-card sm:max-w-sm">
@@ -133,8 +134,8 @@ export function LiveMapPage() {
         ) : null}
         </div>
       </section>
-      <DialogContent closeLabel={t('tracking.list.close')} className="flex h-[clamp(80dvh,38rem,92dvh)] flex-col gap-0 overflow-hidden p-0 [&_[data-slot=directory-heading]]:pr-12">
-        <DialogHeader className="sr-only"><DialogTitle>{t('tracking.list.open')}</DialogTitle><DialogDescription>{t('tracking.live.description')}</DialogDescription></DialogHeader>
+      <DialogContent closeLabel={t('tracking.list.close')} onOpenAutoFocus={focusDialogPanel} className="h-[clamp(80dvh,38rem,92dvh)] [&_[data-slot=directory-heading]]:pr-12">
+        <div className="sr-only"><DialogTitle>{t('tracking.list.open')}</DialogTitle><DialogDescription>{t('tracking.live.description')}</DialogDescription></div>
         {directory}
       </DialogContent>
     </Dialog>

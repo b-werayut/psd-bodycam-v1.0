@@ -8,6 +8,7 @@ import { usePermission } from '@/lib/usePermission';
 import { USERS_REQUESTS_PATH } from '../usersTab';
 import { useActivationRequests } from '../activationQueries';
 import type { ActivationRequest } from '../users.api';
+import { RequestRow } from './RequestRow';
 
 export function ActivationNotices() {
   const canManage = usePermission('users:manage');
@@ -30,7 +31,7 @@ function ActivationNoticeList() {
           description={t('users.activation.pendingNoticeDescription')}
           contentClassName="p-0"
           actions={
-            <Button asChild variant="outline" className="min-h-11">
+            <Button asChild variant="outline">
               <Link viewTransition to={USERS_REQUESTS_PATH}>
                 {t('users.activation.goApprove')}
               </Link>
@@ -59,19 +60,22 @@ function RequesterList({ requests }: { requests: ActivationRequest[] }) {
   return (
     <ul className="divide-y divide-border">
       {requests.map((request) => (
-        <li key={request.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
-          <span className="font-medium">{request.displayName}</span>
-          <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
-            <span>
-              {t('users.activation.employeeCode')}{' '}
-              <span className="nwl-mono">{request.employeeCode ?? '—'}</span>
-            </span>
-            <span>
-              {t('users.activation.device')} <span>{request.deviceName ?? '—'}</span>
-            </span>
-            <span>{formatDateTime(request.createdAt, language)}</span>
-          </span>
-        </li>
+        <RequestRow
+          key={request.id}
+          name={request.displayName}
+          details={
+            <>
+              <span>
+                {t('users.activation.employeeCode')}{' '}
+                <span className="nwl-mono">{request.employeeCode ?? '—'}</span>
+              </span>
+              <span>
+                {t('users.activation.device')} <span>{request.deviceName ?? '—'}</span>
+              </span>
+              <span>{formatDateTime(request.createdAt, language)}</span>
+            </>
+          }
+        />
       ))}
     </ul>
   );

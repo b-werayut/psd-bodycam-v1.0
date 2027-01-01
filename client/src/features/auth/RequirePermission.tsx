@@ -43,16 +43,16 @@ export function RequirePermission({
       aria-labelledby={titleId}
       className="mx-auto w-full max-w-xl py-8 sm:py-16"
     >
-      <Card className="border-border shadow-sm">
+      <Card>
         <CardContent className="flex flex-col items-center gap-4 p-6 text-center sm:p-10">
-          <span className="flex size-12 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-            <ShieldAlert aria-hidden="true" className="size-6" />
+          <span className="flex size-10 items-center justify-center rounded-lg bg-destructive-soft text-destructive-ink">
+            <ShieldAlert aria-hidden="true" className="size-5" />
           </span>
           <div className="max-w-md">
-            <h1 id={titleId} className="text-xl font-semibold tracking-tight">
+            <h1 id={titleId} className="text-subheading font-semibold text-ink">
               {t('permission.deniedTitle')}
             </h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            <p className="mt-1 text-control text-muted-foreground">
               {t('permission.deniedDescription', {
                 permissions: parts.join(` ${t('common.and')} `),
               })}
@@ -65,10 +65,10 @@ export function RequirePermission({
               aria-label={group.label}
               className="flex flex-col items-center gap-2"
             >
-              <p className="text-xs font-medium text-muted-foreground">{group.label}</p>
+              <p className="text-caption text-muted-foreground">{group.label}</p>
               <div className="flex flex-wrap justify-center gap-2">
                 {group.permissions.map((permission) => (
-                  <Badge key={permission} variant="outline" className="nwl-mono bg-muted text-xs">
+                  <Badge key={permission} className="nwl-mono py-0.5">
                     {permission}
                   </Badge>
                 ))}

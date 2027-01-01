@@ -53,8 +53,8 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
   };
 
   return (
-    <div ref={observeContent} data-slot="map-device-popup" className="flex w-56 max-w-full flex-col gap-2.5 text-sm">
-      <div className="flex flex-col gap-1">
+    <div ref={observeContent} data-slot="map-device-popup" className="flex w-60 max-w-full flex-col gap-2.5 text-control">
+      <div className="flex flex-col gap-0.5">
         <div className="flex items-start justify-between gap-2">
           <div className="line-clamp-2 break-words font-semibold text-ink" title={name ?? device.deviceCode}>
             {name ?? device.deviceCode}
@@ -63,38 +63,38 @@ export function CameraPopupContent({ device, now, fixActiveSeconds, onWatch, onC
             aria-label={t('tracking.card.close')} onClick={onClose}><X aria-hidden="true" className="size-3.5" /></Button> : null}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1">
-          <span className="break-all text-xs tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</span>
+          <span className="break-all text-caption tabular-nums text-muted-foreground">{t('tracking.card.code', { code: device.deviceCode })}</span>
           <DeviceStateBadge state={device.platformState} />
         </div>
       </div>
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
         <Camera aria-hidden="true" className="size-3.5 shrink-0" />
         <span>Bodycam</span>
         <span className="ml-auto">{t('tracking.card.gps', { status: t(gpsKey) })}</span>
       </div>
       {coordinates ? (
-        <div className="flex items-center gap-1.5 text-xs text-foreground">
-          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+        <div className="flex items-center gap-1.5 text-caption text-foreground">
+          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="nwl-mono tabular-nums">{coordinates}</span>
           <Button type="button" variant="ghost" size="icon" className="ml-auto size-6 shrink-0 text-muted-foreground"
             aria-label={t('tracking.card.copyCoordinates')} onClick={() => void copyCoordinates(coordinates)}><Copy aria-hidden="true" className="size-3.5" /></Button>
         </div>
       ) : null}
       {age ? (
-        <div className={stale ? 'flex items-center gap-1.5 text-xs font-medium text-warning-foreground' : 'flex items-center gap-1.5 text-xs text-muted-foreground'}>
+        <div className={stale ? 'flex items-center gap-1.5 text-caption font-medium text-warning-foreground' : 'flex items-center gap-1.5 text-caption text-muted-foreground'}>
           {stale ? <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" /> : <Clock aria-hidden="true" className="size-3.5 shrink-0" />}
           <span>{t('tracking.card.positionAge', { age: t(age.key, { n: age.n }) })}</span>
         </div>
       ) : null}
       <div className="flex flex-col gap-2 border-t border-border pt-2.5 empty:hidden">
       {canWatch ? (
-        <Button type="button" variant="outline" size="sm" className="w-full text-xs"
+        <Button type="button" size="sm" className="w-full"
           disabled={device.platformState !== 'online'} onClick={onWatch}>
           <Video aria-hidden="true" />{t('tracking.card.watch')}
         </Button>
       ) : null}
       {canSeeHistory ? (
-        <Button asChild variant="outline" size="sm" className="w-full text-xs text-link">
+        <Button asChild variant="outline" size="sm" className="w-full">
           <Link viewTransition to={historyViewHref(device.id)} aria-label={t('tracking.popup.viewTodayOf', { code: device.deviceCode })}>
             <Route aria-hidden="true" />{t('tracking.popup.viewToday')}
           </Link>

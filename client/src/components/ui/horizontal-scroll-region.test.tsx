@@ -53,6 +53,23 @@ describe('HorizontalScrollRegion', () => {
     expect(fades(container)).toEqual({ start: false, end: false });
   });
 
+  it('goes back to the first row when it shows other rows, not when the same rows refresh', () => {
+    const region = (scrollKey: string, rows: string) => (
+      <HorizontalScrollRegion label="ตาราง" scrollKey={scrollKey}>
+        <p>{rows}</p>
+      </HorizontalScrollRegion>
+    );
+    const { rerender } = render(region('page-1', 'ออนไลน์'));
+    const viewport = screen.getByLabelText('ตาราง');
+    viewport.scrollTo = vi.fn();
+
+    rerender(region('page-1', 'ออฟไลน์'));
+    expect(viewport.scrollTo).not.toHaveBeenCalled();
+
+    rerender(region('page-2', 'ออฟไลน์'));
+    expect(viewport.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+  });
+
   it('leaves the end side bare when a pinned column already marks it', () => {
     const { container } = render(
       <HorizontalScrollRegion label="ตาราง" endFade={false}>

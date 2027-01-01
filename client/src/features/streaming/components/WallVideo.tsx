@@ -160,14 +160,14 @@ export function WallVideo({
       </div>
       {popup && video ? (
         <>
-          <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-1 bg-[#0c1522] p-1 text-xs">
+          <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-1 bg-media-stage p-1 text-caption">
             <button type="button" className="wall-tool gap-1" onClick={() => popup.focus()}><ExternalLink />{t('liveWall.showPopup')}</button>
             <button type="button" className="wall-tool gap-1" onClick={restore}><ArrowDownLeft />{t('liveWall.dock')}</button>
           </div>
           {createPortal(
-            <section className="live-wall-tile flex h-full flex-col bg-[#0c1522] text-slate-100">
-              <header className="flex h-10 items-center gap-2 bg-slate-800 px-3 text-sm">
-                <span className="size-2 rounded-full bg-red-400" /> <strong className="mr-auto truncate">{name}</strong>
+            <section className="live-wall-tile flex h-full flex-col bg-media-stage text-media-foreground">
+              <header className="flex h-10 items-center gap-2 bg-media-surface px-3 text-control">
+                <span className="size-2 rounded-full bg-media-danger" /> <strong className="mr-auto truncate font-semibold">{name}</strong>
                 <button type="button" className="wall-tool gap-1" onClick={restore}><ArrowDownLeft />{t('liveWall.dock')}</button>
               </header>
               <div className="relative min-h-0 flex-1 overflow-hidden">

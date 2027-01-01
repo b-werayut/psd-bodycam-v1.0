@@ -51,15 +51,15 @@ export function useConfirm() {
           target.focus();
         }}
       >
-        <DialogHeader className="flex-row items-start gap-3">
+        <DialogHeader className="flex-row items-start gap-3 border-b-0">
           <span
             aria-hidden="true"
             className={cn(
-              'flex size-10 shrink-0 items-center justify-center rounded-lg',
-              destructive ? 'bg-destructive/10 text-destructive' : 'bg-accent text-accent-foreground',
+              'flex size-9 shrink-0 items-center justify-center rounded-lg',
+              destructive ? 'bg-destructive-soft text-destructive-ink' : 'bg-accent text-accent-foreground',
             )}
           >
-            <TriangleAlert size={20} strokeWidth={1.5} />
+            <TriangleAlert className="size-5" />
           </span>
           <span className="flex min-w-0 flex-col gap-1">
             <DialogTitle>{request?.title ?? ''}</DialogTitle>
@@ -70,12 +70,11 @@ export function useConfirm() {
         </DialogHeader>
 
         <DialogFooter>
-          <Button variant="outline" onClick={close} autoFocus className="min-h-11">
+          <Button variant="outline" onClick={close} autoFocus>
             {request?.cancelLabel ?? t('common.cancel')}
           </Button>
           <Button
             variant={destructive ? 'destructive' : 'default'}
-            className="min-h-11"
             onClick={() => {
               request?.onConfirm();
               close();

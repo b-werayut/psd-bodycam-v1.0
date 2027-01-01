@@ -27,6 +27,7 @@ export const audit = {
   'audit.filter.result': 'Filter by result',
   'audit.filter.allResults': 'All results',
   'audit.copyCorrelation': 'Copy correlation ID {id}',
+  'audit.copyCorrelationShort': 'Copy correlation ID',
   'audit.copiedToast': 'Correlation ID copied',
   'audit.copyFailedToast': 'Could not copy the correlation ID',
 } as const;

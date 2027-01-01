@@ -23,10 +23,6 @@
   flex-shrink: 0;
   border-bottom: 1px solid oklch(var(--border));
 }
-.evidence-search input:not(:disabled),
-.evidence-search #evidence-day:not(:disabled) {
-  background: oklch(var(--card));
-}
 
 .evidence-media {
   grid-area: media;
@@ -38,7 +34,7 @@
   min-width: 0;
   min-height: 176px;
   aspect-ratio: 16 / 9;
-  background: oklch(0.16 0.03 258);
+  background: oklch(var(--media-stage));
   color: oklch(var(--foreground));
   margin: 8px;
   border-radius: var(--radius);
@@ -58,10 +54,6 @@
 
 .evidence-player [data-slot="stream-status"] {
   flex: 1;
-}
-
-.evidence-player > .stream-stage {
-  background: oklch(0.2 0.036 258);
 }
 
 .evidence-file-panel {
@@ -102,14 +94,6 @@
 
 .evidence-action-buttons {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (pointer: fine) {
-  .evidence-search #evidence-day,
-  .evidence-search input {
-    height: 36px;
-    min-height: 36px;
-  }
 }
 
 @media (min-width: 640px) and (max-width: 1023px) {
@@ -235,8 +219,8 @@
 
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .evidence-page {
-    --panel-duration: 320ms;
-    transition: grid-template-columns var(--panel-duration) cubic-bezier(0.22, 0.8, 0.25, 1);
+    --panel-duration: var(--motion-slow);
+    transition: grid-template-columns var(--panel-duration) var(--ease-standard);
   }
 
   .evidence-page[data-collapsed="true"] .evidence-inspector {

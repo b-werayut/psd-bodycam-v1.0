@@ -190,13 +190,14 @@ describe('LiveMapPage', () => {
     expect(within(screen.getByRole('list', { name: 'รายการกล้อง' })).getAllByRole('button', { name: /แสดง .* บนแผนที่/ })).toHaveLength(1);
   });
 
-  it('places the map title, view switch, status totals and visible filters in the camera rail', () => {
+  it('names the page once and keeps the view switch and counted state filter in the camera rail', () => {
     renderPage();
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([screen.getByRole('heading', { name: 'แผนที่ติดตาม' })]);
+    expect(screen.getByRole('region', { name: 'แผนที่ติดตาม' })).toBeInTheDocument();
     const rail = screen.getByRole('complementary', { name: 'รายการกล้อง' });
-    expect(within(rail).getByRole('heading', { name: 'แผนที่ติดตาม' })).toBeInTheDocument();
+    expect(within(rail).getByText('แผนที่ติดตาม')).toHaveAttribute('aria-hidden', 'true');
     expect(within(rail).getByRole('navigation', { name: 'มุมมองแผนที่' })).toBeInTheDocument();
-    expect(rail.querySelector('dl')).toHaveTextContent('อุปกรณ์3');
-    expect(within(rail).getByRole('tablist', { name: 'สถานะ' })).toBeInTheDocument();
+    expect(within(within(rail).getByRole('tablist', { name: 'สถานะ' })).getByRole('tab', { name: 'ทั้งหมด 3' })).toBeInTheDocument();
   });
 
   it('lists every camera and puts the ones with a position on the map (old fixes dimmed)', () => {
@@ -214,11 +215,11 @@ describe('LiveMapPage', () => {
   it('filters the list by status and by search', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'ออฟไลน์' }));
+    await user.click(screen.getByRole('tab', { name: /^ออฟไลน์/ }));
     const list = screen.getByRole('list', { name: 'รายการกล้อง' });
     expect(within(list).getAllByRole('button')).toHaveLength(1);
     expect(within(list).getByRole('button', { name: 'ข้อมูลกล้อง SIM-0002' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'ทั้งหมด' }));
+    await user.click(screen.getByRole('tab', { name: /^ทั้งหมด/ }));
     await user.type(screen.getByLabelText('ค้นหากล้อง'), '0003');
     expect(within(list).getAllByRole('button')).toHaveLength(1);
   });
@@ -284,7 +285,7 @@ describe('LiveMapPage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByRole('button', { name: 'แสดง SIM-0001 บนแผนที่' }));
-    await user.click(screen.getByRole('tab', { name: 'ออฟไลน์' }));
+    await user.click(screen.getByRole('tab', { name: /^ออฟไลน์/ }));
     expect(screen.queryByRole('region', { name: 'ข้อมูลกล้อง SIM-0001' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'marker SIM-0001' })).not.toBeInTheDocument();
   });
@@ -411,7 +412,7 @@ describe('LiveMapPage', () => {
     const list = within(screen.getByRole('complementary', { name: 'รายการกล้อง' }));
     expect(list.queryByText('ยังไม่มีกล้องในระบบ')).not.toBeInTheDocument();
     expect(list.getByText('โหลดรายการกล้องไม่สำเร็จ')).toBeInTheDocument();
-    expect(list.getAllByText('—')).toHaveLength(3);
+    expect(list.getAllByText('—')).toHaveLength(4);
     await user.click(list.getByRole('button', { name: 'ลองใหม่' }));
     expect(live.refetch).toHaveBeenCalledOnce();
   });

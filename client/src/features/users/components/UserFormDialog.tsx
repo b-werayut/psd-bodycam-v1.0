@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -171,22 +172,22 @@ export function UserFormDialog({
         if (!next && !submit.isPending) onClose();
       }}
     >
-      <DialogContent closeLabel={t('users.form.close')} className="gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
+      <DialogContent closeLabel={t('users.form.close')} className="sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           if (returnFocusTo?.isConnected) {
             event.preventDefault();
             returnFocusTo.focus({ preventScroll: true });
           }
         }}>
-        <DialogHeader className="shrink-0 border-b border-border py-4 pl-5 pr-14">
-          <DialogTitle className="text-ink">{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
-          <DialogDescription className="text-caption leading-5">
+        <DialogHeader>
+          <DialogTitle>{t(user ? 'users.form.editTitle' : 'users.form.createTitle')}</DialogTitle>
+          <DialogDescription>
             {t(ssoOnly ? 'users.form.entraDescription' : 'users.form.description')}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-py-6 px-5 py-4">
-          <div className="grid gap-3 sm:grid-cols-2 [@media(pointer:fine)]:gap-y-4 [@media(pointer:fine)]:[&_input]:h-10 [@media(pointer:fine)]:[&_input]:min-h-10 [@media(pointer:fine)]:[&_select]:h-10 [@media(pointer:fine)]:[&_select]:min-h-10 [@media(pointer:fine)]:[&_button]:h-10 [@media(pointer:fine)]:[&_[data-slot=field]]:gap-1.5">
+        <DialogBody>
+          <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
             <FormField
               id="user-username"
               label={t('users.form.username')}
@@ -204,7 +205,6 @@ export function UserFormDialog({
                 maxLength={USERNAME_MAX + 10}
                 autoComplete="off"
                 disabled={!usernameOpen}
-                className="min-h-11"
               />
             </FormField>
             <FormField
@@ -215,7 +215,6 @@ export function UserFormDialog({
             >
               <Select
                 id="user-role"
-                className="min-h-11"
                 value={values.roleCode}
                 onChange={(e) => set('roleCode', e.target.value)}
                 disabled={roles.isPending || roles.loadFailed || ownAccount}
@@ -241,7 +240,6 @@ export function UserFormDialog({
                 onChange={(e) => set('firstName', e.target.value)}
                 maxLength={NAME_MAX}
                 disabled={microsoftLinked}
-                className="min-h-11"
               />
             </FormField>
             <FormField
@@ -258,7 +256,6 @@ export function UserFormDialog({
                 onChange={(e) => set('lastName', e.target.value)}
                 maxLength={NAME_MAX}
                 disabled={microsoftLinked}
-                className="min-h-11"
               />
             </FormField>
             <FormField
@@ -276,7 +273,6 @@ export function UserFormDialog({
                 onChange={(e) => set('email', e.target.value)}
                 maxLength={255}
                 disabled={microsoftLinked}
-                className="min-h-11"
               />
             </FormField>
             <FormField
@@ -295,7 +291,6 @@ export function UserFormDialog({
                 value={values.phone}
                 onChange={(e) => set('phone', e.target.value)}
                 maxLength={PHONE_MAX}
-                className="min-h-11"
               />
             </FormField>
             <FormField
@@ -314,7 +309,7 @@ export function UserFormDialog({
                 onChange={(e) => set('employeeCode', e.target.value)}
                 maxLength={EMPLOYEE_CODE_MAX + 10}
                 autoComplete="off"
-                className="min-h-11 nwl-mono"
+                className="nwl-mono"
               />
             </FormField>
             {showEmployeeRef ? (
@@ -332,7 +327,7 @@ export function UserFormDialog({
                   onChange={(e) => set('employeeRef', e.target.value)}
                   maxLength={EMPLOYEE_REF_MAX + 10}
                   autoComplete="off"
-                  className="min-h-11 nwl-mono"
+                  className="nwl-mono"
                 />
               </FormField>
             ) : null}
@@ -358,7 +353,6 @@ export function UserFormDialog({
                   onChange={(e) => set('password', e.target.value)}
                   maxLength={PASSWORD_MAX}
                   autoComplete="new-password"
-                  className="min-h-11"
                 />
               </FormField>
             ) : passwordNote ? (
@@ -375,15 +369,14 @@ export function UserFormDialog({
               </div>
             </Alert>
           ) : null}
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="shrink-0 flex-row justify-end border-t border-border bg-muted/30 px-5 py-3 max-sm:[&>button]:flex-1 [@media(pointer:fine)]:[&_button]:min-h-10">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={submit.isPending}
-            className="min-h-11"
           >
             {t('common.cancel')}
           </Button>
@@ -391,11 +384,8 @@ export function UserFormDialog({
             type="button"
             disabled={submit.isPending || unchanged}
             onClick={save}
-            className="min-h-11 gap-2"
           >
-            {submit.isPending ? (
-              <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
-            ) : null}
+            {submit.isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
             {t(user ? 'users.form.save' : 'users.form.create')}
           </Button>
         </DialogFooter>

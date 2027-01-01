@@ -79,7 +79,7 @@ export function DateRangePicker({
           aria-label={ariaLabel}
           title={label}
           className={cn(
-            'group w-full justify-start text-left text-control font-normal tabular-nums [@media(pointer:coarse)]:text-field sm:w-auto sm:min-w-64',
+            'group w-full justify-start border-input text-left text-control font-normal tabular-nums [@media(pointer:coarse)]:text-field sm:w-auto sm:min-w-64',
             className,
           )}
         >

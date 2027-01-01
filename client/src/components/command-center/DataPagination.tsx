@@ -7,6 +7,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/useLanguage';
+import { cn } from '@/lib/utils';
 
 type PaginationItem = number | 'gap';
 
@@ -46,46 +47,45 @@ export function DataPagination({
   const current = Math.min(Math.max(Math.floor(page) || 1, 1), total);
   const isFirstPage = current === 1;
   const isLastPage = current === total;
-  const controlClassName =
-    'size-9 rounded-lg p-0 tabular-nums [@media(pointer:coarse)]:size-11';
+  const controlClassName = 'text-muted-foreground tabular-nums [@media(pointer:fine)]:size-8';
   const goToPage = (nextPage: number) =>
     onPageChange(Math.min(Math.max(nextPage, 1), total));
 
   return (
     <nav
       aria-label={navigationLabel ?? t('common.pagination', { label })}
-      className="flex flex-wrap items-center gap-1"
+      className="flex flex-wrap items-center gap-0.5"
     >
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={t('common.pagination.firstPage', { label })}
-        title={t('common.pagination.firstPage', { label })}
+        data-tooltip={undefined}
         disabled={disabled || isFirstPage}
         onClick={() => goToPage(1)}
         className={controlClassName}
       >
-        <ChevronsLeft data-icon="inline-start" aria-hidden="true" />
+        <ChevronsLeft aria-hidden="true" />
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={t('common.pagination.previousPage', { label })}
-        title={t('common.pagination.previousPage', { label })}
+        data-tooltip={undefined}
         disabled={disabled || isFirstPage}
         onClick={() => goToPage(current - 1)}
         className={controlClassName}
       >
-        <ChevronLeft data-icon="inline-start" aria-hidden="true" />
+        <ChevronLeft aria-hidden="true" />
       </Button>
       {paginationItems(current, total).map((item, index) =>
         item === 'gap' ? (
           <span
             key={`gap-${index}`}
             aria-hidden="true"
-            className="flex size-9 items-center justify-center text-xs text-muted-foreground [@media(pointer:coarse)]:size-11"
+            className="flex size-11 items-center justify-center text-caption text-muted-foreground [@media(pointer:fine)]:size-8"
           >
             …
           </span>
@@ -93,13 +93,14 @@ export function DataPagination({
           <Button
             key={item}
             type="button"
-            variant={item === current ? 'default' : 'outline'}
+            variant="ghost"
             size="icon"
             aria-label={t('common.pagination.goToPage', { page: item, label })}
+            data-tooltip={undefined}
             aria-current={item === current ? 'page' : undefined}
             disabled={disabled}
             onClick={() => goToPage(item)}
-            className={controlClassName}
+            className={cn(controlClassName, 'aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground')}
           >
             {item}
           </Button>
@@ -107,27 +108,27 @@ export function DataPagination({
       )}
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={t('common.pagination.nextPage', { label })}
-        title={t('common.pagination.nextPage', { label })}
+        data-tooltip={undefined}
         disabled={disabled || isLastPage}
         onClick={() => goToPage(current + 1)}
         className={controlClassName}
       >
-        <ChevronRight data-icon="inline-start" aria-hidden="true" />
+        <ChevronRight aria-hidden="true" />
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={t('common.pagination.lastPage', { label })}
-        title={t('common.pagination.lastPage', { label })}
+        data-tooltip={undefined}
         disabled={disabled || isLastPage}
         onClick={() => goToPage(total)}
         className={controlClassName}
       >
-        <ChevronsRight data-icon="inline-start" aria-hidden="true" />
+        <ChevronsRight aria-hidden="true" />
       </Button>
     </nav>
   );

@@ -59,6 +59,11 @@ describe('AlertBell', () => {
     expect(bell).toHaveTextContent('3');
   });
 
+  it('opens its inbox without a hint on top', async () => {
+    renderBell();
+    expect(await screen.findByRole('button', { name: 'แจ้งเตือน มี 3 รายการใหม่' })).not.toHaveAttribute('data-tooltip');
+  });
+
   it('adds activation requests awaiting approval or code entry for user managers', async () => {
     signIn(['alerts:view', 'users:manage']);
     vi.mocked(usersApi.activationRequests).mockResolvedValue({

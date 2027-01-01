@@ -4,7 +4,6 @@ const oklch = (token) => `oklch(var(${token}) / <alpha-value>)`;
 module.exports = {
   darkMode: ['class'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  // Semantic scale names stay available even before the first usage lands in source.
   safelist: [
     'text-caption',
     'text-control',
@@ -16,9 +15,11 @@ module.exports = {
   ],
   theme: {
     extend: {
+      aria: { invalid: 'invalid="true"' },
       colors: {
         border: oklch('--border'),
         input: oklch('--input'),
+        button: oklch('--button-border'),
         ring: oklch('--ring'),
         background: oklch('--background'),
         foreground: oklch('--foreground'),
@@ -27,16 +28,14 @@ module.exports = {
         surface: {
           DEFAULT: oklch('--surface'),
           raised: oklch('--surface-raised'),
+          hover: oklch('--surface-hover'),
+          pressed: oklch('--surface-pressed'),
         },
         structural: oklch('--structural'),
         brand: {
           accent: oklch('--brand-accent'),
         },
-        electric: oklch('--brand-primary'),
-        action: oklch('--brand-primary'),
-        // สีแบรนด์สำหรับตัวหนังสือ (เลขที่ใบงาน ลิงก์ในตาราง) — เข้มกว่าสีปุ่มเพื่อให้อ่านออก
         link: oklch('--brand-link'),
-        // "ไม่ทราบสถานะ" มีสีของตัวเอง แยกจาก muted ที่เป็นสีของข้อความรอง
         unknown: oklch('--status-unknown'),
         primary: {
           DEFAULT: oklch('--primary'),
@@ -49,23 +48,41 @@ module.exports = {
         destructive: {
           DEFAULT: oklch('--destructive'),
           foreground: oklch('--destructive-foreground'),
+          soft: oklch('--destructive-soft'),
+          ink: oklch('--destructive-ink'),
         },
         info: {
           DEFAULT: oklch('--info'),
           foreground: oklch('--info-foreground'),
+          soft: oklch('--info-soft'),
+          ink: oklch('--info-ink'),
         },
         success: {
           DEFAULT: oklch('--success'),
           foreground: oklch('--success-foreground'),
+          soft: oklch('--success-soft'),
+          ink: oklch('--success-ink'),
         },
         warning: {
           DEFAULT: oklch('--warning'),
           foreground: oklch('--warning-foreground'),
+          soft: oklch('--warning-soft'),
         },
         chart: {
           1: oklch('--chart-1'),
           2: oklch('--chart-2'),
           3: oklch('--chart-3'),
+        },
+        media: {
+          stage: oklch('--media-stage'),
+          surface: oklch('--media-surface'),
+          raised: oklch('--media-raised'),
+          line: oklch('--media-line'),
+          foreground: oklch('--media-text'),
+          muted: oklch('--media-muted'),
+          accent: oklch('--media-accent'),
+          selected: oklch('--media-selected'),
+          danger: oklch('--media-danger'),
         },
         muted: {
           DEFAULT: oklch('--muted'),
@@ -109,14 +126,19 @@ module.exports = {
         md: 'var(--shadow-medium)',
         lg: 'var(--shadow-high)',
       },
+      transitionDuration: {
+        DEFAULT: 'var(--motion-base)',
+        base: 'var(--motion-base)',
+        slow: 'var(--motion-slow)',
+      },
+      transitionTimingFunction: {
+        DEFAULT: 'var(--ease-standard)',
+        standard: 'var(--ease-standard)',
+      },
       fontFamily: {
         sans: ['var(--font-sans)'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
-      // Product type scale — บทความและข้อความอธิบายเริ่มที่ 16/24 เพื่อรองรับภาษาไทย
-      // ส่วน label/control และ metadata ยังมีขั้น 14/20 และ 12/18 สำหรับหน้าปฏิบัติการ
-      // ที่ต้องคงความหนาแน่น · input คง 16px เพื่อไม่ให้ iOS Safari ซูมเมื่อโฟกัส
-      // ชื่อ t-shirt เดิมถูกแม็พเข้าบทบาทเดียวกันเพื่อไม่ให้แต่ละหน้าสร้างสเกลใหม่เอง
       fontSize: {
         caption: ['12px', { lineHeight: '18px' }],
         control: ['14px', { lineHeight: '20px' }],
@@ -138,22 +160,9 @@ module.exports = {
         header: '30',
         'drawer-backdrop': '40',
         drawer: '50',
-        /**
-         * รายการของ combobox/dropdown ที่ portal ไปที่ body — ต้อง **สูงกว่า `drawer`**
-         * เพราะ dialog ก็ใช้ `z-drawer` และ dropdown ที่เปิดในนั้นต้องอยู่บนสุด ·
-         * ยังต่ำกว่า `toast` โดยเจตนา (การแจ้งเตือนต้องไม่ถูกรายการเลือกทับ)
-         */
         popover: '55',
         toast: '60',
         tooltip: '70',
-      },
-      keyframes: {
-        'accordion-down': { from: { height: '0' }, to: { height: 'var(--radix-accordion-content-height)' } },
-        'accordion-up': { from: { height: 'var(--radix-accordion-content-height)' }, to: { height: '0' } },
-      },
-      animation: {
-        'accordion-down': 'accordion-down 0.2s ease-out',
-        'accordion-up': 'accordion-up 0.2s ease-out',
       },
     },
   },

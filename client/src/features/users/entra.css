@@ -13,18 +13,11 @@
 }
 
 .entra-directory [role="checkbox"] {
-  position: relative;
   vertical-align: middle;
 }
 
 .entra-directory [role="checkbox"]:enabled {
   cursor: pointer;
-}
-
-.entra-directory [role="checkbox"]::after {
-  content: "";
-  position: absolute;
-  inset: -0.35rem;
 }
 
 .entra-select [data-state="indeterminate"] svg {
@@ -47,19 +40,9 @@
   padding-right: 1rem;
 }
 
-:root:not(.dark) .entra-table [data-tone="success"] {
-  color: oklch(0.44 0.12 148);
-}
-
 @container (width > 54rem) {
   .entra-table {
     table-layout: fixed;
-  }
-
-  .entra-table th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
   }
 
   .entra-table .entra-select {
@@ -69,7 +52,7 @@
   }
 
   .entra-table .entra-actions {
-    width: 9.5rem;
+    width: 10.75rem;
   }
 
   .entra-table:not(.entra-table-wide) th[data-column="userPrincipalName"] {
@@ -195,7 +178,7 @@
 
 @container (37rem < width <= 54rem) {
   .entra-table:not(.entra-table-wide) tbody tr {
-    grid-template-columns: 1rem minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) 8.5rem;
+    grid-template-columns: 1rem minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) 9rem;
     grid-template-areas:
       "select name given status action"
       "select upn job status action";

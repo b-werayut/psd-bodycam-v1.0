@@ -34,6 +34,16 @@ describe('DataPagination', () => {
     expect(screen.getByRole('button', { name: 'ไปหน้า 2 ของใบงาน' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('names every page button without opening a hint', () => {
+    renderPagination(2, 3);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(7);
+    for (const button of buttons) {
+      expect(button).toHaveAccessibleName(/ของใบงาน$/);
+      expect(button).not.toHaveAttribute('data-tooltip');
+    }
+  });
+
   it('treats an invalid page as the first page', () => {
     renderPagination(0, 3);
     expect(screen.getByRole('button', { name: 'ไปหน้า 1 ของใบงาน' })).toHaveAttribute('aria-current', 'page');

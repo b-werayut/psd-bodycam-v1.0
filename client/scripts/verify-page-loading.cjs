@@ -86,6 +86,7 @@ async function verify() {
         }
         await page.screenshot({ path: path.join(output, label + '-loading.png') });
         await page.setViewportSize({ width: 390, height: 844 });
+        if (route === '/live-wall') await main.getByRole('button', { name: 'แสดงรายชื่อกล้อง', exact: true }).click();
         try {
           await main.locator(loadingSelector + ':visible').first().waitFor({ state: 'visible', timeout: 5000 });
         } catch (error) {
@@ -111,6 +112,40 @@ async function verify() {
     assert.deepEqual([...unknown], []);
     fs.writeFileSync(path.join(output, 'routes.json'), JSON.stringify(results, null, 2));
   } finally { await browser.close(); }
+}
+
+async function verifyHintsAppearInPlace(page, mode) {
+  await page.evaluate(() => {
+    window.hintSpots = {};
+    const watch = () => {
+      const hint = document.querySelector('[data-slot=tooltip]');
+      if (hint) {
+        const { left, top } = hint.getBoundingClientRect();
+        (window.hintSpots[hint.textContent] ??= []).push(Math.round(left) + ',' + Math.round(top));
+      }
+      window.hintWatch = requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  const hint = page.locator('[data-slot=tooltip]');
+  const columns = page.locator('main [role=img][data-tooltip]');
+  const controls = [columns.first(), columns.nth(1), columns.last()];
+  for (const control of controls) {
+    await control.hover();
+    await hint.filter({ hasText: await control.getAttribute('data-tooltip') }).waitFor();
+    await page.waitForTimeout(300);
+  }
+  for (const button of await page.locator('header button:visible').all()) {
+    await button.hover();
+    await page.waitForTimeout(600);
+    assert.equal(await hint.count(), 0, mode + ': header buttons show no hint');
+  }
+  const spots = await page.evaluate(() => {
+    cancelAnimationFrame(window.hintWatch);
+    return window.hintSpots;
+  });
+  assert.equal(Object.keys(spots).length, controls.length, mode + ': every control shows its hint');
+  for (const [text, seen] of Object.entries(spots)) assert.deepEqual([...new Set(seen)], [seen.at(-1)], mode + ': hint "' + text + '" appears in place');
 }
 
 async function verifyMotion() {
@@ -174,7 +209,8 @@ async function verifyMotion() {
       await page.getByRole('heading', { name: 'แดชบอร์ด', exact: true }).waitFor();
       await page.waitForLoadState('networkidle');
       const reloadEntries = await page.evaluate(() => window.contentEntries);
-      assert.deepEqual(reloadEntries, mode === 'reduced' ? [] : ['0.42s'], mode + ': content entrance on reload');
+      assert.deepEqual(reloadEntries, mode === 'reduced' ? [] : ['0.14s'], mode + ': content entrance on reload');
+      await verifyHintsAppearInPlace(page, mode);
       if (mode === 'normal') await page.screenshot({ path: path.join(directory, 'dashboard-reload.png') });
       await page.evaluate(() => { window.motionSamples = []; window.pauseMotion = true; });
       const link = page.locator('aside[data-variant=desktop] a[href="/work-orders"]');
@@ -194,13 +230,13 @@ async function verifyMotion() {
       if (mode === 'reduced') assert.ok(samples.every(sample => sample.animations.length === 0), 'Reduced motion removes route animation');
       for (let frame = 0; frame < 7; frame++) {
         if (mode === 'normal') {
-          const time = [0, 90, 180, 270, 390, 510, 600][frame];
+          const time = [0, 30, 60, 90, 120, 160, 200][frame];
           await page.evaluate(time => window.motionAnimations.forEach(animation => { animation.currentTime = time; }), time);
           const visibility = await page.evaluate(() => ({
             old: Number(getComputedStyle(document.documentElement, '::view-transition-old(page-content)').opacity),
             next: Number(getComputedStyle(document.documentElement, '::view-transition-new(page-content)').opacity),
           }));
-          if (time < 180) assert.equal(visibility.next, 0, 'Incoming page stays hidden during exit');
+          if (time < 60) assert.equal(visibility.next, 0, 'Incoming page stays hidden during exit');
           else assert.equal(visibility.old, 0, 'Outgoing page is gone before entry');
         }
         await page.screenshot({ path: path.join(directory, 'frame-' + String(frame).padStart(2, '0') + '.png'), clip: { x: 232, y: 56, width: 1208, height: 904 } });
@@ -224,7 +260,7 @@ async function verifyMotion() {
         }
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator('header button[aria-haspopup=dialog]').click();
+      await page.getByRole('button', { name: 'เปิดเมนู', exact: true }).click();
       await page.getByRole('dialog').getByRole('link', { name: 'ใบงาน', exact: true }).click();
       await page.waitForURL('**/work-orders');
       await page.waitForFunction(() => !document.querySelector('[role=dialog]'));

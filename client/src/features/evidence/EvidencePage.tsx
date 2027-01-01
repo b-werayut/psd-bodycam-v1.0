@@ -73,7 +73,7 @@ export function EvidencePage() {
     previousPlayer.current = undefined;
     if (!media || !player || !before) return;
     const after = player.getBoundingClientRect();
-    const timing = { duration: 280, easing: 'cubic-bezier(0.22, 0.8, 0.25, 1)' };
+    const timing = { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
     const slide = media.animate?.(
       [{ transform: `translateY(${before.top - after.top}px)` }, { transform: 'translateY(0)' }],
       timing,
@@ -232,14 +232,14 @@ export function EvidencePage() {
     <div className="evidence-page" data-collapsed={collapsed}>
       <div className="evidence-workspace">
         <div id="evidence-inspector" className="evidence-inspector" aria-hidden={collapsed}>
-          <div className="evidence-search bg-background">
-            <header className="flex flex-col gap-1 border-b border-border px-4 py-3 lg:py-4">
+          <div className="evidence-search">
+            <header className="flex flex-col gap-0.5 px-4 pt-4">
               <h1 className="text-subheading font-semibold text-ink lg:text-heading">{t('evidence.title')}</h1>
-              <p className="text-caption leading-5 text-muted-foreground">{t('evidence.description')}</p>
+              <p className="text-caption text-muted-foreground">{t('evidence.description')}</p>
             </header>
-            <div className="px-4 py-3">
-              <FieldGroup className="gap-2">
-                <div className="evidence-search-camera-date grid min-w-0 grid-cols-1 gap-2">
+            <div className="p-4">
+              <FieldGroup className="gap-3">
+                <div className="evidence-search-camera-date grid min-w-0 grid-cols-1 gap-3">
                   <Field className="min-w-0 gap-1">
                     <FieldLabel htmlFor="evidence-camera">{t('evidence.camera')}</FieldLabel>
                     <SearchSelect id="evidence-camera" value={device?.id ?? ''} onChange={(value) => go({ deviceId: value })}
@@ -264,10 +264,10 @@ export function EvidencePage() {
               </FieldGroup>
               {selectedWorkOrder && segments.kind === 'ready' && !selection ? <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.segments.emptyWorkOrder')}</p> : null}
               {device && searchRange && canReadWorkOrders && cameraWorkOrders.isPending ? (
-                <p role="status" className="mt-2 text-caption text-muted-foreground">{t('evidence.workOrder.loadingPeriods')}</p>
+                <p role="status" className="sr-only">{t('evidence.workOrder.loadingPeriods')}</p>
               ) : null}
               {canReadWorkOrders && cameraWorkOrders.isError ? (
-                <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-caption text-destructive">
+                <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-caption text-destructive">
                   <p>{t('evidence.workOrder.loadFailed')}</p>
                   <Button type="button" size="sm" variant="outline" onClick={() => void cameraWorkOrders.refetch()}>
                     {t('evidence.workOrder.retry')}
@@ -294,12 +294,12 @@ export function EvidencePage() {
         <div ref={mediaRef} className="evidence-media flex min-h-0 min-w-0 flex-col bg-background">
           <header className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
             {collapsed ? <h1 className="sr-only">{t('evidence.title')}</h1> : null}
-            <Button type="button" variant="ghost" size="icon" title={panelLabel} aria-label={panelLabel}
-              aria-controls="evidence-inspector" aria-expanded={!collapsed} className="shrink-0 text-ink" onClick={togglePanel}>
-              {collapsed ? <PanelLeftOpen aria-hidden="true" className="size-5" /> : <PanelLeftClose aria-hidden="true" className="size-5" />}
+            <Button type="button" variant="ghost" size="icon" aria-label={panelLabel}
+              aria-controls="evidence-inspector" aria-expanded={!collapsed} className="-ml-1.5 shrink-0 text-ink" onClick={togglePanel}>
+              {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
             </Button>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-ink">
+              <div className="flex min-w-0 flex-1 items-center gap-2 text-control font-semibold text-ink">
                 {device ? <Camera aria-hidden="true" className="size-4 shrink-0 text-link" /> : null}
                 <span className="truncate" title={cameraName}>{cameraName || t('evidence.player.stage')}</span>
                 {device && cameraName !== device.deviceCode ? <span className="max-w-[45%] truncate text-caption font-normal tabular-nums text-muted-foreground">{device.deviceCode}</span> : null}
@@ -323,13 +323,13 @@ export function EvidencePage() {
                     setPlayingSegment(null);
                     actionFooterRef.current?.focus({ preventScroll: true });
                   }}>
-                  <X data-icon="inline-start" aria-hidden="true" />{t('evidence.player.close')}
+                  <X aria-hidden="true" />{t('evidence.player.close')}
                 </Button>} />
             ) : (
               <Empty role="status" aria-label={t('evidence.player.stage')} className="stream-stage h-full w-full gap-0 rounded-none border-0 p-4 md:p-6">
                 <EmptyHeader className="max-w-lg">
                   <EmptyMedia>
-                    {selection ? <Play aria-hidden="true" className="size-8 text-sky-200" /> : noRecordings ? (
+                    {selection ? <Play aria-hidden="true" size={36} strokeWidth={1.5} className="text-media-selected" /> : noRecordings ? (
                       <VideoOff aria-hidden="true" size={36} strokeWidth={1.5} className="stream-stage__icon" />
                     ) : <Video aria-hidden="true" size={36} strokeWidth={1.5} className="stream-stage__icon" />}
                   </EmptyMedia>
@@ -353,11 +353,11 @@ export function EvidencePage() {
         <div className="evidence-action-buttons grid gap-2">
           <Button type="button" className={canExport ? 'w-full px-2' : 'col-span-full w-full px-2'}
             onClick={playable ? () => setPlayingSegment(playable) : undefined} disabled={!playable}>
-            <Play data-icon="inline-start" aria-hidden="true" />{t('evidence.play')}
+            <Play aria-hidden="true" />{t('evidence.play')}
           </Button>
           <Can permission="evidence:export">
             <Button ref={exportButtonRef} type="button" variant="outline" className="w-full px-2" onClick={() => setExportOpen(true)} disabled={exportBlocked}>
-              <Download data-icon="inline-start" aria-hidden="true" />{t('evidence.download.button')}
+              <Download aria-hidden="true" />{t('evidence.download.button')}
             </Button>
           </Can>
         </div>

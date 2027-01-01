@@ -47,7 +47,7 @@ export function SidebarNav({ groups, drawer, onNavigate }: SidebarNavProps) {
                 onClick={onNavigate} aria-label={label}
                 className={cn(
                   row,
-                  'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none',
+                  'transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none',
                   'aria-[current=page]:bg-sidebar-active aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-active-foreground aria-[current=page]:shadow-[inset_4px_0_oklch(var(--brand-accent))]',
                 )}>
                 {content}

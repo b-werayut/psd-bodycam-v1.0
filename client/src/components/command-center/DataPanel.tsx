@@ -34,20 +34,20 @@ export function DataPanel({
     <Card
       role="region"
       aria-labelledby={titleId}
-      className={cn('overflow-hidden rounded-xl border border-border', className)}
+      className={cn('overflow-hidden rounded-xl', className)}
     >
-      <CardHeader className="min-h-11 flex-row flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-3.5">
         <div className="min-w-0">
           <CardTitle
             ref={titleRef}
             id={titleId}
             tabIndex={titleRef ? -1 : undefined}
-            className={cn('text-subheading text-ink', titleRef && 'scroll-mt-24')}
+            className={cn('text-ink outline-none', titleRef && 'scroll-mt-24')}
           >
             {title}
           </CardTitle>
           {description ? (
-            <CardDescription className="mt-1 leading-5">{description}</CardDescription>
+            <CardDescription className="mt-0.5">{description}</CardDescription>
           ) : null}
         </div>
         {actions ? (
@@ -56,7 +56,7 @@ export function DataPanel({
           </div>
         ) : null}
       </CardHeader>
-      <CardContent className={cn('p-4', contentClassName)}>{children}</CardContent>
+      <CardContent className={contentClassName}>{children}</CardContent>
     </Card>
   );
 }

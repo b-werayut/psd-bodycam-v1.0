@@ -7,6 +7,7 @@ import { translate } from '@/i18n/translate';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { EntraUsersPage } from './EntraUsersPage';
 import { deferred } from '@/test/deferred';
+import { watchTableScroll } from '@/test/tableScroll';
 import { apiError, renderWithProviders, signIn, signOut } from './testUtils';
 import type { EntraDirectoryUser, EntraSyncResult } from './users.api';
 
@@ -578,6 +579,7 @@ describe('EntraUsersPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('user00@psd.co.th')).toBeInTheDocument();
     expect(screen.queryByText('user50@psd.co.th')).not.toBeInTheDocument();
+    const toFirstRow = watchTableScroll(screen.getByRole('table'));
 
     await user.click(
       screen.getByRole('button', {
@@ -587,6 +589,7 @@ describe('EntraUsersPage', () => {
         }),
       }),
     );
+    expect(toFirstRow).toHaveBeenCalledExactlyOnceWith({ top: 0 });
     expect(
       screen.getByText(t('users.entraSync.summary', { from: 51, to: 60, total: 60 })),
     ).toBeInTheDocument();

@@ -1,11 +1,19 @@
-import { Camera, CircleHelp, Radio, Wifi, WifiOff } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Camera, CircleHelp, Radio, Wifi, WifiOff, type LucideIcon } from 'lucide-react';
 
-import { MetricSummary } from '@/components/command-center';
+import { MetricStrip, MetricSummary, type MetricTone } from '@/components/command-center';
+import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import type { DashboardOverview } from '../dashboard.api';
 
-type Tone = 'neutral' | 'success' | 'destructive' | 'warning' | 'info';
+type MetricKey = keyof DashboardOverview['cameras'] | 'inUse';
+
+const METRICS: readonly { key: MetricKey; label: TranslationKey; icon: LucideIcon; tone: MetricTone }[] = [
+  { key: 'total', label: 'dashboard.metric.total', icon: Camera, tone: 'neutral' },
+  { key: 'online', label: 'dashboard.metric.online', icon: Wifi, tone: 'success' },
+  { key: 'offline', label: 'dashboard.metric.offline', icon: WifiOff, tone: 'destructive' },
+  { key: 'unknown', label: 'dashboard.metric.unknown', icon: CircleHelp, tone: 'warning' },
+  { key: 'inUse', label: 'dashboard.metric.inUse', icon: Radio, tone: 'info' },
+];
 
 export function CameraStatusSummary({
   cameras,
@@ -15,30 +23,19 @@ export function CameraStatusSummary({
   inUse: number;
 }) {
   const { t } = useLanguage();
-  const items: { key: string; label: string; value: number; icon: ReactNode; tone: Tone }[] = [
-    { key: 'total', label: t('dashboard.metric.total'), value: cameras.total, icon: <Camera aria-hidden="true" />, tone: 'neutral' },
-    { key: 'online', label: t('dashboard.metric.online'), value: cameras.online, icon: <Wifi aria-hidden="true" />, tone: 'success' },
-    { key: 'offline', label: t('dashboard.metric.offline'), value: cameras.offline, icon: <WifiOff aria-hidden="true" />, tone: 'destructive' },
-    { key: 'unknown', label: t('dashboard.metric.unknown'), value: cameras.unknown, icon: <CircleHelp aria-hidden="true" />, tone: 'warning' },
-    { key: 'inUse', label: t('dashboard.metric.inUse'), value: inUse, icon: <Radio aria-hidden="true" />, tone: 'info' },
-  ];
+  const values: Record<MetricKey, number> = { ...cameras, inUse };
 
   return (
-    <section
-      aria-label={t('dashboard.metrics')}
-      className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-5 md:py-3"
-    >
-      {items.map((item) => (
+    <MetricStrip label={t('dashboard.metrics')} className="md:grid-cols-5 max-md:[&>:first-child]:col-span-2">
+      {METRICS.map(({ key, label, icon: Icon, tone }) => (
         <MetricSummary
-          key={item.key}
-          emphasis
-          label={item.label}
-          value={item.value}
-          icon={item.icon}
-          tone={item.tone}
-          className="rounded-none border-0 px-3 py-2 max-md:first:col-span-2 max-md:[&:not(:first-child)]:border-t max-md:odd:border-l max-md:first:border-l-0 sm:gap-2 sm:px-3 md:border-l md:py-0.5 md:first:border-l-0 xl:gap-3 xl:px-6"
+          key={key}
+          label={t(label)}
+          value={values[key]}
+          icon={<Icon aria-hidden="true" />}
+          tone={values[key] > 0 ? tone : 'neutral'}
         />
       ))}
-    </section>
+    </MetricStrip>
   );
 }

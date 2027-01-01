@@ -226,6 +226,58 @@ describe('SearchSelect — ใช้ใน Dialog', () => {
 });
 
 describe('SearchSelect — keyboard and placement edges', () => {
+  it('closes when focus moves on with Tab, so the open list never covers the next control', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.tab();
+    expect(screen.getByLabelText('บริษัทที่จะผูก')).toHaveFocus();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getAllByRole('option').every((option) => option.tabIndex === -1)).toBe(true);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'ปุ่มข้างนอก' })).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('stays open while focus only moves to its own clear button', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="1" />);
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'ล้างค่า' })).toHaveFocus();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('keeps focus in the field while the list is pressed or dragged', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByLabelText('บริษัทที่จะผูก'));
+    expect(fireEvent.mouseDown(screen.getByRole('listbox'))).toBe(false);
+    expect(screen.getByLabelText('บริษัทที่จะผูก')).toHaveFocus();
+  });
+
+  it('scrolls the option reached with the arrow keys into view', async () => {
+    const scrolled: Array<string | null> = [];
+    const scrollIntoView = vi.fn(function scrollIntoView(this: Element) { scrolled.push(this.textContent); });
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scrollIntoView });
+    try {
+      render(<Harness />);
+      await userEvent.click(screen.getByLabelText('บริษัทที่จะผูก'));
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      const labels = screen.getAllByRole('option').map((option) => option.textContent);
+      expect(scrolled).toEqual([labels[0], labels[1]]);
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('shows the full label of a cut option on hover', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByLabelText('บริษัทที่จะผูก'));
+    const label = screen.getByText('ปิดไว้');
+    expect(label).toHaveClass('truncate');
+    expect(label).toHaveAttribute('title', 'ปิดไว้');
+  });
+
   it('drops the saved search when the selected value changes externally', async () => {
     const user = userEvent.setup();
     const props = {

@@ -321,7 +321,7 @@ describe('LoginPage', () => {
     renderLogin();
 
     const sso = await screen.findByRole('button', { name: /เข้าสู่ระบบด้วยบัญชีองค์กร/ });
-    expect(sso).toHaveClass('auth-glass-secondary-action', 'border', 'border-input');
+    expect(sso).toHaveClass('auth-glass-secondary-action', 'border', 'border-button');
     expect(sso).not.toHaveClass('bg-primary');
   });
 

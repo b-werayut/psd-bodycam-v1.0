@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, KeySquare, LockOpen, Pencil, Plus, Search, Smartphone, Trash2, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, KeySquare, LockOpen, Pencil, Plus, Smartphone, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import {
@@ -19,8 +19,10 @@ import { actionToast } from '@/components/ui/action-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { SearchInput } from '@/components/ui/search-input';
+import { Switch } from '@/components/ui/switch';
+import { TabCount, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -36,7 +38,6 @@ import { apiErrorOf } from '@/lib/apiError';
 import { queryErrorDescription } from '@/lib/queryErrorCopy';
 import { formatDateTime } from '@/lib/time';
 import { usePermission } from '@/lib/usePermission';
-import { cn } from '@/lib/utils';
 import { ActivationRequestsPanel } from './components/ActivationRequestsPanel';
 import { MobileAccessBadges } from './components/MobileAccessBadges';
 import { RolePermissionsPanel } from './components/RolePermissionsPanel';
@@ -66,6 +67,11 @@ const STATUS_TONE: Record<number, StatusTone> = {
   [USER_STATUS.INACTIVE]: 'neutral',
   [USER_STATUS.LOCKED]: 'destructive',
 };
+
+function BreakableEmail({ email }: { email: string }) {
+  const at = email.lastIndexOf('@');
+  return <>{email.slice(0, at)}<wbr />{email.slice(at)}</>;
+}
 
 export function UsersPage() {
   const { t, language } = useLanguage();
@@ -236,7 +242,7 @@ export function UsersPage() {
       onClick={() => setEditing('new')}
       className="w-full px-3 sm:w-auto"
     >
-      <Plus data-icon="inline-start" aria-hidden="true" className="size-4" />
+      <Plus aria-hidden="true" />
       {t('users.newButton')}
     </Button>
   );
@@ -248,7 +254,7 @@ export function UsersPage() {
   const requestsList = (
     <div className="flex min-w-0 flex-col gap-4">
       {requestsFailed ? (
-        <AsyncState state="error" {...asyncCopy}
+        <AsyncState state="error" framed {...asyncCopy}
           errorDescription={queryErrorDescription(activationRequests.error ?? setupCodeRequests.error, t)}
           onRetry={() => {
             if (activationRequests.isError) void activationRequests.refetch();
@@ -271,29 +277,20 @@ export function UsersPage() {
           />
         </>
       ) : !requestsFailed ? (
-        <AsyncState state={requestsPending ? 'loading' : 'empty'} {...asyncCopy}
-          emptyTitle={t('users.requests.empty')} className="rounded-xl border border-solid border-border bg-card" />
+        <AsyncState state={requestsPending ? 'loading' : 'empty'} framed {...asyncCopy} emptyTitle={t('users.requests.empty')} />
       ) : null}
     </div>
   );
 
   const toolbar = (
     <DataToolbar label={t('users.toolbar')} className="users-toolbar">
-      <div className="users-search relative min-w-0">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('users.search')}
-          placeholder={t('users.searchPlaceholder')}
-          title={t('users.searchPlaceholder')}
-          className="min-h-11 pl-9"
-        />
-      </div>
+      <SearchInput
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={t('users.search')}
+        placeholder={t('users.searchPlaceholder')}
+        wrapperClassName="users-search"
+      />
       <Tabs value={accountType} onValueChange={(value) => {
         setAccountType(value === 'mobile' || value === 'web' ? value : 'all');
         setPage(1);
@@ -322,6 +319,8 @@ export function UsersPage() {
       <DataTableFrame
         toolbar={toolbar}
         className="users-directory"
+        scrollKey={`${accountType}|${q}|${page}`}
+        viewportClassName="[@media(pointer:fine)_and_(min-width:89rem)]:max-h-[clamp(22rem,calc(100dvh-21rem),58rem)]"
         label={t('users.tableCaption')}
         footer={
           <>
@@ -350,19 +349,19 @@ export function UsersPage() {
         ) : (
           <Table className="users-table table-fixed">
             <TableCaption className="sr-only">{t('users.tableCaption')}</TableCaption>
-            <TableHeader className="[&_th]:bg-muted">
+            <TableHeader>
               <TableRow>
-                <TableHead className="w-[10%]">{t('users.column.username')}</TableHead>
-                <TableHead className="w-[12%]">{t('users.column.name')}</TableHead>
+                <TableHead className="w-[11%]">{t('users.column.username')}</TableHead>
+                <TableHead className="w-[11%]">{t('users.column.name')}</TableHead>
                 <TableHead className="w-[8%]">{t('users.column.role')}</TableHead>
                 <TableHead>{t('users.column.accessStatus')}</TableHead>
-                <TableHead className="w-[14%]">{t('users.column.email')}</TableHead>
+                <TableHead className="w-[13%]">{t('users.column.email')}</TableHead>
                 <TableHead className="w-[5.5rem]">{t('users.column.phone')}</TableHead>
                 <TableHead className="w-[5.5rem]">{t('users.column.azure')}</TableHead>
                 <TableHead className="w-20">{t('users.column.sso')}</TableHead>
-                <TableHead className="w-[13%]">{t('users.column.statusLastLogin')}</TableHead>
+                <TableHead className="w-[12%]">{t('users.column.statusLastLogin')}</TableHead>
                 {canManage ? (
-                  <TableHead className="w-[6.25rem] text-right [@media(pointer:coarse)]:w-[7.5rem]">
+                  <TableHead className="w-[5.75rem] text-right [@media(pointer:coarse)]:w-[7.5rem]">
                     {t('users.column.actions')}
                   </TableHead>
                 ) : null}
@@ -394,15 +393,13 @@ export function UsersPage() {
                 const setupRequested = !isMobileUser && Boolean(user.passwordSetup?.requestedAt);
                 const hasAccessStatus = user.mobileAccess || setupRequested || setupBadge;
                 return (
-                  <TableRow key={user.id} className="hover:bg-muted/50 focus-within:bg-accent/50">
+                  <TableRow key={user.id}>
                     <TableCell className="users-account font-semibold text-ink">{user.username}</TableCell>
                     <TableCell className="users-name">
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
-                        {user.employeeCode ? (
-                          <span className="nwl-mono text-caption text-muted-foreground">{user.employeeCode}</span>
-                        ) : null}
-                      </span>
+                      <span className="block">{[user.firstName, user.lastName].filter(Boolean).join(' ')}</span>
+                      {user.employeeCode ? (
+                        <span className="nwl-mono block text-caption text-muted-foreground">{user.employeeCode}</span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="users-role">
                       {user.roleName}
@@ -424,68 +421,57 @@ export function UsersPage() {
                         ) : null}
                       </span>
                     </TableCell>
-                    <TableCell className="users-email text-caption">{user.email ?? '—'}</TableCell>
+                    <TableCell className="users-email text-caption">{user.email ? <BreakableEmail email={user.email} /> : '—'}</TableCell>
                     <TableCell className="users-phone text-caption">
                       {isMobileUser && !hasUsablePhone(user.phone)
                         ? <StatusBadge tone="warning">{t('users.phoneMissing')}</StatusBadge>
                         : user.phone || '—'}
                     </TableCell>
                     <TableCell className="users-ms" data-label={t('users.column.azure')}>
-                      <StatusBadge tone={user.azureLinked ? 'success' : 'neutral'}>
+                      <StatusBadge tint="never" tone={user.azureLinked ? 'success' : 'neutral'}>
                         {t(user.azureLinked ? 'users.azure.linked' : 'users.azure.notLinked')}
                       </StatusBadge>
                     </TableCell>
                     <TableCell className="users-sso" data-label={t('users.column.sso')}>
                       {canManage && actions.has('edit') ? (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={ssoEnabled}
-                          aria-label={t('users.sso.toggleLabel', { name: user.username })}
-                          aria-disabled={setSso.isPending || undefined}
-                          disabled={!user.azureLinked}
-                          title={!user.azureLinked ? t('users.sso.linkRequired') : undefined}
-                          className="group inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
-                          onClick={() => {
-                            if (setSso.isPending) return;
-                            if (!ssoEnabled) {
-                              setSso.mutate({ user, enabled: true });
-                              return;
-                            }
-                            ask({
-                              title: t('users.sso.disableTitle'),
-                              description: [
-                                t('users.sso.disableBody', { name: user.username }),
-                                user.hasPassword ? '' : t('users.sso.noPassword'),
-                              ].filter(Boolean).join(' '),
-                              confirmLabel: t('users.sso.disableConfirm'),
-                              tone: 'destructive',
-                              onConfirm: () => setSso.mutate({ user, enabled: false }),
-                            });
-                          }}
-                        >
-                          <span aria-hidden="true" className={cn(
-                            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors motion-reduce:transition-none',
-                            ssoEnabled ? 'border-primary bg-primary' : 'border-input bg-muted',
-                          )}>
-                            <span className={cn(
-                              'size-3.5 rounded-full shadow-sm transition-transform motion-reduce:transition-none',
-                              ssoEnabled ? 'translate-x-[18px] bg-primary-foreground' : 'translate-x-0.5 bg-muted-foreground',
-                            )} />
-                          </span>
-                          <span className={ssoEnabled ? 'text-foreground' : 'text-muted-foreground'}>
+                        <span className="inline-flex items-center gap-2 text-caption">
+                          <Switch
+                            checked={ssoEnabled}
+                            aria-label={t('users.sso.toggleLabel', { name: user.username })}
+                            aria-disabled={setSso.isPending || undefined}
+                            disabled={!user.azureLinked}
+                            title={!user.azureLinked ? t('users.sso.linkRequired') : undefined}
+                            onCheckedChange={(enabled) => {
+                              if (setSso.isPending) return;
+                              if (enabled) {
+                                setSso.mutate({ user, enabled });
+                                return;
+                              }
+                              ask({
+                                title: t('users.sso.disableTitle'),
+                                description: [
+                                  t('users.sso.disableBody', { name: user.username }),
+                                  user.hasPassword ? '' : t('users.sso.noPassword'),
+                                ].filter(Boolean).join(' '),
+                                confirmLabel: t('users.sso.disableConfirm'),
+                                tone: 'destructive',
+                                onConfirm: () => setSso.mutate({ user, enabled }),
+                              });
+                            }}
+                          />
+                          <span aria-hidden="true" className={ssoEnabled ? 'text-foreground' : 'text-muted-foreground'}>
                             {t(ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
                           </span>
-                        </button>
+                        </span>
                       ) : (
-                        <StatusBadge tone={ssoEnabled ? 'success' : 'warning'}>
+                        <StatusBadge tint="never" tone={ssoEnabled ? 'success' : 'warning'}>
                           {t(ssoEnabled ? 'users.sso.enabled' : 'users.sso.disabled')}
                         </StatusBadge>
                       )}
                     </TableCell>
                     <TableCell className="users-status">
                       <div className="flex flex-col items-start gap-1">
-                        <StatusBadge tone={STATUS_TONE[user.status] ?? 'neutral'} className="font-semibold">
+                        <StatusBadge tint={user.status === USER_STATUS.ACTIVE ? 'never' : 'always'} tone={STATUS_TONE[user.status] ?? 'neutral'}>
                           {statusKey ? t(statusKey) : String(user.status)}
                         </StatusBadge>
                         <span className="text-caption text-muted-foreground" data-label={t('users.lastLogin')}>
@@ -500,9 +486,8 @@ export function UsersPage() {
                         <div className="flex items-center justify-end gap-1">
                           {actions.has('edit') ? (
                             <ToolButton
-                              tone="edit"
+                              tone="view"
                               aria-label={t('users.editUser', { name: user.username })}
-                              title={t('users.editUser', { name: user.username })}
                               onClick={() => setEditing(user)}
                             >
                               <Pencil aria-hidden="true" />
@@ -510,6 +495,40 @@ export function UsersPage() {
                           ) : null}
                           {hasMenu ? (
                             <RowActionsMenu label={t('users.moreActions', { name: user.username })}>
+                              {canIssueSetupCode ? (
+                                <RowActionItem
+                                  icon={<KeySquare aria-hidden="true" />}
+                                  label={t('users.setup.issue', { name: user.username })}
+                                  tone="neutral"
+                                  disabled={issueSetupCode.isPending}
+                                  onSelect={() =>
+                                    ask({
+                                      title: t('users.setup.issueConfirmTitle'),
+                                      description: t('users.setup.issueConfirmBody', { name: user.username }),
+                                      confirmLabel: t('users.setup.issueConfirmLabel'),
+                                      onConfirm: () => issueSetupCode.mutate(user),
+                                    })
+                                  }
+                                />
+                              ) : null}
+                              {canManageDevices ? (
+                                <RowActionItem
+                                  icon={<Smartphone aria-hidden="true" />}
+                                  label={t('users.devices.menu', { name: user.username })}
+                                  tone="neutral"
+                                  onSelect={() => setDevicesOf(user)}
+                                />
+                              ) : null}
+                              {canUnlockSelfService ? (
+                                <RowActionItem
+                                  icon={<LockOpen aria-hidden="true" />}
+                                  label={t('users.unlockSelfService', { name: user.username })}
+                                  tone="neutral"
+                                  disabled={unlockSelfService.isPending}
+                                  onSelect={() => unlockSelfService.mutate(user)}
+                                />
+                              ) : null}
+                              <DropdownMenuSeparator className="first:hidden last:hidden" />
                               {accessAction ? (
                                 <RowActionItem
                                   icon={
@@ -552,30 +571,6 @@ export function UsersPage() {
                                   }}
                                 />
                               ) : null}
-                              {canIssueSetupCode ? (
-                                <RowActionItem
-                                  icon={<KeySquare aria-hidden="true" />}
-                                  label={t('users.setup.issue', { name: user.username })}
-                                  tone="neutral"
-                                  disabled={issueSetupCode.isPending}
-                                  onSelect={() =>
-                                    ask({
-                                      title: t('users.setup.issueConfirmTitle'),
-                                      description: t('users.setup.issueConfirmBody', { name: user.username }),
-                                      confirmLabel: t('users.setup.issueConfirmLabel'),
-                                      onConfirm: () => issueSetupCode.mutate(user),
-                                    })
-                                  }
-                                />
-                              ) : null}
-                              {canManageDevices ? (
-                                <RowActionItem
-                                  icon={<Smartphone aria-hidden="true" />}
-                                  label={t('users.devices.menu', { name: user.username })}
-                                  tone="neutral"
-                                  onSelect={() => setDevicesOf(user)}
-                                />
-                              ) : null}
                               {canResetAccess ? (
                                 <RowActionItem
                                   icon={<KeyRound aria-hidden="true" />}
@@ -591,15 +586,6 @@ export function UsersPage() {
                                       onConfirm: () => resetAccess.mutate(user),
                                     })
                                   }
-                                />
-                              ) : null}
-                              {canUnlockSelfService ? (
-                                <RowActionItem
-                                  icon={<LockOpen aria-hidden="true" />}
-                                  label={t('users.unlockSelfService', { name: user.username })}
-                                  tone="neutral"
-                                  disabled={unlockSelfService.isPending}
-                                  onSelect={() => unlockSelfService.mutate(user)}
                                 />
                               ) : null}
                               {actions.has('delete') ? (
@@ -637,22 +623,18 @@ export function UsersPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('users.title')} description={t('users.description')} />
 
       <Tabs value={tab} onValueChange={(value) => setTab(usersTabOf(value, tabAccess))}>
-        <TabsList variant="underline" aria-label={t('users.tabs.label')} className="flex-wrap gap-x-5 gap-y-1 max-sm:gap-x-3 max-sm:[&>button]:whitespace-normal">
+        <TabsList variant="underline" aria-label={t('users.tabs.label')}>
           <TabsTrigger variant="underline" value="users">
             {t('users.tab.users')}
           </TabsTrigger>
           {canManage ? (
-            <TabsTrigger variant="underline" value="requests" className="gap-2">
+            <TabsTrigger variant="underline" value="requests">
               <span>{t('users.tab.requests')}</span>
-              {requestCount > 0 ? (
-                <span className="min-w-5 rounded-md bg-accent px-1.5 text-center text-xs font-semibold tabular-nums text-accent-foreground">
-                  {requestCount}
-                </span>
-              ) : null}
+              {requestCount > 0 ? <TabCount tone="attention">{requestCount}</TabCount> : null}
             </TabsTrigger>
           ) : null}
           {canReadRoles ? (

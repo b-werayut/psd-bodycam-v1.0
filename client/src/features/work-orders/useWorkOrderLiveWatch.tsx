@@ -18,8 +18,8 @@ type Watching = LiveTarget & { deviceId: string | null; workOrder: LiveWorkOrder
 function LiveWorkOrderHeading({ workOrder }: { workOrder: LiveWorkOrder }) {
   return (
     <div data-slot="live-work-order" className="min-w-0 max-w-full border-l border-border pl-4 sm:max-w-[28rem]">
-      <p className="work-order-id truncate text-sm font-semibold">{workOrder.workOrderNo}</p>
-      <p className="mt-0.5 truncate text-sm text-muted-foreground">{workOrder.title}</p>
+      <p className="work-order-id truncate text-control font-medium">{workOrder.workOrderNo}</p>
+      <p className="truncate text-caption text-muted-foreground">{workOrder.title}</p>
     </div>
   );
 }

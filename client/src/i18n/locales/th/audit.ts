@@ -27,6 +27,7 @@ export const audit = {
   'audit.filter.result': 'กรองตามผล',
   'audit.filter.allResults': 'ทุกผล',
   'audit.copyCorrelation': 'คัดลอกรหัสอ้างอิง {id}',
+  'audit.copyCorrelationShort': 'คัดลอกรหัสอ้างอิง',
   'audit.copiedToast': 'คัดลอกรหัสอ้างอิงแล้ว',
   'audit.copyFailedToast': 'คัดลอกรหัสอ้างอิงไม่สำเร็จ',
 } as const;

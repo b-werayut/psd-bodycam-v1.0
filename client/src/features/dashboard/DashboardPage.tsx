@@ -4,7 +4,6 @@ import { ActiveSessionsPanel } from './components/ActiveSessionsPanel';
 import { CameraStatusSummary } from './components/CameraStatusSummary';
 import { TopCamerasPanel } from './components/TopCamerasPanel';
 import { UsageHistoryPanel } from './components/UsageHistoryPanel';
-import { UsageSummary } from './components/UsageSummary';
 import { WorkOrdersTodayPanel } from './components/WorkOrdersTodayPanel';
 import { useDashboardOverview } from './useDashboardOverview';
 
@@ -14,7 +13,7 @@ export function DashboardPage() {
   const data = query.data;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 xl:gap-5">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4">
       <PageHeader
         title={t('dashboard.title')}
         description={t('dashboard.description')}
@@ -24,19 +23,20 @@ export function DashboardPage() {
         <>
           {query.isError ? <StatusStrip tone="warning">{t('dashboard.stale')}</StatusStrip> : null}
           <CameraStatusSummary cameras={data.cameras} inUse={data.activeSessions.length} />
-          <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-5">
+          <div className="grid min-w-0 gap-4 md:flex-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <ActiveSessionsPanel sessions={data.activeSessions} />
             <WorkOrdersTodayPanel workOrders={data.workOrders} />
-            <UsageHistoryPanel days={data.usage.days} />
+            <UsageHistoryPanel usage={data.usage} />
             <TopCamerasPanel cameras={data.usage.topCameras} />
           </div>
-          <UsageSummary usage={data.usage} />
         </>
       ) : (
         <AsyncState
           state={query.isError ? 'error' : 'loading'}
           loadingLabel={t('dashboard.loading')}
           loadingVariant="dashboard"
+          framed={query.isError}
+          className={query.isError ? '' : 'md:flex-1'}
           emptyTitle={t('dashboard.loading')}
           filteredEmptyTitle={t('dashboard.loading')}
           errorTitle={t('dashboard.errorTitle')}

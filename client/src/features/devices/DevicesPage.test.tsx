@@ -6,6 +6,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
+import { watchTableScroll } from '@/test/tableScroll';
 import { DevicesPage } from './DevicesPage';
 import { devicesApi, type DeviceRow, type DeviceSyncResult } from './devices.api';
 
@@ -262,7 +263,7 @@ describe('DevicesPage', () => {
     renderPage();
 
     const title = (await screen.findAllByText('Sync เสร็จ · DSS ส่งมา 4 ตัว'))[0]!;
-    expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
+    expect(title.closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
     expect(screen.getAllByText('หายจาก DSS 1').length).toBeGreaterThan(0);
   });
 
@@ -358,7 +359,7 @@ describe('DevicesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
     const title = (await screen.findAllByText('Sync เสร็จ · DSS ส่งมา 4 ตัว'))[0]!;
-    expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
+    expect(title.closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
     expect(
       screen.getAllByText('เพิ่มใหม่ 1 · หายจาก DSS 1 · ข้าม 1 · DSS ส่งรายการไม่ครบ รอบนี้ระบบจึงยังไม่ระบุกล้องที่หายจาก DSS').length,
     ).toBeGreaterThan(0);
@@ -377,7 +378,7 @@ describe('DevicesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sync รายการกล้อง' }));
 
     const title = (await screen.findAllByText('มีรอบ sync ที่กำลังทำงานอยู่'))[0]!;
-    expect(title.closest('.pointer-events-auto')!.querySelector('.bg-warning')).not.toBeNull();
+    expect(title.closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
     expect(screen.getAllByText('ระบบกำลัง sync กล้องอยู่ ลองอีกครั้งในอีกสักครู่').length).toBeGreaterThan(0);
     expect(screen.queryByText('Sync รายการกล้องไม่สำเร็จ')).not.toBeInTheDocument();
   });
@@ -408,7 +409,7 @@ describe('DevicesPage', () => {
 
     const offline = screen.getByRole('button', { name: 'กล้อง BC-002 ออฟไลน์ ดูสดได้เมื่อกล้องออนไลน์' });
     expect(offline).toHaveAttribute('aria-disabled', 'true');
-    expect(offline).toHaveAttribute('title', 'กล้อง BC-002 ออฟไลน์ ดูสดได้เมื่อกล้องออนไลน์');
+    expect(offline).toHaveAttribute('data-tooltip', 'กล้อง BC-002 ออฟไลน์ ดูสดได้เมื่อกล้องออนไลน์');
     expect(screen.getByRole('button', { name: 'ยังไม่ทราบสถานะกล้อง BC-003 ดูสดได้เมื่อกล้องออนไลน์' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'กล้อง BC-006 ปลดระวางแล้ว ดูสดไม่ได้' })).toBeInTheDocument();
 
@@ -562,8 +563,11 @@ describe('DevicesPage', () => {
     renderPage();
     await screen.findByText('BC-001');
     expect(tableRows()).toHaveLength(50);
+    const toFirstRow = watchTableScroll(screen.getByRole('table'));
 
     await user.click(screen.getByRole('button', { name: 'ไปหน้าถัดไปของรายการกล้องในระบบ' }));
+
+    expect(toFirstRow).toHaveBeenCalledExactlyOnceWith({ top: 0 });
 
     expect(tableRows()).toHaveLength(1);
     expect(screen.getByText('BC-051')).toBeInTheDocument();

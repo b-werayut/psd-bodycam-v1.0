@@ -66,16 +66,16 @@ function SettingRow({ item }: { item: SettingItem }) {
   return (
     <div
       className={cn(
-        'grid min-w-0 gap-2 border-b border-border px-3 py-2.5 last:border-b-0 focus-within:bg-accent/30 sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-center sm:gap-4 sm:px-4 [overflow-wrap:anywhere]',
-        changed && 'bg-accent/30',
+        'grid min-w-0 gap-2 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 focus-within:bg-surface-hover motion-reduce:transition-none sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-center sm:gap-4 [overflow-wrap:anywhere]',
+        changed && 'bg-accent/50 focus-within:bg-accent/50',
       )}
     >
       <div className="min-w-0">
-        <label htmlFor={`${baseId}-value`} className="block text-control font-medium leading-5 text-foreground">
+        <label htmlFor={`${baseId}-value`} className="block text-control font-medium">
           {item.description || item.key}
         </label>
         {item.description ? (
-          <p className="mt-0.5 nwl-mono text-caption text-muted-foreground">{item.key}</p>
+          <p className="nwl-mono text-caption text-muted-foreground">{item.key}</p>
         ) : null}
       </div>
 
@@ -97,7 +97,7 @@ function SettingRow({ item }: { item: SettingItem }) {
                 aria-invalid={Boolean(serverError)}
                 aria-label={t('settings.toggle', { key: item.key })}
               />
-              <span className="text-sm">
+              <span className="text-control">
                 {t(isTruthySetting(draft) ? 'settings.enabled' : 'settings.disabled')}
               </span>
             </label>
@@ -123,18 +123,17 @@ function SettingRow({ item }: { item: SettingItem }) {
               aria-invalid={Boolean(errorKey || serverError)}
               aria-describedby={describedBy}
               disabled={save.isPending}
-              className={cn('min-w-0 flex-1 tabular-nums', hintKey && 'sm:max-w-36')}
+              className={cn('min-w-0 flex-1 tabular-nums', hintKey && 'max-w-28 sm:max-w-36')}
             />
             {dirty ? (
               <>
                 <Button
                   type="button"
-                  size="sm"
                   aria-label={t('settings.save', { key: item.key })}
                   aria-describedby={errorKey ? messageId : undefined}
                   disabled={save.isPending || errorKey !== null}
                   onClick={() => save.mutate(draft.trim())}
-                  className="shrink-0 gap-1.5 px-2.5"
+                  className="shrink-0 gap-1.5 px-3"
                 >
                   {save.isPending ? (
                     <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
@@ -146,9 +145,9 @@ function SettingRow({ item }: { item: SettingItem }) {
                 <Button
                   type="button"
                   size="icon"
-                  title={t('settings.reset', { key: item.key })}
                   variant="ghost"
                   aria-label={t('settings.reset', { key: item.key })}
+                  data-tooltip={t('settings.resetShort')}
                   disabled={save.isPending}
                   onClick={() => {
                     setDraft(item.value);
@@ -160,7 +159,7 @@ function SettingRow({ item }: { item: SettingItem }) {
                 </Button>
               </>
             ) : hintKey && !errorKey ? (
-              <span id={messageId} className="flex-1 pl-1 text-caption tabular-nums text-muted-foreground">
+              <span id={messageId} className="flex-1 whitespace-nowrap pl-1 text-caption tabular-nums text-muted-foreground">
                 {t(hintKey, params)}
               </span>
             ) : null}
@@ -200,17 +199,15 @@ function SettingsGroups({ groups }: { groups: SettingGroup[] }) {
   ];
 
   return (
-    <>
+    <div className={cn('flex min-w-0 flex-col gap-4', groups.length > 1 && 'lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6')}>
       {groups.length > 1 ? (
         <>
-          <Tabs value={active} onValueChange={setCategory} className="hidden lg:block">
-            <TabsList aria-label={t('settings.categories')} className="max-w-full flex-wrap justify-start">
+          <Tabs value={active} onValueChange={setCategory} orientation="vertical" className="sticky top-5 hidden lg:block">
+            <TabsList variant="rail" aria-label={t('settings.categories')}>
               {filters.map(({ value, title, count }) => (
-                <TabsTrigger key={value} value={value} className="group gap-1.5 whitespace-normal [overflow-wrap:anywhere]">
+                <TabsTrigger key={value} variant="rail" value={value} className="whitespace-normal [overflow-wrap:anywhere]">
                   {title}
-                  <span className="min-w-5 rounded-full bg-card/60 px-1.5 text-xs font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-accent group-data-[state=active]:text-ink">
-                    {count}
-                  </span>
+                  <span className="text-caption font-normal tabular-nums">{count}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -225,20 +222,22 @@ function SettingsGroups({ groups }: { groups: SettingGroup[] }) {
           </label>
         </>
       ) : null}
-      {categories.map(({ value, title, items }) => (
-        <div key={value} hidden={Boolean(active && active !== value)}>
-          <DataPanel
-            title={title}
-            className="[overflow-wrap:anywhere]"
-            contentClassName="p-0"
-          >
-            {items.map((item) => (
-              <SettingRow key={item.key} item={item} />
-            ))}
-          </DataPanel>
-        </div>
-      ))}
-    </>
+      <div className="flex min-w-0 flex-col gap-4">
+        {categories.map(({ value, title, items }) => (
+          <div key={value} hidden={Boolean(active && active !== value)}>
+            <DataPanel
+              title={title}
+              className="[overflow-wrap:anywhere]"
+              contentClassName="p-0"
+            >
+              {items.map((item) => (
+                <SettingRow key={item.key} item={item} />
+              ))}
+            </DataPanel>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -260,18 +259,18 @@ export function SettingsPage() {
     <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-4">
       <PageHeader title={t('settings.title')} description={t('settings.description')} />
 
-      <Alert feedbackScope="page" className="border-warning/40 bg-warning/[0.07] py-3 [&>svg]:top-3.5 [&>svg]:text-warning-foreground">
-        <TriangleAlert aria-hidden="true" className="size-4" />
-        <AlertTitle className="mb-0.5 text-sm font-semibold leading-5">{t('settings.warnTitle')}</AlertTitle>
-        <AlertDescription className="leading-5 text-muted-foreground">{t('settings.warnBody')}</AlertDescription>
+      <Alert role="note" feedbackScope="operational">
+        <TriangleAlert aria-hidden="true" className="!text-warning-foreground" />
+        <AlertTitle>{t('settings.warnTitle')}</AlertTitle>
+        <AlertDescription className="text-muted-foreground">{t('settings.warnBody')}</AlertDescription>
       </Alert>
 
       {query.isPending ? (
-        <AsyncState state="loading" loadingVariant="form" {...asyncCopy} className="min-h-72" />
+        <AsyncState state="loading" loadingVariant="form" framed {...asyncCopy} className="min-h-72" />
       ) : query.isError ? (
-        <AsyncState state="error" {...asyncCopy} onRetry={() => void query.refetch()} />
+        <AsyncState state="error" framed {...asyncCopy} onRetry={() => void query.refetch()} />
       ) : groups.length === 0 ? (
-        <AsyncState state="empty" {...asyncCopy} />
+        <AsyncState state="empty" framed {...asyncCopy} />
       ) : (
         <SettingsGroups groups={groups} />
       )}

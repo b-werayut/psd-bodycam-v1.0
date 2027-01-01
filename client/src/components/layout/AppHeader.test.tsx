@@ -72,6 +72,14 @@ afterEach(() => {
 });
 
 describe('AppHeader', () => {
+  it('names its menu, theme and language buttons without opening a hint', () => {
+    setUser(baseUser);
+    renderHeader();
+    for (const name of [th['header.openMenu'], th['theme.switchToDark'], th['language.thaiSelected'], th['language.switchToEnglish']]) {
+      expect(screen.getByRole('button', { name })).not.toHaveAttribute('data-tooltip');
+    }
+  });
+
   it('falls back to a generic name, dash email and empty role without a user', () => {
     renderHeader();
     const button = userMenuButton();

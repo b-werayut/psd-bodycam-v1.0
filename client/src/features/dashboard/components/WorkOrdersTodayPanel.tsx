@@ -1,4 +1,4 @@
-import { DataPanel, StatusBadge, type StatusTone } from '@/components/command-center';
+import { DataPanel, StatusDot, type StatusTone } from '@/components/command-center';
 import type { TranslationKey } from '@/i18n/locales/th';
 import { useLanguage } from '@/i18n/useLanguage';
 import type { DashboardOverview } from '../dashboard.api';
@@ -17,16 +17,16 @@ export function WorkOrdersTodayPanel({ workOrders }: { workOrders: DashboardOver
     <DataPanel
       title={t('dashboard.workOrders.title')}
       className="flex flex-col"
-      contentClassName="flex flex-1 p-3 md:min-h-44 md:[container-type:size] xl:min-h-40 xl:p-4"
+      contentClassName="flex flex-1 flex-col pb-1"
     >
-      <ul className="grid flex-1 grid-cols-2 grid-rows-2 gap-2.5 xl:gap-3 [@container(min-height:15rem)]:grid-cols-1 [@container(min-height:15rem)]:grid-rows-4">
+      <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
         {ITEMS.map((item) => (
-          <li
-            key={item.field}
-            className="flex min-w-0 flex-col justify-between gap-1 rounded-lg bg-muted/65 px-2 py-2 sm:px-3 xl:flex-row xl:flex-wrap xl:items-center [@container(min-height:15rem)]:flex-row [@container(min-height:15rem)]:items-center"
-          >
-            <StatusBadge tone={item.tone} className="whitespace-normal text-foreground xl:text-control">{t(item.label)}</StatusBadge>
-            <span className="text-heading font-semibold tabular-nums text-ink">{workOrders[item.field]}</span>
+          <li key={item.field} className="flex min-h-12 flex-1 items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2.5 text-control">
+              <StatusDot tone={item.tone} />
+              {t(item.label)}
+            </span>
+            <span className="text-subheading font-semibold tabular-nums text-ink">{workOrders[item.field]}</span>
           </li>
         ))}
       </ul>

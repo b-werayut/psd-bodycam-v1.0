@@ -48,24 +48,21 @@ export function LiveStreamDialog({ device, onClose, locationPanel, headerContext
         onInteractOutside={locationPanel ? (event) => event.preventDefault() : undefined}
         onEscapeKeyDown={locationPanel ? (event) => event.preventDefault() : undefined}
         className={cn(
-          'gap-0 overflow-x-hidden overflow-y-auto p-0 sm:w-[calc(100%-2rem)] sm:max-w-[67rem]',
+          'overflow-x-hidden overflow-y-auto sm:w-[calc(100%-2rem)] sm:max-w-[67rem]',
           locationPanel && 'work-order-live-dialog overflow-hidden sm:max-w-[77rem] lg:max-w-[min(90rem,calc((88dvh-15.5rem)*16/9+23.25rem))]',
         )}
       >
         <DialogHeader className={cn(
-          'mb-0 shrink-0 border-b border-border px-4 py-3 pr-14',
+          'py-3 pl-4',
           locationPanel && 'work-order-live-dialog__header flex-row flex-wrap items-center gap-x-4 gap-y-2',
         )}>
-          <div data-slot="device-identity" className={cn(
-            'min-w-0',
-            locationPanel && 'border-l-[3px] border-info pl-4',
-          )}>
-            <DialogTitle data-slot="device-identity-primary" className="truncate text-subheading">
+          <div data-slot="device-identity" className="min-w-0">
+            <DialogTitle data-slot="device-identity-primary" className="truncate">
               {deviceName ?? device.deviceCode}
             </DialogTitle>
             <span
               data-slot="device-identity-secondary"
-              className="mt-0.5 block truncate text-xs text-muted-foreground"
+              className="block truncate text-caption text-muted-foreground"
             >
               {deviceName ? (
                 <>
@@ -101,7 +98,7 @@ export function LiveStreamDialog({ device, onClose, locationPanel, headerContext
         </div>
 
         <DialogFooter className={cn(
-          'live-stream-dialog__footer shrink-0 flex-row items-center justify-between border-t border-border px-4 py-3 sm:justify-between',
+          'live-stream-dialog__footer justify-between px-4',
           locationPanel && 'work-order-live-dialog__footer',
         )}>
           <div className="live-stream-dialog__talk">

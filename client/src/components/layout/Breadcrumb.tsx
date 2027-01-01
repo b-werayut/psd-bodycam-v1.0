@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { useLanguage } from '@/i18n/useLanguage';
@@ -19,24 +20,22 @@ export function Breadcrumb() {
 
   return (
     <nav aria-label={t('breadcrumb.label')} className="min-w-0 max-[439px]:sr-only">
-      <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+      <ol className="flex min-w-0 items-center gap-1 text-control text-muted-foreground">
         {trail.map((crumb, index) => {
           const isCurrent = index === trail.length - 1;
           return (
             <li key={crumb.to} className={isCurrent ? 'flex min-w-0 items-center gap-1' : 'hidden min-w-0 items-center gap-1 sm:flex'}>
               {index > 0 ? (
-                <span aria-hidden="true" className="hidden text-muted-foreground/50 sm:inline">
-                  ›
-                </span>
+                <ChevronRight aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" />
               ) : null}
               {isCurrent ? (
-                <span aria-current="page" className="truncate font-semibold text-ink">
+                <span aria-current="page" className="truncate font-medium text-ink">
                   {crumb.label}
                 </span>
               ) : (
                 <Link viewTransition
                   to={crumb.to}
-                  className="truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="block truncate rounded-sm py-0.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:py-3"
                 >
                   {crumb.label}
                 </Link>

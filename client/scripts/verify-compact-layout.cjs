@@ -10,7 +10,7 @@ const base = process.env.LAYOUT_QA_URL || 'http://127.0.0.1:5190';
 const output = process.env.LAYOUT_QA_OUTPUT || path.join(os.tmpdir(), 'bodycam-layout-qa');
 const compact = process.argv.includes('--compact');
 const selectedPages = process.env.LAYOUT_QA_PAGES?.split(',');
-const widths = process.env.LAYOUT_QA_WIDTHS?.split(',').map(Number) || [1440, 1366, 1280, 1024, 390];
+const widths = process.env.LAYOUT_QA_WIDTHS?.split(',').map(Number) || [1440, 1366, 1280, 1024, 768, 390, 375, 320];
 const at = '2026-12-07T02:00:00.000Z';
 const until = '2026-12-07T05:00:00.000Z';
 const paged = data => ({ data, total: data.length, page: 1, pageSize: 100 });
@@ -23,7 +23,7 @@ const devices = Array.from({ length: 8 }, (_, index) => ({
 const cameras = devices.slice(0, 2).map(device => ({ deviceRef: device.deviceCode, deviceId: device.id,
   deviceCode: device.deviceCode, name: device.name, platformState: device.platformState,
   platformStatusFetchedAt: at, fromSession: false }));
-const workOrders = Array.from({ length: 8 }, (_, index) => ({
+const workOrders = Array.from({ length: 24 }, (_, index) => ({
   id: String(index + 1), workOrderNo: `WO-2026-${String(index + 1).padStart(4, '0')}`,
   title: index === 2 ? 'ตรวจความเรียบร้อยและรักษาความปลอดภัยพื้นที่อาคารสำนักงานใหญ่ประจำวัน' : `ตรวจพื้นที่อาคาร ${index + 1}`,
   status: [2, 1, 3][index % 3], needsReview: false,
@@ -33,9 +33,12 @@ const workOrders = Array.from({ length: 8 }, (_, index) => ({
   workWindow: { from: at, to: until }, openedAt: at, closedAt: index % 3 === 2 ? until : null,
   lastActivityAt: at, cameras, rowVersion: 1,
 }));
+const fullBooking = { ...workOrders[0].booking, siteName: undefined, detail: true, sourceSystem: 'smart-booking', externalJobId: 'JOB-1',
+  status: 2, rawStatus: null, scheduledDate: null, checkInAt: at, checkOutAt: null, deviceRefs: [], lastSyncedAt: at,
+  site: { name: 'สำนักงานใหญ่', address: '1828 ถนนพระราม 4 แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110', lat: 13.7189, lng: 100.5607 } };
 const user = { id: '1', username: 'admin1', firstName: 'ผู้ดูแล', lastName: 'ระบบ', email: 'admin@example.test',
   roleCode: 'SUPER_ADMIN', roleName: 'ผู้ดูแลระบบ', permissions: [] };
-const users = Array.from({ length: 6 }, (_, index) => ({ ...user, id: String(index + 1), username: `operator${index + 1}`,
+const users = Array.from({ length: 24 }, (_, index) => ({ ...user, id: String(index + 1), username: `operator${index + 1}`,
   firstName: 'สมชาย', lastName: `เจ้าหน้าที่ ${index + 1}`, roleId: '1', roleCode: 'OPERATOR', roleName: 'เจ้าหน้าที่',
   email: `operator${index + 1}@example.test`, phone: '0812345678', status: 1, lastLoginAt: at,
   azureLinked: index % 2 === 0, bookingEmployeeRef: null, availableActions: ['edit', 'suspend'] }));
@@ -53,6 +56,7 @@ const routes = [
   ['users', '/users'], ['entra-users', '/entra-users'], ['devices', '/devices'], ['notifications', '/notifications'],
   ['audit-logs', '/audit-logs'], ['settings', '/settings'], ['login', '/login'],
 ];
+const scrollsInsideFrom = { 'work-orders': 1280, users: 1440, 'audit-logs': 1366 };
 
 function response(url) {
   const endpoint = url.pathname.replace(/^\/api(?:\/v1)?/, '');
@@ -87,7 +91,7 @@ function response(url) {
     (!url.searchParams.get('q') || `${row.workOrderNo} ${row.title}`.includes(url.searchParams.get('q')))));
   if (/^\/work-orders\/\d+\/events$/.test(endpoint)) return { data: [] };
   if (/^\/work-orders\/\d+\/cameras$/.test(endpoint)) return { data: cameras };
-  if (/^\/work-orders\/\d+$/.test(endpoint)) return { ...workOrders[0], closeReason: null, reviewReasons: [], note: null, availableActions: [] };
+  if (/^\/work-orders\/\d+$/.test(endpoint)) return { ...workOrders[0], booking: fullBooking, closeReason: null, reviewReasons: [], note: null, availableActions: [] };
   if (endpoint === '/users') return paged(users);
   if (endpoint === '/users/activation-requests') return { data: [], awaitingCode: [] };
   if (endpoint === '/users/setup-code-requests') return [];
@@ -109,12 +113,34 @@ function response(url) {
     { key: 'auth.lockout-minutes', value: '15', valueType: 2, description: 'ระยะเวลาล็อกบัญชี (นาที)', min: 1, max: 1440 },
   ] }, { category: 'matching', items: [{ key: 'matching.auto-link', value: 'false', valueType: 3, description: 'จับคู่ใบงานอัตโนมัติ' }] }], total: 3 };
   if (endpoint === '/dashboard/overview') return { generatedAt: at, cameras: { total: 8, online: 3, offline: 3, unknown: 2 },
-    activeSessions: [{ sessionId: '1', deviceId: '1', deviceCode: '1000027', deviceName: 'กล้อง 1', platformState: 'online', startedAt: at, idleOrCharging: false }],
+    activeSessions: devices.map(device => ({ sessionId: device.id, deviceId: device.id, deviceCode: device.deviceCode, deviceName: device.name,
+      platformState: device.platformState, startedAt: at, idleOrCharging: false })),
     workOrders: { planned: 3, open: 3, closedToday: 2, cancelledToday: 0 }, usage: {
       days: Array.from({ length: 7 }, (_, index) => ({ date: `2026-12-0${index + 1}`, usageSeconds: 10800 + index * 3600, camerasUsed: 3, sessions: 4 })),
-      topCameras: devices.slice(0, 3).map(device => ({ deviceId: device.id, deviceCode: device.deviceCode, deviceName: device.name, usageSeconds: 10800, sessions: 3 })),
+      topCameras: devices.slice(0, 5).map(device => ({ deviceId: device.id, deviceCode: device.deviceCode, deviceName: device.name, usageSeconds: 10800, sessions: 3 })),
     } };
   throw new Error(`Missing API fixture: ${endpoint}`);
+}
+
+async function readPinnedHeadings(page) {
+  const region = page.locator('main [data-slot="horizontal-scroll-viewport"]').first();
+  if (!await region.count()) return null;
+  const table = await region.evaluate(el => {
+    if (el.scrollHeight <= el.clientHeight + 1) return null;
+    el.scrollTop = el.scrollHeight;
+    const stops = [...el.querySelectorAll('tbody button, tbody a[href]')].filter(stop => !stop.disabled && stop.getClientRects().length);
+    stops.at(-1)?.focus();
+    return { headingOffset: el.querySelector('thead th').getBoundingClientRect().top - el.getBoundingClientRect().top, stops: stops.length };
+  });
+  if (!table) return null;
+  let coveredStops = 0;
+  for (let step = 0; step < Math.min(table.stops, 40); step += 1) {
+    if (await region.evaluate(el => el.querySelector('tbody').contains(document.activeElement) &&
+      document.activeElement.getBoundingClientRect().top < el.querySelector('thead th').getBoundingClientRect().bottom)) coveredStops += 1;
+    await page.keyboard.press('Shift+Tab');
+  }
+  await region.evaluate(el => { el.scrollTop = 0; document.activeElement.blur(); });
+  return { ...table, coveredStops };
 }
 
 async function verifyInteractions(page, name, touch) {
@@ -206,7 +232,7 @@ async function verifyInteractions(page, name, touch) {
     await page.getByRole('button', { name: 'เพิ่มผู้ใช้', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.waitFor();
-    const formSize = touch ? 44 : 40;
+    const formSize = touch ? 44 : 36;
     const fieldHeights = await dialog.locator('input, select').evaluateAll(fields => fields.map(field => field.getBoundingClientRect().height));
     for (const height of fieldHeights) assert.equal(height, formSize, 'User dialog fields keep the form control size');
     const create = await dialog.getByRole('button', { name: 'เพิ่มผู้ใช้', exact: true }).boundingBox();
@@ -240,7 +266,7 @@ async function verifyInteractions(page, name, touch) {
     const table = page.getByRole('table');
     await table.waitFor();
     if (touch) {
-      const tabs = page.locator('.device-filters [role="tab"]');
+      const tabs = page.getByRole('tablist', { name: 'สถานะกล้อง' }).getByRole('tab');
       assert.equal(await tabs.count(), 5);
       assert.ok(await tabs.evaluateAll(items => items.every(item => item.offsetWidth >= 44 && item.offsetHeight >= 44)));
       assert.ok(await tabs.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size <= 2));
@@ -334,19 +360,34 @@ async function verifyInteractions(page, name, touch) {
             const visible = element => element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
             const control = [...main.querySelectorAll('input:not([type="checkbox"]), select')].filter(visible);
             return { overflow: document.documentElement.scrollWidth > innerWidth, title: document.title,
+              shellScrolls: Boolean(document.querySelector('.app-shell')) && document.documentElement.scrollHeight > innerHeight,
               heading: main.querySelector('h1')?.textContent, controls: control.map(el => ({ id: el.id, height: el.getBoundingClientRect().height })),
               tableTop: main.querySelector('table')?.getBoundingClientRect().top ?? null,
-              errors: [...main.querySelectorAll('[role="alert"]')].filter(el => visible(el) && el.classList.contains('text-destructive')).map(el => el.textContent),
+              pageOverflow: main.scrollHeight - main.clientHeight,
+              stripBelowPanels: main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom) -
+                Math.max(...[...main.querySelectorAll('[role="region"]')].map(panel => panel.getBoundingClientRect().bottom)),
+              errors: [...main.querySelectorAll('[role="alert"]')].filter(visible).map(el => el.textContent),
               text: main.innerText.slice(0, 1000),
             };
           });
           assert.equal(metrics.overflow, false, `${name}: horizontal page overflow`);
+          assert.equal(metrics.shellScrolls, false, `${name}: the document scrolls behind the application frame`);
           if (!touch && name !== 'login') {
             const sidebar = page.locator('aside[data-variant="desktop"]');
             const nav = sidebar.locator('nav');
             assert.equal(await nav.getByRole('link').count(), 12, `${name}: incomplete admin menu`);
             assert.ok(await nav.evaluate(el => el.scrollHeight <= el.clientHeight), `${name}: sidebar requires scrolling`);
             assert.ok(await sidebar.locator('footer').isVisible(), `${name}: missing sidebar footer`);
+          }
+          const pinned = touch ? null : await readPinnedHeadings(page);
+          if (!touch && width >= scrollsInsideFrom[name]) assert.ok(pinned, `${name}: the rows scroll the page instead of the table`);
+          if (pinned) {
+            assert.ok(Math.abs(pinned.headingOffset) <= 1, `${name}: column headings leave the view with the rows`);
+            assert.equal(pinned.coveredStops, 0, `${name}: column headings cover the focused control`);
+          }
+          if (name === 'dashboard' && width === 1440) {
+            assert.equal(metrics.pageOverflow, 0, 'Dashboard should fit a 1440 x 900 window');
+            assert.ok(Math.abs(metrics.stripBelowPanels) < 1, 'Dashboard should reach the bottom of the page without an empty strip');
           }
           assert.ok(metrics.heading, `${name}: missing page heading`);
           assert.equal(metrics.errors.length, 0, `${name}: unexpected alert ${metrics.errors.join('; ')}`);

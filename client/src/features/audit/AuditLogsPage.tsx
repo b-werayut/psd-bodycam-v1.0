@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Eraser, Search } from 'lucide-react';
+import { Copy, Eraser } from 'lucide-react';
 
 import {
   AsyncState,
@@ -21,7 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { Select } from '@/components/ui/select';
 import {
@@ -43,6 +43,15 @@ const PAGE_SIZE = 50;
 
 function bangkokBound(date: string, edge: 'from' | 'to'): string | undefined {
   return date ? dayBoundsBangkok(date)[edge] : undefined;
+}
+
+function breakableAction(action: string) {
+  return action.split('_').map((word, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <>_<wbr /></> : null}
+      {word}
+    </Fragment>
+  ));
 }
 
 export function AuditLogsPage() {
@@ -124,21 +133,13 @@ export function AuditLogsPage() {
     <DataToolbar label={t('audit.toolbar')} className="audit-filters">
       <div className="audit-search min-w-0">
         <Label htmlFor="audit-search">{t('audit.search')}</Label>
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            ref={searchInput}
-            id="audit-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t('audit.searchPlaceholder')}
-            className="pl-9"
-          />
-        </div>
+        <SearchInput
+          ref={searchInput}
+          id="audit-search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={t('audit.searchPlaceholder')}
+        />
       </div>
       <div className="audit-action-filter min-w-0" title={action || undefined}>
         <Label htmlFor="audit-action">{t('audit.filter.action')}</Label>
@@ -197,8 +198,7 @@ export function AuditLogsPage() {
         type="button"
         variant="ghost"
         aria-label={t('audit.clearFilters')}
-        title={t('audit.clearFilters')}
-        className="audit-reset gap-1.5 px-2.5 text-link"
+        className="audit-reset px-3"
         onClick={clearFilters}
       >
         <Eraser aria-hidden="true" />
@@ -208,11 +208,12 @@ export function AuditLogsPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-3">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-4">
       <PageHeader title={t('audit.title')} description={t('audit.description')} />
 
       <DataTableFrame
         className="audit-directory"
+        scrollKey={[q, action, result, dateFrom, dateTo, page].join('|')}
         toolbar={toolbar}
         viewportClassName="[@media(pointer:fine)_and_(min-width:84rem)]:max-h-[clamp(22rem,calc(100dvh-19rem),58rem)]"
         label={t('audit.tableCaption')}
@@ -259,30 +260,30 @@ export function AuditLogsPage() {
                   <TableCell className="audit-occurredAt nwl-mono text-caption">
                     <time dateTime={log.occurredAt}>{formatDateTime(log.occurredAt, language, { seconds: true })}</time>
                   </TableCell>
-                  <TableCell className="audit-actor font-medium">
+                  <TableCell className="audit-actor">
                     {log.actorUsername ?? (
                       <span className="text-muted-foreground">{t('audit.unknownActor')}</span>
                     )}
                     {log.actorRole ? (
-                      <span className="block text-caption font-normal text-muted-foreground">{log.actorRole}</span>
+                      <span className="block text-caption text-muted-foreground">{log.actorRole}</span>
                     ) : null}
                   </TableCell>
                   <TableCell className="audit-action font-semibold text-ink">
-                    {log.action}
+                    {breakableAction(log.action)}
                     {log.resourceType ? (
-                      <span className="block text-xs font-normal text-muted-foreground">
+                      <span className="block text-caption font-normal text-muted-foreground">
                         {log.resourceType}
                         {log.resourceId ? ` #${log.resourceId}` : ''}
                       </span>
                     ) : null}
                   </TableCell>
                   <TableCell className="audit-request nwl-mono text-caption text-muted-foreground">
-                    {log.httpMethod ? <span className="block font-semibold text-foreground">{log.httpMethod} </span> : null}
+                    {log.httpMethod ? <span className="block font-medium text-foreground">{log.httpMethod} </span> : null}
                     {log.requestPath ?? '—'}
                   </TableCell>
                   <TableCell className="audit-result">
                     <StatusBadge
-                      className="rounded-md px-2 py-1 data-[tone=success]:bg-success/10 data-[tone=destructive]:bg-destructive/10"
+                      tint="attention"
                       tone={log.result === AUDIT_RESULT.SUCCESS ? 'success' : 'destructive'}
                     >
                       {t(
@@ -300,9 +301,8 @@ export function AuditLogsPage() {
                         <ToolButton
                           type="button"
                           className="shrink-0"
-                          tone="neutral"
                           aria-label={t('audit.copyCorrelation', { id: correlationId })}
-                          title={t('audit.copyCorrelation', { id: correlationId })}
+                          data-tooltip={t('audit.copyCorrelationShort')}
                           onClick={() => void copyCorrelation(correlationId)}
                         >
                           <Copy aria-hidden="true" />

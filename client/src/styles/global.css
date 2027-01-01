@@ -1,3 +1,14 @@
+:root {
+  --app-frame-edge: 4px;
+  view-transition-name: none;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --app-frame-edge: 0px;
+  }
+}
+
 html,
 body,
 #root {
@@ -17,14 +28,14 @@ body {
 
 #root:has(.app-shell) {
   height: 100dvh;
-  background: oklch(0.09 0.015 258);
-  padding: 4px;
+  background: oklch(var(--app-frame));
+  padding: var(--app-frame-edge);
 }
 
 .app-shell {
   height: 100%;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius-frame);
   outline: 1px solid oklch(var(--border) / 0.65);
 }
 
@@ -66,19 +77,40 @@ body {
   }
 }
 
-@media (max-width: 767px) {
-  #root:has(.app-shell) {
-    padding: 0;
+@media (min-width: 1024px) and (max-height: 684px) and (pointer: fine) {
+  .app-shell {
+    --sidebar-row-height: 36px;
   }
 
+  .desktop-sidebar .sidebar-groups :is(a, [role='link']) {
+    min-height: var(--sidebar-row-height);
+  }
+}
+
+@media (max-width: 767px) {
   .app-shell {
-    border-radius: 12px;
     outline: none;
   }
 }
 
+body:has(.app-shell) .lucide {
+  stroke-width: 1.75;
+}
+
+.app-shell .sidebar-groups .lucide,
+[role='dialog'] .sidebar-groups .lucide {
+  stroke-width: 1.5;
+}
+
+html[data-app-entry] body:has(> #root:empty) {
+  background: oklch(var(--app-frame));
+}
+
 html[data-app-entry] #root:empty {
   display: flex;
+  overflow: hidden;
+  border: var(--app-frame-edge) solid oklch(var(--app-frame));
+  border-radius: calc(var(--app-frame-edge) + var(--radius-frame));
   background: oklch(var(--background));
 }
 
@@ -145,17 +177,12 @@ html[data-app-entry] #root:empty::after {
   overflow: hidden;
 }
 
-:root {
-  view-transition-name: none;
-}
-
 .app-page-content {
   view-transition-name: page-content;
 }
 
 ::view-transition-group(page-content) {
-  animation-duration: 600ms;
-  animation-timing-function: cubic-bezier(0.22, 0.8, 0.32, 1);
+  animation-duration: 200ms;
 }
 
 ::view-transition-image-pair(page-content) {
@@ -169,15 +196,15 @@ html[data-app-entry] #root:empty::after {
 }
 
 ::view-transition-old(page-content) {
-  animation: page-content-leave 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: page-content-leave 60ms linear both;
 }
 
 ::view-transition-new(page-content) {
-  animation: page-content-enter 420ms cubic-bezier(0.22, 0.8, 0.32, 1) 180ms both;
+  animation: page-content-enter 140ms cubic-bezier(0.2, 0, 0, 1) 60ms both;
 }
 
 .page-content-entry {
-  animation: page-content-enter 420ms cubic-bezier(0.22, 0.8, 0.32, 1);
+  animation: page-content-enter 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -193,13 +220,13 @@ html[data-app-entry] #root:empty::after {
 }
 
 @keyframes page-content-enter {
-  from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes page-content-leave {
-  from { opacity: 1; transform: translateY(0); filter: blur(0); }
-  to { opacity: 0; transform: translateY(-2px); filter: blur(2px); }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .nwl-skeleton-shimmer::after {
@@ -250,7 +277,11 @@ html[data-app-entry] #root:empty::after {
   display: block;
   width: 40px;
   height: 48px;
-  filter: drop-shadow(0 4px 6px oklch(var(--foreground) / 0.26));
+  filter: drop-shadow(0 3px 4px oklch(var(--elevation-ink) / 0.3));
+}
+
+.work-site-marker {
+  filter: drop-shadow(0 3px 4px oklch(var(--elevation-ink) / 0.3));
 }
 
 .tracking-marker__pin {
@@ -285,7 +316,7 @@ html[data-app-entry] #root:empty::after {
 .map-canvas .leaflet-control-zoom.leaflet-bar {
   margin: 12px;
   overflow: hidden;
-  border: 1px solid oklch(var(--input));
+  border: 1px solid oklch(var(--border));
   border-radius: var(--radius);
   box-shadow: var(--shadow-medium);
 }
@@ -297,7 +328,7 @@ html[data-app-entry] #root:empty::after {
   height: var(--map-control-size);
   background: oklch(var(--card));
   color: var(--heading-ink);
-  font: 500 22px/1 var(--font-sans);
+  font: 400 20px/1 var(--font-sans);
   text-indent: 0;
 }
 
@@ -430,8 +461,8 @@ html[data-app-entry] #root:empty::after {
 
 .route-point-details {
   width: min(232px, calc(100vw - 72px));
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .route-point-details__heading,
@@ -449,15 +480,15 @@ html[data-app-entry] #root:empty::after {
 
 .route-point-details__title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.4;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 .route-point-details__dot {
   width: 12px;
   height: 12px;
-  margin: 5px 2px 0;
+  margin: 6px 2px 0;
   border-radius: 50%;
   background: oklch(var(--warning));
 }
@@ -489,18 +520,18 @@ html[data-app-entry] #root:empty::after {
   width: 16px;
   height: 16px;
   margin-top: 2px;
-  stroke-width: 1.8;
 }
 
 .route-point-details__time {
-  font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .route-point-details__date {
   display: block;
   color: oklch(var(--muted-foreground));
+  font-size: 12px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -514,7 +545,7 @@ html[data-app-entry] #root:empty::after {
 }
 
 .route-point-details__coordinates .nwl-mono {
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 
@@ -528,19 +559,19 @@ html[data-app-entry] #root:empty::after {
 }
 
 .stream-stage {
-  background: radial-gradient(circle at 50% 44%, oklch(0.19 0.025 258), oklch(0.075 0.015 258) 64%);
-  color: oklch(0.8 0.015 255);
+  background: oklch(var(--media-stage));
+  color: oklch(var(--media-muted));
 }
 
-.stream-stage__icon { color: oklch(0.52 0.02 258); }
-.stream-stage__title { color: oklch(0.86 0.012 255); }
-.stream-stage__hint { color: oklch(0.7 0.02 258); }
+.stream-stage__icon { color: oklch(var(--media-muted) / 0.7); }
+.stream-stage__title { color: oklch(var(--media-text)); }
+.stream-stage__hint { color: oklch(var(--media-muted)); }
 .stream-stage__action {
-  border: 1px solid oklch(0.42 0.02 258);
-  background: oklch(0.22 0.02 258);
-  color: oklch(0.86 0.012 255);
+  border: 1px solid oklch(var(--media-line));
+  background: oklch(var(--media-surface));
+  color: oklch(var(--media-text));
 }
-.stream-stage__action:hover:not(:disabled) { background: oklch(0.28 0.02 258); }
+.stream-stage__action:hover:not(:disabled) { background: oklch(var(--media-raised)); }
 
 .route-line {
   stroke: oklch(var(--primary));
@@ -864,7 +895,6 @@ html[data-app-entry] #root:empty::after {
     color: oklch(var(--foreground));
   }
 }
-
 
 .dark .map-base-tiles {
   filter: invert(1) hue-rotate(180deg) saturate(0.65) brightness(0.85) contrast(0.9);

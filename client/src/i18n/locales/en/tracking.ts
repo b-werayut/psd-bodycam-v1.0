@@ -17,7 +17,6 @@ export const tracking = {
   'tracking.history.fit': 'Show full route',
   'tracking.history.openPanel': 'Route options and timeline',
   'tracking.history.closePanel': 'Close route options',
-  'tracking.summary.total': 'Devices',
   'tracking.filter.unknown': 'Unknown',
   'tracking.list.open': 'Cameras and filters',
   'tracking.list.close': 'Close camera list',

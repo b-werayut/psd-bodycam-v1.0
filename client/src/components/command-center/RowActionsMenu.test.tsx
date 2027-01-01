@@ -25,6 +25,12 @@ describe('RowActionsMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'ลบผู้ใช้' })).toBeInTheDocument();
   });
 
+  it('ปุ่มเปิดเมนูมีชื่อสำหรับ screen reader แต่ไม่ขึ้น hint', () => {
+    render(<RowActionsMenu label="คำสั่งเพิ่มเติมสำหรับ field1">{null}</RowActionsMenu>);
+
+    expect(screen.getByRole('button', { name: 'คำสั่งเพิ่มเติมสำหรับ field1' })).not.toHaveAttribute('data-tooltip');
+  });
+
   it('เลือกรายการแล้วเรียก onSelect', async () => {
     const onSelect = vi.fn();
     render(

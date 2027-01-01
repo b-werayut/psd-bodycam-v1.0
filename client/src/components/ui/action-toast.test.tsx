@@ -63,8 +63,8 @@ describe('actionToast', () => {
 
     const title = (await screen.findAllByText('มีรอบ sync ที่กำลังทำงานอยู่'))[0]!;
     expect(screen.getAllByText('ลองอีกครั้งในอีกสักครู่').length).toBeGreaterThan(0);
-    const card = title.closest('.pointer-events-auto')!;
-    expect(card.querySelector('.bg-warning')).not.toBeNull();
+    const card = title.closest('[data-tone]')!;
+    expect(card).toHaveAttribute('data-tone', 'warning');
     expect(card.querySelectorAll('button')).toHaveLength(1);
   });
 

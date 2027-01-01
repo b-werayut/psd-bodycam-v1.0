@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { RefreshCw } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -31,11 +32,30 @@ describe('Command Center patterns', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('size-11');
   });
 
+  it('says why a tool is unavailable while it cannot be pressed', () => {
+    render(
+      <>
+        <ToolButton aria-label="Suspend" disabled disabledReason="This account is protected" />
+        <ToolButton aria-label="Restore" disabledReason="This account is protected" />
+        <ToolButton aria-label="Remove" tone="danger" disabled />
+      </>,
+    );
+
+    const suspended = screen.getByRole('button', { name: 'Suspend' });
+    expect(suspended).toBeDisabled();
+    expect(suspended).toHaveAttribute('title', 'This account is protected');
+    expect(suspended).not.toHaveAttribute('data-tooltip');
+    expect(suspended).toHaveClass('disabled:pointer-events-auto');
+    expect(screen.getByRole('button', { name: 'Restore' })).toHaveAttribute('data-tooltip', 'Restore');
+    expect(screen.getByRole('button', { name: 'Restore' })).not.toHaveAttribute('title');
+    expect(screen.getByRole('button', { name: 'Remove' })).toHaveClass('text-destructive');
+    expect(screen.getByRole('button', { name: 'Remove' })).not.toHaveAttribute('title');
+  });
+
   it('gives each route one labelled page header with contextual actions', () => {
     render(
       <PageHeader
         title="Work orders"
-        eyebrow="Command center"
         description="Plan and monitor field operations"
         meta={<span>Updated just now</span>}
         actions={<button type="button">Create work order</button>}
@@ -46,7 +66,6 @@ describe('Command Center patterns', () => {
     const header = heading.closest('header');
 
     expect(header).toHaveAccessibleName('Work orders');
-    expect(header).toHaveTextContent('Command center');
     expect(header).toHaveTextContent('Plan and monitor field operations');
     expect(header).toHaveTextContent('Updated just now');
     const action = screen.getByRole('button', { name: 'Create work order' });
@@ -140,16 +159,36 @@ describe('Command Center patterns', () => {
     );
   });
 
-  it('renders statuses as plain dot-and-label text instead of pill badges', () => {
+  it('renders a status as a dot and a label on a soft tint', () => {
     render(<StatusBadge tone="success">Online</StatusBadge>);
 
     const status = screen.getByText('Online');
     const dot = status.firstElementChild;
 
-    expect(status).toHaveClass('text-success');
-    expect(status).not.toHaveClass('rounded-full', 'border', 'bg-success/10');
+    expect(status).toHaveClass('rounded-md', 'bg-success-soft', 'text-success-ink');
+    expect(status).not.toHaveClass('rounded-full');
+    expect(status).not.toHaveClass('border');
     expect(dot).toHaveAttribute('aria-hidden', 'true');
     expect(dot).toHaveClass('rounded-full', 'bg-success');
+  });
+
+  it.each([
+    ['always', ['neutral', 'info', 'success', 'warning', 'destructive']],
+    ['attention', ['warning', 'destructive']],
+    ['never', []],
+  ] as const)('tint "%s" gives a surface only to %j', (tint, tinted) => {
+    const tones = ['neutral', 'info', 'success', 'warning', 'destructive'] as const;
+    render(<>{tones.map((tone) => <StatusBadge key={tone} tone={tone} tint={tint}>{tone}</StatusBadge>)}</>);
+
+    expect(tones.filter((tone) => screen.getByText(tone).classList.contains('rounded-md'))).toEqual([...tinted]);
+  });
+
+  it('shows an icon in place of the dot when a status needs one', () => {
+    render(<StatusBadge tone="info" icon={RefreshCw}>Syncing</StatusBadge>);
+
+    const status = screen.getByText('Syncing');
+    expect(status.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(status.querySelector('.rounded-full')).toBeNull();
   });
 
   it('provides labelled toolbar and table regions without adding an idle tab stop', () => {
@@ -273,6 +312,23 @@ describe('Command Center patterns', () => {
     expect(screen.getByRole('searchbox', { name: 'Search devices' })).toHaveClass('min-h-11');
     expect(screen.getByRole('combobox', { name: 'Device type' })).toHaveClass('min-h-11');
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('min-h-11');
+  });
+
+  it.each(['loading', 'empty', 'error'] as const)('puts a frame around the %s state only when it stands on the page background', (state) => {
+    const props = {
+      state,
+      loadingLabel: 'Loading work orders',
+      emptyTitle: 'No work orders',
+      filteredEmptyTitle: 'No matching work orders',
+      errorTitle: 'Could not load work orders',
+      retryLabel: 'Retry',
+    };
+    const { rerender } = render(<AsyncState {...props} />);
+    const block = () => screen.getByRole(state === 'error' ? 'alert' : 'status');
+    expect(block()).not.toHaveClass('bg-card');
+    expect(block()).not.toHaveClass('border');
+    rerender(<AsyncState {...props} framed />);
+    expect(block()).toHaveClass('rounded-xl', 'border', 'bg-card');
   });
 
   it('distinguishes loading, empty, filtered-empty, and retryable errors', () => {

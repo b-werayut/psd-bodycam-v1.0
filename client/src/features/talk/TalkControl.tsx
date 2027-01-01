@@ -53,7 +53,6 @@ export function TalkControl({
           data-muted={listening && talk.muted ? '' : undefined}
           disabled={pillState === 'busy' || (pillState === 'idle' && (blocker !== null || !!busyLabel))}
           aria-label={pillLabel}
-          title={pillLabel}
           aria-describedby={pillState === 'idle' ? hintId : undefined}
           onClick={listening ? talk.hangUp : () => talk.start()}
         >
@@ -84,7 +83,7 @@ export function TalkControl({
             className="voice-pill-aux"
             aria-pressed={talk.muted}
             aria-label={muteLabel}
-            title={muteLabel}
+            data-tooltip={muteLabel}
             onClick={talk.toggleMute}
           >
             {talk.muted ? (
@@ -110,7 +109,7 @@ export function TalkControl({
         </>
       ) : progress ? (
         <>
-          <span role="status" className="text-sm text-muted-foreground">
+          <span role="status" className="text-control text-muted-foreground">
             {t(progress)}
           </span>
           {talk.state === 'connecting' ? (
@@ -120,12 +119,12 @@ export function TalkControl({
           ) : null}
         </>
       ) : busyLabel ? (
-        <span id={hintId} role="status" className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-300">
+        <span id={hintId} role="status" className="flex min-w-0 items-center gap-1.5 text-control font-medium text-warning-foreground">
           <PhoneCall aria-hidden="true" className="size-4 shrink-0" />
           <span className="truncate" title={busyLabel}>{busyLabel}</span>
         </span>
       ) : (
-        <div id={hintId} className="min-w-0 text-xs">
+        <div id={hintId} className="min-w-0 text-caption">
           {notice ? (
             <p
               role={talk.state === 'error' ? 'alert' : 'status'}

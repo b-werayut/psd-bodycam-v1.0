@@ -49,9 +49,9 @@ function renderPanel(patch: Partial<Props> = {}) {
 describe('CameraDirectoryPanel', () => {
   afterEach(() => signOut());
 
-  it('shows the totals and one card per camera, a nameless camera by its code', () => {
+  it('shows each total on its filter and one card per camera, a nameless camera by its code', () => {
     renderPanel();
-    expect(document.body.querySelector('dl')).toHaveTextContent('อุปกรณ์2ออนไลน์1ออฟไลน์1');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['ทั้งหมด 2', 'ออนไลน์ 1', 'ออฟไลน์ 1', 'ไม่ทราบ 0']);
     const list = screen.getByRole('list', { name: 'รายการกล้อง' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).getByText('กล้อง 1')).toBeInTheDocument();
@@ -59,11 +59,16 @@ describe('CameraDirectoryPanel', () => {
     expect(screen.getByText('2 รายการ')).toBeInTheDocument();
   });
 
+  it('draws a hairline under every camera row', () => {
+    renderPanel();
+    expect(screen.getByRole('list', { name: 'รายการกล้อง' })).toHaveClass('divide-y', 'divide-border', 'border-b', 'border-border');
+  });
+
   it('passes search text, state filter and card selection up', () => {
     const props = renderPanel();
     fireEvent.change(screen.getByLabelText('ค้นหากล้อง'), { target: { value: '002' } });
     expect(props.onSearch).toHaveBeenCalledWith('002');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'ออฟไลน์' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'ออฟไลน์ 1' }));
     expect(props.onState).toHaveBeenCalledWith('offline');
     fireEvent.click(screen.getByRole('button', { name: 'แสดง BC-002 บนแผนที่' }));
     expect(props.onSelect).toHaveBeenCalledWith('2');
@@ -85,7 +90,8 @@ describe('CameraDirectoryPanel', () => {
   it('while loading shows placeholders, dashes for totals and disables the filters', () => {
     renderPanel({ isPending: true });
     expect(screen.getByRole('status', { name: 'กำลังโหลดข้อมูล' })).toBeInTheDocument();
-    expect(document.body.querySelector('dl')).toHaveTextContent('อุปกรณ์—ออนไลน์—ออฟไลน์—');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['ทั้งหมด —', 'ออนไลน์ —', 'ออฟไลน์ —', 'ไม่ทราบ —']);
+    expect(screen.getByRole('tab', { name: 'ออนไลน์ —' })).toBeDisabled();
     expect(screen.getByLabelText('ค้นหากล้อง')).toBeDisabled();
     expect(screen.queryByRole('list', { name: 'รายการกล้อง' })).not.toBeInTheDocument();
   });

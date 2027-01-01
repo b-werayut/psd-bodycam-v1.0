@@ -319,7 +319,16 @@ describe('WorkOrderDetailPage', () => {
     getDetail.mockRejectedValue(apiError(404, { code: 'NOT_FOUND', message: 'x' }));
     renderPage();
     expect(await screen.findByText('ไม่พบใบงาน')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'ใบงาน' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /กลับไปรายการใบงาน/ })).toHaveAttribute('href', '/work-orders');
+  });
+
+  it('keeps its title and the way back in place while the work order loads', async () => {
+    getDetail.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'ใบงาน' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /กลับไปรายการใบงาน/ })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 });
 

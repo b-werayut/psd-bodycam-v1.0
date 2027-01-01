@@ -18,6 +18,7 @@ interface HorizontalScrollRegionProps extends React.HTMLAttributes<HTMLDivElemen
   label: string;
   viewportClassName?: string;
   endFade?: boolean;
+  scrollKey?: string | undefined;
 }
 
 export function HorizontalScrollRegion({
@@ -25,6 +26,7 @@ export function HorizontalScrollRegion({
   className,
   viewportClassName,
   endFade = true,
+  scrollKey,
   children,
   onScroll,
   tabIndex,
@@ -72,6 +74,10 @@ export function HorizontalScrollRegion({
       observer?.disconnect();
     };
   }, [updateScrollState, viewport]);
+
+  React.useEffect(() => {
+    viewport?.scrollTo({ top: 0 });
+  }, [scrollKey, viewport]);
 
   return (
     <div className={cn('relative min-w-0', className)} {...props}>

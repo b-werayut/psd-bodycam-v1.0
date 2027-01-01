@@ -7,12 +7,12 @@ import { floatingPanel } from "./overlay-styles"
 
 const menuPanel = cn(
   floatingPanel,
-  "max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-32 overflow-y-auto overflow-x-hidden p-1.5",
+  "max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-32 overflow-y-auto overflow-x-hidden p-1",
 )
 
 const menuItem = cn(
-  "relative flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-control outline-none [overflow-wrap:anywhere] [@media(pointer:fine)]:min-h-9",
-  "transition-colors duration-150 motion-reduce:transition-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+  "relative flex min-h-11 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-2 text-control outline-none [overflow-wrap:anywhere] [@media(pointer:fine)]:min-h-9",
+  "transition-colors motion-reduce:transition-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
 )
 

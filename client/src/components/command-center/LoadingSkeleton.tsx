@@ -9,11 +9,11 @@ interface LoadingSkeletonProps {
   variant?: LoadingSkeletonVariant | undefined;
 }
 
-function Rows() {
-  return <div className="space-y-3">{Array.from({ length: 5 }, (_, i) => (
-    <div key={i} className="flex items-center gap-4 border-b border-border/60 pb-3">
-      <Skeleton className="size-9 shrink-0" />
-      <div className="flex-1 space-y-2"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3 w-1/3" /></div>
+function Rows({ count = 6 }: { count?: number }) {
+  return <div className="divide-y divide-border">{Array.from({ length: count }, (_, i) => (
+    <div key={i} className="flex items-center gap-6 py-3.5 first:pt-0">
+      <div className="flex-1 space-y-2"><Skeleton className="h-3 w-3/5" /><Skeleton className="h-3 w-1/3" /></div>
+      <Skeleton className="hidden h-3 w-1/5 sm:block" />
       <Skeleton className="h-5 w-16" />
     </div>
   ))}</div>;
@@ -35,38 +35,31 @@ function Content({ variant }: { variant: LoadingSkeletonVariant }) {
   switch (variant) {
     case 'table': return <Rows />;
     case 'form': return <div className="max-w-3xl"><Form /></div>;
-    case 'map':
-    case 'media': return <Skeleton className={cn('min-h-48 w-full flex-1 rounded-xl', variant === 'media' && 'aspect-video')} />;
-    case 'dashboard': return <div className="space-y-4 xl:space-y-5">
-      <div className="grid grid-cols-2 rounded-xl border border-border bg-card md:grid-cols-5 md:py-2">
+    case 'map': return <Skeleton className="min-h-48 w-full flex-1 rounded-xl" />;
+    case 'media': return <Skeleton className="aspect-video min-h-48 w-full flex-1 rounded-none bg-media-raised [--skeleton-highlight:var(--media-line)]" />;
+    case 'dashboard': return <div className="flex flex-1 flex-col gap-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-3 py-2.5 max-md:first:col-span-2">
-            <Skeleton className="size-10 shrink-0" />
-            <div className="flex-1 space-y-2"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-6 w-8" /></div>
+          <div key={i} className="flex h-[74px] flex-col justify-center gap-2.5 bg-card px-4 max-md:first:col-span-2">
+            <Skeleton className="h-3 w-2/3" /><Skeleton className="h-5 w-10" />
           </div>
         ))}
       </div>
       {['current', 'history'].map((group) => (
-        <div key={group} className="grid gap-4 md:grid-cols-[3fr_2fr] xl:gap-5">
-          <div className="space-y-4 rounded-xl border border-border bg-card p-4">
-            <Skeleton className="h-5 w-2/5" />
-            <Skeleton className={group === 'current' ? 'h-28' : 'h-48'} />
-          </div>
-          <div className="space-y-4 rounded-xl border border-border bg-card p-4">
-            <Skeleton className="h-5 w-2/5" />
-            <div className={cn('grid gap-3', group === 'current' && 'grid-cols-2')}>
-              {Array.from({ length: group === 'current' ? 4 : 3 }, (_, i) => <Skeleton key={i} className="h-14" />)}
+        <div key={group} className="grid gap-4 md:flex-1 md:grid-cols-[3fr_2fr]">
+          {['main', 'side'].map((side) => (
+            <div key={side} className="space-y-5 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-4 w-2/5" />
+              <Rows count={4} />
             </div>
-          </div>
+          ))}
         </div>
       ))}
-      <div className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-card p-4 md:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="space-y-2"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-6 w-1/2" /></div>
-        ))}
-      </div>
     </div>;
-    case 'detail': return <div className="grid gap-4 lg:grid-cols-2"><Panel /><div className="rounded-xl border border-border bg-card p-4"><Form /></div></div>;
+    case 'detail': return <div className="grid overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-5 p-4 sm:p-5"><Skeleton className="h-4 w-1/4" /><Rows /></div>
+      <div className="border-t border-border p-4 lg:border-l lg:border-t-0"><Skeleton className="h-80 rounded-lg sm:h-96 lg:h-[36rem]" /></div>
+    </div>;
     case 'page': return <div className="space-y-4"><div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-4 w-2/3" /></div><Skeleton className="h-11 w-full [@media(pointer:fine)]:h-9" /><Panel /></div>;
   }
 }

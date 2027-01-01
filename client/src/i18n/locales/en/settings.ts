@@ -20,6 +20,7 @@ export const settings = {
   'settings.valuePlaceholder': '{value}',
   'settings.save': 'Save {key}',
   'settings.reset': 'Restore previous value of {key}',
+  'settings.resetShort': 'Restore previous value',
   'settings.error.int': 'Must be a whole number',
   'settings.error.min': 'Must be at least {min}',
   'settings.error.max': 'Must be at most {max}',

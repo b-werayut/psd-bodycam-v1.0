@@ -109,7 +109,7 @@ const q = (w: { from: string; to: string }, deviceId = '1') =>
 const todayYmd = bangkokDateOf(new Date());
 const d1 = shiftDay(todayYmd, -1);
 const d2 = shiftDay(todayYmd, -2);
-const night = { from: bangkokInstant(d1, '20:00')!, to: bangkokInstant(todayYmd, '06:00')! };
+const night = { from: bangkokInstant('2026-12-07', '20:00')!, to: bangkokInstant('2026-12-08', '06:00')! };
 const setField = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const chooseCamera = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
   const camera = screen.getByRole('combobox', { name: 'กล้อง' });
@@ -1087,6 +1087,12 @@ describe('HistoryPage edge cases', () => {
       deviceIds: ['1'], startAt: bangkokInstant(d40, '06:00'), endAt: bangkokInstant(d1, '23:00'),
     }));
     expect(historyApi.history).not.toHaveBeenCalled();
+  });
+
+  it('draws a hairline between the timeline rows', async () => {
+    renderAt(q(today));
+    await screen.findByTestId('route');
+    expect(screen.getByRole('list', { name: 'ลำดับเหตุการณ์' })).toHaveClass('divide-y', 'divide-border', 'border-y', 'border-border');
   });
 
   it('copies the coordinates of a timeline stop', async () => {

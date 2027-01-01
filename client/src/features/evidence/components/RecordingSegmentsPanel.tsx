@@ -90,7 +90,7 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
   return (
     <section aria-label={title} className="evidence-recordings flex min-w-0 shrink-0 flex-col gap-1 border-t border-border bg-card px-3 py-2 lg:px-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        <h2 className="text-control font-semibold text-ink">{title}</h2>
         {selected && position ? (
           <span className="order-last rounded-md bg-accent px-2 py-1 text-caption font-medium tabular-nums text-accent-foreground xl:order-none">
             {t('evidence.selected')} · {clock(selected)} · {formatDuration(selected.durationSeconds)}
@@ -99,7 +99,7 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
         <div className="ml-auto flex items-center gap-2 text-caption text-muted-foreground">
           {state.kind === 'idle' ? idleHint : (
             <>
-              <span aria-hidden="true" className="size-3 rounded-sm bg-primary/65 dark:bg-link/60" />
+              <span aria-hidden="true" className="h-2 w-3.5 rounded-sm bg-chart-1/70" />
               {t('evidence.timeline.available')}
             </>
           )}
@@ -144,7 +144,7 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
                 const bars = clips.map((bar) => (
                   <span key={fileKey(bar.file)} aria-hidden="true"
                     style={{ left: `min(${(bar.left - left) / width * 100}%, 100% - 2px)`, width: `${bar.width / width * 100}%` }}
-                    className="absolute top-2 h-3 min-w-[2px] rounded-sm bg-primary/65 transition-colors group-hover:bg-primary motion-reduce:transition-none dark:bg-link/60 dark:group-hover:bg-link" />
+                    className="absolute top-2 h-3 min-w-[2px] rounded-sm bg-chart-1/70 transition-colors group-hover:bg-chart-1 motion-reduce:transition-none" />
                 ));
                 if (clips.length === 1) return (
                   <button key={key} type="button" {...target} aria-label={t('evidence.timeline.open', { range: clock(first) })}
@@ -180,7 +180,7 @@ export function RecordingSegmentsPanel({ state, range, idleHint, activeKey, sele
                   </Popover>
                 );
               })}
-              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 min-w-[2px] rounded-sm bg-primary dark:bg-link" style={{ left: `min(${position.left}%, 100% - 2px)`, width: `${position.width}%` }} /> : null}
+              {position ? <span aria-hidden="true" className="pointer-events-none absolute top-2 h-3 min-w-[2px] rounded-sm bg-primary ring-2 ring-primary/30 dark:bg-link dark:ring-link/30" style={{ left: `min(${position.left}%, 100% - 2px)`, width: `${position.width}%` }} /> : null}
             </div>
           </div>
         </div>

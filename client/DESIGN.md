@@ -1,102 +1,168 @@
 ---
-name: PSD Body worn camera Precision Plate
-description: A calm operational workspace built from a graphite command rail, compact neutral plates, and logo-derived PSD navy actions.
+name: PSD Body worn camera
+description: A calm operations workspace for live video, work orders, evidence and maps, in white panels on quiet neutral backgrounds inside a thin dark frame, with PSD navy for headings and actions and one family of soft status colours.
 colors:
-  brand-primary: "oklch(0.44 0.115 249)"
-  brand-primary-dark: "oklch(0.54 0.12 249)"
-  brand-link: "oklch(0.43 0.115 249)"
-  brand-link-dark: "oklch(0.76 0.095 249)"
+  app-frame: "oklch(0.09 0.015 258)"
+  app-frame-dark: "oklch(0.09 0.015 258)"
+  canvas: "oklch(0.979 0.0055 260)"
+  canvas-dark: "oklch(0.155 0.025 259)"
+  surface: "oklch(1 0 0)"
+  surface-dark: "oklch(0.193 0.03 259)"
+  surface-hover: "oklch(0.984 0.0045 260)"
+  surface-hover-dark: "oklch(0.219 0.034 258)"
+  surface-raised: "oklch(0.957 0.01 260)"
+  surface-raised-dark: "oklch(0.242 0.038 258)"
+  surface-pressed: "oklch(0.918 0.02 260)"
+  surface-pressed-dark: "oklch(0.304 0.047 257)"
+  heading-ink: "oklch(0.34 0.089 258.29)"
+  heading-ink-dark: "oklch(0.945 0.013 255)"
+  text-primary: "oklch(0.245 0.05 259)"
+  text-primary-dark: "oklch(0.945 0.013 255)"
+  text-secondary: "oklch(0.45 0.034 258)"
+  text-secondary-dark: "oklch(0.75 0.03 256)"
+  text-placeholder: "oklch(0.53 0.028 258)"
+  text-placeholder-dark: "oklch(0.645 0.032 256)"
+  hairline: "oklch(0.908 0.012 260)"
+  hairline-dark: "oklch(0.298 0.036 258)"
+  control-border: "oklch(0.62 0.034 258)"
+  control-border-dark: "oklch(0.545 0.042 257)"
+  button-border: "oklch(0.822 0.024 260)"
+  button-border-dark: "oklch(0.403 0.046 257)"
+  primary: "oklch(0.34 0.089 258.29)"
+  primary-dark: "oklch(0.54 0.12 249)"
+  link: "oklch(0.43 0.115 249)"
+  link-dark: "oklch(0.78 0.095 249)"
+  accent: "oklch(0.95 0.02 256)"
+  accent-dark: "oklch(0.283 0.06 254)"
+  accent-foreground: "oklch(0.34 0.089 258.29)"
+  accent-foreground-dark: "oklch(0.93 0.03 250)"
+  navigation-active: "oklch(0.95 0.025 249)"
+  navigation-active-dark: "oklch(0.283 0.06 254)"
+  navigation-active-foreground: "oklch(0.34 0.089 258.29)"
+  navigation-active-foreground-dark: "oklch(0.96 0.012 255)"
   brand-accent: "oklch(0.676 0.194 43)"
-  focus-ring: "oklch(0.6 0.13 249)"
+  brand-accent-dark: "oklch(0.676 0.194 43)"
+  focus-ring: "oklch(0.58 0.13 249)"
   focus-ring-dark: "oklch(0.74 0.12 249)"
-  canvas: "oklch(0.985 0.004 255)"
-  canvas-dark: "oklch(0.13 0.025 258)"
-  surface: "oklch(0.995 0.003 255)"
-  surface-dark: "oklch(0.17 0.028 258)"
-  surface-raised: "oklch(0.955 0.012 255)"
-  surface-raised-dark: "oklch(0.22 0.035 258)"
-  text-primary: "oklch(0.2 0.03 258)"
-  text-primary-dark: "oklch(0.94 0.012 255)"
-  text-secondary: "oklch(0.46 0.03 255)"
-  text-secondary-dark: "oklch(0.72 0.025 255)"
-  text-placeholder: "oklch(0.53 0.025 255)"
-  text-placeholder-dark: "oklch(0.62 0.025 255)"
-  hairline: "oklch(0.89 0.014 255)"
-  hairline-dark: "oklch(0.3 0.035 258)"
-  control-border: "oklch(0.64 0.025 255)"
-  control-border-dark: "oklch(0.54 0.03 258)"
-  graphite-rail: "oklch(0.21 0.042 249)"
-  graphite-rail-dark: "oklch(0.15 0.03 249)"
-  graphite-foreground: "oklch(0.82 0.02 255)"
-  sidebar-active: "oklch(0.3 0.02 258)"
-  sidebar-active-dark: "oklch(0.26 0.02 258)"
-  sidebar-active-foreground: "oklch(0.99 0 0)"
-  success: "oklch(0.5 0.14 148)"
-  warning: "oklch(0.73 0.16 82)"
-  danger: "oklch(0.54 0.2 27)"
-  info: "oklch(0.5 0.16 246)"
-  unknown: "oklch(0.58 0.03 255)"
+  success: "oklch(0.52 0.13 150)"
+  success-dark: "oklch(0.72 0.14 152)"
+  success-soft: "oklch(0.958 0.028 155)"
+  success-soft-dark: "oklch(0.28 0.05 158)"
+  success-ink: "oklch(0.42 0.1 152)"
+  success-ink-dark: "oklch(0.8 0.12 154)"
+  warning: "oklch(0.74 0.15 78)"
+  warning-dark: "oklch(0.8 0.14 82)"
+  warning-soft: "oklch(0.962 0.042 88)"
+  warning-soft-dark: "oklch(0.29 0.045 78)"
+  warning-ink: "oklch(0.45 0.095 70)"
+  warning-ink-dark: "oklch(0.84 0.12 84)"
+  destructive: "oklch(0.55 0.19 27)"
+  destructive-dark: "oklch(0.69 0.17 25)"
+  destructive-soft: "oklch(0.96 0.02 20)"
+  destructive-soft-dark: "oklch(0.285 0.065 20)"
+  destructive-ink: "oklch(0.48 0.17 27)"
+  destructive-ink-dark: "oklch(0.78 0.115 22)"
+  info: "oklch(0.52 0.14 249)"
+  info-dark: "oklch(0.71 0.12 248)"
+  info-soft: "oklch(0.94 0.03 246)"
+  info-soft-dark: "oklch(0.285 0.065 248)"
+  info-ink: "oklch(0.43 0.115 249)"
+  info-ink-dark: "oklch(0.81 0.09 248)"
+  unknown: "oklch(0.58 0.035 256)"
+  unknown-dark: "oklch(0.68 0.035 256)"
+  chart: "oklch(0.42 0.115 257)"
+  chart-dark: "oklch(0.67 0.115 252)"
+  media-stage: "oklch(0.194 0.03 258)"
+  media-surface: "oklch(0.258 0.05 255)"
+  media-raised: "oklch(0.32 0.058 256)"
+  media-line: "oklch(0.372 0.044 257)"
+  media-text: "oklch(0.962 0.01 255)"
+  media-muted: "oklch(0.755 0.036 256)"
+  media-selected: "oklch(0.932 0.032 256)"
+  media-accent: "oklch(0.76 0.11 246)"
+  media-danger: "oklch(0.57 0.2 27)"
 typography:
   display:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "28px"
     lineHeight: "36px"
+    fontWeight: 600
   heading:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "22px"
     lineHeight: "28px"
-  title:
+    fontWeight: 600
+  subheading:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "18px"
     lineHeight: "24px"
+    fontWeight: 600
   body:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "16px"
     lineHeight: "24px"
-  label:
+    fontWeight: 400
+  control:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "14px"
     lineHeight: "20px"
+    fontWeight: 400
   caption:
     fontFamily: "Noto Sans Thai Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "12px"
     lineHeight: "18px"
+    fontWeight: 400
 rounded:
   small: "4px"
   medium: "6px"
   control: "8px"
+  frame: "10px"
   panel: "12px"
   large: "16px"
 spacing:
+  half: "4px"
   inline: "8px"
   control: "12px"
   panel: "16px"
   section: "24px"
-  page: "24px"
-  page-compact-mobile: "16px"
-  page-compact-tablet: "20px"
-  page-compact-wide: "24px"
+  page: "32px"
+motion:
+  base: "150ms"
+  slow: "200ms"
+  ease: "cubic-bezier(0.2, 0, 0, 1)"
 touchTargets:
   coarse: "44px"
-  fine-dense: "36-40px"
-  adjacent-gap: "4-8px"
+  fine: "36px"
+  fine-dense: "32px"
 components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "4px 16px"
+    height: "36px"
+  form-control:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text-primary}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    padding: "4px 12px"
+    height: "36px"
+  application-frame:
+    backgroundColor: "{colors.app-frame}"
+    rounded: "{rounded.frame}"
+    padding: "4px"
   navigation-active:
-    textColor: "{colors.sidebar-active-foreground}"
-    typography: "{typography.label}"
+    backgroundColor: "{colors.navigation-active}"
+    textColor: "{colors.navigation-active-foreground}"
+    typography: "{typography.control}"
     rounded: "{rounded.medium}"
-    padding: "0 8px"
+    padding: "6px 14px"
     height: "40px"
   application-header:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-primary}"
     height: "56px"
-    padding: "0 20px"
-  summary-plate:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-primary}"
-    rounded: "{rounded.panel}"
-    padding: "16px per metric"
   data-panel:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-primary}"
@@ -104,66 +170,406 @@ components:
     padding: "16px"
   segmented-selected:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-primary}"
-    typography: "{typography.label}"
+    textColor: "{colors.heading-ink}"
+    typography: "{typography.control}"
     rounded: "{rounded.medium}"
-    padding: "6px 12px"
-    height: "44px"
-  form-control:
-    typography-fine: "14px/20px"
-    typography-coarse: "16px/24px"
-    height: "36px fine pointer, 44px coarse pointer"
-    horizontal-padding: "12px"
-    rounded: "{rounded.control}"
-  operational-table:
-    header-typography: "12px/18px, 600"
-    primary-typography: "14px/20px"
-    secondary-typography: "12px/18px"
-    cell-padding: "8px 16px fine pointer, 12px 16px coarse pointer"
-    header-height: "36px fine pointer, 44px coarse pointer"
-    two-line-row-height: "content-dependent; preserve action targets"
+    padding: "4px 12px"
+    height: "32px"
+  table-header:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.heading-ink}"
+    typography: "{typography.caption}"
+    height: "36px"
+  status-badge:
+    typography: "{typography.caption}"
+    rounded: "{rounded.medium}"
+    padding: "2px 8px"
+    height: "22px"
+  dialog:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text-primary}"
+    rounded: "{rounded.panel}"
+    padding: "16px 20px"
+  tooltip:
+    backgroundColor: "{colors.text-primary}"
+    textColor: "{colors.canvas}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.medium}"
+    padding: "4px 8px"
 ---
 
-# Design System: PSD Body worn camera Precision Plate
+# Design System: PSD Body worn camera
 
 ## Overview
 
-**Creative North Star: "Graphite Command Rail + Precision Plates"**
+PSD Body worn camera is an operations workspace. People keep it open for a whole shift to watch live cameras, follow work orders, find recordings and read maps. The interface stays calm and quiet so that video, maps and abnormal states are the most noticeable things on the screen.
 
-PSD Body worn camera is an operational interface whose premium character comes from exact alignment, controlled density, and immediate status legibility. The graphite rail anchors the application while opaque neutral work surfaces, hairline dividers, and compact page spacing keep attention on live operations rather than decoration.
+**Direction: quiet enterprise workspace in PSD navy.** White work surfaces on a calm, near-neutral canvas, held in a thin dark frame with round corners. Headings, column names and actions are navy, borders are hairlines, the orange of the PSD mark appears only as the marker of the current page, and status uses one family of soft colours.
 
-The workspace extends the Operational Precision foundation across live video, work orders, evidence, maps, people, audit and settings. Its home page offers actual permitted destinations rather than invented metrics. PSD Blue is drawn from the logo's navy wordmark and marks actions, links and focus; the orange mark remains brand identification rather than a warning or action color. Green, yellow, red, blue and gray remain semantic status colors paired with text or icons. The established white branched navigation and selected Prism Glass login are intentional brand exceptions.
+Six ideas settle most design questions:
 
-**Key Characteristics:**
+1. **Quiet neutrals, navy accents.** The canvas, table header rows and lines are neutrals with a trace of the PSD navy: never plain grey, and never so strong that they read as blue. Navy itself is spent on headings, actions and selection, the other colours on focus and status. Nothing is coloured for decoration.
+2. **Normal is plain, abnormal is tinted.** In a dense list a normal state is text with a dot or icon. A warning or an error gets a soft background, so it can be found without reading every row.
+3. **Space before lines, lines before boxes.** Group with distance first, then a hairline, then a panel. Rows that repeat, such as cameras, route events and table rows, always have a hairline between them. A panel never sits inside another panel.
+4. **One primary action** per page, dialog or panel. Everything else is an outline, ghost or link action.
+5. **Media gets the room.** Maps, live video and playback fill the space under the header. Their controls stay in one side panel that can be folded away.
+6. **The page holds still.** Titles, filters and column positions stay where they are while data loads, fails or changes.
 
-- Graphite navy application rail with the established white active branch
-- Compact, border-led neutral surfaces with little resting elevation
-- Continuous summary plates for related metrics; spacing separates controls, data and supporting information
-- Dense but readable Noto Sans Thai typography with tabular operational numerals
-- Responsive reflow that preserves all information and avoids page-level overflow
-- Equal visual intent in light and dark themes rather than mechanical color inversion
+Two looks are deliberately different from the rest: the approved [Prism Glass login](#approved-login-and-password-setup-baseline--17-december-2026) and the media stages, which are dark in both themes.
 
-For reuse in another project, start with [Reusable UX/UI baseline](#reusable-uxui-baseline) below. It contains transferable rules and an adoption checklist; the PSD tokens, component measurements and dated verification records describe this project only.
+For another project, start with the [Reusable UX/UI baseline](#reusable-uxui-baseline). The colours, sizes and records in this file describe PSD only.
 
-## Recorded Refinement — 28 November 2026
+## Decision Priority and Source of Truth
 
-The requested pass used `frontend-design` for visual direction and `ui-taste` for the AI-slop review. Its scope was hierarchy, whitespace and consistency with the existing PSD logo across all shipped routes. It refines the established identity and working controls rather than introducing a new product or decorative dashboard.
+When goals conflict, decide in this order:
 
-- **Brand:** Navy actions and links follow the PSD wordmark. Orange remains a small brand accent in the logo; success, warning, danger and connectivity colors retain their semantic meaning.
-- **Hierarchy:** One page `h1`, meaningful section headings, clear primary values and subordinate metadata. Shared panel titles render as `h2`. The page heading is 22px on compact screens and 28px from the small breakpoint; full-bleed workspace headings remain 18px.
-- **Whitespace:** Standard content uses 16/24/32px horizontal page insets and 24/28/32px vertical insets, with 24px between major regions. Related controls stay together with 12px toolbar gaps. Map and video workspaces keep their full-bleed layout.
-- **Surfaces:** Shared data panels and table frames use 12px corners. Related Entra metrics share one divided summary plate. Camera directories use quiet list rows, and empty states avoid a redundant inner dashed border.
-- **Actions and motion:** Routine view, edit and link tools use quiet navy icons with 8px corners, a 36px fine-pointer target and a 44px default/coarse-pointer target. Page selection uses a content-only View Transition (180ms entrance, 100ms exit, 4px arrival); the shell stays anchored. A CSS entrance covers browsers without the native API. Content renders immediately and reduced motion removes the route animation.
-- **Home:** Show real workspace destinations grouped by Operations, Users & access and System, filtered by the existing permission rules. Do not add placeholder metrics or links to unavailable modules.
-- **Preserved identity:** Keep the white active branch in expanded navigation, the neutral selected well when collapsed, the existing PSD logo assets, Noto Sans Thai and the previously selected Prism Glass login. The login's glass treatment and media-stage vignette are intentional exceptions to the restrained operational surfaces.
+1. **Task completion:** the operator finishes the job without guessing, losing entered data or taking an unsafe action.
+2. **Clarity and readability:** labels, values, status and next actions are understood in a quick scan.
+3. **Accessibility:** keyboard, focus, contrast, target size, assistive technology and reduced motion are part of the default experience.
+4. **Consistency:** existing tokens and shared components win over page-specific styling.
+5. **Brand and aesthetics:** precision and restraint, after the first four are met.
 
-The detailed contracts below describe the resulting implementation. CSS tokens and shared components remain the runtime source of truth.
+`src/styles/tailwind.css` is the source of truth for token values and `tailwind.config.cjs` for their utility names. `src/components/ui` and `src/components/command-center` are the source of truth for controls and common states. This document records intent and contracts. When it disagrees with the code, fix this document in the same change.
 
-### Prism Glass Login
+A page may not define its own colour, radius, shadow or type size. If a page needs something new, add it to the shared layer first. The local UX rules in `C:\Skills\UX-UI\ux-design-rules\SKILL.md` apply as well.
 
-The login follows the approved original Prism Glass reference: use the existing background without an extra blue/teal light layer. Preserve the frosted translucent card with 44% white in light mode, 58% navy in dark mode, a 32px backdrop blur, soft edge highlights and depth shadows. Inputs use the original pale blue borders in light mode and subtle white borders in dark mode. Retain clear field labels, visible keyboard focus and inline validation feedback. Keep the centered footer, existing layout, copy, navigation sizing and authentication behavior.
+## Colors
 
-The latest approved composition and motion are recorded in the [Login and password setup baseline](#approved-login-and-password-setup-baseline--17-december-2026) below.
+All colours are OKLCH variables with separate, hand-picked values for light and dark. The hex values are the sRGB equivalents for quick reference.
+
+### Surfaces, text and lines
+
+| Role | Utility | Light | Dark | Use |
+| --- | --- | --- | --- | --- |
+| App frame | `--app-frame` | `#010206` | `#010206` | The 4px edge around the application |
+| Canvas | `bg-background` | `#f6f8fc` | `#060c17` | Page behind every surface |
+| Surface | `bg-card`, `bg-popover` | `#ffffff` | `#0c1522` | Panels, tables, header, sidebar, dialogs, menus |
+| Surface hover | `bg-surface-hover` | `#f8fafd` | `#101b2a` | Hover and focus of a table row or a menu item |
+| Surface raised | `bg-muted`, `bg-secondary` | `#edf1f8` | `#142032` | Table header row, segmented wells, icon wells, neutral badges, skeletons |
+| Surface pressed | `bg-surface-pressed` | `#dce4f2` | `#1f2f46` | Pressed neutral buttons, selected segment in dark |
+| Heading ink | `text-ink` | `#183765` | `#e7edf6` | Titles, column names, the main name of a row, labels of outline buttons and selected tabs |
+| Text | `text-foreground` | `#112038` | `#e7edf6` | Values and running text |
+| Secondary text | `text-muted-foreground` | `#4a5668` | `#a2afc1` | Labels, metadata, descriptions |
+| Placeholder | `text-placeholder` | `#626d7c` | `#818fa1` | Hints inside empty fields only |
+| Hairline | `border-border` | `#dce1e9` | `#222e3f` | Panel edges and row dividers |
+| Control border | `border-input` | `#7a879b` | `#617189` | Edge of every field, checkbox and date trigger (at least 3:1) |
+| Button border | `border-button` | `#bcc5d5` | `#384961` | Edge of outline buttons |
+
+Except for the white surface, all of them share the navy hue (250 to 262). The large resting surfaces and the lines also stay between two limits, so that they are neither plain grey nor blue. In light the chroma is at least 0.004, and at most 0.007 for the canvas, 0.012 for the raised surface and 0.014 for hairlines. Dark surfaces are deeper and allow more. `theme-tokens.test.ts` holds both limits in both themes. Earlier versions failed on both sides: a canvas of `#f6f7f9` read as grey, one of `#f2f7fd` read as blue.
+
+### Action, brand and focus
+
+| Role | Utility | Light | Dark | Use |
+| --- | --- | --- | --- | --- |
+| Primary | `bg-primary` | `#183765` | `#2d72b1` | The one primary action, selected day, checked box or switch |
+| Link | `text-link` | `#06528b` | `#87bdf2` | Text links, work-order numbers, view and edit tools in a row |
+| Accent | `bg-accent` | `#e6effc` | `#132a46` | Selected row, hovered outline or ghost button |
+| Current menu item | `bg-sidebar-active` | `#e2f0ff` | `#132a46` | Background of the current page in the sidebar |
+| Focus ring | `ring-ring` | `#317ec3` | `#6bb0f3` | 2px ring on every focused control |
+| Brand orange | `--brand-accent` | `#f46313` | `#f46313` | The PSD mark, and the 4px edge at the left of the current menu item |
+
+- In light mode the app uses the navy of the PSD wordmark (`--brand-navy`) as its primary. The rule is scoped to `body:has(.app-shell)`, so the approved login keeps its own action colours.
+- Orange is identity, not an action, a warning or a chart colour.
+- `text-link` is for text. The primary fill is not a substitute for it: in dark mode the fill is too dark for small text.
+
+### Status
+
+| Tone | Soft background | Ink (text and icon) | Dot or solid | Meaning |
+| --- | --- | --- | --- | --- |
+| Success | `bg-success-soft` | `text-success-ink` | `bg-success` | Online, active, finished well |
+| Warning | `bg-warning-soft` | `text-warning-foreground` | `bg-warning` | Needs attention soon |
+| Destructive | `bg-destructive-soft` | `text-destructive-ink` | `bg-destructive` | Offline, failed, irreversible action |
+| Info | `bg-info-soft` | `text-info-ink` | `bg-info` | In progress, for information |
+| Neutral | `bg-muted` | `text-muted-foreground` | `bg-unknown` | Unknown, planned, ended, cancelled |
+
+- Status always has words, plus a dot or an icon. Colour alone never carries it.
+- The solid warning colour is only 2.35:1 on white. Use it for a dot or an edge beside text, never for text or a lone icon.
+- Red marks destructive actions, true failures and offline cameras. A high priority is not red by itself.
+- Standing notices that need no action are neutral. Tint a notice only while something is wrong.
+
+### Media
+
+Every video surface uses the `media.*` tokens in both themes: `stage` `#0c1522`, `surface` `#12243b`, `raised` `#1e3450`, `line` `#314158`, `foreground` `#eef3f9`, `muted` `#a1b1c7`, `selected` `#dbeafe`, `accent` `#74b8f3`, `danger` `#d4302e`. Live wall tiles, players, their controls and their loading skeletons share this set. Do not write a new hex value inside a media component.
+
+Stages are deep navy, not black and not bright blue. The chosen tile is one step lighter (`surface`) with an edge in the primary colour and a pale `selected` label. `accent` is only for focus and hover inside a tile. The talk button uses the PSD blue (`--brand-primary`), hanging up uses `danger`.
+
+### Charts
+
+A single series uses `chart-1` (`#1e4c8a` light, `#5e99da` dark). Status colours appear in a chart only when the series is a status, and then with a label. Bars are at most 24px wide with a rounded data end, on one hairline baseline. Every bar shows its value as text; the tooltip only adds detail.
+
+### Measured contrast
+
+Computed from the shipped tokens on 31 December 2026. Text needs 4.5:1; large text, field edges and meaningful graphics need 3:1.
+
+| Pair | Light | Dark |
+| --- | --- | --- |
+| Text on surface / canvas | 16.3 / 15.3 | 15.6 / 16.7 |
+| Heading ink on surface / table header row | 11.8 / 10.4 | 15.6 / 13.9 |
+| Secondary text on surface / canvas / raised | 7.4 / 7.0 / 6.6 | 8.3 / 8.8 / 7.4 |
+| Placeholder on surface | 5.3 | 5.6 |
+| Primary button text | 11.5 | 4.9 |
+| Link on surface / accent | 8.1 / 7.0 | 9.2 / 7.3 |
+| Current menu item | 10.3 | 12.9 |
+| Control border on surface / canvas / raised | 3.6 / 3.4 / 3.2 | 3.7 / 3.9 / 3.3 |
+| Focus ring on surface / canvas / accent | 4.3 / 4.0 / 3.7 | 8.0 / 8.5 / 6.3 |
+| Success, warning, destructive, info ink on its soft background | 7.2, 6.8, 6.3, 6.8 | 8.0, 8.6, 7.0, 8.0 |
+| Media text / muted text on the media surface | 14.0 / 7.2 | 14.0 / 7.2 |
+| Text on the talk button over video | 6.9 | 4.5 |
+
+`src/styles/theme-tokens.test.ts` guards the main pairs. Re-measure when a token changes.
+
+## Typography
+
+One family, **Noto Sans Thai Variable**, serves Thai, English and numerals. There is no second display or monospace face in the interface.
+
+| Role | Utility | Size / line | Weight | Use |
+| --- | --- | --- | --- | --- |
+| Page title | `text-heading` | 22 / 28 | 600 | The `h1` of a page, and metric values. Map and video pages use 18 / 24 below 1024px |
+| Dialog title | `text-subheading` | 18 / 24 | 600 | Dialogs, and counts inside the camera state filter |
+| Panel title | `text-body` | 16 / 24 | 600 | `h2` of a panel or a section, empty and error titles |
+| Body | `text-body` | 16 / 24 | 400 | Long explanatory prose, at most 70 characters a line |
+| Control | `text-control` | 14 / 20 | 400 or 500 | Table values, navigation, buttons, tabs, descriptions |
+| Field value | `text-control`, `text-field` on touch | 14 / 20, 16 / 24 on touch | 400 | Inputs and selects. 16px stops phones from zooming in |
+| Caption | `text-caption` | 12 / 18 | 400 or 500 | Metadata, badges, tooltips. Column headers are 600 |
+
+- Weights are 400, 500 and 600. The 28 / 36 step (`text-display`) is used once, for the one-time setup code that a person has to read out or type.
+- 12px is the floor. Never shrink meaningful text to fit another column.
+- Numbers that change or are compared use `tabular-nums`. Tables set it for every cell.
+- Identifiers use `nwl-mono`, which is the same family with aligned numerals. Do not use the `font-mono` family.
+- Thai marks sit above and below the line, so never go under the line heights above. Check Thai, English, bold and mixed numerals, not placeholder text.
+- Page titles are the same words as their menu item, in both languages.
+- No all-caps, no small label above a heading, no letter-spaced headings.
+
+## Layout
+
+### Shell
+
+| Part | Size | Notes |
+| --- | --- | --- |
+| Frame | 4px, corners 10px, from 768px up | Dark in both themes. On phones only the corners remain, so the content keeps the full width. Both values are set once: `--app-frame-edge` and `--radius-frame` |
+| Sidebar | 232px, from 1024px up | Surface colour with a hairline edge, always expanded. Spacing tightens on short windows, so all 12 items are visible down to a height of 640px; below that the menu scrolls by itself |
+| Drawer | 288px, at most 88% of the width, below 1024px | Same navigation, 44px rows |
+| Header | At least 56px | Breadcrumb, clock (from 768px), alerts, theme, language, account |
+| Connection notice | A strip under the header, only when needed | See [States](#states) |
+| Standard page | Sides 16px, 20px from 640px, 24px from 1280px. Top and bottom 16px, 20px from 1024px | Content is at most 1600px wide; settings 1200px. The area is a column at least as tall as the window, so a page can fill it with `flex-1` |
+| Full-bleed page | No insets | Map, route history, live wall and playback fill the area under the header |
+
+The placeholder that shows before the app starts draws the same frame from the same two values, so nothing jumps when the app appears.
+
+A table that scrolls inside its frame takes its height from the window minus the parts above and below it, so a long table does not make the page scroll as well. The table keeps at least 352px (the permission matrix 288px); in a window too short for that, the page scrolls too.
+
+### Spacing
+
+- Steps are 4, 8, 12, 16, 24 and 32px. Anything else needs a reason you can state.
+- 4px between a label and its field with a mouse, 8px on touch. 8px between related controls, 16px between page sections and between form rows, 24px between unrelated groups.
+- Titles, filters, tables and panels share the same left and right edges.
+- Reflow at narrow widths: fewer columns, stacked regions, full-width actions. Do not scale type or targets down.
+- The page never scrolls sideways. Only a labelled region inside it may.
+- The document itself never scrolls: `main` is the scroller, and it is positioned so that visually hidden headings and live regions stay inside it.
+
+### Side panels of map and video pages
+
+Panels are 320px, and 356px from 1280px (the live wall list is 288, 312 and 320px at 1024, 1280 and 1536px). Folding a panel animates its width for 200ms and never snaps shut. Below 1024px the panel becomes a drawer or a stacked region above the media.
+
+## Elevation, Shape and Motion
+
+**Elevation.** Resting surfaces have a hairline and no shadow. `shadow-sm` is for the primary button and the selected segment, `shadow-md` for menus, popovers and map controls, `shadow-lg` for dialogs, drawers, toasts and map popups. Shadows are tinted with the text colour, always have an offset and never glow.
+
+**Radius.** 4px for checkboxes and bar ends, 6px for badges, segments, menu items and navigation rows, 8px for buttons, fields and notices, 12px for panels, tables, menus, dialogs and toasts, 16px for the login card. The application frame has 10px, between a button and a panel, so it reads as an edge and not as a card. Full circles are for avatars, dots, the switch, the alert count and the talk button. Where one corner sits right inside another, the inner one is the smaller.
+
+**Layers.** Header 30, dialog backdrop 40, dialog 50, popover 55, toast 60, tooltip 70. Use the named utilities, not numbers.
+
+**Motion.** Movement explains a change and never delays work.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `duration-base` (default) | 150ms | Hover, focus and selection colours. Menus, popovers, tooltips and dialogs opening or closing |
+| `duration-slow` | 200ms | Side panels, toasts, larger movement |
+| `ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Everything above |
+
+- A page change fades the old content out in 60ms and brings the new content in over 140ms with a 4px rise. The shell does not move and rendering does not wait.
+- On a page change the skeleton appears only after 200ms, so a fast answer shows no flash.
+- `duration-*` also sets the transition time, and a transition without a named property covers every property, position included. Something that only fades in gets `transition-none` as well, or it slides when its place changes.
+- `prefers-reduced-motion` removes movement, shimmer and spinners. The state change itself stays visible.
+- The login has its own approved motion contract below.
+
+## Components
+
+Use the shared component before writing markup. Sizes below are drawn sizes; every control has a target of at least 44×44px on a coarse pointer. Density follows the pointer (`pointer: fine` or `coarse`), never the viewport width.
+
+### Sizes
+
+| Component | Mouse | Touch | Radius |
+| --- | --- | --- | --- |
+| `Button` default, `Input`, `Select`, date triggers | 36px | 44px | 8px |
+| `Button` `sm` | 32px | 44px | 8px |
+| `Button` `icon`, header controls | 36×36px | 44×44px | 8px |
+| `ToolButton` in table rows, dialog close | 32×32px | 44×44px | 8px |
+| Segmented tab | 32px in a 36px well | 44px | 6px in 8px |
+| Underline tab, settings rail tab, menu item | 36px | 44px | 6px |
+| Navigation row | 40px, 36px in a window up to 684px high | 44px | 6px |
+| Table header row | 36px | 44px | none |
+| Calendar day | 36px | 44px | 8px |
+| `Checkbox` | 16px drawn, 28px target | 16px drawn, 44px target | 4px |
+| `Switch` | 36×20px drawn, 44×28px target | 36×20px drawn, 60×44px target | full |
+| `StatusBadge` / `Badge` | 22px / 20px | 22px / 20px | 6px |
+
+### Buttons and actions
+
+- **Primary** (`default`): solid navy. One per page, dialog or panel, named with a verb.
+- **Secondary** (`outline`): surface colour with a visible edge and a navy label, for useful alternatives. **Tertiary** (`ghost`, `link`): Cancel, Back, tools.
+- **Destructive** (`destructive`): only for actions that remove, cancel or cannot be undone, and only inside the confirmation. The menu item or button that opens the confirmation uses red text, not a red fill.
+- A disabled action says why. `ToolButton` takes `disabledReason`; form buttons show the reason as text beside them.
+- `Button size="icon"` turns its `aria-label` into a tooltip by itself. Pass `data-tooltip={undefined}` where the icon needs no words; the `aria-label` stays.
+- Row tools are 32px squares without an edge. Viewing and editing tools are link blue (`tone="view"`), removing is red, the rest is neutral. Tools used every day stay visible. Management actions go into `RowActionsMenu`, ordered as everyday tools, a separator, then suspend, reset and delete.
+
+### Status
+
+`StatusBadge` is the only badge for state. It takes a `tone`, an optional `icon`, and `tint`:
+
+| `tint` | When | Example |
+| --- | --- | --- |
+| `always` (default) | A few badges on the screen, or the state is the main fact | Work-order status |
+| `attention` | Dense lists where most rows are normal | Active sessions, audit results |
+| `never` | The state is one detail among several | Camera state in a list, Microsoft link |
+
+Camera state always goes through `DeviceStateBadge` or `DeviceStateFilter`: online is success with the Wi-Fi icon, offline is destructive, unknown is neutral. `Badge` is for labels that are not a state, such as a role or a code.
+
+### Tabs and filters
+
+- `segmented` filters the list under it: a well in the raised surface colour with the chosen segment in white and its label in navy. `underline` switches between areas of one page. `rail` is the vertical category list of settings.
+- `TabCount` shows a number: neutral for size, `warning` for cameras missing from the source, `attention` for requests somebody is waiting on. Leave the count out instead of showing a zero that asks for attention.
+- `TabsList wrap` lays the segments out in equal cells on phones so that none is hidden. Other strips scroll, and always bring the active tab into view.
+- `DataToolbar` keeps filters in one row above the table, aligned to its edges. Search first, then selects, then the clear action.
+- `DeviceStateFilter` is shared by the map and the live wall. With `counts` it also replaces a separate row of totals.
+
+### Tables
+
+- `DataTableFrame` owns the border, the 12px radius, the scroll region and the footer. The header row has the raised surface colour and is opaque, with 12px semibold navy names in sentence case. The main name of a row is semibold navy, values are 14px, supporting values 12px secondary.
+- Cell padding is 8px vertical and 12 to 16px horizontal. Rows grow with their content. Dense multi-line rows align to the top.
+- Row hover and row focus use `surface-hover`, an opaque colour, so nothing shows through sticky cells.
+- When the rows scroll inside the frame, the heading row stays at the top with a hairline under it, and a control that takes focus never ends up behind it. After a change of page, tab or filter the list starts at its first row again (`scrollKey`).
+- Row tools stay in a sticky last column. When columns do not fit, the table scrolls inside its frame with an edge fade, takes keyboard focus and has a label.
+- When a list table gets narrow, each row becomes a stacked summary with the same data and tools. The table's own width decides: users at 70rem, audit log at 65rem, cameras at 60rem, Entra users at 54rem. Work orders switch below a 1280px viewport and bound phones below 640px.
+- `DataPagination` sits in the footer beside the range text.
+
+### Forms
+
+- Order is label, control, hint or error. The label is always visible. A placeholder is an example, never a label.
+- Fields have a full border at 3:1 and turn to the ring colour on focus. An invalid field gets a red edge, `aria-invalid`, and a message in place of the hint that says what is wrong and how to fix it.
+- Password rules stay neutral until there is something to judge, then show pass or fail with an icon.
+- Entered values survive an error, a failed request and going back.
+- `SearchSelect` is for long lists. It supports typing, arrows, Enter and Escape, closes when focus leaves, keeps its options out of the Tab order, and shows a retry when options fail to load.
+- `DateTimePicker`, `CalendarRangeSelect` and the recording date picker share one calendar. Their triggers use the field border and size.
+- Settings edit in place. Save and Undo appear in a row only while that row has a change. An on/off setting saves at once and says so.
+- Set `type`, `inputMode` and `autocomplete` to match the data. Paste, deletion and autofill always work; formatting never fights typing.
+- Keep a form on one screen. Split it into steps only when the parts are separate decisions, and then keep every entered value and say in words where the user is.
+
+### Dialogs, drawers and menus
+
+- A dialog has three slots: `DialogHeader` (title and one sentence), `DialogBody` (the only part that scrolls), `DialogFooter` (actions, primary last). From 640px it is centred; below that it is a sheet at the bottom, at most 92% of the height, with full-width actions.
+- Focus moves into the dialog on open and returns on close to the control that opened it, or to the menu button when it was opened from a menu.
+- Pressing a toast or a tooltip never closes a dialog. The live dialog with a map ignores Escape and outside clicks on purpose, so a view is not cut by accident.
+- Confirmations name the object and the consequence. Cancel has the initial focus.
+- Menus, selects and popovers share one surface: 12px radius, hairline, medium shadow, 6px items.
+
+### Tooltips and toasts
+
+- One `TooltipLayer` serves the whole app. Put the text in `data-tooltip`. It opens after 400ms with a mouse and at once on keyboard focus, waits 120ms before closing so the pointer can reach it, and closes on Escape (or any key), scrolling, a press or leaving. It never opens on touch.
+- It fades in at its control and never slides over from another one. While one is open, the next control shows its own at once, without the wait and without the fade.
+- A tooltip repeats or explains. Nothing is available only in a tooltip.
+- No tooltip on the header buttons (bell, theme, language, menu), the page arrows under a table and the row menu button. They look the same on every page, and the menu shows its own words when it opens. Row tools, disabled tools, copy buttons and the dashboard columns keep theirs.
+- `actionToast` reports a finished action or an event from another place: success 4s, error 8s, warning 10s. Top right under the header, bottom centre on phones, four at most. A failure that blocks work also stays on the page.
+
+### Panels, metrics and notices
+
+- `DataPanel` is a titled region with an `h2`. Its header has no divider; the row lines of the content do that work.
+- A list in a side panel (cameras beside the live wall and the map, events of a route) has a hairline under its heading and under every row, the last one included, so a short list still looks finished. The heading is 14px semibold, never smaller than the names under it, and has no icon. The fill of a hovered or chosen row stays between its lines.
+- `MetricStrip` joins related counts on one plate with hairlines. Do not give each count its own card.
+- `Alert` and `StatusStrip` are for something that changed or failed. Guidance that is always there is a neutral note.
+- `RequestRow` shows a request from another person: name, facts, then the actions.
+
+### Shell parts
+
+- **Navigation row:** 16px icon with a 1.5 stroke, 14px label, 12px gap. The current page has a light blue background, a semibold navy label and a 4px orange edge on its left, inside the row. Hover is lighter than the current page, so the two are never confused. There are at most 12 items in 4 groups; groups have a 14px semibold navy heading and do not fold. Items that the account cannot use are left out.
+- **Header:** controls belong to one 36px family with 8px corners. The breadcrumb gives the place, the page gives the title.
+- **Brand block:** the PSD wordmark centred at the top of the sidebar, 144px wide, above a hairline, from a purpose-sized WebP. Keep the original logo files untouched. The copyright line sits centred at the bottom under the same hairline.
+- **Skip link:** first in the Tab order, 44px on touch.
+
+## Page Patterns
+
+| Pattern | Pages | Rules |
+| --- | --- | --- |
+| Overview | Dashboard | Read-only. Camera state first as one strip, then what is in use now, work orders today, 7-day usage and top cameras. Only figures the API really returns. Everything fits one window from 1440 × 900, and from 768px up the panels stretch to the bottom of the page, so no strip is left empty. A long list of cameras in use scrolls inside its panel, with the code beside the name |
+| List | Work orders, users, Entra users, cameras, notifications, audit log | Title and description, primary action on the right, filters, table, pagination |
+| Record | Work order | Facts, cameras and history in a 40% column, map of the site in 60%. The dialog over the list and the direct page share the same content |
+| Category form | Settings | Category rail on the left from 1024px, one panel of rows on the right |
+| Workspace | Map, route history, live wall, playback | Side panel plus media, no page insets |
+| Account | Login, password setup, mobile-only page | The approved login baseline |
+
+- **Page header:** `PageHeader` has the title at 22 / 28 and a description at 14 / 20 two pixels below it, at most 88 characters wide. From 640px the primary action stays at the top right and the title wraps beside it. On phones the action goes under the text at full width.
+- **Work orders:** the number and the view tool open the detail dialog over the list, so filters, page and scroll position stay. The map shows the coordinates of the job as supplied; never invent a place or a radius.
+- **Map:** the camera list filters and selects; the map shows. Markers keep their brand colours. The base map is darkened in dark mode only through `.map-base-tiles`; markers, popups and status colours are never inverted. The work site has a navy pin, so it cannot be mistaken for a camera or a warning.
+- **Route history:** one Export button, never disabled, secondary style with the Excel icon. Clear has a visible border and the eraser icon.
+- **Live wall:** 1, 4, 6, 9 or 16 tiles; the layout in use is a raised segment in the picker, as in every other segmented control. Each tile measures itself with container queries and drops helper text first, then labels, never the camera name or the stop control. Filtering the camera list does not close open tiles.
+- **Playback:** the panel holds camera, day and files; range and actions stay in a footer that is always visible; the timeline sits under the video.
+- **Users:** three areas as underline tabs. Requests carry an attention count. The permission matrix shows the task name before its code and scrolls in its own region with pinned headings.
+
+## States
+
+Every data region covers these states. `AsyncState` provides the first four.
+
+| State | What the user sees |
+| --- | --- |
+| Loading | A skeleton in the shape of the content (`table`, `page`, `dashboard`, `form`, `detail`, `map`, `media`), with a spoken label. The page title and filters are already there. Media skeletons are dark |
+| Empty | An icon, what is missing and, if there is one, the next action. No second frame inside a panel (`framed` is for the bare canvas) |
+| No match | A different message from Empty, with an action that clears the filters |
+| Error | A centred block that says what failed and what to do, with a retry. Filters and entered values stay |
+| Page cannot open | After a system update the app opens the new version by itself, on the page the person asked for, behind the usual loading view. In every other case an error with a reload button takes the place of the page, and the menu keeps working. The work area is never left empty without a message |
+| Out of date | The last data stays on screen under a warning strip |
+| Success | A toast that names the finished action |
+| Offline | A strip under the header: at once when the device has no network, after 10 seconds when only the live connection is lost. It says that the screen has stopped updating and that reconnecting is automatic. It is a live region, so it is announced |
+| No permission | Menu items and actions that the account cannot use are not shown. A direct link to a closed page explains which permission is missing and whom to ask |
+| Not found | A page with the way back home |
+
+Text that appears while loading must not push the content down. Reserve its line, or announce it only to assistive technology.
+
+## Iconography and Imagery
+
+- Lucide outline icons only: 16px in buttons, tables, menus and navigation, 20px in empty states and dialogs. The stroke is 1.75, and 1.5 in navigation. The auth shield and the PSD mark are the only custom symbols.
+- An icon supports a label or a familiar action. It never fills empty space. Rows do not get a decorative icon tile.
+- Decorative icons are `aria-hidden`. An icon that stands alone has a name.
+- Maps, video, thumbnails and evidence stay sharp and uncropped where it matters, with a fixed aspect ratio per type and useful alt text. A wrong or blurred evidence image is a defect, not polish.
+
+## UX Writing
+
+- Labels name the information, buttons name the action, headings name the group. No internal terms, permission codes or setting keys before the human description.
+- Short sentences in Thai and in English. Thai is the default; both languages say the same thing.
+- Never name where the data comes from. Only the reference-number labels keep the word Booking.
+- An error says what happened and what to do. An empty state says why it is empty. A confirmation names the object and what cannot be undone.
+- Dates and times read the same way everywhere and stay on one line with their unit.
+- Do not repeat the same status, name or time in neighbouring regions.
+
+## Accessibility and Responsive Contract
+
+The target is WCAG 2.2 level AA.
+
+- Every control has a name, a visible focus ring and the keyboard behaviour of its role. Focus order follows reading order. Nothing traps focus except an open dialog.
+- One `h1` per page at every width, then `h2` for panels and `h3` inside dialogs. The browser tab names the page.
+- Status, selection and validity never rely on colour alone.
+- Sticky headers, columns and footers never cover the focused element.
+- Check 320, 375, 768, 1024, 1280 and 1440px, both themes, both languages, 200% zoom, mouse and touch, with long names, no data and a lot of data.
+- Truncated text has its full value in a title, a tooltip or the detail view.
+- No page-level sideways scrolling and no action that cannot be reached.
+
+**Accepted exceptions**
+
+| Where | What | Why |
+| --- | --- | --- |
+| Login fields | Border contrast 1.5:1 in light and 1.9:1 in dark | Part of the approved login look. Labels, focus and errors meet AA |
+| Live wall layout buttons | 39×44px at exactly 320px | Five buttons share one row; 44×44px from 375px |
+| Playback timeline | Short recordings are narrower than 24px | The file list beside it has the same action at full size |
+| Sidebar group headings | `h2` before the page `h1` | They label the navigation landmark, which comes first in the document |
 
 ## Approved Login and password setup baseline — 17 December 2026
 
@@ -245,405 +651,47 @@ Original JPEG files and [capture metadata / viewport measurements](../docs/desig
 
 Implementation references: [page layout](src/features/auth/LoginPageLayout.tsx), [Login state and form](src/features/auth/LoginPage.tsx), [setup form](src/features/auth/SetupPasswordForm.tsx), [card transitions](src/features/auth/AuthFormCard.tsx), [reflection lifecycle](src/features/auth/AuthTransitionReflection.tsx), [Three.js reflection](src/features/auth/renderAuthReflection.ts), [password input](src/components/ui/password-input.tsx) and [auth styles](src/styles/tailwind.css).
 
-## Compact operational layout — 8 December 2026
-
-Operational pages use 36px inputs, selects, buttons, and tabs with a fine pointer.
-Coarse pointers retain 44px controls. Use 4px between a label and its field on desktop,
-8px between related filters, and 16px between page sections. Standard page titles use
-22px at every breakpoint. Full-bleed map and video workspace titles remain 18px.
-The Prism Glass login retains its 46px credential fields and existing composition.
-The user create/edit dialog uses 40px controls, 6px label gaps, and 16px row gaps
-with a fine pointer. Its two-column desktop layout and 44px touch controls remain.
-
-Page insets are 16px vertically and 16/20/24px horizontally at the base, small,
-and extra-large breakpoints. Table headers are 36px on desktop. Cells use 8px vertical
-padding on desktop and grow to fit content and action targets. Map and live-wall
-camera lists use 8px gaps. Evidence controls retain independent scrolling and a visible
-action footer.
-
-`node scripts/verify-compact-layout.cjs --compact --interactions` checks all 13 routes at 1440, 1024,
-and 390px with isolated API fixtures. Run it from `client` against a local Vite server.
-Set `LAYOUT_QA_URL`, `LAYOUT_QA_OUTPUT`, and `LAYOUT_QA_BROWSER` for the server, screenshots,
-and optional browser executable. `PLAYWRIGHT_MODULE_PATH` can point to an existing
-Playwright installation. Screenshots and `results.json` go outside the repository by default.
-`LAYOUT_QA_PAGES` limits a run to comma-separated page names. `LAYOUT_QA_WIDTHS` overrides
-the viewport widths. This check covers layout
-and browser interactions; it does not validate live camera hardware or production APIs.
-
-## Decision Priority and Source of Truth
-
-When design goals conflict, resolve them in this order:
-
-1. **Task completion:** The operator can complete the job without guessing, losing entered data, or taking an unsafe action.
-2. **Clarity and readability:** Labels, values, status, and next actions remain understandable during a quick operational scan.
-3. **Accessibility:** Keyboard, focus, contrast, target size, assistive technology, and reduced motion are part of the default experience.
-4. **Consistency:** Existing tokens and shared components take precedence over page-specific styling.
-5. **Brand and aesthetics:** Premium character comes from precision, restraint, and material quality after the first four needs are met.
-
-`src/styles/tailwind.css` is the runtime source of truth for visual tokens. Shared components in `src/components/ui` and `src/components/command-center` are the implementation source of truth for controls and common states. This document defines intent and usage contracts; it must not duplicate a temporary page implementation or authorize unsupported data and behavior.
-
-**The Familiar Operations Rule.** Prefer interaction patterns that operators already understand. Novel presentation is acceptable only when it makes the task faster or clearer and remains fully labelled.
-
-**The One Primary Decision Rule.** Each page, dialog, panel, or form step has one visually dominant next action. Secondary, tertiary, and destructive actions must not compete with it.
-
-## Colors
-
-The palette is a cool neutral instrument field with graphite structure and a single PSD blue interaction voice. `src/styles/tailwind.css` remains the runtime source of truth for both themes.
-
-### Primary
-
-- **Command PSD Blue:** Use for primary actions, focus, interactive selection and links. Preserve the application rail's existing white active branch and neutral collapsed selection.
-- **Readable PSD Blue Link:** Use the contrast-adjusted link role for PSD blue text on neutral surfaces; do not substitute the button fill token for small text.
-
-### Neutral
-
-- **Quiet Canvas:** The application background behind all work surfaces.
-- **Opaque Surface:** A cool off-white plate and panel background that avoids pure white glare. Dashboard surfaces do not use translucency.
-- **Raised Neutral:** Quiet internal grouping, selected-control wells, and skeleton contrast.
-- **Operational Ink:** Primary copy, headings, and changing numeric values.
-- **Secondary Ink:** Supporting labels and metadata that remain readable at compact sizes.
-- **Hairline:** One-pixel panel borders, row separators, and internal metric dividers.
-- **Graphite Rail:** The persistent navigation structure; its darker variant preserves the same hierarchy in dark mode.
-
-### Tertiary
-
-- **Status Success, Warning, Danger, Info, and Unknown:** Reserve these roles for system state. Always pair them with a label, icon, or explicit value.
-
-### Named Rules
-
-**The One PSD Blue Voice Rule.** PSD Blue identifies selection, action, links, and focus; it is not a decorative wash.
-
-**The Status Has Language Rule.** Semantic color never carries meaning by itself; status also appears as text, an icon, or both.
-
-### Contrast and Saturation
-
-- Normal text must reach at least 4.5:1 contrast against its actual background. Large text and meaningful non-text graphics must reach at least 3:1.
-- Light mode may use slightly clearer saturation for recognition, but never at the cost of readable text or calm operational scanning.
-- Dark mode uses controlled chroma and opaque surfaces. Do not reproduce light-mode colors by simple inversion.
-- Pure black and pure white are avoided for large surfaces and primary copy; the neutral ink and surface tokens reduce glare while retaining contrast.
-- Destructive red is reserved for destructive actions, irreversible confirmation, and true error states. Warnings and high priority are not automatically destructive.
-
-## Typography
-
-**Display Font:** Noto Sans Thai Variable (with UI sans-serif and system fallbacks)  
-**Body Font:** Noto Sans Thai Variable (with UI sans-serif and system fallbacks)
-
-**Character:** One family serves Thai, English, and numerals so mixed-language controls align on a common baseline. Working content stays within the 12–22px range beneath responsive page titles.
-
-### Hierarchy
-
-- **Display** (28px/36px, semibold): Standard page titles from the small breakpoint.
-- **Heading** (22px/28px, semibold): Compact page titles, primary operational figures and prominent section emphasis.
-- **Title** (18px/24px): Section emphasis and responsive metric values.
-- **Body** (16px/24px): Explanatory prose and comfortable reading, normally capped at 70ch.
-- **Label** (14px/20px): Application chrome, navigation, controls, and dense panel titles.
-- **Caption** (12px/18px): Metadata, compact labels, timestamps, and secondary descriptions.
-
-Metrics, timestamps, identifiers, and other changing numeric data use tabular numerals. Dashboard titles use the standard page hierarchy and do not add an eyebrow merely for decoration.
-Shared page descriptions use 14px/20px with a 4px gap below the title and a maximum width of 70ch. Longer explanatory prose retains the 16px/24px body role. Use heading levels to describe the document structure; visual size alone does not establish hierarchy.
-Use `nwl-mono` for operational identifiers and technical metadata: it retains Noto Sans Thai
-with aligned numerals, as in Internal-BodyCam. Do not substitute the `font-mono` family.
-Work-order numbers use the `work-order-id` style at 14px/20px semibold in the readable brand-link color;
-job titles use 14px/20px medium and table headers use the muted surface.
-
-Work-order rows expose a quiet rounded-square view tool in a sticky right-hand tools column. The view tool
-and work-order number open a detail dialog over the list, preserving filters, pagination and
-scroll position. Match Internal-BodyCam's fixed title/number header and internally scrolling
-body; keep close and Escape available through loading, empty and error states. Show the job's
-actual site coordinates when supplied, without inventing a location or an operating radius.
-The selected detail modal uses a compact 40% information pane on the left and a 60% map pane
-on the right. Job information, cameras and the timeline share one unboxed information surface,
-separated by hairlines. Job fields are aligned label/value rows rather than a spacious form grid.
-The map fills the available height below the fixed header, with a site caption and coordinates
-below it. The information pane scrolls independently on desktop so the map stays visible.
-On narrow screens, both panes stack and the whole body scrolls. Camera details show name/code
-and a separate connectivity badge. Keep real coordinates and the existing map controls.
-
-Form labels use 14px/20px at medium weight. Input, select, textarea, and searchable-select values use 14px/20px on fine-pointer devices and 16px/24px on coarse-pointer devices. Placeholder text uses the same size as the value with muted color and normal weight; it provides an example or hint and never replaces the visible label.
-
-Operational tables use a compact, stable hierarchy:
-
-- **Column header:** 12px/18px, medium or semibold, quiet foreground, sentence/title case rather than all caps.
-- **Primary cell value:** 14px/20px, regular or medium according to importance.
-- **Secondary cell value:** 12px/18px, muted but contrast-compliant.
-- **Identifiers, dates, times, durations, and changing counts:** tabular numerals; align comparable numeric columns consistently.
-- **Density floor:** Do not shrink meaningful table copy below 12px to fit more columns. Reflow, truncate locally with an accessible full value, or use contained horizontal scrolling instead.
-
-Headings normally use a 1.2–1.3 line-height; labels, body copy, and Thai prose use approximately 1.4–1.6. Keep prose at roughly 40–75 characters per line, targeting about 65 characters for balanced Thai reading. Test Thai, English, mixed numerals, bold text, and long translated content—not placeholders alone.
-
-**The Instrument Readout Rule.** Operational numbers align and scan like readings, while labels stay subordinate and never compete through scale.
-
-**The Compact Without Cramping Rule.** Density comes from alignment and a limited type scale, not from undersized copy or removing the whitespace needed to distinguish groups.
-
-## Layout
-
-The desktop shell uses a fixed graphite navy navigation rail that is 232px wide and always expanded. The solid card-surface application header is at least 56px high. Standard content routes use horizontal page insets of 16px, 20px from the small breakpoint and 24px from the extra-large breakpoint. Vertical insets are 16px at every breakpoint. The usual content width is capped at 1600px; settings and direct work-order detail use 1200px. Major page regions are separated by 16px.
-
-The home route begins with the welcome title and signed-in user's name, followed by permitted workspace destinations. Groups reflow from one to two to three columns, with 32px between groups and a shared divided list inside each group. Routes without a destination are omitted. The home route has no fleet aggregates, GPS chart or invented activity totals.
-
-Tracking, route history and live video own the full area below the application header and receive no standard page padding. Their operational side panels use 16px control insets and 18px headings. Evidence keeps a 16:9 video stage beside its selection inspector on desktop; the video determines row height, search and range controls scroll independently, and primary playback/export actions remain visible in a separate footer. Export feedback can scroll within the bounded footer while its primary action row stays pinned. On narrow screens, video and controls stack with all controls reachable.
-
-Responsive behavior preserves information rather than hiding it. Row contents may truncate locally, but the page must not acquire horizontal overflow at compact, tablet, or desktop widths.
-
-**The First Viewport Rule.** The current task, relevant filters, important data and next action belong in the initial scan. Choose density from the route's actual work rather than filling the screen with decorative summaries.
-
-**The Shared Summary Rule.** Reuse `MetricSummary` for real metrics. Related Entra counts share one continuous bordered surface with internal dividers; do not introduce one equally prominent floating card for every count.
-
-### Grid and Spacing Contract
-
-- Use the shared 4/8/12/16/24/32px spacing family. Page-specific arbitrary gaps require a documented layout reason.
-- Keep a label close to its control, normally 8–12px; separate field groups by about 24px; separate the action area from the final field group by about 24–32px.
-- Align page titles, filters, cards, tables, form controls, and dialog actions to shared edges. Misalignment is treated as a hierarchy defect, not decoration.
-- Use proximity to communicate grouping. Related information stays close; unrelated tasks receive a visible gap, divider, heading, or separate surface.
-- Chunk long or complex information into named groups. Do not treat a fixed number of items as a universal limit; group according to the user's mental model and decision.
-- On smaller widths, reduce columns and reflow regions instead of scaling all typography and targets down.
-
-## Elevation & Depth
-
-The system is flat by default. Opaque surface contrast, one-pixel borders, and tonal grouping establish depth for dashboard plates and panels; resting dashboard surfaces do not use decorative shadows. The existing low, medium, and high elevation tokens remain available for raised actions or selected segmented tabs, menus, and dialogs/toasts respectively. Keyboard focus uses an explicit PSD blue ring rather than shadow-only feedback.
-
-### Shadow Vocabulary
-
-- **Low elevation** (`var(--shadow-low)`): Raised primary actions and the selected segment inside a muted control well.
-- **Medium elevation** (`var(--shadow-medium)`): Menus and transient overlays.
-- **High elevation** (`var(--shadow-high)`): Dialogs, drawers, and toast notifications.
-
-**The Border Before Shadow Rule.** A persistent operational surface earns structure from its border and alignment; elevation is reserved for interaction hierarchy.
-
-## Shapes
-
-Precision Plates use a role-based corner scale: 6px for compact segments, 8px for controls and interactive rows, 12px for shared panels/table frames and the continuous summary plate, and 16px for the approved login card. Full circles are reserved for status dots, avatars and established pill controls such as the language switcher.
-
-One-pixel dividers group content inside continuous plates. Use `border-border` explicitly on table rows so dark mode does not inherit a bright default border. Related summary icons may use the corresponding semantic tone; ordinary view, edit and link actions remain in the navy interaction family.
-
-**The Role-Based Radius Rule.** Choose corners from the shared scale according to the surface's role. Rounding does not replace hierarchy or spacing.
-
-Nested surfaces use progressively smaller radii: an inner control or tile must not appear more rounded than the panel containing it unless it is a true pill or circle. Boxed fields are the default; underline-only inputs do not provide enough affordance for this operational context.
-
-## Components
-
-### Buttons and Actions
-
-- **Primary:** Solid PSD navy, one dominant action per context. Use an explicit verb such as Save, Create work order, Assign, Retry, or Export.
-- **Secondary:** Neutral filled or outlined treatment for useful alternatives that should remain visible.
-- **Tertiary:** Ghost or link treatment for low-emphasis actions such as Cancel, Back, or View details.
-- **Destructive:** Red treatment only when the action destroys, removes, cancels, or irreversibly changes data. Confirmations name the object and consequence.
-- Avoid generic labels such as Yes, No, OK, Submit, or Continue when a more specific action is available.
-- Icon-only actions require an accessible name and a tooltip when the meaning is not universally clear. The icon may be 16–20px while its hit area remains large enough to operate.
-- Button horizontal padding is normally about twice the vertical padding, with enough width for Thai and English labels without crowding.
-
-All interactive components provide relevant default, hover, focus, active, selected, disabled, loading, success, and error states. Do not add a visual state that cannot be explained by a real product state.
-
-### Touch Targets and Input Modality
-
-- The default control and touch target is at least 44×44px. This applies to icon buttons, navigation, tabs, row actions, date steppers, clear buttons, and upload/remove controls—not only primary buttons.
-- Adjacent compact targets keep a 4–8px separation or an equivalent non-overlapping hit-area boundary.
-- On a fine pointer, dense secondary controls inside tables and menus may use a 36–40px target when 44px would materially damage comparison density. They must remain keyboard accessible, visibly focused, and at least 44px on coarse pointers.
-- Never infer touch capability from viewport width alone; use input-modality-aware styles where density changes.
-- A small visual icon does not authorize a small hit area. Do not make the whole row clickable when the row contains competing nested actions.
-
-### Form Controls and Field Anatomy
-
-- Use a visible label above every input. Placeholder text is optional guidance, never the only label.
-- Mark optional fields with localized “optional” text when helpful; do not add repetitive required markers to every field when most fields are required.
-- The field sequence is `label → control → hint or error`. Error text occupies the same message position as the hint and is programmatically associated through `aria-describedby`; invalid controls expose `aria-invalid`.
-- Errors state what happened and how to recover. Prefer “เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก” over “ข้อมูลไม่ถูกต้อง”. Show the error next to the affected control and provide a page/form summary only when several errors would otherwise be missed.
-- Inputs, selects, and comboboxes use a 36px control rhythm on fine pointers and 44px on coarse pointers, with 12px horizontal padding, 8px radius, visible border, and explicit focus ring. Textareas grow to fit multiline input.
-- Disabled fields remain legible but clearly unavailable. Read-only data must not be styled as a disabled field when users still need to copy or inspect it.
-- Use native or purpose-built controls that match the data: radio for one choice, checkbox for independent multiple choices, date/time controls for dates, and structured entry only when the structure helps recognition.
-- Default to a single vertical form flow. Two columns are allowed only for short, strongly related values on sufficiently wide screens; collapse them without changing reading order.
-- Ask only for information required by the current workflow. Progressive disclosure is preferred to a long form with conditional fields shown prematurely.
-
-### Input Masks and Data Entry
-
-- Masks may add spaces, dashes, or grouping while the user types, but stored and submitted values are normalized to the API contract.
-- Validation compares normalized values so formatting-only edits do not create false changes.
-- Preserve caret behavior, deletion, paste, autofill, and selection. Never silently discard a valid character merely to maintain decoration.
-- Set the appropriate `type`, `inputMode`, autocomplete purpose, and localized example for telephone, numeric identifier, date, time, email, and search data.
-- Communicate the expected structure before an error occurs. If the mask is strict, provide a short visible example or hint.
-- Do not mask free text or values whose format varies legitimately. Formatting must reduce cognitive load, not force users to fight the field.
-
-### Searchable Selects and Choice Controls
-
-- Long option lists support both typing and scrolling. Match normalized labels, preserve the selected value, and provide clear empty and disabled-option states.
-- Comboboxes support Arrow Up/Down, Enter, Escape, focus restoration, active option announcement, and a visible clear action when clearing is allowed.
-- Avoid presenting an exhaustive wall of choices. Group, filter, or progressively narrow options where the domain supports it.
-- Add an “Other” option only when the product genuinely accepts a value outside the controlled vocabulary and can store or route it safely.
-
-### Multi-step Forms
-
-- Split a form into steps when sections represent distinct decisions, dependencies, or validation boundaries—not merely to make the page look shorter.
-- Show the current step, total progress, step names, and completed states in text as well as visuals. The progress indicator is navigation only when completed steps are actually editable.
-- Validate fields needed for the current transition before advancing. Preserve all entered data when moving back, editing a completed section, or encountering a submission error.
-- Keep concise summaries of completed steps visible below or beside the current step when space allows. Each summary names the section, shows the values most useful for recognition, and offers an explicit Edit action.
-- The summary is not a second form. It omits empty optional values, protects sensitive data, wraps long content safely, and returns users to the relevant step without clearing later compatible answers.
-- The final review names the action and consequence before submission. Back remains secondary; the submit action becomes primary only on the final step.
-- The work-order create flow uses a compact segmented step rail: completed steps are directly editable, the immediate next step performs the current validation boundary, and later steps remain disabled. Keep a labelled Next action in the sticky action area as the discoverable forward path; a separate Previous action is unnecessary because completed steps and Summary Edit provide direct backward navigation. Cancel remains available and Create becomes primary only on the final step.
-- The active segment and step content move with short, direction-aware spring transitions. Forward content enters from the right and backward content enters from the left; the current form and its Summary move as one unit without height animation. Completed steps pair a check icon with the label, and `prefers-reduced-motion` removes movement without hiding the state change. Every segment remains a native keyboard-operable control with a minimum 44px target.
-
-### Application Shell
-
-- **Rail:** Solid graphite, fixed at 232px on desktop, with 12px horizontal navigation padding. Mobile navigation opens in a drawer.
-- **Brand/header rhythm:** The brand block and application header share a 56px minimum height and a separating hairline.
-- **Navigation:** All groups stay expanded under non-interactive headings. Rows are 40px tall on desktop and 44px in the mobile drawer, with 14px labels, 16px icons and a 40px branch indent. Group headings use 12px semibold text. Preserve the white active branch and label; inactive items use quiet graphite foregrounds and a darker hover surface. The navigation scrolls on short viewports.
-- **Motion:** The active group marker and branch follow route changes and honor reduced-motion preferences.
-
-### Operational Summaries
-
-- **Structure:** Use the shared `MetricSummary` for data-derived counts. Entra's four counts share a continuous plate with quiet internal dividers.
-- **Responsive grid:** Entra uses two columns on compact screens and four from the extra-large breakpoint; no metric is hidden.
-- **Readout:** A semantic icon tile and subordinate label lead a 22px semibold tabular value.
-- **States:** Loading keeps each card's geometry with skeleton values; errors show an em dash rather than fabricated totals.
-
-### Shared Data Panels
-
-- **Surface:** Solid card color, 12px corners, a one-pixel border, and no resting shadow.
-- **Header:** At least 44px high, with a bottom divider, 20px horizontal/16px vertical padding, an `h2` title and optional right-aligned action.
-- **Content:** 16px standard inset, with continuous internal bands allowed to meet panel edges when the grouping needs it.
-- **States:** Loading, empty, error, and retry behavior use the shared asynchronous-state pattern and preserve region labels.
-- **Content model:** One card or panel represents one concept. If the entire card has only one destination, the full card may be interactive with a visible focus state; otherwise use explicit actions and avoid competing click targets.
-
-### Segmented Controls
-
-- **Shape:** A muted 8px control well containing 6px segments.
-- **Selection:** The active segment moves to the solid surface with low elevation; selection remains keyboard-operable and visibly focused.
-- **Connectivity filters:** Use the readable `brand-link` role (`text-link`) for small selected labels on the existing primary tint. The primary button-fill color is not a text-contrast substitute in dark mode. Internal separators explicitly use `border-border` so both themes follow the same divider system.
-- **Behavior:** Selection changes the existing route filter, tab or layout that it names. It does not imply a new data source.
-
-### Operational Rows and Ledgers
-
-- **Work orders:** Keep existing status tabs and readable work-order identifiers. Preserve the detail dialog, sticky tools and current filters/pagination.
-- **Camera directories:** Quiet rows prioritize camera identity and connectivity. Selection receives the meaningful border/tint; ordinary rows do not need an individual shadow or colored icon tile.
-- **Audit and events:** Use separators, explicit result/status text and tabular timestamps. Supporting technical context stays subordinate to the actor and event.
-
-### Data Adaptation
-
-Every surface uses its existing production data and permissions contract. Do not invent device records, aggregate metrics, chart series, API fields or implied drill-down behavior to mimic a reference image. Browser QA fixtures are test content, never product requirements.
-
-### Live camera wall
-
-The live wall reuses Internal-BodyCam's camera rail and screen composition: a 320px camera list
-beside a full-height grid, compact screen headers and 1/4/6/9/16 layouts. On narrow screens,
-the camera list sits above the controls and video screens keep their 16:9 aspect ratio.
-The live wall and tracking map share one connectivity filter: all, online, offline and unknown.
-Filtering changes the camera list only; assigned screens stay open. Keep the fleet total separate
-from the filtered result count and provide a clear action to reset search and status together.
-On desktop, nine screens keep at least the tile height of the six-screen layout. The video
-area scrolls vertically to reveal the third row while layout controls stay above it.
-
-Video stages stay dark in both themes to preserve image contrast. The reference's restrained
-neutral vignette is intentional here: stage `oklch(0.19 0.025 258)` to `oklch(0.075 0.015 258)`,
-foreground `oklch(0.8 0.015 255)`, icon `oklch(0.52 0.02 258)`, title `oklch(0.86 0.012 255)`
-and hint `oklch(0.7 0.02 258)`. Stage actions use `oklch(0.22 0.02 258)`, hover
-`oklch(0.28 0.02 258)` and border `oklch(0.42 0.02 258)`. These fixed media colors do not
-replace semantic colors on the camera list, controls or screen headers.
-
-### Operational Data Tables
-
-- Use a 44px header and 12px vertical/16px horizontal cell padding. Typical two-line rows are approximately 64–72px high; wrapping content may increase height. Preserve targets and readability when choosing density.
-- Put the most identifying value first and its supporting context directly beneath it. Metadata is muted rather than made smaller than the 12px caption floor.
-- Status uses a semantic dot or icon plus a text label. Priority, assignment, and timestamps remain independently understandable without color.
-- Align columns consistently across rows. Numeric values align for comparison; prose aligns to the reading edge. Keep action columns narrow and predictable.
-- For reference-heavy work-order rows, align cells to the top and reserve readable widths for references, time windows, teams and cameras. Keep each short reference on one line; allow contained table scrolling when the columns no longer fit. Show camera identity above its connectivity badge so the two do not compete for horizontal space.
-- Row actions stay visible and operable. Use a labelled primary row destination when appropriate and an overflow menu for secondary actions; destructive actions do not sit beside routine actions without separation.
-- At phone widths, a short vertical stack of row tools can preserve the reading area without reducing targets or removing actions. Sticky tools use opaque resting and hover surfaces so scrolling values cannot show through them.
-- On narrow screens, first remove nonessential repetition, then allow contained horizontal scrolling inside the table frame or use a deliberate stacked representation. Never cause page-level horizontal overflow or shrink the text below the type contract.
-- A horizontally scrollable data region exposes a subtle edge fade toward hidden content, receives an accessible label, and joins the keyboard tab order only while content actually overflows. Recalculate this state when its columns or container size change; after scrolling, update the edge cues to match the remaining content in each direction.
-- Headers use correct table semantics and scope. Sorting, selection, pagination, and row menus are keyboard operable and communicate their state.
-
-### Loading, Empty, Error, and Success States
-
-- Skeletons mirror the approximate geometry and count of the final content. Use generic spinners only for a compact action whose surrounding layout already exists.
-- Loading labels remain available to assistive technology; shimmer and spinners stop under reduced-motion preferences.
-- Empty states distinguish “no data exists” from “no results match the current filters.” Give the next useful action when one exists.
-- An empty state inside an already bordered table frame or panel does not add a second dashed frame.
-- Error states explain the affected scope and recovery path. Retry preserves filters and entered information whenever safe.
-- Success feedback confirms the completed object or action and does not block the next operational task unnecessarily.
-
-## Iconography and Imagery
-
-Lucide is the shared interface icon system. Use its outline language consistently—normally 16px in compact controls, 18px in rows, and 20px in prominent actions—with approximately 1.5–2px stroke weight. Do not mix icon packs, filled glyphs, emoji, or custom metaphors inside standard navigation and actions unless a product-specific symbol has been reviewed as part of the system.
-
-Icons reinforce a nearby label or familiar action; they do not fill empty space. Ambiguous icons need a visible label or tooltip. Decorative icons are hidden from assistive technology, while meaningful stand-alone icons receive an accessible name.
-
-Operational imagery—maps, camera previews, thumbnails, evidence, avatars, and attachments—must be sharp at its rendered size, preserve the important subject when cropped, and use a stable aspect ratio within each component type. Provide responsive dimensions and compression appropriate to the actual display. Meaningful images require useful alt text; decorative imagery uses empty alt text. A blurred, incorrectly cropped, or misleading evidence image is a functional defect, not a polish issue.
-
-## UX Writing and Content Density
-
-- Labels name the information; buttons name the action; headings name the decision or group. Avoid internal implementation terms when operators use a clearer domain term.
-- Use concise sentence or title case appropriate to the language. Avoid all caps, decorative eyebrow text, and punctuation used only for visual emphasis.
-- Error copy includes the problem and recovery. Empty-state copy explains why the region is empty and what the user can do next. Confirmation copy names the affected object and irreversible result.
-- Prefer direct Thai and English translations that preserve intent over equal character length. Layouts must tolerate longer translations without clipping controls.
-- For long optional descriptions, show a bounded preview with a labelled expand/collapse action rather than uncontrolled overflow or an unexplained ellipsis.
-- Do not repeat the same status, owner, or timestamp in adjacent regions unless the repetition supports a distinct decision.
-
-## Accessibility and Responsive Contract
-
-Apply the local UX rules in `C:\Skills\UX-UI\ux-design-rules\SKILL.md` and the examples in
-`C:\Skills\UX-UI\assets` alongside the Internal-BodyCam reference. Prefer shared components
-for equivalent controls and data panels. Connectivity badges stay on one line in dense tables;
-setting descriptions lead their technical keys, and visible labels focus their controls.
-
-- Every control has an accessible name, visible keyboard focus, logical focus order, and keyboard behavior matching its role.
-- Selection, severity, validation, and availability never rely on color alone. Pair color with text, icon, shape, or state attributes.
-- Focus rings remain visible in light and dark themes and are not clipped by `overflow: hidden` containers.
-- Motion communicates a change of state, generally within 150–200ms. Honor reduced motion by removing nonessential animation while preserving the state change.
-- Frequent page navigation renders content immediately with a short content-only transition. Preserve route remount behavior, full-bleed map/video layout, keyboard focus and interrupted navigation; reduced motion shows the destination immediately.
-- Test at 320, 375, 768, 1024, 1280, and 1440px reference widths, plus 200% zoom. Test both pointer modes where control density differs.
-- Test real Thai and English content, long names, large numbers, empty values, validation messages, loading, permissions, and network failure.
-- Local truncation must expose the full meaningful value through a title, tooltip, expansion, or detail view. Primary actions and recovery actions must never be clipped or unreachable.
-- Responsive adaptation preserves task order and information hierarchy. Reordering visual regions must not create a conflicting DOM or keyboard order.
-
-## AI-Slop Review Rules
-
-- Derive the palette from the PSD logo and reuse semantic tokens. Do not assign a different accent to each page or use warning/success colors to decorate routine actions.
-- Establish hierarchy with type, alignment and proximity before adding another card, border, badge or background.
-- Keep related summary metrics on a shared plate when they belong to one comparison. Avoid repeating an identical icon/title/value card as the entire page structure.
-- Use quiet rounded-square row tools. Circles remain appropriate for the existing avatar, status dots and pill controls.
-- Do not add decorative eyebrows, all-caps labels, arbitrary section numbering, emoji icons, gradient headings, glow effects or ornamental charts.
-- Do not add invented KPIs, sample customer claims or unsupported product capabilities. Empty, filtered-empty, loading, error and recovery states remain real product states.
-- Keep routine route changes responsive. The shared content transition preserves orientation without delaying rendering and honors reduced motion.
-- Preserve deliberate exceptions: the approved Prism Glass login, white branched navigation and dark video stages. Anti-slop rules do not authorize replacing those established choices.
-- Review actual rendered screens in both themes and Thai/English, including long values and compact widths. A clean build or a subjective “less slop” score is not visual evidence.
-
-## Design Review Checklist
-
-Before a UI foundation or feature is considered ready, verify:
-
-- [ ] The primary task and one primary action are immediately identifiable.
-- [ ] Type uses the 12/14/16/18/22/28px scale and the operational table/form contracts where applicable.
-- [ ] Spacing uses the shared scale; labels, groups, sections, and actions have visibly different relationships.
-- [ ] Controls have relevant default, hover, focus, active, selected, disabled, loading, success, and error states.
-- [ ] Coarse-pointer targets reach 44×44px; dense fine-pointer exceptions remain keyboard accessible and restore 44px for coarse input.
-- [ ] Labels remain visible, placeholders are hints only, masks preserve editing, and errors state how to recover.
-- [ ] Long forms preserve data, show progress, and expose completed-step summaries with Edit actions.
-- [ ] Tables preserve 12/14px readability, semantic headers, accessible actions, and contained responsive behavior.
-- [ ] Loading skeletons resemble final content; empty, filtered-empty, error, retry, and success states are intentional.
-- [ ] Color meaning is reinforced by text/icon and meets contrast requirements in both themes.
-- [ ] Lucide icons are consistent, targets are large enough, and ambiguous icon-only actions have labels or tooltips.
-- [ ] Images are sharp, correctly cropped, efficiently loaded, and use appropriate alt text.
-- [ ] Thai, English, mixed numerals, long content, permissions, failure states, reduced motion, keyboard use, and 200% zoom have been checked.
-- [ ] No page-level overflow or unreachable action appears across compact, tablet, and desktop widths.
-- [ ] Palette, corners, row tools and motion follow the AI-slop review rules; intentional brand exceptions remain intact.
-
-## Verification Record — 28 November 2026
-
-This is the recorded outcome of the refinement, not a claim that every future revision has passed the same checks.
-
-- **Coverage:** 13 routes: login, home, live wall, evidence, tracking, route history, users, Entra users, work orders, direct work-order detail, audit logs, settings and not-found.
-- **Browser matrix:** Chrome via Playwright at 1440×960 and 390×844 in light/dark Thai, 1024×768 in light English, and 320×740 in light Thai: 78 route/configuration captures. No horizontal document overflow or uncaught page errors was observed. Map captures were repeated after tiles loaded and their opacity settled.
-- **Interactions:** Nine paths passed: work-order detail open/dismiss, user filter/empty-state recovery, add-user dialog/dismissal, roles matrix, setting validation/correction, recording selection, live-wall layout selection, map camera selection and mobile navigation.
-- **Project checks:** 108 client test files / 945 tests passed; TypeScript/Vite production build, ESLint and `git diff --check` passed. Vite retained the existing large-chunk advisory.
-- **Evidence:** `visual-evidence.json` and before/final screenshots were stored outside the repository in the task's temporary `psd-brand-polish-20261128` directory. The `ui-taste` integrity helper passed 87 declared checks and 325 source/artifact hash checks. This validates evidence integrity and coverage, not a subjective design score or pixel-perfect fidelity.
-- **Limits:** API/auth content was synthetic data confined to the browser context. Production backend behavior, Microsoft SSO, real camera streaming/export, physical touch devices and the full accessibility/zoom matrix were not verified by this pass. Motion's expected development notice appeared under reduced-motion emulation; no console errors were observed.
-
-## Do's and Don'ts
-
-### Reusable UX/UI baseline
+## Avoid
+
+- Gradients, glass, glow, neon and heavy shadows outside the approved login.
+- A card inside a card, a card around a single number, or the same icon-title-value card repeated across a page.
+- Plain grey surfaces, large surfaces that read as blue, pure black stages and bright sky-blue fills in the workspace. Use the surface tokens.
+- A list of repeated rows without lines between them.
+- A coloured bar down one side of a rounded box. Use a tint or a dot. The orange edge of the current menu item is the one approved exception.
+- Badges and pills on normal rows, and decorative icon tiles.
+- A small label above a heading, all-caps text, gradient text and numbered sections for show.
+- One accent colour per page, and status colours used as decoration.
+- Invented figures, charts without a question behind them, and sample data in a real screen.
+- Movement that delays a click, hides data or repeats for attention.
+- Shrinking text, targets or contrast to fit more on the screen.
+- Hiding data or actions to make a narrow layout look tidy.
+
+## Review Checklist
+
+- [ ] The main task and the one primary action are clear in a first look.
+- [ ] Every colour, size, radius, shadow and duration comes from a token.
+- [ ] Shared components are used; anything new was added to the shared layer.
+- [ ] Hover, focus, active, selected, disabled and loading states exist where they apply.
+- [ ] Loading, empty, no match, error, out of date, success, offline and no permission are handled.
+- [ ] Nothing moves when data arrives.
+- [ ] Status has words. Contrast is measured, not guessed.
+- [ ] 44×44px on touch. The keyboard reaches everything and focus is always visible.
+- [ ] 320, 375, 768, 1024, 1280 and 1440px, both themes, both languages, 200% zoom, reduced motion.
+- [ ] Long names, many rows, no rows.
+- [ ] Screens were looked at in a browser. A passing build is not visual evidence.
+
+### Tools
+
+Run from `client`:
+
+- `npm run lint`, `npm run typecheck`, `npm test` and `npm run coverage` (100% thresholds). `src/styles/theme-tokens.test.ts` guards contrast, `design-foundation.test.ts` and `design-system-source-rules.test.ts` guard the type scale and the primitives.
+- `node scripts/verify-compact-layout.cjs --compact --interactions` opens 14 pages with isolated fixtures, uses the main interactions and fails on page overflow, a document that scrolls behind the frame, a wrong control size, an unexpected alert or a page error. It needs a running client (`LAYOUT_QA_URL`), a Playwright installation (`PLAYWRIGHT_MODULE_PATH`) and can use an installed browser (`LAYOUT_QA_BROWSER`). `LAYOUT_QA_WIDTHS` and `LAYOUT_QA_PAGES` limit a run, `LAYOUT_QA_OUTPUT` sets the folder for screenshots. The default widths are 1440, 1366, 1280, 1024, 768, 390, 375 and 320. It does not cover real cameras or the real API.
+
+## Reusable UX/UI baseline
 
 This baseline is intended for operational applications, dashboards and administration tools. Copy this subsection into another project's `DESIGN.md`, then apply its adoption checklist. Marketing and editorial surfaces may use a different visual expression while retaining the accessibility and interaction rules. These rules define review requirements, not a claim that a project has already passed them.
 
-#### Rules to carry forward
+### Rules to carry forward
 
 1. **Keep one design source of truth.** Reuse semantic tokens and shared components for equivalent controls. Preserve an established identity during refinement; document intentional exceptions instead of introducing page-specific colors, radii or interaction patterns.
 2. **Make the task and structure clear.** Give each page a meaningful primary heading, sequential section headings and a localized browser title that identifies its task. Set dialog heading levels for their actual context. Use type, alignment and proximity before adding another card or decorative element.
@@ -655,48 +703,98 @@ This baseline is intended for operational applications, dashboards and administr
 8. **Theme each layer deliberately.** Theme application surfaces independently from maps, imagery and video. If a base map needs a dark treatment, scope it to that layer and verify labels; do not invert markers, semantic colors, popups or evidence. Preserve a media aspect ratio appropriate to the content and test it after layout changes.
 9. **Adapt dense components to their available space.** Use component width, not only viewport width, to choose compact states. Remove repeated helper text before removing identity, status or actions. Keep full guidance accessible in a larger/detail context, and avoid clipping the remaining text or collapsing intrinsic component height.
 10. **Optimize assets for their rendered use.** Serve appropriately sized/compressed assets, reserve dimensions to avoid layout shifts, preserve aspect ratio and provide meaningful alt text where needed. Compare actual bytes and rendered sharpness; retain original brand/source assets. Optimize existing assets before introducing another dependency or service.
-11. **Design the complete state model.** Cover loading, empty, filtered-empty, selected, disabled, permission-denied, validation, failure/retry, progress and success where relevant. Preserve entered data and filters during recovery. Use real API and permission contracts; screenshots and test fixtures do not authorize invented product data or capabilities.
+11. **Design the complete state model.** Cover loading, empty, filtered-empty, selected, disabled, permission-denied, validation, failure/retry, offline, progress and success where relevant. Preserve entered data and filters during recovery. Use real API and permission contracts; screenshots and test fixtures do not authorize invented product data or capabilities.
 12. **Separate visual size from target size.** An icon may be small while its touch target remains at least 44×44px as the baseline ergonomic rule. Dense fine-pointer exceptions need visible focus and a coarse-pointer alternative. Support reduced motion without hiding state changes; routine navigation should not wait for decorative animation.
 13. **Verify the rendered experience.** Inspect representative routes and interactions at compact, tablet and desktop widths, both themes and supported languages. Include the narrowest supported width, long content, zoom, keyboard navigation and overflow checks. Screenshots need a recorded route, state, viewport and fresh runtime; a successful build alone does not prove usability.
 14. **Make completion claims match the evidence.** Use meaningful regression checks for changed behavior, then run the relevant type/build/lint checks. Record pass/fail results, remaining advisories and untested scopes. Distinguish fixtures from real services and source review from browser verification; do not claim full accessibility conformance or media-service success from a partial check.
 
-#### Adoption checklist
+### Adoption checklist
 
 - Define the receiving product's users, primary tasks, supported languages, themes and devices before applying the baseline.
-- Map the semantic roles to its own palette, typography, spacing, components and runtime tokens. Set breakpoints from actual content pressure. PSD colors, font family, navigation dimensions, the 210px tile threshold and asset names are local decisions, not universal defaults.
+- Map the semantic roles to its own palette, typography, spacing, components and runtime tokens. Set breakpoints from actual content pressure. PSD colors, font family, navigation dimensions, tile thresholds and asset names are local decisions, not universal defaults.
 - Remove references to this repository, local filesystem paths and dated PSD results. Keep only patterns that fit the receiving product, and record its intentional exceptions.
 - Add a fresh verification record with the actual routes, states, widths, commands, results and limits. Historical screenshots, test counts and scores are not transferable evidence.
 
-### Do:
+## Records
 
-- **Do** keep the graphite navy 232px rail, 56px minimum header rhythm and standard 16/24/32px horizontal page insets aligned across the shell.
-- **Do** use the shared summary language for actual metrics and continuous plates for related counts.
-- **Do** preserve content-driven responsive reflow and all loading, empty, error, retry, keyboard and permission behavior.
-- **Do** pair semantic status color with text or an icon and use tabular numerals for changing operational data.
-- **Do** adapt reference imagery to the product's real API, permissions, routes, and realtime boundaries.
-- **Do** keep visible labels, specific recovery text, appropriate input masks, and summaries of completed steps in long workflows.
-- **Do** use one Lucide icon language and keep visual icon size separate from the 44px touch target.
-- **Do** keep operational tables at 12px headers/metadata and 14px primary values with predictable row rhythm.
-- **Do** verify semantic-theme contrast, relevant layout and component tests, the production build, both themes, Thai/English content, and compact-to-desktop overflow after foundation changes.
+### Workspace refresh — 30 December 2026
 
-### Don't:
+The user asked for a modern, calm enterprise look for the whole client, built on this design system, with the login and navigation identity kept. Before and after images are in [`docs/design/ui-refresh/2026-12-30`](../docs/design/ui-refresh/2026-12-30/README.md).
 
-- **Don't** invent page-specific KPI styling when the shared summary-card component already expresses the metric hierarchy.
-- **Don't** add gradients, glass, glow, hard decorative shadows, oversized hero type, decorative eyebrows or arbitrary panel radii to operational pages. Preserve the documented login and media-stage exceptions.
-- **Don't** spend PSD blue on decoration or use success, warning, danger, info, or unknown colors outside semantic status.
-- **Don't** use placeholder text as a label, generic errors, unexplained icon-only actions, or Yes/No buttons when the action can be named.
-- **Don't** shrink table text or touch targets indiscriminately to create density; use grouping, reflow, and input-modality-aware exceptions.
-- **Don't** split a short form into artificial steps or hide completed-step context when users need it to verify later answers.
-- **Don't** canonize mock values, temporary sample content, or a device-level register unsupported by the production data contract.
-- **Don't** hide dashboard information to make a narrow layout fit or introduce page-level horizontal scrolling.
+**Changed**
 
+- Surfaces, lines and text from one family on the navy hue, a separate hover surface, and ink and soft pairs for every status.
+- One shared set for badges, tabs, tables, tools, tooltips, dialogs, empty and error blocks, search fields and switches. Page-level copies were removed.
+- Dashboard, lists, settings, users, maps, live wall and playback follow the patterns above.
+- A connection notice covers the offline state, which had no message before.
+- Page changes went from 600ms to 200ms and side panels from 320ms to 200ms. The login keeps its own timing.
+- Defects found on the way: `aria-invalid` styles never produced any CSS, so invalid fields had no red edge; the searchable select stayed open after Tab; focus was lost after some dialogs closed.
 
-## Audit corrections — 28 November 2026
+**Adjusted after the first review, 31 December 2026**
 
-- Interactive control boundaries use `--control-border` through `--input`, separately from decorative `--hairline` dividers. Light and dark boundaries must contrast at least 3:1 with canvas and card surfaces. Do not darken every panel divider to achieve input contrast.
-- User dialogs restore focus to their connected opener after cancellation, Escape and successful submission. Page headings also set localized browser tab titles; standalone work-order sections use h2 and dialog sections use h3.
-- Users and Entra tables pin row actions at every width and account identifiers from the small breakpoint upward. On narrow phones the identity scrolls with the secondary fields, leaving enough space to read each column. Entra row actions use labelled icon buttons on compact screens. Horizontal scrolling remains keyboard accessible. Compact breadcrumbs show the current location; Home remains in the main navigation.
-- Permission rows show translated task names before their technical codes. The matrix scrolls in a bounded viewport with pinned column headings and a pinned permission column; each checkbox has the task name as its accessible description.
-- The sidebar uses a purpose-sized lossless WebP derived from the existing PSD logo. Preserve the original source asset for other uses.
-- Night map styling is scoped to `.map-base-tiles`; camera markers, status colors, popups and video are never inverted. This uses the configured tile source and does not introduce another tile service.
-- Dense live-video tiles below 210px show a compact icon/title state. The camera directory retains full instructions, and larger/mobile tiles retain the full helper text.
+- The first version was too white, grey and black. Surfaces, lines, quiet text, headings, names, shadows and the chart colour moved to the navy family, in both themes.
+- The earlier sidebar and the dark frame with round corners came back. Only the hover colour of a menu item is new: it is lighter than the current page.
+- Live wall tiles are deep navy again, without the bright blue edge and labels.
+- Table header rows, segmented filters and outline buttons carry the navy tint and navy labels.
+- Table heights were set again for the frame, so a page with a long table does not scroll twice. Entra users in a window under 780px high is the exception: its table is already at the smallest height. In a window up to 684px high the menu rows are 36px, so all 12 items stay visible.
+
+**Adjusted after the second review, 31 December 2026**
+
+- The canvas, the table header row and the segmented wells had become too blue. They went back to about the strength of the palette before the refresh, on the navy hue, and the dark theme was toned down in the same proportion. Navy stays in headings, names, actions and selection.
+- The camera lists of the live wall and the map, and the events of a route, have hairlines under their rows again. The refresh had removed them.
+- Found while checking: on phones and at 200% zoom the work-order page could scroll behind the frame, because a hidden heading sat outside the scrolling area. This was already so before the refresh. The content area now holds such elements, and the layout check fails when the document scrolls.
+
+**Added with the approval of the palette, 31 December 2026**
+
+- The headings of work orders and users stay in view while the rows scroll, as they already did on the other lists.
+- The dashboard fits one window from 1440 × 900, and the camera code stands beside the name.
+- The work-order page uses the full content width, so its left edge matches the lists and the map is wider.
+- Found while checking, on every list with pinned headings: moving back with Shift+Tab could put the focused control behind the headings, and a new page of results opened where the last one had been scrolled to. Both are solved in the shared table frame.
+
+**Adjusted after the fourth review, 31 December 2026**
+
+- The picker for the number of live wall screens has its raised white segment back, as in the first version of the refresh.
+- The corners of the frame went from 16 to 10px. The dark edge stays at 4px.
+- The dashboard panels fill the window. Before, a strip of about 75px stayed empty under them.
+
+**Adjusted after the fifth review, 31 December 2026**
+
+- The work order list no longer says when the camera states were read. The state itself stays in every row.
+- A tab that was open during a system update opens the new version when its page is gone from the server. Before, the work area stayed empty without a message.
+
+**Adjusted after the sixth review, 1 January 2027**
+
+- A tooltip fades in at its control. Before, it slid across the page from the control that had one last, or from the top left corner the first time.
+- The header, the page arrows and the row menu button have no tooltip any more. Their names for screen readers are unchanged.
+- The heading over the camera lists of the live wall and the map is 14px again. The refresh had made it 12px, smaller than the camera names.
+
+**Kept**
+
+- The login: no changed pixels against the previous build. Password setup differs only in the show-password icons, which sit 1px lower. The sidebar with the PSD logo and the orange marker, and the dark frame. Routes, permissions, API calls and realtime behaviour.
+
+**Checked**
+
+Production build of 31 December 2026 in Chrome with fixture data, Thai and English, light and dark. After the tooltip changes of 1 January 2027 the code checks, `verify:motion` and the tooltip checks ran again on the new build.
+
+- **Code:** 2,166 tests passed and none failed, with 100% of statements, branches, functions and lines covered. ESLint, the three TypeScript projects and the Vite build finished without errors. No dependency was added. Vite still advises on two chunks over 500kB, as it did before. Local SonarQube scans report no bugs: first the whole client, then the 13 files that changed after it. The one bug it had was a sort without a compare function on the work-order list.
+- **Layout:** `verify-compact-layout.cjs --compact --interactions` passed 112 of 112 page and width pairs (14 pages at 1440, 1366, 1280, 1024, 768, 390, 375 and 320px). Every page was also captured at 320, 375, 768, 1024, 1280 and 1440px with normal, long, empty and many rows of data, and in English, without page-level overflow.
+- **Dashboard:** measured in 13 window sizes from 375×812 to 2560×1300 with no data, normal data and 30 cameras in use. From 768px up the last panels end exactly at the page padding. Everything fits without scrolling at 1440×900, 1907×899, 1911×903, 1920×945 and 2560×1300; shorter windows such as 1366×768 scroll by about 120px.
+- **Scrolling:** all 17 workspace addresses were measured in nine window sizes: 375×812, 320×568, 812×375 and 1440×900 at 200% zoom with normal data, 1366×657, 1366×686, 1440×900, 1907×899 and 1920×914 with many rows. The document never scrolls behind the frame, and all 12 menu items are visible from 1366×657 up. The page does not scroll beside a table that scrolls, except on Entra users at 1366×657 and 1366×686, where the table is at its smallest height.
+- **Loading and motion:** `verify:loading` passed on 15 routes. `verify:motion` passed with normal motion, reduced motion and no View Transition support. It also follows the tooltip frame by frame across the dashboard columns and checks that the header buttons open none.
+- **Tooltips:** each one stayed in a single spot for as long as it was open: the first one on a page, from one control to another far away with and without a pause, from one chart column to the next, and with Tab and Shift+Tab. Normal and reduced motion, 1440px. At rest it looks exactly as before. The header at 1440px and 375px, the login, the page arrows and the row menu buttons open none with the mouse or the keyboard, and each still has its name. On every page and in eight open menus, dialogs and notices, nothing else changes its place or size by accident.
+- **System updates:** a tab was left open on this build while the server moved to another one. Each of the 12 menu items, sign-in, sign-out, a work order from the list and the live window with its map then opened the new version with one reload. The error view with its reload button came up instead when the browser was offline, when a file was missing from the same version and when the page was less than 30 seconds old; the menu kept working. A server that alternated between two versions caused one reload in 12 seconds, not a loop.
+- **Keyboard:** every page was walked from start to end with Tab and back with Shift+Tab, menu and header included: 689 stops each way, the same number as the controls on the pages, then four pages in dark and six at 375px. No control was skipped, hidden, trapped or without a focus style, also behind pinned headings with the list scrolled. Focus came back to the opener for 14 of 14 menus, dialogs, pickers and drawers.
+- **Contrast and targets:** no rendered text below 4.5:1 at 1440px and 375px in either theme, on every page and in 41 further states: open menus, dialogs, pickers, drawers and players, notices, hover and errors. What remains is in the accepted exceptions above.
+- **Layout shift:** highest 0.02 in the workspace, at 1440px and 375px. The login card can move once when its sign-in options arrive late: 0.16 at 1024px, measured on 30 December, the same as before the refresh.
+- **Zoom:** the same 17 addresses at 200% on a 1440×900 screen, without sideways scrolling.
+
+**Not checked**
+
+- Real cameras, real playback and export, Microsoft sign-in and physical phones. The browser checks used fixtures.
+- A screen reader. Names, roles, live regions and focus were checked in the DOM.
+
+### Earlier records
+
+- **17 December 2026:** Login and password setup approved. The baseline above is the reference.
+- **8 December 2026:** Compact operational layout: 36px controls with a mouse, 44px on touch, 16px between page sections.
+- **28 November 2026:** First refinement on the PSD identity. Control borders at 3:1, dialog focus return, pinned row tools and night styling limited to the base map come from this pass and still apply.

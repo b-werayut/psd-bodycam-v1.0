@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { historyApi } from '@/features/tracking-history/history.api';
 import { trackingApi } from '@/features/tracking/tracking.api';
 import { apiError, renderWithProviders, signIn, signOut } from '@/test/renderPage';
+import { watchTableScroll } from '@/test/tableScroll';
 import { WorkOrdersPage } from './WorkOrdersPage';
 import { workOrdersApi, type WorkOrderRow } from './workOrders.api';
 
@@ -153,7 +154,7 @@ describe('WorkOrdersPage', () => {
     expect(within(table).getByText('ทีม 3')).toBeInTheDocument();
     expect(within(table).getByText('SIM-0001')).toBeInTheDocument();
     expect(within(table).getByText('กำลังดำเนินการ')).toBeInTheDocument();
-    expect(screen.getByText(/อัปเดตสถานะกล้อง/)).toBeInTheDocument();
+    expect(screen.queryByText(/อัปเดตสถานะกล้อง/)).not.toBeInTheDocument();
     expect(list).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
   });
 
@@ -223,6 +224,19 @@ describe('WorkOrdersPage', () => {
     await userEvent.selectOptions(select, '');
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: 1, q: 'WO', page: 1, pageSize: 20 }));
     expect(screen.getByTestId('where')).not.toHaveTextContent('cameraStatus=');
+  });
+
+  it('shows the first row again after the page or a filter changes', async () => {
+    list.mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 45 });
+    renderPage('/work-orders');
+    const toFirstRow = watchTableScroll(await screen.findByRole('table'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'ไปหน้าถัดไปของรายการใบงาน' }));
+    expect(toFirstRow).toHaveBeenCalledExactlyOnceWith({ top: 0 });
+
+    toFirstRow.mockClear();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'สถานะกล้อง' }), 'online');
+    expect(toFirstRow).toHaveBeenCalledWith({ top: 0 });
   });
 
   it('restores camera status from the URL and shows filtered empty results', async () => {

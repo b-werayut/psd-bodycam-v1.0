@@ -18,7 +18,7 @@ export function MobileAccessBadges({ view }: { view: MobileAccessView | null }) 
   return (
     <>
       {badges.map((badge) => (
-        <StatusBadge key={badge.key} tone={badge.tone}>
+        <StatusBadge key={badge.key} tone={badge.tone} tint="attention">
           {t(badge.key, badgeParams(badge, language))}
         </StatusBadge>
       ))}

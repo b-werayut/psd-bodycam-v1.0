@@ -35,14 +35,6 @@
   white-space: normal;
 }
 
-:root:not(.dark) .users-table [data-tone="success"] {
-  color: oklch(0.44 0.12 148);
-}
-
-.users-table .users-access [data-tone="neutral"] {
-  font-weight: 400;
-}
-
 @container (max-width: 42rem) {
   .users-toolbar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -113,8 +105,9 @@
 
   .users-role,
   .users-phone {
-    font-size: 0.8125rem;
     color: oklch(var(--muted-foreground));
+    font-size: 0.75rem;
+    line-height: 1.125rem;
   }
 
   .users-table tbody tr :is(.users-ms, .users-sso) {
@@ -128,6 +121,7 @@
     content: attr(data-label);
     color: oklch(var(--muted-foreground));
     font-size: 0.75rem;
+    line-height: 1.125rem;
   }
 
   .users-status [data-label]::before {

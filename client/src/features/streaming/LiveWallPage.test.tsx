@@ -178,6 +178,12 @@ describe('LiveWallPage', () => {
     await user.click(screen.getByRole('button', { name: 'แบ่ง 1 จอ' }));
     expect(screen.getByText('เปิดดูอยู่ 1 จาก 1 จอ')).toBeInTheDocument();
   });
+  it('marks the layout in use as a raised segment, like the other segmented controls', async () => {
+    renderWall('?c=CAM-1&c=&c=&c=');
+    await screen.findByText('Playing CAM-1');
+    expect(screen.getByRole('button', { name: 'แบ่ง 4 จอ', pressed: true })).toHaveClass('bg-card', 'text-ink', 'shadow-sm', 'dark:bg-surface-pressed');
+    expect(screen.getByRole('button', { name: 'แบ่ง 6 จอ', pressed: false })).not.toHaveClass('bg-card');
+  });
   it('lets the browser follow the screens in the order shown, not in the order of the page', async () => {
     renderWall('?c=CAM-2&c=CAM-1');
     await screen.findByText('Playing CAM-1');

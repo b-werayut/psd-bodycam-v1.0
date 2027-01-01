@@ -17,16 +17,16 @@ export function TrackingViewSwitch({ current }: { current: TrackingView }) {
 
   return (
     <nav aria-label={t('tracking.view.label')} data-slot="tracking-view-switch"
-      className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted/40 p-1">
+      className="grid grid-cols-2 rounded-lg bg-muted p-0.5">
       {items.map((item) => (
         <Link viewTransition
           key={item.key}
           to={`/tracking?${VIEW_PARAM}=${item.key}`}
           aria-current={current === item.key ? 'page' : undefined}
           className={cn(
-            'inline-flex min-h-11 items-center justify-center rounded px-2 text-xs font-medium [@media(pointer:fine)]:min-h-8',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            current === item.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            'inline-flex min-h-11 items-center justify-center rounded-md px-2 text-control font-medium transition-colors motion-reduce:transition-none [@media(pointer:fine)]:min-h-8',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            current === item.key ? 'bg-card text-ink shadow-sm dark:bg-surface-pressed' : 'text-muted-foreground hover:text-ink',
           )}
         >
           {item.label}

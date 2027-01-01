@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 
+import { LoadingSkeleton } from '@/components/command-center/LoadingSkeleton';
 import { AppStartupShell } from '@/components/layout/AppStartupShell';
 import { LoginPageLoading } from '@/features/auth/LoginPageLayout';
 import { MobileOnlyPage } from '@/features/auth/MobileOnlyPage';
@@ -15,6 +16,11 @@ import { ROUTE_ACCESS, type RouteAccess } from './routeAccess';
 function RouteHydrationFallback() {
   const { t } = useLanguage();
   return <AppStartupShell label={t('common.loading')} />;
+}
+
+function PageLoading() {
+  const { t } = useLanguage();
+  return <LoadingSkeleton variant="page" loadingLabel={t('common.loading')} className="p-0" />;
 }
 
 function AuthenticatedLayout({ children }: { children: ReactNode }) {
@@ -37,7 +43,6 @@ function guardedLazy(
   const access: RouteAccess = ROUTE_ACCESS[path];
   return {
     path,
-    errorElement: <RouteErrorPage nested />,
     lazy: async () => {
       const Page = await load();
       return {
@@ -57,7 +62,7 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/login',
     HydrateFallback: LoginPageLoading,
-    errorElement: <RouteErrorPage />,
+    errorElement: <RouteErrorPage loading={<LoginPageLoading />} />,
     lazy: async () => {
       const { LoginPage } = await import('@/features/auth/LoginPage');
       return { Component: LoginPage };
@@ -66,7 +71,7 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/',
     HydrateFallback: RouteHydrationFallback,
-    errorElement: <RouteErrorPage />,
+    errorElement: <RouteErrorPage loading={<RouteHydrationFallback />} />,
     lazy: async () => {
       const { AppLayout } = await import('@/components/AppLayout');
       return {
@@ -81,62 +86,66 @@ export const appRoutes: RouteObject[] = [
     },
     children: [
       {
-        index: true,
-        errorElement: <RouteErrorPage nested />,
-        lazy: async () => {
-          const { HomeRoute } = await import('@/features/auth/HomeRoute');
-          return { Component: HomeRoute };
-        },
+        errorElement: <RouteErrorPage nested loading={<PageLoading />} />,
+        children: [
+          {
+            index: true,
+            lazy: async () => {
+              const { HomeRoute } = await import('@/features/auth/HomeRoute');
+              return { Component: HomeRoute };
+            },
+          },
+          guardedLazy('live-wall', async () => {
+            const { LiveWallPage } = await import('@/features/streaming/LiveWallPage');
+            return LiveWallPage;
+          }),
+          guardedLazy('evidence', async () => {
+            const { EvidencePage } = await import('@/features/evidence/EvidencePage');
+            return EvidencePage;
+          }),
+          guardedLazy('tracking', async () => {
+            const { TrackingRoute } = await import('@/features/tracking/TrackingViews');
+            return TrackingRoute;
+          }),
+          guardedLazy('tracking/history', async () => {
+            const { HistoryPage } = await import('@/features/tracking-history/HistoryPage');
+            return HistoryPage;
+          }),
+          guardedLazy('users', async () => {
+            const { UsersPage } = await import('@/features/users/UsersPage');
+            return UsersPage;
+          }),
+          guardedLazy('entra-users', async () => {
+            const { EntraUsersPage } = await import('@/features/users/EntraUsersPage');
+            return EntraUsersPage;
+          }),
+          guardedLazy('work-orders', async () => {
+            const { WorkOrdersPage } = await import('@/features/work-orders/WorkOrdersPage');
+            return WorkOrdersPage;
+          }),
+          guardedLazy('work-orders/:id', async () => {
+            const { WorkOrderDetailPage } = await import('@/features/work-orders/WorkOrderDetailPage');
+            return WorkOrderDetailPage;
+          }),
+          guardedLazy('devices', async () => {
+            const { DevicesPage } = await import('@/features/devices/DevicesPage');
+            return DevicesPage;
+          }),
+          guardedLazy('notifications', async () => {
+            const { AlertsPage } = await import('@/features/alerts/AlertsPage');
+            return AlertsPage;
+          }),
+          guardedLazy('audit-logs', async () => {
+            const { AuditLogsPage } = await import('@/features/audit/AuditLogsPage');
+            return AuditLogsPage;
+          }),
+          guardedLazy('settings', async () => {
+            const { SettingsPage } = await import('@/features/settings/SettingsPage');
+            return SettingsPage;
+          }),
+          { path: '*', element: <NotFoundPage /> },
+        ],
       },
-      guardedLazy('live-wall', async () => {
-        const { LiveWallPage } = await import('@/features/streaming/LiveWallPage');
-        return LiveWallPage;
-      }),
-      guardedLazy('evidence', async () => {
-        const { EvidencePage } = await import('@/features/evidence/EvidencePage');
-        return EvidencePage;
-      }),
-      guardedLazy('tracking', async () => {
-        const { TrackingRoute } = await import('@/features/tracking/TrackingViews');
-        return TrackingRoute;
-      }),
-      guardedLazy('tracking/history', async () => {
-        const { HistoryPage } = await import('@/features/tracking-history/HistoryPage');
-        return HistoryPage;
-      }),
-      guardedLazy('users', async () => {
-        const { UsersPage } = await import('@/features/users/UsersPage');
-        return UsersPage;
-      }),
-      guardedLazy('entra-users', async () => {
-        const { EntraUsersPage } = await import('@/features/users/EntraUsersPage');
-        return EntraUsersPage;
-      }),
-      guardedLazy('work-orders', async () => {
-        const { WorkOrdersPage } = await import('@/features/work-orders/WorkOrdersPage');
-        return WorkOrdersPage;
-      }),
-      guardedLazy('work-orders/:id', async () => {
-        const { WorkOrderDetailPage } = await import('@/features/work-orders/WorkOrderDetailPage');
-        return WorkOrderDetailPage;
-      }),
-      guardedLazy('devices', async () => {
-        const { DevicesPage } = await import('@/features/devices/DevicesPage');
-        return DevicesPage;
-      }),
-      guardedLazy('notifications', async () => {
-        const { AlertsPage } = await import('@/features/alerts/AlertsPage');
-        return AlertsPage;
-      }),
-      guardedLazy('audit-logs', async () => {
-        const { AuditLogsPage } = await import('@/features/audit/AuditLogsPage');
-        return AuditLogsPage;
-      }),
-      guardedLazy('settings', async () => {
-        const { SettingsPage } = await import('@/features/settings/SettingsPage');
-        return SettingsPage;
-      }),
-      { path: '*', errorElement: <RouteErrorPage nested />, element: <NotFoundPage /> },
     ],
   },
 ];

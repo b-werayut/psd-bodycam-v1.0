@@ -17,18 +17,30 @@ const LANGUAGE_OPTIONS = [
   },
 ] as const;
 
-type LanguageSwitcherProps = {
-  surface?: 'default' | 'glass';
+type LanguageSwitcherSurface = 'default' | 'glass';
+
+const SURFACE: Record<LanguageSwitcherSurface, { track: string; indicator: string; option: string }> = {
+  default: {
+    track: 'rounded-lg bg-muted p-0.5',
+    indicator: 'left-0.5 top-0.5 h-8 w-9 rounded-md bg-card shadow-sm dark:bg-surface-pressed',
+    option: 'rounded-md font-medium aria-[pressed=true]:ring-0 aria-[pressed=true]:focus-visible:ring-2 [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:w-9',
+  },
+  glass: {
+    track: 'rounded-full border border-border bg-muted p-px',
+    indicator: 'left-px top-px size-9 rounded-full bg-background shadow-[var(--shadow-low)]',
+    option: 'rounded-full font-semibold',
+  },
 };
 
-export function LanguageSwitcher({ surface = 'default' }: LanguageSwitcherProps = {}) {
+export function LanguageSwitcher({ surface = 'default' }: { surface?: LanguageSwitcherSurface } = {}) {
   const { language, setLanguage, t } = useLanguage();
+  const style = SURFACE[surface];
 
   return (
     <div
       role="group"
       aria-label={t('language.choose')}
-      className="relative isolate flex shrink-0 items-center gap-0 rounded-full border border-border bg-muted p-px"
+      className={cn('relative isolate flex shrink-0 items-center gap-0', style.track)}
     >
       <span
         data-slot="language-indicator"
@@ -36,7 +48,8 @@ export function LanguageSwitcher({ surface = 'default' }: LanguageSwitcherProps 
         data-surface={surface}
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute left-px top-px z-0 size-9 rounded-full bg-background shadow-[var(--shadow-low)] transition-transform duration-200 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none [@media(pointer:coarse)]:size-11',
+          'pointer-events-none absolute z-0 transition-transform duration-slow motion-reduce:transition-none [@media(pointer:coarse)]:size-11',
+          style.indicator,
           language === 'en'
             ? 'translate-x-9 [@media(pointer:coarse)]:translate-x-11'
             : 'translate-x-0',
@@ -53,11 +66,12 @@ export function LanguageSwitcher({ surface = 'default' }: LanguageSwitcherProps 
             variant="ghost"
             size="icon"
             aria-label={label}
+            data-tooltip={undefined}
             aria-pressed={selected}
-            title={label}
             onClick={() => setLanguage(option.language)}
             className={cn(
-              'relative z-10 size-9 rounded-full bg-transparent p-0 text-xs shadow-none hover:bg-transparent active:bg-transparent focus-visible:ring-offset-0 [@media(pointer:coarse)]:size-11',
+              'relative z-10 bg-transparent p-0 text-xs shadow-none hover:bg-transparent active:bg-transparent focus-visible:ring-offset-0',
+              style.option,
               selected
                 ? 'text-foreground'
                 : 'text-muted-foreground hover:text-foreground',

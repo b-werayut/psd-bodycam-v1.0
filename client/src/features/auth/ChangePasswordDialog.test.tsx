@@ -83,6 +83,7 @@ describe('ChangePasswordDialog', () => {
     const checklist = screen.getByRole('list');
     expect(within(checklist).getByText(`${t('auth.change.lengthRequired')} (0/10)`)).toBeInTheDocument();
     expect(within(checklist).getByText(t('auth.change.matchRequired'))).toBeInTheDocument();
+    for (const item of within(checklist).getAllByRole('listitem')) expect(item).toHaveClass('text-muted-foreground');
     expect(screen.getByLabelText(t('auth.setup.confirmPassword')).compareDocumentPosition(checklist))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(checklist.compareDocumentPosition(submit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

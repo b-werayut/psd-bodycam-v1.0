@@ -40,6 +40,11 @@ describe('LiveWallCameraList', () => {
     expect(screen.queryByText(/ออนไลน์ \d+ จาก/)).toBeNull();
   });
 
+  it('draws a hairline under every camera row', () => {
+    renderList({ devices: [camera('1'), camera('2')] });
+    expect(screen.getByRole('list')).toHaveClass('divide-y', 'divide-border', 'border-b', 'border-border');
+  });
+
   it('says there are no cameras when the scope is empty', () => {
     renderList({ devices: [] });
     expect(screen.getByText('ยังไม่มีกล้องในขอบเขตของคุณ')).toBeInTheDocument();

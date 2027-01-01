@@ -61,6 +61,26 @@ describe('ActiveSessionsPanel', () => {
   });
 });
 
+describe('camera names on the dashboard', () => {
+  const deviceName = 'กล้องประจำทีมตรวจพื้นที่และรักษาความปลอดภัยอาคารสำนักงานใหญ่ ฝั่งทิศตะวันออก';
+  const panels = {
+    'in use now': <ActiveSessionsPanel sessions={[{ sessionId: '1', deviceId: '10', deviceCode: '1000029', deviceName, platformState: 'online', startedAt: '2026-12-02T09:35:00.000Z' }]} />,
+    'used the most': <TopCamerasPanel cameras={[{ deviceId: '10', deviceCode: '1000029', deviceName, usageSeconds: 5400, sessions: 1 }]} />,
+  };
+
+  it.each(Object.entries(panels))('puts the whole code beside the name where a camera is %s', (_, panel) => {
+    render(<LanguageProvider>{panel}</LanguageProvider>);
+
+    const name = screen.getByTitle(deviceName);
+    const code = screen.getByText('1000029');
+    expect(name).toHaveTextContent(deviceName);
+    expect(name).toHaveClass('line-clamp-2', 'min-w-0');
+    expect(code).toHaveClass('shrink-0');
+    expect(name.parentElement).toBe(code.parentElement);
+    expect(name.parentElement).toHaveClass('flex', 'flex-wrap', 'xl:flex-nowrap');
+  });
+});
+
 describe('TopCamerasPanel', () => {
   it('uses the code alone without a name and the single-session wording', () => {
     render(

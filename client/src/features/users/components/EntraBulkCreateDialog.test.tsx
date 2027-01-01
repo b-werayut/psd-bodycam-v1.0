@@ -105,8 +105,8 @@ describe('EntraBulkCreateDialog', () => {
     const summary = await within(dialog).findByText(
       t('users.entraSync.bulk.doneSummary', { created: 1, failed: 0 }),
     );
-    expect(summary.closest('[role="alert"]')).toHaveClass('bg-background');
-    expect(summary.closest('[role="alert"]')).not.toHaveClass('text-destructive');
+    expect(summary.closest('[role="alert"]')).toHaveClass('bg-success-soft');
+    expect(summary.closest('[role="alert"]')).not.toHaveClass('text-destructive-ink');
     expect(within(dialog).queryByText(t('users.entraSync.bulk.skippedTitle', { count: 3 }))).toBeNull();
 
     const closeButtons = within(dialog).getAllByRole('button', { name: t('common.close') });

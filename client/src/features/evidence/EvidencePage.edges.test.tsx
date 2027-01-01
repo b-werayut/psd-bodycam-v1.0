@@ -100,10 +100,10 @@ describe('EvidencePage edges', () => {
 
       await toggle('evidence.collapse');
       expect(media.animate).toHaveBeenLastCalledWith(
-        [{ transform: 'translateY(240px)' }, { transform: 'translateY(0)' }], expect.objectContaining({ duration: 280 }),
+        [{ transform: 'translateY(240px)' }, { transform: 'translateY(0)' }], expect.objectContaining({ duration: 200 }),
       );
       expect(player.animate).toHaveBeenLastCalledWith(
-        [{ flexBasis: '200px', flexGrow: 0 }, { flexBasis: '440px', flexGrow: 0 }], expect.objectContaining({ duration: 280 }),
+        [{ flexBasis: '200px', flexGrow: 0 }, { flexBasis: '440px', flexGrow: 0 }], expect.objectContaining({ duration: 200 }),
       );
       expect(media.cancel).not.toHaveBeenCalled();
 

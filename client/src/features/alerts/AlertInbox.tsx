@@ -1,7 +1,9 @@
-import { ArrowRight, Bell, Camera, Clock, KeyRound, Smartphone, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Camera, KeyRound, Smartphone, X, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { AsyncState } from '@/components/command-center/AsyncState';
+import { ToolButton } from '@/components/command-center/ToolButton';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useActivationRequests } from '@/features/users/activationQueries';
@@ -16,7 +18,6 @@ import { ALERT_REQUESTS_PATH, NEW_ALERTS_PATH, useLatestNewAlerts } from './aler
 import type { AlertRow } from './alerts.api';
 import { SEVERITY_ICON, SEVERITY_LABEL, SEVERITY_SURFACE } from './alertSeverity';
 import { alertCameraText, severityTone, type SeverityTone } from './alertView';
-import './alerts.css';
 
 const INBOX_LIMIT = 5;
 
@@ -30,21 +31,13 @@ export function AlertInbox({ titleId, onClose }: AlertInboxProps) {
 
   return (
     <>
-      <header className="flex shrink-0 items-center gap-2 border-b border-border py-2 pl-4 pr-2">
-        <Bell aria-hidden="true" className="size-[18px] shrink-0 text-link" strokeWidth={1.75} />
-        <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold text-ink">
+      <header className="flex shrink-0 items-center gap-2 border-b border-border py-1.5 pl-4 pr-1.5">
+        <h2 id={titleId} className="min-w-0 flex-1 text-control font-semibold text-ink">
           {t('alerts.inbox.title')}
         </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t('common.close')}
-          className="shrink-0 text-muted-foreground"
-          onClick={onClose}
-        >
+        <ToolButton type="button" aria-label={t('common.close')} onClick={onClose}>
           <X aria-hidden="true" />
-        </Button>
+        </ToolButton>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -137,12 +130,11 @@ type InboxCardProps = {
   onNavigate: () => void;
   icon: LucideIcon;
   tone?: SeverityTone;
-  badge: string;
+  label: string;
   occurredAt?: string;
   title: string;
   message: string;
-  chipIcon: LucideIcon;
-  chip: string | null;
+  detail: ReactNode;
 };
 
 function InboxCard({
@@ -150,62 +142,45 @@ function InboxCard({
   onNavigate,
   icon: Icon,
   tone,
-  badge,
+  label,
   occurredAt,
   title,
   message,
-  chipIcon: ChipIcon,
-  chip,
+  detail,
 }: InboxCardProps) {
   const { language } = useLanguage();
-  const surface = tone ? SEVERITY_SURFACE[tone] : 'bg-accent text-accent-foreground';
 
   return (
-    <li className="alert-inbox-row">
+    <li>
       <Link
         viewTransition
         to={to}
         onClick={onNavigate}
-        className="flex min-w-0 gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+        className="flex min-w-0 gap-3 px-4 py-3 transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
       >
         <span
           data-severity={tone}
-          className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', surface)}
+          className={cn(
+            'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg',
+            tone ? SEVERITY_SURFACE[tone] : 'bg-accent text-accent-foreground',
+          )}
         >
-          <Icon aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
+          <Icon aria-hidden="true" className="size-4" />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col items-start">
-          <span className="flex h-6 w-full items-center justify-between gap-3">
-            <span
-              data-severity={tone}
-              className={cn('min-w-0 truncate rounded-md px-2 py-0.5 text-caption font-semibold', surface)}
-            >
-              {badge}
-            </span>
+        <span className="min-w-0 flex-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate font-medium">{label}</span>
             {occurredAt ? (
-              <time
-                dateTime={occurredAt}
-                className="flex shrink-0 items-center gap-1 text-caption tabular-nums text-muted-foreground"
-              >
-                <Clock aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              <time dateTime={occurredAt} className="shrink-0 tabular-nums">
                 {formatDateTime(occurredAt, language)}
               </time>
             ) : null}
           </span>
-          <span title={title} className="mt-1 line-clamp-2 w-full text-control font-semibold text-ink [overflow-wrap:anywhere]">
+          <span title={title} className="line-clamp-2 text-control font-semibold text-ink">
             {title}
           </span>
-          {message ? (
-            <span className="mt-0.5 line-clamp-2 w-full text-caption text-muted-foreground [overflow-wrap:anywhere]">
-              {message}
-            </span>
-          ) : null}
-          {chip ? (
-            <span className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent px-2 py-0.5 text-caption font-medium text-accent-foreground">
-              <ChipIcon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="truncate">{chip}</span>
-            </span>
-          ) : null}
+          {message ? <span className="line-clamp-2">{message}</span> : null}
+          {detail}
         </span>
       </Link>
     </li>
@@ -229,11 +204,15 @@ function RequestRow({ icon, title, description, goLabel, count, to, onNavigate }
       to={to}
       onNavigate={onNavigate}
       icon={icon}
-      badge={t('alerts.inbox.requests', { count })}
+      label={t('alerts.inbox.requests', { count })}
       title={t(title, { count })}
       message={t(description)}
-      chipIcon={ArrowRight}
-      chip={t(goLabel)}
+      detail={
+        <span className="mt-1 flex items-center gap-1 font-medium text-link">
+          {t(goLabel)}
+          <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
+        </span>
+      }
     />
   );
 }
@@ -247,12 +226,16 @@ function InboxAlertRow({ alert, onNavigate }: { alert: AlertRow; onNavigate: () 
       onNavigate={onNavigate}
       icon={SEVERITY_ICON[tone]}
       tone={tone}
-      badge={t(SEVERITY_LABEL[tone])}
+      label={t(SEVERITY_LABEL[tone])}
       occurredAt={alert.occurredAt}
       title={alert.title}
       message={alert.message}
-      chipIcon={Camera}
-      chip={alert.device ? alertCameraText(alert.device, t) : null}
+      detail={alert.device ? (
+        <span className="mt-1 flex items-center gap-1.5 text-foreground">
+          <Camera aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate" title={alertCameraText(alert.device, t)}>{alertCameraText(alert.device, t)}</span>
+        </span>
+      ) : null}
     />
   );
 }
@@ -263,12 +246,12 @@ function InboxSkeleton({ label }: { label: string }) {
       <span className="sr-only">{label}</span>
       {[0, 1, 2].map((row) => (
         <div key={row} className="flex gap-3 px-4 py-3">
-          <Skeleton className="size-9 shrink-0 rounded-lg" />
-          <div className="flex flex-1 flex-col">
-            <Skeleton className="h-6 w-20" />
-            <Skeleton className="mt-1 h-5 w-3/5" />
-            <Skeleton className="mt-0.5 h-9 w-full" />
-            <Skeleton className="mt-1.5 h-[22px] w-2/5" />
+          <Skeleton className="mt-0.5 size-8 shrink-0 rounded-lg" />
+          <div className="flex flex-1 flex-col gap-1.5 py-0.5">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-3.5 w-2/5" />
           </div>
         </div>
       ))}

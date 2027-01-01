@@ -105,6 +105,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
     return (
       <AsyncState
         state="error"
+        framed
         loadingLabel={t('common.loading')}
         emptyTitle={t('users.roles.empty')}
         filteredEmptyTitle={t('users.roles.empty')}
@@ -122,6 +123,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
     return (
       <AsyncState
         state="loading"
+        framed
         loadingLabel={t('common.loading')}
         emptyTitle={t('users.roles.empty')}
         filteredEmptyTitle={t('users.roles.empty')}
@@ -133,8 +135,8 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
 
   const toolbar = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0 flex-[1_1_10rem] space-y-1">
-        <h2 className="text-control font-semibold text-ink">{t('users.roles.matrix')}</h2>
+      <div className="min-w-0 flex-[1_1_10rem]">
+        <h2 className="text-body font-semibold text-ink">{t('users.roles.matrix')}</h2>
         <div className="text-caption text-muted-foreground">
           {readOnly ? <p>{t('users.permissions.readOnlyHint')}</p> : null}
           {hasSuperAdmin ? <p id={superAdminHintId}>{t('users.roles.adminReadOnly')}</p> : null}
@@ -148,7 +150,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
           onClick={() => save.mutate()}
         >
           {save.isPending ? (
-            <Loader2 data-icon="inline-start" aria-hidden="true" className="animate-spin" />
+            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
           ) : null}
           {t('users.roles.save')}
         </Button>
@@ -166,7 +168,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
       ) : null}
 
       <DataTableFrame label={t('users.roles.matrix')} toolbar={toolbar}
-        viewportClassName="max-h-[clamp(18rem,calc(100dvh-19rem),48rem)] [scrollbar-gutter:stable] scroll-pt-16">
+        viewportClassName="max-h-[clamp(18rem,calc(100dvh-18.25rem),48rem)] [scrollbar-gutter:stable] scroll-pt-16">
         <Table
           className="table-fixed [--permission-column-width:8.5rem] [--role-column-width:6.5rem] sm:[--permission-column-width:clamp(13rem,18vw,20rem)] sm:[--role-column-width:8rem]"
           style={{ minWidth: `calc(var(--permission-column-width) + ${roleList.length} * var(--role-column-width))` }}
@@ -177,14 +179,14 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
           </colgroup>
           <TableHeader>
             <TableRow>
-              <TableHead className="sticky left-0 top-0 z-30 bg-muted px-3 text-control text-foreground shadow-[inset_-1px_0_oklch(var(--border))] sm:px-4">
+              <TableHead className="sticky left-0 z-10 px-3 shadow-[inset_-1px_0_oklch(var(--border))] sm:px-4">
                 {t('users.roles.permission')}
               </TableHead>
               {roleList.map((role) => (
                 <TableHead
                   key={role.id}
                   aria-describedby={isSuperAdmin(role) ? superAdminHintId : undefined}
-                  className="sticky top-0 z-20 bg-muted px-1 py-2 text-center text-control text-foreground [overflow-wrap:anywhere] sm:px-3"
+                  className="px-1 py-2 text-center [overflow-wrap:anywhere] sm:px-3"
                 >
                   {role.name}
                 </TableHead>
@@ -194,7 +196,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
           <TableBody>
             {GROUPS.map((group) => (
               <Fragment key={group.resource}>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
+                <TableRow className="bg-surface-hover">
                   <TableCell colSpan={roleList.length + 1} className="px-3 py-1.5 text-caption font-semibold text-ink sm:px-4 [@media(pointer:fine)]:h-8">
                     <span className="sticky left-3 inline-block sm:left-4">
                       {translateDynamicKey(language, `users.resource.${group.resource}`)}
@@ -202,12 +204,12 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                   </TableCell>
                 </TableRow>
                 {group.codes.map((code) => (
-                  <TableRow key={code}>
-                    <TableCell className="sticky left-0 z-10 bg-card px-3 shadow-[inset_-1px_0_oklch(var(--border))] [overflow-wrap:anywhere] sm:px-4">
+                  <TableRow key={code} className="group">
+                    <TableCell className="sticky left-0 z-10 bg-card px-3 transition-colors group-focus-within:bg-surface-hover group-hover:bg-surface-hover motion-reduce:transition-none shadow-[inset_-1px_0_oklch(var(--border))] [overflow-wrap:anywhere] sm:px-4">
                       <span id={`${matrixId}-${code}`} className="block text-control font-medium">{translateDynamicKey(language, `users.permission.${code}`)}</span>
-                      <span className="mt-0.5 block nwl-mono text-xs text-muted-foreground">{code}</span>
+                      <span className="nwl-mono block text-caption text-muted-foreground">{code}</span>
                       {reserved.has(code) ? (
-                        <span className="block text-xs text-muted-foreground">
+                        <span className="block text-caption text-muted-foreground">
                           {t('users.permissions.reservedHint')}
                         </span>
                       ) : null}
@@ -228,7 +230,7 @@ export function RolePermissionsPanel({ readOnly }: { readOnly: boolean }) {
                             save.isPending
                           }
                           onCheckedChange={(next) => toggle(role, code, next === true)}
-                          className="relative size-5 border-input data-[state=checked]:border-primary [@media(pointer:coarse)]:size-6 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-2.5"
+                          className="size-5 [@media(pointer:coarse)]:size-6"
                         />
                       </TableCell>
                     ))}

@@ -1,5 +1,5 @@
 export const alerts = {
-  'alerts.title': 'Alerts',
+  'alerts.title': 'Notifications',
   'alerts.description': 'Track events and see who acknowledged or closed each alert.',
   'alerts.summary': 'Showing {from}–{to} of {total}',
   'alerts.column.severity': 'Severity',

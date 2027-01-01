@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -109,7 +110,9 @@ export function SearchSelect({
         setActiveIndex(nextEnabledIndex(visible, -1, 1));
         return;
       }
-      setActiveIndex(nextEnabledIndex(visible, activeIndex, event.key === 'ArrowDown' ? 1 : -1));
+      const next = nextEnabledIndex(visible, activeIndex, event.key === 'ArrowDown' ? 1 : -1);
+      setActiveIndex(next);
+      listRef.current?.children[next]?.scrollIntoView?.({ block: 'nearest' });
       return;
     }
     if (event.key === 'Enter' && open) {
@@ -129,8 +132,12 @@ export function SearchSelect({
     }
   };
 
+  const closeWhenFocusLeaves = (event: FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  };
+
   return (
-    <div ref={rootRef} className={cn('relative', disabled && 'cursor-default select-none', className)}>
+    <div ref={rootRef} onBlur={closeWhenFocusLeaves} className={cn('relative', disabled && 'cursor-default select-none', className)}>
       <Input
         id={id}
         ref={setInput}
@@ -198,6 +205,7 @@ export function SearchSelect({
                 { visibility: 'hidden' as const }),
           }}
           onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.preventDefault()}
           onWheel={(event) => event.stopPropagation()}
           className={cn(
             'pointer-events-auto fixed z-popover overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md',
@@ -210,6 +218,7 @@ export function SearchSelect({
             visible.map((option, index) => (
               <li
                 key={option.value}
+                role="presentation"
                 className={cn(
                   option.disabled && 'text-muted-foreground',
                   index === activeIndex && !option.disabled && 'text-accent-foreground',
@@ -219,11 +228,10 @@ export function SearchSelect({
                   type="button"
                   id={`${listId}-${index}`}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={option.value === value}
                   aria-disabled={option.disabled}
-                  disabled={option.disabled}
                   onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => commit(option)}
                   className={cn(
                     'flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-control [@media(pointer:fine)]:min-h-9',
@@ -239,6 +247,7 @@ export function SearchSelect({
                     )}
                   />
                   <span
+                    title={wrapOptions ? undefined : option.label}
                     className={cn(
                       'min-w-0 flex-1',
                       wrapOptions ? 'whitespace-normal break-words py-1.5' : 'truncate',

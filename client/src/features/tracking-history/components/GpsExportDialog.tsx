@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DateTimePicker } from '@/components/ui/date-time-picker';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/i18n/useLanguage';
 import { apiErrorOf } from '@/lib/apiError';
@@ -31,7 +30,7 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialRa
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t('common.close')} className="gap-5 sm:max-w-2xl sm:p-6"
+      <DialogContent closeLabel={t('common.close')} className="sm:max-w-2xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleRef.current?.focus();
@@ -40,8 +39,10 @@ export function GpsExportDialog({ open, onOpenChange, initialDeviceId, initialRa
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">{t('tracking.export.title')}</DialogTitle>
           <DialogDescription>{t('tracking.export.note')}</DialogDescription>
         </DialogHeader>
-        <GpsExportForm initialDeviceIds={parsedId.success ? [parsedId.data] : []} initialRange={initialRange} />
-        <GpsExportList />
+        <DialogBody className="space-y-5">
+          <GpsExportForm initialDeviceIds={parsedId.success ? [parsedId.data] : []} initialRange={initialRange} />
+          <GpsExportList />
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
@@ -95,17 +96,16 @@ function GpsExportForm({ initialDeviceIds, initialRange }: {
       <fieldset className="min-w-0" aria-describedby="gps-export-count">
         <legend className="sr-only">{t('tracking.export.cameras')}</legend>
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <p aria-hidden="true" className="text-control font-semibold">{t('tracking.export.cameras')}</p>
+          <p aria-hidden="true" className="text-control font-semibold text-ink">{t('tracking.export.cameras')}</p>
           <span id="gps-export-count" aria-live="polite" className="text-caption tabular-nums text-muted-foreground">
             {t('tracking.export.cameraCount', { count: deviceIds.length, max: GPS_EXPORT_MAX_DEVICES })}
           </span>
         </div>
         <div className="min-w-0 overflow-hidden rounded-lg border border-border">
-          <div className="relative border-b border-border bg-muted/30 p-2">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label={t('tracking.export.searchCameras')} value={search}
+          <div className="border-b border-border p-2">
+            <SearchInput aria-label={t('tracking.export.searchCameras')} value={search}
               placeholder={t('tracking.export.searchCameras')} disabled={cameras.length === 0}
-              onChange={(event) => setSearch(event.target.value)} className="pl-9" />
+              onChange={(event) => setSearch(event.target.value)} />
           </div>
           {devices.isPending ? (
             <div role="status" aria-label={t('common.loading')} className="space-y-2 p-3">
@@ -125,7 +125,7 @@ function GpsExportForm({ initialDeviceIds, initialRange }: {
                 const selected = deviceIds.includes(camera.id);
                 return (
                   <li key={camera.id} className="min-w-0">
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-transparent px-2.5 py-1.5 hover:bg-muted has-[:checked]:border-primary/20 has-[:checked]:bg-primary/10 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 transition-colors hover:bg-muted has-[:checked]:bg-accent has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 motion-reduce:transition-none">
                       <input type="checkbox" checked={selected} disabled={full && !selected}
                         className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         onChange={(event) => {
@@ -150,14 +150,14 @@ function GpsExportForm({ initialDeviceIds, initialRange }: {
       </fieldset>
 
       <fieldset className="min-w-0" aria-describedby={noData ? 'gps-export-range-hint gps-export-no-data' : 'gps-export-range-hint'}>
-        <legend className="text-control font-semibold">{t('tracking.export.range')}</legend>
+        <legend className="text-control font-semibold text-ink">{t('tracking.export.range')}</legend>
         <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
           {(['start', 'end'] as const).map((edge) => {
             const error = (fields.start || fields.end) && 'error' in range && range.field === edge ? range.error : null;
             const id = edge === 'start' ? 'gps-export-start' : 'gps-export-end';
             return (
-              <Field key={edge} className="min-w-0 gap-1.5">
-                <FieldLabel htmlFor={id} className="text-caption">
+              <Field key={edge} className="min-w-0">
+                <FieldLabel htmlFor={id}>
                   {t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}
                 </FieldLabel>
                 <DateTimePicker id={id} label={t(edge === 'start' ? 'tracking.export.start' : 'tracking.export.end')}

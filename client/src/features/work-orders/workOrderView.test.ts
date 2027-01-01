@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
+import { keepDateWithTime, routeHistoryOf, workOrderStatusView, workWindowText } from './workOrderView';
 import type { WorkOrderCamera } from './workOrders.api';
 
 describe('workOrderStatusView', () => {
@@ -14,6 +14,17 @@ describe('workOrderStatusView', () => {
   it('does not display an unrecognized work order status as planned', () => {
     expect(workOrderStatusView(99).tone).toBe('neutral');
     expect(workOrderStatusView(99).labelKey).not.toBe('workOrders.status.planned');
+  });
+});
+
+describe('keepDateWithTime', () => {
+  it.each([
+    ['30 ธ.ค. 2569 08:00', '30 ธ.ค. 2569\u00a008:00'],
+    ['30 Dec 2026, 08:00 to now', '30 Dec 2026,\u00a008:00 to now'],
+    ['30 ธ.ค. 2569 08:00 – 30 ธ.ค. 2569 12:00', '30 ธ.ค. 2569\u00a008:00 – 30 ธ.ค. 2569\u00a012:00'],
+    ['ยังไม่เริ่มงาน', 'ยังไม่เริ่มงาน'],
+  ])('never leaves the time alone on the next line of "%s"', (text, kept) => {
+    expect(keepDateWithTime(text)).toBe(kept);
   });
 });
 

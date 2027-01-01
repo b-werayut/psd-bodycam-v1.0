@@ -6,6 +6,7 @@ import type { TranslationKey } from '@/i18n/locales/th';
 import { translate } from '@/i18n/translate';
 import { api } from '@/lib/apiClient';
 import { renderWithProviders, signIn, signOut } from '@/test/renderPage';
+import { watchTableScroll } from '@/test/tableScroll';
 import { AuditLogsPage } from './AuditLogsPage';
 import type { AuditRow } from './audit.api';
 
@@ -255,6 +256,7 @@ describe('AuditLogsPage', () => {
     mockGets([row({})], 120);
     renderWithProviders(<AuditLogsPage />);
     await screen.findByText('10.0.0.5');
+    const toFirstRow = watchTableScroll(screen.getByRole('table'));
     await userEvent.click(screen.getByRole('button', { name: /^ไปหน้า 2 / }));
     await waitFor(() => expect(lastParams()).toEqual({ page: 2, pageSize: 50 }));
     const callsBefore = listCalls().length;
@@ -264,5 +266,6 @@ describe('AuditLogsPage', () => {
 
     expect(listCalls()).toHaveLength(callsBefore);
     expect(lastParams()).toEqual({ page: 2, pageSize: 50 });
+    expect(toFirstRow).toHaveBeenCalledExactlyOnceWith({ top: 0 });
   });
 });

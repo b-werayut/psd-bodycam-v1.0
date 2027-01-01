@@ -79,7 +79,7 @@ export function EntraDirectoryTable({
   return (
     <Table className={cn('entra-table', wide && 'entra-table-wide')}>
       <TableCaption className="sr-only">{t('users.entraSync.tableCaption')}</TableCaption>
-      <TableHeader className="[&_th]:bg-muted">
+      <TableHeader>
         <TableRow>
           <TableHead className="entra-select">
             <Checkbox
@@ -109,7 +109,7 @@ export function EntraDirectoryTable({
           <TableRow
             key={row.id}
             data-state={row.status === 'missing' && selected.has(row.id) ? 'selected' : undefined}
-            className="bg-card hover:bg-muted focus-within:bg-muted"
+            className="bg-card"
           >
             <TableCell className="entra-select">
               {row.status === 'missing' ? (
@@ -126,8 +126,7 @@ export function EntraDirectoryTable({
                 data-column={column.field}
                 data-label={t(column.labelKey)}
                 className={cn(
-                  MONO_FIELDS.has(column.field) && 'nwl-mono text-xs',
-                  column.field === 'userPrincipalName' && 'font-medium text-ink',
+                  MONO_FIELDS.has(column.field) && 'nwl-mono text-caption',
                   column.field === 'displayName' && 'font-semibold text-ink',
                 )}
               >
@@ -136,11 +135,11 @@ export function EntraDirectoryTable({
             ))}
             <TableCell className="entra-status">
               <div className="flex flex-col items-start gap-1">
-                <StatusBadge className="whitespace-normal" tone={rowStatusTone(row.status)}>
+                <StatusBadge className="whitespace-normal" tint="attention" tone={rowStatusTone(row.status)}>
                   {statusLabel(row)}
                 </StatusBadge>
                 {row.conflictReason ? (
-                  <span className="max-w-72 text-xs text-muted-foreground">
+                  <span className="max-w-72 text-caption text-muted-foreground">
                     {t(conflictReasonKey(row.conflictReason))}
                   </span>
                 ) : null}
@@ -152,11 +151,11 @@ export function EntraDirectoryTable({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-11 gap-1.5 px-2.5 text-xs font-medium [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
+                  className="px-2.5"
                   aria-label={t('users.entraSync.createUserFor', { upn: row.userPrincipalName })}
                   onClick={() => onCreate(row)}
                 >
-                  <UserPlus className="size-3.5" data-icon="inline-start" aria-hidden="true" />
+                  <UserPlus aria-hidden="true" />
                   <span>{t('users.entraSync.createUser')}</span>
                 </Button>
               ) : row.linkTo ? (
@@ -164,7 +163,7 @@ export function EntraDirectoryTable({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-11 gap-1.5 px-2.5 text-xs font-medium [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
+                  className="px-2.5"
                   aria-label={t('users.entraSync.linkUserFor', {
                     upn: row.userPrincipalName,
                     username: row.linkTo.username,
@@ -172,11 +171,11 @@ export function EntraDirectoryTable({
                   disabled={linkPendingUserId === row.linkTo.userId}
                   onClick={() => onLink(row)}
                 >
-                  <Link2 className="size-3.5" data-icon="inline-start" aria-hidden="true" />
+                  <Link2 aria-hidden="true" />
                   <span>{t('users.entraSync.linkUser')}</span>
                 </Button>
               ) : (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-caption text-muted-foreground">
                   {t(
                     row.status === 'conflict'
                       ? 'users.entraSync.actionNeedsReview'
